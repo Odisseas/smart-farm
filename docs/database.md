@@ -81,18 +81,70 @@ Camera images from the field. Empty until camera hardware is installed.
 | `trigger` | text | ❌ | "scheduled", "on_demand", or "alert" |
 | `image_url` | text | ✅ | Supabase storage URL |
 
+
+
 ### Foreign key behaviour
 - `field_id` updated → **Cascade**
 - `field_id` deleted → **Set NULL**
 
 ---
 
+## `irrigation_events`
+Auto-logged every time irrigation starts or stops via relay.
+
+| Column | Type | Nullable | Notes |
+|---|---|---|---|
+| `id` | uuid | ❌ | Primary key |
+| `field_id` | uuid | ✅ | Foreign key → fields.id |
+| `started_at` | timestamptz | ❌ | When relay turned on |
+| `ended_at` | timestamptz | ✅ | When relay turned off, null if still active |
+| `duration_minutes` | float4 | ✅ | Calculated when session ends |
+| `trigger` | text | ❌ | "manual", "scheduled", "auto" |
+| `notes` | text | ✅ | Any extra info |
+
+---
+
+## `irrigation_schedules`
+Planned future irrigations — triggers relay automatically.
+
+| Column | Type | Nullable | Notes |
+|---|---|---|---|
+| `id` | uuid | ❌ | Primary key |
+| `field_id` | uuid | ✅ | Foreign key → fields.id |
+| `scheduled_at` | timestamptz | ❌ | When to start |
+| `duration_minutes` | int4 | ❌ | How long to run |
+| `repeat` | text | ✅ | "none", "daily", "weekly" |
+| `active` | bool | ❌ | Is schedule enabled, defaults to true |
+| `notes` | text | ✅ | Any extra info |
+
+---
+
+## `fertilization_log`
+Manual entry for every fertilization event. Captures both agronomic and financial data.
+
+| Column | Type | Nullable | Notes |
+|---|---|---|---|
+| `id` | uuid | ❌ | Primary key |
+| `field_id` | uuid | ✅ | Foreign key → fields.id |
+| `applied_at` | timestamptz | ❌ | When fertilizer was applied |
+| `product_name` | text | ❌ | Brand or product name |
+| `product_type` | text | ✅ | "nitrogen", "phosphorus", "foliar", "organic" etc. |
+| `quantity` | float4 | ❌ | Amount applied |
+| `unit` | text | ❌ | "kg", "lt", "bags" |
+| `application_method` | text | ✅ | "spreader", "sprayer", "manual" |
+| `applied_by` | text | ✅ | Who applied it |
+| `cost` | float4 | ✅ | Total cost in € |
+| `invoice_ref` | text | ✅ | Invoice number or MARK reference |
+| `notes` | text | ✅ | Any extra info |
+
 ## Relationships
 
 fields (1) ──── (many) sensor_readings
 fields (1) ──── (1) device_status
 fields (1) ──── (many) snapshots
-
+fields (1) ──── (many) irrigation_events
+fields (1) ──── (1+) irrigation_schedules
+fields (1) ──── (many) fertilization_log
 ---
 
 ## Notes
