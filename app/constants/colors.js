@@ -1,0 +1,18 @@
+export const Colors = {
+  background: '#f8f9fa',
+  accent: '#5a9b8e',
+  primary: '#2d6a4f',
+  text: '#1b4332',
+  highlight: '#8ecae6',
+  card: '#d4f4dd',
+
+  // Semantic colors for sensor data
+  warning: '#f77f00',
+  danger: '#e63946',
+  success: '#2d6a4f',
+  offline: '#9e9e9e',
+
+  // Basics
+  white: '#ffffff',
+  subtle: '#6c757d',
+};
