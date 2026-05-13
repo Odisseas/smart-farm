@@ -6,14 +6,37 @@ All primary keys are UUID generated via `gen_random_uuid()`.
 
 ---
 
+## `pump_stations`
+Physical irrigation installation (πομόνα). One station serves multiple fields,
+irrigating one field at a time. The ESP32 + Notecard lives here.
+
+| Column | Type | Nullable | Notes |
+|---|---|---|---|
+| `id` | uuid | ❌ | Primary key |
+| `created_at` | timestamptz | ❌ | Auto set to now() |
+| `name` | text | ❌ | e.g. "North Station" |
+| `location_notes` | text | ✅ | e.g. "Near the road entrance" |
+| `power_source` | text | ✅ | "grid", "generator", "solar" |
+| `pump_model` | text | ✅ | Pump details |
+| `reel_model` | text | ✅ | Καρούλι (hose reel) details |
+| `active_field_id` | uuid | ✅ | FK → fields.id — which field is currently being irrigated |
+| `notes` | text | ✅ | Any extra info |
+
+### Foreign key behaviour
+- `active_field_id` updated → **Cascade**
+- `active_field_id` deleted → **Set NULL**
+
+---
+
 ## `fields`
-Stores field metadata. Parent table — all other tables reference this.
+Stores field metadata. Links to its serving pump station.
 
 | Column | Type | Nullable | Notes |
 |---|---|---|---|
 | `id` | uuid | ❌ | Primary key |
 | `created_at` | timestamptz | ❌ | Auto set to now() |
 | `name` | text | ❌ | Field name e.g. "North Cotton Field" |
+| `station_id` | uuid | ✅ | Foreign key → pump_stations.id — which station serves this field |
 | `image_url` | text | ✅ | Photo of the field |
 | `crop_type` | text | ✅ | e.g. cotton, wheat |
 | `seed_variety` | text | ✅ | Specific seed name or code |
@@ -23,17 +46,23 @@ Stores field metadata. Parent table — all other tables reference this.
 | `rented` | bool | ❌ | Is the field rented? Defaults to false |
 | `renter` | text | ✅ | Who rents it |
 | `tax_declaration` | text | ✅ | Declaration reference |
+| `agrotiko_code` | text | ✅ | Official Greek agricultural parcel code (ΑΓΡΟΤΙΚΟ) — for future TAXIS/AADE integration |
 | `notes` | text | ✅ | Any extra info |
+
+### Foreign key behaviour
+- `station_id` updated → **Cascade**
+- `station_id` deleted → **Set NULL**
 
 ---
 
 ## `sensor_readings`
-One row per field every 5 minutes. Never edited, only appended to.
+One row per station every 5 minutes. Never edited, only appended to.
 
 | Column | Type | Nullable | Notes |
 |---|---|---|---|
 | `id` | uuid | ❌ | Primary key |
-| `field_id` | uuid | ✅ | Foreign key → fields.id |
+| `field_id` | uuid | ✅ | Foreign key → fields.id — which field was being irrigated at time of reading |
+| `station_id` | uuid | ✅ | Foreign key → pump_stations.id |
 | `recorded_at` | timestamptz | ❌ | When ESP32 took the reading |
 | `received_at` | timestamptz | ❌ | When Supabase received it, auto now() |
 | `rain_detected` | bool | ❌ | Is it raining, defaults to false |
@@ -49,16 +78,19 @@ One row per field every 5 minutes. Never edited, only appended to.
 ### Foreign key behaviour
 - `field_id` updated → **Cascade**
 - `field_id` deleted → **Set NULL** (preserve historical data)
+- `station_id` updated → **Cascade**
+- `station_id` deleted → **Set NULL**
 
 ---
 
 ## `device_status`
-One row per field device, updated in real time. Never accumulates rows.
+One row per pump station, updated in real time. Never accumulates rows.
 
 | Column | Type | Nullable | Notes |
 |---|---|---|---|
 | `id` | uuid | ❌ | Primary key |
-| `field_id` | uuid | ✅ | Foreign key → fields.id |
+| `field_id` | uuid | ✅ | Foreign key → fields.id — currently irrigating this field |
+| `station_id` | uuid | ✅ | Foreign key → pump_stations.id |
 | `updated_at` | timestamptz | ❌ | Last contact from device, auto now() |
 | `relay_state` | bool | ❌ | Irrigation on or off, defaults to false |
 | `online` | bool | ❌ | Is device reachable, defaults to false |
@@ -67,6 +99,8 @@ One row per field device, updated in real time. Never accumulates rows.
 ### Foreign key behaviour
 - `field_id` updated → **Cascade**
 - `field_id` deleted → **Set NULL**
+- `station_id` updated → **Cascade**
+- `station_id` deleted → **Set NULL**
 
 ---
 
@@ -81,8 +115,6 @@ Camera images from the field. Empty until camera hardware is installed.
 | `trigger` | text | ❌ | "scheduled", "on_demand", or "alert" |
 | `image_url` | text | ✅ | Supabase storage URL |
 
-
-
 ### Foreign key behaviour
 - `field_id` updated → **Cascade**
 - `field_id` deleted → **Set NULL**
@@ -96,11 +128,18 @@ Auto-logged every time irrigation starts or stops via relay.
 |---|---|---|---|
 | `id` | uuid | ❌ | Primary key |
 | `field_id` | uuid | ✅ | Foreign key → fields.id |
+| `station_id` | uuid | ✅ | Foreign key → pump_stations.id |
 | `started_at` | timestamptz | ❌ | When relay turned on |
 | `ended_at` | timestamptz | ✅ | When relay turned off, null if still active |
 | `duration_minutes` | float4 | ✅ | Calculated when session ends |
 | `trigger` | text | ❌ | "manual", "scheduled", "auto" |
 | `notes` | text | ✅ | Any extra info |
+
+### Foreign key behaviour
+- `field_id` updated → **Cascade**
+- `field_id` deleted → **Set NULL**
+- `station_id` updated → **Cascade**
+- `station_id` deleted → **Set NULL**
 
 ---
 
@@ -111,11 +150,18 @@ Planned future irrigations — triggers relay automatically.
 |---|---|---|---|
 | `id` | uuid | ❌ | Primary key |
 | `field_id` | uuid | ✅ | Foreign key → fields.id |
+| `station_id` | uuid | ✅ | Foreign key → pump_stations.id |
 | `scheduled_at` | timestamptz | ❌ | When to start |
 | `duration_minutes` | int4 | ❌ | How long to run |
 | `repeat` | text | ✅ | "none", "daily", "weekly" |
 | `active` | bool | ❌ | Is schedule enabled, defaults to true |
 | `notes` | text | ✅ | Any extra info |
+
+### Foreign key behaviour
+- `field_id` updated → **Cascade**
+- `field_id` deleted → **Set NULL**
+- `station_id` updated → **Cascade**
+- `station_id` deleted → **Set NULL**
 
 ---
 
@@ -137,19 +183,44 @@ Manual entry for every fertilization event. Captures both agronomic and financia
 | `invoice_ref` | text | ✅ | Invoice number or MARK reference |
 | `notes` | text | ✅ | Any extra info |
 
+### Foreign key behaviour
+- `field_id` updated → **Cascade**
+- `field_id` deleted → **Set NULL**
+
+---
+
 ## Relationships
 
-fields (1) ──── (many) sensor_readings
-fields (1) ──── (1) device_status
-fields (1) ──── (many) snapshots
-fields (1) ──── (many) irrigation_events
-fields (1) ──── (1+) irrigation_schedules
-fields (1) ──── (many) fertilization_log
+| Parent | Relationship | Child |
+|---|---|---|
+| pump_stations | one to many | fields |
+| pump_stations | one to many | sensor_readings |
+| pump_stations | one to many | device_status |
+| pump_stations | one to many | irrigation_events |
+| pump_stations | one to many | irrigation_schedules |
+| fields | one to many | sensor_readings |
+| fields | one to one | device_status |
+| fields | one to many | snapshots |
+| fields | one to many | irrigation_events |
+| fields | one to many | irrigation_schedules |
+| fields | one to many | fertilization_log |
+
+**Special:** `pump_stations.active_field_id` → `fields.id` (tracks current irrigation target)
+
+---
+
+## Key concepts
+
+- **Pump station (πομόνα)** — the physical hub: pump, power grid, ESP32, hose reel (καρούλι) and water gun. One station serves many fields.
+- **active_field_id** — set when irrigation starts, cleared to null when it stops. Tracks where the hose reel is currently pointed.
+- **Sensor readings belong to the station** — because the ESP32 is at the station, not in the field. field_id on a reading means "this station was irrigating this field when the reading was taken."
+- **One field at a time** — a station can only irrigate one field at a time. Equipment is moved manually between fields.
+
 ---
 
 ## Notes
 - Sensor readings are append-only — never edit or delete historical data
-- device_status has exactly one row per field, updated in place
+- device_status has exactly one row per pump station, updated in place
 - snapshots table is future-proofed, not yet in use
 - All timestamps are timestamptz (timezone aware)
 - Greek land unit: stremma (1 stremma = 1000m², ~0.1 hectares)
