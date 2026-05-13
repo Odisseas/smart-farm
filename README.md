@@ -1,6 +1,6 @@
 # Smart Farm
 
-IoT monitoring and control system for field irrigation.
+IoT monitoring and control system for field irrigation and Maintenance.
 
 ## Hardware
 - ESP32 (Adafruit HUZZAH32 Feather)
