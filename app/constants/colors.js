@@ -8,7 +8,9 @@ export const Colors = {
 
   // Semantic colors for sensor data
   warning: '#f77f00',
+  warningFaint: '#f77f0055',
   danger: '#e63946',
+  dangerFaint: '#e6394655',
   success: '#2d6a4f',
   offline: '#9e9e9e',
 

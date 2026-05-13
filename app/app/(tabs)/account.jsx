@@ -1,11 +1,16 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { View, Text, StyleSheet } from 'react-native';
+import { Colors } from '../../constants/colors';
 
 export default function AccountScreen() {
   return (
+
+  <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
     <View style={styles.container}>
       <Text style={styles.title}>Account</Text>
       <Text style={styles.subtitle}>Settings coming soon</Text>
     </View>
+    </SafeAreaView>
   );
 }
 

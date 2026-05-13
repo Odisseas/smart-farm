@@ -1,24 +1,26 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 
 const DUMMY_FIELDS = [
   {
     id: '1',
-    name: 'North Cotton Field',
-    crop: 'Cotton',
+    name: 'Αναδασμός',
+    crop: 'Βαμβάκι',
     seed: 'Gossypium hirsutum',
     irrigation: 'water_gun',
     area: 42,
     status: 'danger',
-    statusMessage: 'Water pressure low!',
+    statusMessage: 'Χαμηλή πίεση!',
     rented: false,
     owner: 'Odysseas',
     lastSeen: '2 min ago',
   },
   {
     id: '2',
-    name: 'Wheat Plot B',
-    crop: 'Wheat',
+    name: 'Πηγαδάκι',
+    crop: 'Σιτάρι',
     seed: 'Triticum aestivum',
     irrigation: 'drip',
     area: 28,
@@ -56,10 +58,14 @@ const IRRIGATION_LABEL = {
 };
 
 function FieldCard({ field }) {
+  const router = useRouter();
   const config = STATUS_CONFIG[field.status];
 
   return (
-    <TouchableOpacity style={styles.card}>
+    <TouchableOpacity 
+      style={styles.card}      
+      onPress={() => router.push(`/field/${field.id}`)}
+    >
       {/* Header */}
       <View style={styles.cardHeader}>
         <View style={styles.cardTitleBlock}>
@@ -104,6 +110,8 @@ export default function FieldsScreen() {
   });
 
   return (
+    
+  <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
 
       {/* Header */}
@@ -146,6 +154,7 @@ export default function FieldsScreen() {
       ))}
 
     </ScrollView>
+    </SafeAreaView>
   );
 }
 

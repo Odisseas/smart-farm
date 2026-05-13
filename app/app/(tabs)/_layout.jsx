@@ -7,7 +7,10 @@ function TabBarIcon({ name, color }) {
 
 export default function TabLayout() {
   return (
-    <Tabs screenOptions={{ tabBarActiveTintColor: '#2e7d32' }}>
+    <Tabs screenOptions={{ 
+      tabBarActiveTintColor: '#2e7d32',
+      headerShown: false,
+    }}>
       <Tabs.Screen
         name="index"
         options={{

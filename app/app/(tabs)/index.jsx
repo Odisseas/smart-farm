@@ -1,14 +1,16 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 
 // Dummy data — will come from Supabase later
 const DUMMY_FIELDS = [
   {
     id: '1',
-    name: 'North Cotton Field',
-    crop: 'Cotton',
+    name: 'Αναδασμός',
+    crop: 'Βαμβάκι',
     status: 'danger',
-    statusMessage: 'Water pressure low!',
+    statusMessage: 'Χαμηλή πίεση!',
     irrigation: true,
     power: true,
     lastSeen: '2 min ago',
@@ -23,10 +25,10 @@ const DUMMY_FIELDS = [
   },
   {
     id: '2',
-    name: 'Wheat Plot B',
-    crop: 'Wheat',
+    name: 'Πηγαδάκι',
+    crop: 'Σιτάρι',
     status: 'warning',
-    statusMessage: 'High wind speed',
+    statusMessage: 'Δυνατός Άνεμος',
     irrigation: false,
     power: true,
     lastSeen: '3 min ago',
@@ -41,10 +43,10 @@ const DUMMY_FIELDS = [
   },
   {
     id: '3',
-    name: 'South Olive Grove',
-    crop: 'Olives',
+    name: 'Λίμνη Επάνω',
+    crop: 'Ελιές',
     status: 'ok',
-    statusMessage: 'All systems normal',
+    statusMessage: 'Όλα ΟΚ!',
     irrigation: false,
     power: true,
     lastSeen: '4 min ago',
@@ -81,12 +83,12 @@ function AlertBanner({ fields }) {
   return (
     <View>
       {alerts.map(f => (
-        <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.danger }]}>
+        <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.dangerFaint }]}>
           <Text style={styles.alertText}>🚨 {f.name}: {f.statusMessage}</Text>
         </View>
       ))}
       {warnings.map(f => (
-        <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.warning }]}>
+        <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.warningFaint }]}>
           <Text style={styles.alertText}>⚠️ {f.name}: {f.statusMessage}</Text>
         </View>
       ))}
@@ -95,10 +97,14 @@ function AlertBanner({ fields }) {
 }
 
 function FieldCard({ field }) {
+  const router = useRouter();
   const config = STATUS_CONFIG[field.status];
 
   return (
-    <TouchableOpacity style={styles.card}>
+    <TouchableOpacity 
+      style={styles.card}
+      onPress={() => router.push(`/field/${field.id}`)}
+    >
       {/* Card Header */}
       <View style={styles.cardHeader}>
         <View>
@@ -155,12 +161,14 @@ export default function HomeScreen() {
   });
 
   return (
+
+  <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
 
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.greeting}>Good morning 👋</Text>
-        <Text style={styles.subtitle}>Farm overview</Text>
+        <Text style={styles.greeting}>Καλημέρα 👋</Text>
+        <Text style={styles.subtitle}>Με μια ματιά</Text>
       </View>
 
       {/* Alert Banner */}
@@ -168,7 +176,7 @@ export default function HomeScreen() {
 
       {/* Field Cards */}
       <Text style={styles.sectionTitle}>
-        Your Fields ({DUMMY_FIELDS.length})
+        Χωράφια: ({DUMMY_FIELDS.length})
       </Text>
       {sorted.map(field => (
         <FieldCard key={field.id} field={field} />
@@ -177,6 +185,7 @@ export default function HomeScreen() {
       <Text style={styles.lastUpdated}>Updates every 5 minutes</Text>
 
     </ScrollView>
+    </SafeAreaView>
   );
 }
 
@@ -209,7 +218,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   alertText: {
-    color: Colors.white,
+    color: Colors.text,
     fontWeight: '700',
     fontSize: 14,
   },
@@ -265,9 +274,8 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    backgroundColor: Colors.background,
     borderRadius: 10,
-    padding: 12,
+    // padding: 12,
     marginBottom: 12,
   },
   stat: {
