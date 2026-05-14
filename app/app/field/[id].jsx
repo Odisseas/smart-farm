@@ -1,103 +1,20 @@
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Colors } from '../../constants/colors';
-
-// Dummy data — will come from Supabase later
-const DUMMY_FIELDS = {
-  '1': {
-    id: '1',
-    name: 'North Cotton Field',
-    crop: 'Cotton',
-    seed: 'Gossypium hirsutum',
-    irrigation_type: 'water_gun',
-    area: 42,
-    owner: 'Odysseas',
-    rented: false,
-    status: 'danger',
-    statusMessage: 'Water pressure low!',
-    lastSeen: '2 min ago',
-    power: true,
-    sensors: {
-      temperature: 31,
-      humidity: 58,
-      windSpeed: 12,
-      waterPressure: 0.8,
-      soilMoisture: 38,
-      rain: false,
-      rainMm: 0,
-      atmosphericPressure: 1013,
-    },
-    irrigationHistory: [
-      { date: 'Today', start: '06:00', end: '08:30', duration: 150, trigger: 'manual' },
-      { date: 'Yesterday', start: '05:45', end: '08:15', duration: 150, trigger: 'scheduled' },
-      { date: 'May 12', start: '06:00', end: '09:00', duration: 180, trigger: 'scheduled' },
-    ],
-  },
-  '2': {
-    id: '2',
-    name: 'Wheat Plot B',
-    crop: 'Wheat',
-    seed: 'Triticum aestivum',
-    irrigation_type: 'drip',
-    area: 28,
-    owner: 'Odysseas',
-    rented: true,
-    status: 'warning',
-    statusMessage: 'High wind speed',
-    lastSeen: '3 min ago',
-    power: true,
-    sensors: {
-      temperature: 29,
-      humidity: 61,
-      windSpeed: 28,
-      waterPressure: 3.1,
-      soilMoisture: 45,
-      rain: false,
-      rainMm: 0,
-      atmosphericPressure: 1011,
-    },
-    irrigationHistory: [
-      { date: 'Today', start: '05:30', end: '07:00', duration: 90, trigger: 'scheduled' },
-      { date: 'Yesterday', start: '05:30', end: '07:00', duration: 90, trigger: 'scheduled' },
-    ],
-  },
-  '3': {
-    id: '3',
-    name: 'South Olive Grove',
-    crop: 'Olives',
-    seed: 'Koroneiki',
-    irrigation_type: 'drip',
-    area: 65,
-    owner: 'Odysseas',
-    rented: false,
-    status: 'ok',
-    statusMessage: 'All systems normal',
-    lastSeen: '4 min ago',
-    power: true,
-    sensors: {
-      temperature: 28,
-      humidity: 63,
-      windSpeed: 8,
-      waterPressure: 3.4,
-      soilMoisture: 52,
-      rain: false,
-      rainMm: 0,
-      atmosphericPressure: 1014,
-    },
-    irrigationHistory: [
-      { date: 'Yesterday', start: '04:00', end: '06:00', duration: 120, trigger: 'scheduled' },
-      { date: 'May 12', start: '04:00', end: '06:00', duration: 120, trigger: 'scheduled' },
-    ],
-  },
-};
+import { getFields, getLatestReading, getRecentReadings, getDeviceStatus, getIrrigationEvents, setRelayState, deriveFieldStatus } from '../../lib/api';
 
 const STATUS_CONFIG = {
   ok: { color: Colors.success, icon: '✅', label: 'OK' },
   warning: { color: Colors.warning, icon: '⚠️', label: 'Warning' },
   danger: { color: Colors.danger, icon: '🚨', label: 'Alert' },
   offline: { color: Colors.offline, icon: '📵', label: 'Offline' },
+};
+
+const IRRIGATION_LABEL = {
+  water_gun: '🔫 Water Gun',
+  drip: '💧 Drip',
 };
 
 function SensorCard({ title, value, unit, status }) {
@@ -115,30 +32,43 @@ function SensorCard({ title, value, unit, status }) {
         <View style={[styles.sensorDot, { backgroundColor: statusColor }]} />
       </View>
       <View style={styles.sensorValueRow}>
-        <Text style={styles.sensorValue}>{value}</Text>
+        <Text style={styles.sensorValue}>{value ?? '—'}</Text>
         {unit && <Text style={styles.sensorUnit}>{unit}</Text>}
       </View>
     </View>
   );
 }
 
-function IrrigationRow({ event }) {
+function IrrigationRow({ event, isLast }) {
   const triggerColor = {
     manual: Colors.accent,
     scheduled: Colors.primary,
     auto: Colors.highlight,
   }[event.trigger] || Colors.subtle;
 
+  const duration = event.duration_minutes
+    ? `${Math.floor(event.duration_minutes / 60)}h ${event.duration_minutes % 60}m`
+    : 'In progress';
+
+  const startTime = new Date(event.started_at).toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
   return (
-    <View style={styles.irrigationRow}>
+    <View style={[styles.irrigationRow, !isLast && styles.divider]}>
       <View>
-        <Text style={styles.irrigationDate}>{event.date}</Text>
-        <Text style={styles.irrigationTime}>{event.start} → {event.end}</Text>
+        <Text style={styles.irrigationDate}>{startTime}</Text>
+        {event.ended_at && (
+          <Text style={styles.irrigationTime}>
+            Until {new Date(event.ended_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </Text>
+        )}
       </View>
       <View style={styles.irrigationRight}>
-        <Text style={styles.irrigationDuration}>
-          {Math.floor(event.duration / 60)}h {event.duration % 60}m
-        </Text>
+        <Text style={styles.irrigationDuration}>{duration}</Text>
         <View style={[styles.triggerPill, { backgroundColor: triggerColor }]}>
           <Text style={styles.triggerPillText}>{event.trigger}</Text>
         </View>
@@ -150,186 +80,275 @@ function IrrigationRow({ event }) {
 export default function FieldDetailScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
-  const field = DUMMY_FIELDS[id];
+
+  const [field, setField] = useState(null);
+  const [reading, setReading] = useState(null);
+  const [deviceStatus, setDeviceStatus] = useState(null);
+  const [irrigationEvents, setIrrigationEvents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [irrigating, setIrrigating] = useState(false);
+
+  async function loadData() {
+    const fields = await getFields();
+    const found = fields.find(f => f.id === id);
+    if (!found) { setLoading(false); return; }
+
+    setField(found);
+
+    const stationId = found.pump_stations?.id;
+    if (stationId) {
+      const [latestReading, status, events] = await Promise.all([
+        getLatestReading(stationId),
+        getDeviceStatus(stationId),
+        getIrrigationEvents(id),
+      ]);
+
+      setReading(latestReading);
+      setDeviceStatus(status);
+      setIrrigating(status?.relay_state ?? false);
+      setIrrigationEvents(events);
+    }
+
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    loadData();
+  }, [id]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadData();
+    setRefreshing(false);
+  }, [id]);
+
+  function handleRelayToggle(value) {
+    if (value) {
+      // Starting irrigation — ask which field the hose is pointed at
+      Alert.alert(
+        'Start Irrigation?',
+        `Confirm the hose reel is pointed at "${field.name}" before starting.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Start',
+            onPress: async () => {
+              const success = await setRelayState(field.pump_stations.id, field.id, true);
+              if (success) setIrrigating(true);
+              else Alert.alert('Error', 'Could not start irrigation');
+            },
+          },
+        ]
+      );
+    } else {
+      Alert.alert(
+        'Stop Irrigation?',
+        `This will stop irrigation on "${field.name}".`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Stop',
+            style: 'destructive',
+            onPress: async () => {
+              const success = await setRelayState(field.pump_stations.id, field.id, false);
+              if (success) setIrrigating(false);
+              else Alert.alert('Error', 'Could not stop irrigation');
+            },
+          },
+        ]
+      );
+    }
+  }
+
+  if (loading) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>Loading field data...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (!field) {
     return (
-      <View style={styles.notFound}>
-        <Text style={styles.notFoundText}>Field not found</Text>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Text style={styles.backLink}>← Go back</Text>
-        </TouchableOpacity>
-      </View>
+      <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>Field not found</Text>
+          <TouchableOpacity onPress={() => router.back()}>
+            <Text style={styles.backLink}>← Go back</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
     );
   }
 
-  const config = STATUS_CONFIG[field.status];
-
-  function handleRelayToggle(value) {
-    const action = value ? 'start' : 'stop';
-    Alert.alert(
-      value ? 'Start Irrigation?' : 'Stop Irrigation?',
-      value
-        ? `This will start irrigation on ${field.name}.`
-        : `This will stop irrigation on ${field.name}.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: value ? 'Start' : 'Stop',
-          style: value ? 'default' : 'destructive',
-          onPress: () => setIrrigating(value),
-        },
-      ]
-    );
-  }
+  const { status, statusMessage } = deriveFieldStatus(reading);
+  const config = STATUS_CONFIG[status];
 
   return (
-
-  <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>← Back</Text>
-        </TouchableOpacity>
-        <View style={[styles.statusBadge, { backgroundColor: config.color }]}>
-          <Text style={styles.statusBadgeText}>{config.icon} {config.label}</Text>
-        </View>
-      </View>
-
-      <Text style={styles.fieldName}>{field.name}</Text>
-      <Text style={styles.cropType}>{field.crop} · {field.seed}</Text>
-
-      {/* Status Message */}
-      {field.status !== 'ok' && (
-        <View style={[styles.alertBanner, { backgroundColor: config.color }]}>
-          <Text style={styles.alertText}>{field.statusMessage}</Text>
-        </View>
-      )}
-
-      {/* Relay Control */}
-      <View style={styles.relayCard}>
-        <View>
-          <Text style={styles.relayTitle}>Irrigation Control</Text>
-          <Text style={styles.relaySubtitle}>
-            {irrigating ? '💧 Currently irrigating' : '⏸ Irrigation stopped'}
-          </Text>
-        </View>
-        <Switch
-          value={irrigating}
-          onValueChange={handleRelayToggle}
-          trackColor={{ false: Colors.offline, true: Colors.primary }}
-          thumbColor={Colors.white}
-        />
-      </View>
-
-      {/* Power Status */}
-      <View style={[styles.powerBanner, {
-        backgroundColor: field.power ? Colors.success : Colors.danger
-      }]}>
-        <Text style={styles.powerText}>
-          ⚡ Grid Power: {field.power ? 'Online' : 'OFFLINE'}
-        </Text>
-        <Text style={styles.powerText}>🕐 Last seen: {field.lastSeen}</Text>
-      </View>
-
-      {/* Sensor Readings */}
-      <Text style={styles.sectionTitle}>Live Sensor Readings</Text>
-      <View style={styles.sensorGrid}>
-        <SensorCard
-          title="Temperature"
-          value={field.sensors.temperature}
-          unit="°C"
-          status="ok"
-        />
-        <SensorCard
-          title="Humidity"
-          value={field.sensors.humidity}
-          unit="%"
-          status="ok"
-        />
-        <SensorCard
-          title="Wind Speed"
-          value={field.sensors.windSpeed}
-          unit="km/h"
-          status={field.sensors.windSpeed > 25 ? 'warning' : 'ok'}
-        />
-        <SensorCard
-          title="Water Pressure"
-          value={field.sensors.waterPressure}
-          unit="bar"
-          status={field.sensors.waterPressure < 1.5 ? 'danger' : 'ok'}
-        />
-        <SensorCard
-          title="Soil Moisture"
-          value={field.sensors.soilMoisture}
-          unit="%"
-          status={field.sensors.soilMoisture < 40 ? 'warning' : 'ok'}
-        />
-        <SensorCard
-          title="Rain"
-          value={field.sensors.rain ? `${field.sensors.rainMm}mm` : 'None'}
-          status={field.sensors.rain ? 'warning' : 'ok'}
-        />
-        <SensorCard
-          title="Atm. Pressure"
-          value={field.sensors.atmosphericPressure}
-          unit="hPa"
-          status="ok"
-        />
-      </View>
-
-      {/* Irrigation History */}
-      <Text style={styles.sectionTitle}>Irrigation History</Text>
-      <View style={styles.historyCard}>
-        {field.irrigationHistory.map((event, index) => (
-          <View key={index}>
-            <IrrigationRow event={event} />
-            {index < field.irrigationHistory.length - 1 && (
-              <View style={styles.divider} />
-            )}
+    <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        }
+      >
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+            <Text style={styles.backButtonText}>← Back</Text>
+          </TouchableOpacity>
+          <View style={[styles.statusBadge, { backgroundColor: config.color }]}>
+            <Text style={styles.statusBadgeText}>{config.icon} {config.label}</Text>
           </View>
-        ))}
-      </View>
+        </View>
 
-      {/* Field Info */}
-      <Text style={styles.sectionTitle}>Field Information</Text>
-      <View style={styles.infoCard}>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Area</Text>
-          <Text style={styles.infoValue}>{field.area} στρ.</Text>
+        <Text style={styles.fieldName}>{field.name}</Text>
+        <Text style={styles.cropType}>{field.crop_type} · {field.seed_variety}</Text>
+
+        {/* Status Message */}
+        {status !== 'ok' && (
+          <View style={[styles.alertBanner, { backgroundColor: config.color }]}>
+            <Text style={styles.alertText}>{statusMessage}</Text>
+          </View>
+        )}
+
+        {/* Relay Control */}
+        <View style={styles.relayCard}>
+          <View>
+            <Text style={styles.relayTitle}>Irrigation Control</Text>
+            <Text style={styles.relaySubtitle}>
+              {irrigating ? '💧 Currently irrigating' : '⏸ Irrigation stopped'}
+            </Text>
+          </View>
+          <Switch
+            value={irrigating}
+            onValueChange={handleRelayToggle}
+            trackColor={{ false: Colors.offline, true: Colors.primary }}
+            thumbColor={Colors.white}
+          />
         </View>
-        <View style={styles.divider} />
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Owner</Text>
-          <Text style={styles.infoValue}>{field.owner}</Text>
-        </View>
-        <View style={styles.divider} />
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Rented</Text>
-          <Text style={styles.infoValue}>{field.rented ? 'Yes' : 'No'}</Text>
-        </View>
-        <View style={styles.divider} />
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Irrigation</Text>
-          <Text style={styles.infoValue}>
-            {field.irrigation_type === 'water_gun' ? '🔫 Water Gun' : '💧 Drip'}
+
+        {/* Power Status */}
+        <View style={[styles.powerBanner, {
+          backgroundColor: reading?.power_status ? Colors.success : Colors.danger
+        }]}>
+          <Text style={styles.powerText}>
+            ⚡ Grid: {reading?.power_status ? 'Online' : 'OFFLINE'}
+          </Text>
+          <Text style={styles.powerText}>
+            📡 Station: {field.pump_stations?.name ?? 'Unknown'}
           </Text>
         </View>
-      </View>
 
-      {/* Action Buttons */}
-      <Text style={styles.sectionTitle}>Actions</Text>
-      <TouchableOpacity style={styles.actionButton}>
-        <Text style={styles.actionButtonText}>✏️ Edit Field Details</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={[styles.actionButton, { backgroundColor: Colors.accent }]}>
-        <Text style={styles.actionButtonText}>📋 Fertilization Log</Text>
-      </TouchableOpacity>
+        {/* Sensor Readings */}
+        <Text style={styles.sectionTitle}>Live Sensor Readings</Text>
+        <View style={styles.sensorGrid}>
+          <SensorCard
+            title="Temperature"
+            value={reading?.temperature_c}
+            unit="°C"
+            status={reading ? 'ok' : 'offline'}
+          />
+          <SensorCard
+            title="Humidity"
+            value={reading?.humidity_pct}
+            unit="%"
+            status={reading ? 'ok' : 'offline'}
+          />
+          <SensorCard
+            title="Wind Speed"
+            value={reading?.wind_speed_kmh}
+            unit="km/h"
+            status={reading?.wind_speed_kmh > 25 ? 'warning' : 'ok'}
+          />
+          <SensorCard
+            title="Water Pressure"
+            value={reading?.water_pressure_bar}
+            unit="bar"
+            status={
+              !reading ? 'offline' :
+              reading.water_pressure_bar < 1.5 ? 'danger' : 'ok'
+            }
+          />
+          <SensorCard
+            title="Soil Moisture"
+            value={reading?.soil_moisture_pct}
+            unit="%"
+            status={
+              !reading ? 'offline' :
+              reading.soil_moisture_pct < 30 ? 'warning' : 'ok'
+            }
+          />
+          <SensorCard
+            title="Rain"
+            value={reading?.rain_detected ? `${reading.rain_mm}mm` : 'None'}
+            status={reading?.rain_detected ? 'warning' : 'ok'}
+          />
+          <SensorCard
+            title="Atm. Pressure"
+            value={reading?.pressure_hpa}
+            unit="hPa"
+            status={reading ? 'ok' : 'offline'}
+          />
+        </View>
 
-    </ScrollView>
+        {/* Irrigation History */}
+        <Text style={styles.sectionTitle}>Irrigation History</Text>
+        <View style={styles.historyCard}>
+          {irrigationEvents.length === 0 ? (
+            <Text style={styles.emptyText}>No irrigation events recorded yet</Text>
+          ) : (
+            irrigationEvents.map((event, index) => (
+              <IrrigationRow
+                key={event.id}
+                event={event}
+                isLast={index === irrigationEvents.length - 1}
+              />
+            ))
+          )}
+        </View>
+
+        {/* Field Info */}
+        <Text style={styles.sectionTitle}>Field Information</Text>
+        <View style={styles.infoCard}>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Area</Text>
+            <Text style={styles.infoValue}>{field.area_stremma ?? '—'} στρ.</Text>
+          </View>
+          <View style={[styles.infoRow, styles.divider]}>
+            <Text style={styles.infoLabel}>Owner</Text>
+            <Text style={styles.infoValue}>{field.owner ?? '—'}</Text>
+          </View>
+          <View style={[styles.infoRow, styles.divider]}>
+            <Text style={styles.infoLabel}>Rented</Text>
+            <Text style={styles.infoValue}>{field.rented ? 'Yes' : 'No'}</Text>
+          </View>
+          <View style={[styles.infoRow, styles.divider]}>
+            <Text style={styles.infoLabel}>Irrigation</Text>
+            <Text style={styles.infoValue}>
+              {IRRIGATION_LABEL[field.irrigation_type] ?? field.irrigation_type ?? '—'}
+            </Text>
+          </View>
+          <View style={[styles.infoRow, styles.divider]}>
+            <Text style={styles.infoLabel}>Station</Text>
+            <Text style={styles.infoValue}>{field.pump_stations?.name ?? '—'}</Text>
+          </View>
+        </View>
+
+        {/* Action Buttons */}
+        <Text style={styles.sectionTitle}>Actions</Text>
+        <TouchableOpacity style={styles.actionButton}>
+          <Text style={styles.actionButtonText}>✏️ Edit Field Details</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.actionButton, { backgroundColor: Colors.accent }]}>
+          <Text style={styles.actionButtonText}>📋 Fertilization Log</Text>
+        </TouchableOpacity>
+
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -343,19 +362,19 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 48,
   },
-  notFound: {
+  loadingContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  notFoundText: {
-    fontSize: 18,
-    color: Colors.text,
-    marginBottom: 12,
+  loadingText: {
+    fontSize: 16,
+    color: Colors.subtle,
   },
   backLink: {
     color: Colors.primary,
     fontSize: 16,
+    marginTop: 12,
   },
   header: {
     flexDirection: 'row',
@@ -503,6 +522,12 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
+  emptyText: {
+    fontSize: 14,
+    color: Colors.subtle,
+    textAlign: 'center',
+    paddingVertical: 8,
+  },
   irrigationRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -539,8 +564,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   divider: {
-    height: 1,
-    backgroundColor: Colors.background,
+    borderTopWidth: 1,
+    borderTopColor: Colors.background,
   },
   infoCard: {
     backgroundColor: Colors.white,

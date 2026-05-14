@@ -1,49 +1,9 @@
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
-
-const DUMMY_FIELDS = [
-  {
-    id: '1',
-    name: 'Αναδασμός',
-    crop: 'Βαμβάκι',
-    seed: 'Gossypium hirsutum',
-    irrigation: 'water_gun',
-    area: 42,
-    status: 'danger',
-    statusMessage: 'Χαμηλή πίεση!',
-    rented: false,
-    owner: 'Odysseas',
-    lastSeen: '2 min ago',
-  },
-  {
-    id: '2',
-    name: 'Πηγαδάκι',
-    crop: 'Σιτάρι',
-    seed: 'Triticum aestivum',
-    irrigation: 'drip',
-    area: 28,
-    status: 'warning',
-    statusMessage: 'High wind speed',
-    rented: true,
-    owner: 'Odysseas',
-    lastSeen: '3 min ago',
-  },
-  {
-    id: '3',
-    name: 'South Olive Grove',
-    crop: 'Olives',
-    seed: 'Koroneiki',
-    irrigation: 'drip',
-    area: 65,
-    status: 'ok',
-    statusMessage: 'All systems normal',
-    rented: false,
-    owner: 'Odysseas',
-    lastSeen: '4 min ago',
-  },
-];
+import { getFields, getLatestReading, deriveFieldStatus } from '../../lib/api';
 
 const STATUS_CONFIG = {
   ok: { color: Colors.success, icon: '✅' },
@@ -57,34 +17,34 @@ const IRRIGATION_LABEL = {
   drip: '💧 Drip',
 };
 
-function FieldCard({ field }) {
-  const router = useRouter();
+function FieldCard({ field, onPress }) {
   const config = STATUS_CONFIG[field.status];
 
   return (
-    <TouchableOpacity 
-      style={styles.card}      
-      onPress={() => router.push(`/field/${field.id}`)}
-    >
-      {/* Header */}
+    <TouchableOpacity style={styles.card} onPress={onPress}>
       <View style={styles.cardHeader}>
         <View style={styles.cardTitleBlock}>
           <Text style={styles.fieldName}>{field.name}</Text>
-          <Text style={styles.cropType}>{field.crop} · {field.seed}</Text>
+          <Text style={styles.cropType}>
+            {field.crop_type} · {field.seed_variety}
+          </Text>
         </View>
         <Text style={styles.statusIcon}>{config.icon}</Text>
       </View>
 
-      {/* Info Row */}
       <View style={styles.infoRow}>
-        <View style={styles.infoPill}>
-          <Text style={styles.infoPillText}>
-            {IRRIGATION_LABEL[field.irrigation]}
-          </Text>
-        </View>
-        <View style={styles.infoPill}>
-          <Text style={styles.infoPillText}>📐 {field.area} στρ.</Text>
-        </View>
+        {field.irrigation_type && (
+          <View style={styles.infoPill}>
+            <Text style={styles.infoPillText}>
+              {IRRIGATION_LABEL[field.irrigation_type] ?? field.irrigation_type}
+            </Text>
+          </View>
+        )}
+        {field.area_stremma && (
+          <View style={styles.infoPill}>
+            <Text style={styles.infoPillText}>📐 {field.area_stremma} στρ.</Text>
+          </View>
+        )}
         <View style={styles.infoPill}>
           <Text style={styles.infoPillText}>
             {field.rented ? '🤝 Rented' : '🏠 Owned'}
@@ -92,7 +52,6 @@ function FieldCard({ field }) {
         </View>
       </View>
 
-      {/* Footer */}
       <View style={styles.cardFooter}>
         <Text style={[styles.statusMessage, { color: config.color }]}>
           {field.statusMessage}
@@ -104,56 +63,110 @@ function FieldCard({ field }) {
 }
 
 export default function FieldsScreen() {
-  const sorted = [...DUMMY_FIELDS].sort((a, b) => {
-    const order = { danger: 0, offline: 1, warning: 2, ok: 3 };
-    return order[a.status] - order[b.status];
-  });
+  const router = useRouter();
+  const [fields, setFields] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  async function loadData() {
+    const rawFields = await getFields();
+
+    const enriched = await Promise.all(
+      rawFields.map(async (field) => {
+        const stationId = field.pump_stations?.id;
+        const reading = stationId ? await getLatestReading(stationId) : null;
+        const { status, statusMessage } = deriveFieldStatus(reading);
+
+        const lastSeen = reading
+          ? new Date(reading.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : 'Never';
+
+        return { ...field, reading, status, statusMessage, lastSeen };
+      })
+    );
+
+    const sorted = enriched.sort((a, b) => {
+      const order = { danger: 0, offline: 1, warning: 2, ok: 3 };
+      return order[a.status] - order[b.status];
+    });
+
+    setFields(sorted);
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadData();
+    setRefreshing(false);
+  }, []);
+
+  if (loading) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>Loading your fields...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
-    
-  <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title}>Your Fields</Text>
-        <TouchableOpacity style={styles.addButton}>
-          <Text style={styles.addButtonText}>+ Add Field</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Summary */}
-      <View style={styles.summaryRow}>
-        <View style={styles.summaryItem}>
-          <Text style={styles.summaryValue}>{DUMMY_FIELDS.length}</Text>
-          <Text style={styles.summaryLabel}>Total</Text>
+    <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        }
+      >
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={styles.title}>Your Fields</Text>
+          <TouchableOpacity style={styles.addButton}>
+            <Text style={styles.addButtonText}>+ Add Field</Text>
+          </TouchableOpacity>
         </View>
-        <View style={styles.summaryItem}>
-          <Text style={[styles.summaryValue, { color: Colors.danger }]}>
-            {DUMMY_FIELDS.filter(f => f.status === 'danger').length}
-          </Text>
-          <Text style={styles.summaryLabel}>Alerts</Text>
-        </View>
-        <View style={styles.summaryItem}>
-          <Text style={[styles.summaryValue, { color: Colors.warning }]}>
-            {DUMMY_FIELDS.filter(f => f.status === 'warning').length}
-          </Text>
-          <Text style={styles.summaryLabel}>Warnings</Text>
-        </View>
-        <View style={styles.summaryItem}>
-          <Text style={[styles.summaryValue, { color: Colors.success }]}>
-            {DUMMY_FIELDS.filter(f => f.status === 'ok').length}
-          </Text>
-          <Text style={styles.summaryLabel}>OK</Text>
-        </View>
-      </View>
 
-      {/* Field Cards */}
-      {sorted.map(field => (
-        <FieldCard key={field.id} field={field} />
-      ))}
+        {/* Summary */}
+        <View style={styles.summaryRow}>
+          <View style={styles.summaryItem}>
+            <Text style={styles.summaryValue}>{fields.length}</Text>
+            <Text style={styles.summaryLabel}>Total</Text>
+          </View>
+          <View style={styles.summaryItem}>
+            <Text style={[styles.summaryValue, { color: Colors.danger }]}>
+              {fields.filter(f => f.status === 'danger').length}
+            </Text>
+            <Text style={styles.summaryLabel}>Alerts</Text>
+          </View>
+          <View style={styles.summaryItem}>
+            <Text style={[styles.summaryValue, { color: Colors.warning }]}>
+              {fields.filter(f => f.status === 'warning').length}
+            </Text>
+            <Text style={styles.summaryLabel}>Warnings</Text>
+          </View>
+          <View style={styles.summaryItem}>
+            <Text style={[styles.summaryValue, { color: Colors.success }]}>
+              {fields.filter(f => f.status === 'ok').length}
+            </Text>
+            <Text style={styles.summaryLabel}>OK</Text>
+          </View>
+        </View>
 
-    </ScrollView>
+        {/* Field Cards */}
+        {fields.map(field => (
+          <FieldCard
+            key={field.id}
+            field={field}
+            onPress={() => router.push(`/field/${field.id}`)}
+          />
+        ))}
+
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -166,6 +179,15 @@ const styles = StyleSheet.create({
   content: {
     padding: 16,
     paddingBottom: 32,
+  },
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingText: {
+    fontSize: 16,
+    color: Colors.subtle,
   },
   header: {
     flexDirection: 'row',
