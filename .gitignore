@@ -145,3 +145,6 @@ vite.config.ts.timestamp-*
 
 #LOCAL DEV FILES
 *.code-workspace
+
+simulator/node_modules
+simulator/.env

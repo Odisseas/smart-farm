@@ -1,0 +1,14 @@
+{
+  "name": "smart-farm-simulator",
+  "version": "1.0.0",
+  "description": "Simulates ESP32 sensor readings for development",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "fast": "INTERVAL_MS=10000 node index.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.0.0",
+    "dotenv": "^17.4.2"
+  }
+}
