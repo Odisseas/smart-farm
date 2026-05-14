@@ -1,15 +1,29 @@
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, RefreshControl, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, useEffect, useCallback } from 'react';
+import { Icons } from '../../constants/icons';
 import { Colors } from '../../constants/colors';
 import { getFields, getLatestReading, getRecentReadings, getDeviceStatus, getIrrigationEvents, setRelayState, deriveFieldStatus } from '../../lib/api';
 
+function TabIcon({ icon, size }) {
+  return (
+    <Image
+      source={icon}
+      style={{
+        width: size ?? 24,
+        height: size ?? 24
+      }}
+      resizeMode="contain"
+    />
+  );
+}
+
 const STATUS_CONFIG = {
-  ok: { color: Colors.success, icon: '✅', label: 'OK' },
+  ok: { color: Colors.success, icon: <TabIcon icon={Icons.ok} size='20' />, label: 'OK' },
   warning: { color: Colors.warning, icon: '⚠️', label: 'Warning' },
   danger: { color: Colors.danger, icon: '🚨', label: 'Alert' },
-  offline: { color: Colors.offline, icon: '📵', label: 'Offline' },
+  offline: { color: Colors.offline, icon: <TabIcon icon={Icons.danger} size='20' />, label: 'Offline' },
 };
 
 const IRRIGATION_LABEL = {
@@ -199,15 +213,24 @@ export default function FieldDetailScreen() {
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Text style={styles.backButtonText}>← Back</Text>
+            <TabIcon icon={Icons.back}/>
+            <Text style={styles.backButtonText}> Πίσω</Text>
           </TouchableOpacity>
-          <View style={[styles.statusBadge, { backgroundColor: config.color }]}>
-            <Text style={styles.statusBadgeText}>{config.icon} {config.label}</Text>
-          </View>
         </View>
 
-        <Text style={styles.fieldName}>{field.name}</Text>
-        <Text style={styles.cropType}>{field.crop_type} · {field.seed_variety}</Text>
+        <View style={styles.fieldNameHeader}>
+          <View>
+            <Text style={styles.fieldName}>{field.name}</Text>
+            <Text style={styles.cropType}>{field.crop_type} · {field.seed_variety}</Text>
+          </View>
+          
+          <View style={[styles.statusBadge]}>
+            <Text style={styles.statusBadgeText}>
+              {config.icon}
+              {/* {config.label} */}
+            </Text>
+          </View>
+          </View>
 
         {/* Status Message */}
         {status !== 'ok' && (
@@ -219,9 +242,9 @@ export default function FieldDetailScreen() {
         {/* Relay Control */}
         <View style={styles.relayCard}>
           <View>
-            <Text style={styles.relayTitle}>Irrigation Control</Text>
+            <Text style={styles.relayTitle}>Ρυθμίσεις Ποτίσματος</Text>
             <Text style={styles.relaySubtitle}>
-              {irrigating ? '💧 Currently irrigating' : '⏸ Irrigation stopped'}
+              {irrigating ? 'Ποτίζει!' : '⏸ Σταματημένο'}
             </Text>
           </View>
           <Switch
@@ -245,28 +268,28 @@ export default function FieldDetailScreen() {
         </View>
 
         {/* Sensor Readings */}
-        <Text style={styles.sectionTitle}>Live Sensor Readings</Text>
+        <Text style={styles.sectionTitle}>Live Ενδείξεις</Text>
         <View style={styles.sensorGrid}>
           <SensorCard
-            title="Temperature"
+            title="Θερμοκρασία"
             value={reading?.temperature_c}
             unit="°C"
             status={reading ? 'ok' : 'offline'}
           />
           <SensorCard
-            title="Humidity"
+            title="Υγρασία"
             value={reading?.humidity_pct}
             unit="%"
             status={reading ? 'ok' : 'offline'}
           />
           <SensorCard
-            title="Wind Speed"
+            title="Αέρας"
             value={reading?.wind_speed_kmh}
             unit="km/h"
             status={reading?.wind_speed_kmh > 25 ? 'warning' : 'ok'}
           />
           <SensorCard
-            title="Water Pressure"
+            title="Πίεση Πομόνα"
             value={reading?.water_pressure_bar}
             unit="bar"
             status={
@@ -275,7 +298,7 @@ export default function FieldDetailScreen() {
             }
           />
           <SensorCard
-            title="Soil Moisture"
+            title="Υγρασία Εδάφους"
             value={reading?.soil_moisture_pct}
             unit="%"
             status={
@@ -284,12 +307,12 @@ export default function FieldDetailScreen() {
             }
           />
           <SensorCard
-            title="Rain"
-            value={reading?.rain_detected ? `${reading.rain_mm}mm` : 'None'}
+            title="Βροχή"
+            value={reading?.rain_detected ? `${reading.rain_mm}mm` : '-'}
             status={reading?.rain_detected ? 'warning' : 'ok'}
           />
           <SensorCard
-            title="Atm. Pressure"
+            title="Ατμ. Πίεση"
             value={reading?.pressure_hpa}
             unit="hPa"
             status={reading ? 'ok' : 'offline'}
@@ -313,39 +336,53 @@ export default function FieldDetailScreen() {
         </View>
 
         {/* Field Info */}
-        <Text style={styles.sectionTitle}>Field Information</Text>
+        <Text style={styles.sectionTitle}>Πληροφορίες Χωραφιού</Text>
         <View style={styles.infoCard}>
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Area</Text>
+            <Text style={styles.infoLabel}>Μέγεθος</Text>
             <Text style={styles.infoValue}>{field.area_stremma ?? '—'} στρ.</Text>
           </View>
           <View style={[styles.infoRow, styles.divider]}>
-            <Text style={styles.infoLabel}>Owner</Text>
+            <Text style={styles.infoLabel}>Ιδιοκτήτης</Text>
             <Text style={styles.infoValue}>{field.owner ?? '—'}</Text>
           </View>
           <View style={[styles.infoRow, styles.divider]}>
-            <Text style={styles.infoLabel}>Rented</Text>
+            <Text style={styles.infoLabel}>Ενοικίαση</Text>
             <Text style={styles.infoValue}>{field.rented ? 'Yes' : 'No'}</Text>
           </View>
           <View style={[styles.infoRow, styles.divider]}>
-            <Text style={styles.infoLabel}>Irrigation</Text>
+            <Text style={styles.infoLabel}>Πότισμα</Text>
             <Text style={styles.infoValue}>
               {IRRIGATION_LABEL[field.irrigation_type] ?? field.irrigation_type ?? '—'}
             </Text>
           </View>
           <View style={[styles.infoRow, styles.divider]}>
-            <Text style={styles.infoLabel}>Station</Text>
+            <Text style={styles.infoLabel}>Πομόνα</Text>
             <Text style={styles.infoValue}>{field.pump_stations?.name ?? '—'}</Text>
+          </View>
+          <View style={[styles.infoRow, styles.divider]}>
+            <Text style={styles.infoLabel}>Καλλιέργεια</Text>
+            <Text style={styles.infoValue}>{field.crop_type ?? '—'}</Text>
+          </View>
+          <View style={[styles.infoRow, styles.divider]}>
+            <Text style={styles.infoLabel}>Σπόρος</Text>
+            <Text style={styles.infoValue}>{field.seed_variety ?? '—'}</Text>
+          </View>
+          <View style={[styles.infoRow, styles.divider]}>
+            <Text style={styles.infoLabel}>Σχόλια</Text>
+            <Text style={styles.infoValue}>{field.notes ?? '—'}</Text>
           </View>
         </View>
 
         {/* Action Buttons */}
-        <Text style={styles.sectionTitle}>Actions</Text>
+        <Text style={styles.sectionTitle}>Ενέργειες</Text>
         <TouchableOpacity style={styles.actionButton}>
-          <Text style={styles.actionButtonText}>✏️ Edit Field Details</Text>
+          <TabIcon icon={Icons.field} size='20' />
+          <Text style={styles.actionButtonText}>Λεπτομέρειες χωραφιού</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.actionButton, { backgroundColor: Colors.accent }]}>
-          <Text style={styles.actionButtonText}>📋 Fertilization Log</Text>
+          <TabIcon icon={Icons.calendar} size='20' />
+          <Text style={styles.actionButtonText}>Ημερολόγιο Λίπανσης</Text>
         </TouchableOpacity>
 
       </ScrollView>
@@ -384,6 +421,8 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   backButton: {
+    flex: 1,
+    flexDirection: "row",
     padding: 4,
   },
   backButtonText: {
@@ -392,6 +431,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   statusBadge: {
+    marginTop: 8,
     borderRadius: 20,
     paddingHorizontal: 12,
     paddingVertical: 4,
@@ -401,11 +441,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  fieldName: {
+  fieldNameHeader: {
+    flex: 1,
+    gap: 10,
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    flexDirection: 'row',
     fontSize: 26,
     fontWeight: 'bold',
     color: Colors.text,
     marginBottom: 4,
+  },
+  fieldName: {
+    fontSize: 26,
+    fontWeight: 'bold',
+    color: Colors.text,
   },
   cropType: {
     fontSize: 14,
@@ -594,6 +644,10 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   actionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 10,
+    justifyContent: 'center',
     backgroundColor: Colors.primary,
     borderRadius: 12,
     padding: 16,

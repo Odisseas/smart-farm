@@ -32,7 +32,7 @@ export async function getLatestReading(stationId) {
     .eq('station_id', stationId)
     .order('recorded_at', { ascending: false })
     .limit(1)
-    .single();
+    .maybeSingle();
 
   if (error) {
     console.log('getLatestReading error:', JSON.stringify(error));

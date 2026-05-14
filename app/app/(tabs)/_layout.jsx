@@ -1,35 +1,48 @@
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Tabs } from 'expo-router';
+import { Image } from 'react-native';
+import { Icons } from '../../constants/icons';
+import { Colors } from '../../constants/colors';
 
-function TabBarIcon({ name, color }) {
-  return <FontAwesome size={26} style={{ marginBottom: -3 }} name={name} color={color} />;
+export function TabIcon({ icon, color }) {
+  return (
+    <Image
+      source={icon}
+      style={{
+        width: 24,
+        height: 24,
+        tintColor: color,
+      }}
+      resizeMode="contain"
+    />
+  );
 }
 
 export default function TabLayout() {
   return (
-    <Tabs screenOptions={{ 
-      tabBarActiveTintColor: '#2e7d32',
+    <Tabs screenOptions={{
+      tabBarActiveTintColor: Colors.primary,
+      tabBarInactiveTintColor: Colors.subtle,
       headerShown: false,
     }}>
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
-          tabBarIcon: ({ color }) => <TabBarIcon name="home" color={color} />,
+          title: 'Αρχική',
+          tabBarIcon: ({ color }) => <TabIcon icon={Icons.home} color={color} />,
         }}
       />
       <Tabs.Screen
         name="fields"
         options={{
-          title: 'Fields',
-          tabBarIcon: ({ color }) => <TabBarIcon name="leaf" color={color} />,
+          title: 'Χωράφια',
+          tabBarIcon: ({ color }) => <TabIcon icon={Icons.fields} color={color} />,
         }}
       />
       <Tabs.Screen
         name="account"
         options={{
-          title: 'Account',
-          tabBarIcon: ({ color }) => <TabBarIcon name="user" color={color} />,
+          title: 'Λογαριασμός',
+          tabBarIcon: ({ color }) => <TabIcon icon={Icons.account} color={color} />,
         }}
       />
     </Tabs>

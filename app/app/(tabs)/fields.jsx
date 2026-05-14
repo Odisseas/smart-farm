@@ -1,20 +1,35 @@
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
+import { Icons } from '../../constants/icons';
 import { Colors } from '../../constants/colors';
 import { getFields, getLatestReading, deriveFieldStatus } from '../../lib/api';
 
+function TabIcon({ icon, size }) {
+  return (
+    <Image
+      source={icon}
+      style={{
+        width: size ?? 24,
+        height: size ?? 24
+      }}
+      resizeMode="contain"
+    />
+  );
+}
+
 const STATUS_CONFIG = {
-  ok: { color: Colors.success, icon: '✅' },
-  warning: { color: Colors.warning, icon: '⚠️' },
+  ok: { color: Colors.success, icon: <TabIcon icon={Icons.ok} size='20' /> },
+  warning: { color: Colors.warning, icon: <TabIcon icon={Icons.warning} size='20' /> },
   danger: { color: Colors.danger, icon: '🚨' },
-  offline: { color: Colors.offline, icon: '📵' },
+  offline: { color: Colors.offline, icon: <TabIcon icon={Icons.danger} size='20' /> },
 };
 
 const IRRIGATION_LABEL = {
-  water_gun: '🔫 Water Gun',
-  drip: '💧 Drip',
+  water_gun: '🔫 Πύραυλος',
+  arti_rain: 'Πολυμπέκ',
+  drip: '💧 Σταγονίδια',
 };
 
 function FieldCard({ field, onPress }) {
@@ -125,7 +140,7 @@ export default function FieldsScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Your Fields</Text>
+          <Text style={styles.title}>Χωράφια</Text>
           <TouchableOpacity style={styles.addButton}>
             <Text style={styles.addButtonText}>+ Add Field</Text>
           </TouchableOpacity>
@@ -135,19 +150,19 @@ export default function FieldsScreen() {
         <View style={styles.summaryRow}>
           <View style={styles.summaryItem}>
             <Text style={styles.summaryValue}>{fields.length}</Text>
-            <Text style={styles.summaryLabel}>Total</Text>
+            <Text style={styles.summaryLabel}>Σύνολο</Text>
           </View>
           <View style={styles.summaryItem}>
             <Text style={[styles.summaryValue, { color: Colors.danger }]}>
               {fields.filter(f => f.status === 'danger').length}
             </Text>
-            <Text style={styles.summaryLabel}>Alerts</Text>
+            <Text style={styles.summaryLabel}>Προβλήματα</Text>
           </View>
           <View style={styles.summaryItem}>
             <Text style={[styles.summaryValue, { color: Colors.warning }]}>
               {fields.filter(f => f.status === 'warning').length}
             </Text>
-            <Text style={styles.summaryLabel}>Warnings</Text>
+            <Text style={styles.summaryLabel}>Ειδοποιήσεις</Text>
           </View>
           <View style={styles.summaryItem}>
             <Text style={[styles.summaryValue, { color: Colors.success }]}>

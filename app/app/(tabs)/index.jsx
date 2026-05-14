@@ -1,15 +1,41 @@
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'expo-router';
+import { Icons } from '../../constants/icons';
 import { Colors } from '../../constants/colors';
 import { getFields, getLatestReading, deriveFieldStatus } from '../../lib/api';
+import { useAuth } from '../../context/auth';
+import { supabase } from '../../lib/supabase';
+
+const REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes
+
+function TabIcon({ icon, size }) {
+  return (
+    <Image
+      source={icon}
+      style={{
+        width: size ?? 24,
+        height: size ?? 24
+      }}
+      resizeMode="contain"
+    />
+  );
+}
+
+function getGreeting() {
+  const hour = new Date().getHours();
+  if (hour >= 5 && hour < 12) return 'Καλημέρα';
+  if (hour >= 12 && hour < 18) return 'Καλησπέρα';
+  if (hour >= 18 && hour < 22) return 'Καλό απόγευμα';
+  return 'Good night';
+}
 
 const STATUS_CONFIG = {
-  ok: { color: Colors.success, icon: '✅', label: 'OK' },
-  warning: { color: Colors.warning, icon: '⚠️', label: 'Warning' },
-  danger: { color: Colors.danger, icon: '🚨', label: 'Alert' },
-  offline: { color: Colors.offline, icon: '📵', label: 'Offline' },
+  ok: { color: Colors.success, icon: <TabIcon icon={Icons.ok} size='20' />},
+  warning: { color: Colors.warning, icon: <TabIcon icon={Icons.warning} />, label: '' },
+  danger: { color: Colors.danger, icon: '🚨', label: '' },
+  offline: { color: Colors.offline, icon: <TabIcon icon={Icons.offline} />, label: '' },
 };
 
 function AlertBanner({ fields }) {
@@ -19,7 +45,8 @@ function AlertBanner({ fields }) {
   if (alerts.length === 0 && warnings.length === 0) {
     return (
       <View style={[styles.alertBanner, { backgroundColor: Colors.success }]}>
-        <Text style={styles.alertText}>✅ All fields running normally</Text>
+        <TabIcon icon={Icons.ok}/>
+        <Text style={styles.alertText}>Χωρίς προβλήματα</Text>
       </View>
     );
   }
@@ -28,12 +55,14 @@ function AlertBanner({ fields }) {
     <View>
       {alerts.map(f => (
         <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.danger }]}>
-          <Text style={styles.alertText}>🚨 {f.name}: {f.statusMessage}</Text>
+          <TabIcon icon={Icons.danger}/>
+          <Text style={styles.alertText}>{f.name}: {f.statusMessage}</Text>
         </View>
       ))}
       {warnings.map(f => (
         <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.warning }]}>
-          <Text style={styles.alertText}>⚠️ {f.name}: {f.statusMessage}</Text>
+          <TabIcon icon={Icons.warning}/>
+          <Text style={styles.alertText}> {f.name}: {f.statusMessage}</Text>
         </View>
       ))}
     </View>
@@ -50,8 +79,8 @@ function FieldCard({ field, onPress }) {
           <Text style={styles.fieldName}>{field.name}</Text>
           <Text style={styles.cropType}>{field.crop_type}</Text>
         </View>
-        <View style={[styles.statusBadge, { backgroundColor: config.color }]}>
-          <Text style={styles.statusBadgeText}>{config.icon} {config.label}</Text>
+        <View style={[styles.statusBadge]}>
+          <Text style={styles.statusBadgeText}>{config.icon}</Text>
         </View>
       </View>
 
@@ -62,15 +91,15 @@ function FieldCard({ field, onPress }) {
       {field.reading && (
         <View style={styles.statsRow}>
           <View style={styles.stat}>
-            <Text style={styles.statLabel}>💧 Pressure</Text>
+            <View style={styles.statLabel}><TabIcon icon={Icons.waterPressure} size={16}/><Text style={styles.statLabelText}>Πίεση</Text></View>
             <Text style={styles.statValue}>{field.reading.water_pressure_bar} bar</Text>
           </View>
           <View style={styles.stat}>
-            <Text style={styles.statLabel}>💨 Wind</Text>
+            <View style={styles.statLabel}><TabIcon icon={Icons.wind} size={16}/><Text style={styles.statLabelText}>Αέρας</Text></View>
             <Text style={styles.statValue}>{field.reading.wind_speed_kmh} km/h</Text>
           </View>
           <View style={styles.stat}>
-            <Text style={styles.statLabel}>🌱 Moisture</Text>
+            <View style={styles.statLabel}><TabIcon icon={Icons.soilMoisture} size={16}/><Text style={styles.statLabelText}>Υγρασία</Text></View>
             <Text style={styles.statValue}>{field.reading.soil_moisture_pct}%</Text>
           </View>
         </View>
@@ -90,9 +119,25 @@ function FieldCard({ field, onPress }) {
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   const [fields, setFields] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [userName, setUserName] = useState('');
+  const [lastRefreshed, setLastRefreshed] = useState(null);
+  const intervalRef = useRef(null);
+
+  async function loadUserName() {
+    const { data } = await supabase
+      .from('profiles')
+      .select('full_name')
+      .eq('user_id', user.id)
+      .single();
+
+    if (data?.full_name) {
+      setUserName(data.full_name.split(' ')[0]); // first name only
+    }
+  }
 
   async function loadData() {
     const rawFields = await getFields();
@@ -117,11 +162,20 @@ export default function HomeScreen() {
     });
 
     setFields(sorted);
+    setLastRefreshed(new Date());
     setLoading(false);
   }
 
   useEffect(() => {
+    loadUserName();
     loadData();
+
+    // Auto-refresh every 5 minutes
+    intervalRef.current = setInterval(() => {
+      loadData();
+    }, REFRESH_INTERVAL);
+
+    return () => clearInterval(intervalRef.current);
   }, []);
 
   const onRefresh = useCallback(async () => {
@@ -129,6 +183,15 @@ export default function HomeScreen() {
     await loadData();
     setRefreshing(false);
   }, []);
+
+  const alertCount = fields.filter(f => f.status === 'danger' || f.status === 'offline').length;
+  const warningCount = fields.filter(f => f.status === 'warning').length;
+
+  function getSubtitle() {
+    if (alertCount > 0) return `⚠️ Υπάρχουν ${alertCount} alert${alertCount > 1 ? 's' : ''} — δείτε παρακάτω`;
+    if (warningCount > 0) return `${warningCount} warning${warningCount > 1 ? 's' : ''} to review`;
+    return 'Όλα βαίνουν καλώς 🌱';
+  }
 
   if (loading) {
     return (
@@ -149,14 +212,24 @@ export default function HomeScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
         }
       >
+        {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.greeting}>Good morning 👋</Text>
-          <Text style={styles.subtitle}>Farm overview</Text>
+          <Text style={styles.greeting}>
+            {getGreeting()}{userName ? `, ${userName}` : ''}! 👋
+          </Text>
+          <Text style={styles.subtitle}>{getSubtitle()}</Text>
+          {lastRefreshed && (
+            <Text style={styles.lastRefreshed}>
+              Last updated: {lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </Text>
+          )}
         </View>
 
+        {/* Alert Banner */}
         <AlertBanner fields={fields} />
 
-        <Text style={styles.sectionTitle}>Your Fields ({fields.length})</Text>
+        {/* Field Cards */}
+        <Text style={styles.sectionTitle}>Ενεργά Χωράφια ({fields.length})</Text>
         {fields.map(field => (
           <FieldCard
             key={field.id}
@@ -165,7 +238,8 @@ export default function HomeScreen() {
           />
         ))}
 
-        <Text style={styles.lastUpdated}>Pull down to refresh</Text>
+        <Text style={styles.lastUpdated}>Ανανέωση κάθε 5 λεπτά · Τραβήξτε προς τα κάτω για Ανανέωση
+        </Text>
       </ScrollView>
     </SafeAreaView>
   );
@@ -184,6 +258,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: '1rem'
   },
   loadingText: {
     fontSize: 16,
@@ -203,7 +278,15 @@ const styles = StyleSheet.create({
     color: Colors.subtle,
     marginTop: 4,
   },
+  lastRefreshed: {
+    fontSize: 11,
+    color: Colors.subtle,
+    marginTop: 4,
+  },
   alertBanner: {
+    flex: 1,
+    alignItems: 'center',
+    flexDirection: 'row',
     borderRadius: 10,
     padding: 12,
     marginBottom: 8,
@@ -212,6 +295,7 @@ const styles = StyleSheet.create({
     color: Colors.white,
     fontWeight: '700',
     fontSize: 14,
+    marginLeft: 12
   },
   sectionTitle: {
     fontSize: 16,
@@ -265,18 +349,24 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    backgroundColor: Colors.background,
     borderRadius: 10,
-    padding: 12,
+    paddingBlock: 12,
     marginBottom: 12,
   },
   stat: {
-    alignItems: 'center',
+    justifyContent: "center"
   },
   statLabel: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    marginBottom: 4,
+  },
+  statLabelText: {
     fontSize: 11,
     color: Colors.subtle,
-    marginBottom: 4,
   },
   statValue: {
     fontSize: 15,

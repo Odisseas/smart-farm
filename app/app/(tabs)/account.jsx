@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/auth';
+import { Icons } from '../../constants/icons';
 import { Colors } from '../../constants/colors';
 
 function Section({ title, children }) {
@@ -15,6 +16,19 @@ function Section({ title, children }) {
         {children}
       </View>
     </View>
+  );
+}
+
+function TabIcon({ icon, size }) {
+  return (
+    <Image
+      source={icon}
+      style={{
+        width: size ?? 24,
+        height: size ?? 24
+      }}
+      resizeMode="contain"
+    />
   );
 }
 
@@ -210,11 +224,11 @@ export default function AccountScreen() {
 
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Account</Text>
+          <Text style={styles.title}>Λογαριασμός</Text>
         </View>
 
         {/* Profile */}
-<Section title="Profile">
+<Section title="Προφίλ">
   <View style={styles.profileRow}>
     {/* Avatar */}
     <TouchableOpacity onPress={pickImage} style={styles.avatarContainer}>
@@ -268,7 +282,7 @@ export default function AccountScreen() {
 </Section>
 
         {/* TAXIS */}
-        <Section title="TAXIS / AADE Integration">
+        <Section title="Στοιχεία TAXIS / ΑΑΔΕ">
           <View style={styles.taxisRow}>
             <View>
               <Text style={styles.taxisTitle}>Connect to TAXIS</Text>
@@ -280,13 +294,13 @@ export default function AccountScreen() {
               style={styles.taxisButton}
               onPress={() => Alert.alert('Coming Soon', 'TAXIS integration is planned for a future update!')}
             >
-              <Text style={styles.taxisButtonText}>Connect</Text>
+              <Text style={styles.taxisButtonText}>Σύνδεση</Text>
             </TouchableOpacity>
           </View>
         </Section>
 
         {/* Pump Stations */}
-        <Section title="Pump Stations (Πομόνες)">
+        <Section title="Πομόνες">
           {/* Dummy stations for now */}
           {[
             { id: '1', name: 'North Station', fields: 2 },
@@ -303,12 +317,14 @@ export default function AccountScreen() {
                 </Text>
               </View>
               <TouchableOpacity style={styles.configButton}>
-                <Text style={styles.configButtonText}>⚙️ Config</Text>
+                <TabIcon icon={Icons.config} size='14' />
+                <Text style={styles.configButtonText}>Config</Text>
               </TouchableOpacity>
             </View>
           ))}
           <TouchableOpacity style={styles.addStationButton}>
-            <Text style={styles.addStationText}>+ Add Pump Station</Text>
+            <TabIcon icon={Icons.add} size='18' />
+            <Text style={styles.addStationText}>Προσθήκη</Text>
           </TouchableOpacity>
         </Section>
 
@@ -526,6 +542,9 @@ nameInput: {
     marginTop: 2,
   },
   configButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     backgroundColor: Colors.background,
     borderRadius: 8,
     paddingHorizontal: 12,
@@ -537,8 +556,11 @@ nameInput: {
     fontWeight: '500',
   },
   addStationButton: {
-    padding: 16,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    padding: 16,
     borderTopWidth: 1,
     borderTopColor: Colors.background,
   },

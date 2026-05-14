@@ -1,0 +1,71 @@
+// Tab bar
+export const Icons = {
+  // Tabs
+  home: require('../assets/images/icons/003-home.png'),
+  fields: require('../assets/images/icons/007-frame.png'),
+  account: require('../assets/images/icons/i-user1.png'),
+
+  // Sensors
+  temperature: require('../assets/images/icons/116-thermometer-3.png'),
+  humidity: require('../assets/images/icons/104-humidity.png'),
+  wind: require('../assets/images/icons/057-wind.png'),
+  waterPressure: require('../assets/images/icons/valve8.png'),
+  soilMoisture: require('../assets/images/icons/078-grass.png'),
+  rain: require('../assets/images/icons/101-rain-3.png'),
+
+  // Status
+  ok: require('../assets/images/icons/check4.png'),
+  warning: require('../assets/images/icons/attn.png'),
+  danger: require('../assets/images/icons/warn_2.png'),
+  offline: require('../assets/images/icons/cancel.png'),
+
+  // Crops
+  wheat: require('../assets/images/icons/032-wheat.png'),
+  cotton: require('../assets/images/icons/030-cotton-3.png'),
+  corn: require('../assets/images/icons/034-corn.png'),
+  watermelon: require('../assets/images/icons/036-watermelon.png'),
+  melon: require('../assets/images/icons/039-melon-1.png'),
+  barley: require('../assets/images/icons/049-barley.png'),
+
+  // Irrigation
+  waterGun: require('../assets/images/icons/064-water-gun-1.png'),
+  drip: require('../assets/images/icons/019-drop.png'),
+  noIrrigation: require('../assets/images/icons/069-water.png'),
+
+  // Buttons
+  edit: require('../assets/images/icons/edit3.png'),
+  add: require('../assets/images/icons/i-plus2.png'),
+  config: require('../assets/images/icons/i-cog1.png'),
+  back: require('../assets/images/icons/i-left.png'),
+
+  // General
+  logo: require('../assets/images/icons/logo8.png'),
+  calendar: require('../assets/images/icons/092-clock-1.png'),
+  grid: require('../assets/images/icons/energy.png'),
+  config: require('../assets/images/icons/i-cog1.png'),
+  back: require('../assets/images/icons/i-left.png'),
+  field: require('../assets/images/icons/078-grass.png')
+};
+
+// Map crop type strings to icons
+export function getCropIcon(cropType) {
+  const map = {
+    'wheat': Icons.wheat,
+    'cotton': Icons.cotton,
+    'corn': Icons.corn,
+    'watermelon': Icons.watermelon,
+    'melon': Icons.melon,
+    'barley': Icons.barley,
+  };
+  return map[cropType?.toLowerCase()] ?? Icons.fields;
+}
+
+// Map irrigation type strings to icons
+export function getIrrigationIcon(irrigationType) {
+  const map = {
+    'water_gun': Icons.waterGun,
+    'drip': Icons.drip,
+    'none': Icons.noIrrigation,
+  };
+  return map[irrigationType] ?? Icons.noIrrigation;
+}

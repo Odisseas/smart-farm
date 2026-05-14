@@ -1,7 +1,8 @@
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform, Image } from 'react-native';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { supabase } from '../lib/supabase';
+import {  Icons } from '../constants/icons';
 import { Colors } from '../constants/colors';
 
 export default function LoginScreen() {
@@ -48,7 +49,12 @@ export default function LoginScreen() {
 
         {/* Logo / Title */}
         <View style={styles.header}>
-          <Text style={styles.logo}>🌱</Text>
+          <Text style={styles.logo}>
+            <Image
+              source={Icons.logo}
+              resizeMode="contain"
+            />
+          </Text>
           <Text style={styles.title}>Smart Farm</Text>
           <Text style={styles.subtitle}>
             {isSignUp ? 'Create your account' : 'Sign in to continue'}
@@ -84,7 +90,7 @@ export default function LoginScreen() {
             disabled={loading}
           >
             <Text style={styles.buttonText}>
-              {loading ? 'Please wait...' : isSignUp ? 'Create Account' : 'Sign In'}
+              {loading ? 'Please wait...' : isSignUp ? 'Δημιουργία Λογαριασμού' : 'Σύνδεση'}
             </Text>
           </TouchableOpacity>
 
@@ -94,8 +100,8 @@ export default function LoginScreen() {
           >
             <Text style={styles.switchText}>
               {isSignUp
-                ? 'Already have an account? Sign in'
-                : "Don't have an account? Sign up"}
+                ? 'Έχετε ήδη λογαριασμό? Συνδεθείτε τώρα'
+                : "Δεν έχετε λογαριασμό? Δημιουργήστε τώρα"}
             </Text>
           </TouchableOpacity>
         </View>
@@ -120,7 +126,8 @@ const styles = StyleSheet.create({
     marginBottom: 48,
   },
   logo: {
-    fontSize: 64,
+    width: 100,
+    height: 100,
     marginBottom: 12,
   },
   title: {
