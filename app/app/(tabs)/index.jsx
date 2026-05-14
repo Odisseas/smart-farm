@@ -1,65 +1,9 @@
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
-
-// Dummy data — will come from Supabase later
-const DUMMY_FIELDS = [
-  {
-    id: '1',
-    name: 'Αναδασμός',
-    crop: 'Βαμβάκι',
-    status: 'danger',
-    statusMessage: 'Χαμηλή πίεση!',
-    irrigation: true,
-    power: true,
-    lastSeen: '2 min ago',
-    sensors: {
-      temperature: 31,
-      humidity: 58,
-      windSpeed: 12,
-      waterPressure: 0.8,
-      soilMoisture: 38,
-      rain: false,
-    },
-  },
-  {
-    id: '2',
-    name: 'Πηγαδάκι',
-    crop: 'Σιτάρι',
-    status: 'warning',
-    statusMessage: 'Δυνατός Άνεμος',
-    irrigation: false,
-    power: true,
-    lastSeen: '3 min ago',
-    sensors: {
-      temperature: 29,
-      humidity: 61,
-      windSpeed: 28,
-      waterPressure: 3.1,
-      soilMoisture: 45,
-      rain: false,
-    },
-  },
-  {
-    id: '3',
-    name: 'Λίμνη Επάνω',
-    crop: 'Ελιές',
-    status: 'ok',
-    statusMessage: 'Όλα ΟΚ!',
-    irrigation: false,
-    power: true,
-    lastSeen: '4 min ago',
-    sensors: {
-      temperature: 28,
-      humidity: 63,
-      windSpeed: 8,
-      waterPressure: 3.4,
-      soilMoisture: 52,
-      rain: false,
-    },
-  },
-];
+import { getFields, getLatestReading, deriveFieldStatus } from '../../lib/api';
 
 const STATUS_CONFIG = {
   ok: { color: Colors.success, icon: '✅', label: 'OK' },
@@ -83,12 +27,12 @@ function AlertBanner({ fields }) {
   return (
     <View>
       {alerts.map(f => (
-        <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.dangerFaint }]}>
+        <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.danger }]}>
           <Text style={styles.alertText}>🚨 {f.name}: {f.statusMessage}</Text>
         </View>
       ))}
       {warnings.map(f => (
-        <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.warningFaint }]}>
+        <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.warning }]}>
           <Text style={styles.alertText}>⚠️ {f.name}: {f.statusMessage}</Text>
         </View>
       ))}
@@ -96,54 +40,45 @@ function AlertBanner({ fields }) {
   );
 }
 
-function FieldCard({ field }) {
-  const router = useRouter();
+function FieldCard({ field, onPress }) {
   const config = STATUS_CONFIG[field.status];
 
   return (
-    <TouchableOpacity 
-      style={styles.card}
-      onPress={() => router.push(`/field/${field.id}`)}
-    >
-      {/* Card Header */}
+    <TouchableOpacity style={styles.card} onPress={onPress}>
       <View style={styles.cardHeader}>
         <View>
           <Text style={styles.fieldName}>{field.name}</Text>
-          <Text style={styles.cropType}>{field.crop}</Text>
+          <Text style={styles.cropType}>{field.crop_type}</Text>
         </View>
         <View style={[styles.statusBadge, { backgroundColor: config.color }]}>
           <Text style={styles.statusBadgeText}>{config.icon} {config.label}</Text>
         </View>
       </View>
 
-      {/* Status Message */}
       <Text style={[styles.statusMessage, { color: config.color }]}>
         {field.statusMessage}
       </Text>
 
-      {/* Quick Stats Row */}
-      <View style={styles.statsRow}>
-        <View style={styles.stat}>
-          <Text style={styles.statLabel}>💧 Pressure</Text>
-          <Text style={styles.statValue}>{field.sensors.waterPressure} bar</Text>
+      {field.reading && (
+        <View style={styles.statsRow}>
+          <View style={styles.stat}>
+            <Text style={styles.statLabel}>💧 Pressure</Text>
+            <Text style={styles.statValue}>{field.reading.water_pressure_bar} bar</Text>
+          </View>
+          <View style={styles.stat}>
+            <Text style={styles.statLabel}>💨 Wind</Text>
+            <Text style={styles.statValue}>{field.reading.wind_speed_kmh} km/h</Text>
+          </View>
+          <View style={styles.stat}>
+            <Text style={styles.statLabel}>🌱 Moisture</Text>
+            <Text style={styles.statValue}>{field.reading.soil_moisture_pct}%</Text>
+          </View>
         </View>
-        <View style={styles.stat}>
-          <Text style={styles.statLabel}>💨 Wind</Text>
-          <Text style={styles.statValue}>{field.sensors.windSpeed} km/h</Text>
-        </View>
-        <View style={styles.stat}>
-          <Text style={styles.statLabel}>🌱 Moisture</Text>
-          <Text style={styles.statValue}>{field.sensors.soilMoisture}%</Text>
-        </View>
-      </View>
+      )}
 
-      {/* Footer */}
       <View style={styles.cardFooter}>
         <Text style={styles.footerText}>
-          ⚡ {field.power ? 'Online' : 'Offline'}
-        </Text>
-        <Text style={styles.footerText}>
-          💧 Irrigation: {field.irrigation ? 'Active' : 'Off'}
+          ⚡ {field.reading?.power_status ? 'Online' : 'Offline'}
         </Text>
         <Text style={styles.footerText}>
           🕐 {field.lastSeen}
@@ -154,37 +89,84 @@ function FieldCard({ field }) {
 }
 
 export default function HomeScreen() {
-  // Sort fields — danger first, then warning, then ok
-  const sorted = [...DUMMY_FIELDS].sort((a, b) => {
-    const order = { danger: 0, offline: 1, warning: 2, ok: 3 };
-    return order[a.status] - order[b.status];
-  });
+  const router = useRouter();
+  const [fields, setFields] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  async function loadData() {
+    const rawFields = await getFields();
+
+    const enriched = await Promise.all(
+      rawFields.map(async (field) => {
+        const stationId = field.pump_stations?.id;
+        const reading = stationId ? await getLatestReading(stationId) : null;
+        const { status, statusMessage } = deriveFieldStatus(reading);
+
+        const lastSeen = reading
+          ? new Date(reading.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : 'Never';
+
+        return { ...field, reading, status, statusMessage, lastSeen };
+      })
+    );
+
+    const sorted = enriched.sort((a, b) => {
+      const order = { danger: 0, offline: 1, warning: 2, ok: 3 };
+      return order[a.status] - order[b.status];
+    });
+
+    setFields(sorted);
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadData();
+    setRefreshing(false);
+  }, []);
+
+  if (loading) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>Loading your fields...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        }
+      >
+        <View style={styles.header}>
+          <Text style={styles.greeting}>Good morning 👋</Text>
+          <Text style={styles.subtitle}>Farm overview</Text>
+        </View>
 
-  <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        <AlertBanner fields={fields} />
 
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.greeting}>Καλημέρα 👋</Text>
-        <Text style={styles.subtitle}>Με μια ματιά</Text>
-      </View>
+        <Text style={styles.sectionTitle}>Your Fields ({fields.length})</Text>
+        {fields.map(field => (
+          <FieldCard
+            key={field.id}
+            field={field}
+            onPress={() => router.push(`/field/${field.id}`)}
+          />
+        ))}
 
-      {/* Alert Banner */}
-      <AlertBanner fields={DUMMY_FIELDS} />
-
-      {/* Field Cards */}
-      <Text style={styles.sectionTitle}>
-        Χωράφια: ({DUMMY_FIELDS.length})
-      </Text>
-      {sorted.map(field => (
-        <FieldCard key={field.id} field={field} />
-      ))}
-
-      <Text style={styles.lastUpdated}>Updates every 5 minutes</Text>
-
-    </ScrollView>
+        <Text style={styles.lastUpdated}>Pull down to refresh</Text>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -197,6 +179,15 @@ const styles = StyleSheet.create({
   content: {
     padding: 16,
     paddingBottom: 32,
+  },
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingText: {
+    fontSize: 16,
+    color: Colors.subtle,
   },
   header: {
     marginBottom: 16,
@@ -218,7 +209,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   alertText: {
-    color: Colors.text,
+    color: Colors.white,
     fontWeight: '700',
     fontSize: 14,
   },
@@ -274,8 +265,9 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    backgroundColor: Colors.background,
     borderRadius: 10,
-    // padding: 12,
+    padding: 12,
     marginBottom: 12,
   },
   stat: {
