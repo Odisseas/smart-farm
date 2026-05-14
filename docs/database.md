@@ -104,6 +104,24 @@ One row per pump station, updated in real time. Never accumulates rows.
 
 ---
 
+## `profiles`
+One row per user. Extends Supabase Auth with display name and avatar.
+
+| Column | Type | Nullable | Notes |
+|---|---|---|---|
+| `id` | uuid | ❌ | Primary key |
+| `user_id` | uuid | ❌ | Foreign key → auth.users.id |
+| `full_name` | text | ✅ | Display name |
+| `avatar_url` | text | ✅ | Supabase storage URL |
+| `created_at` | timestamptz | ❌ | Auto set to now() |
+| `updated_at` | timestamptz | ❌ | Auto set to now() |
+
+### Foreign key behaviour
+- `user_id` updated → **Cascade**
+- `user_id` deleted → **Cascade**
+
+---
+
 ## `snapshots`
 Camera images from the field. Empty until camera hardware is installed.
 
@@ -204,6 +222,8 @@ Manual entry for every fertilization event. Captures both agronomic and financia
 | fields | one to many | irrigation_events |
 | fields | one to many | irrigation_schedules |
 | fields | one to many | fertilization_log |
+| auth.users | one to one | profiles |
+| auth.users | one to one | user_preferences |
 
 **Special:** `pump_stations.active_field_id` → `fields.id` (tracks current irrigation target)
 
