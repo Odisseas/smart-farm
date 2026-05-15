@@ -1,7 +1,9 @@
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, RefreshControl, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
+import { getFieldsByStation } from '../../lib/api';
 import { Icons } from '../../constants/icons';
 import { Colors } from '../../constants/colors';
 import { getFields, getLatestReading, getRecentReadings, getDeviceStatus, getIrrigationEvents, setRelayState, deriveFieldStatus } from '../../lib/api';
@@ -92,6 +94,8 @@ function IrrigationRow({ event, isLast }) {
 }
 
 export default function FieldDetailScreen() {
+  const sheetRef = useRef(null);
+  const [stationFields, setStationFields] = useState([]);
   const { id } = useLocalSearchParams();
   const router = useRouter();
 
@@ -112,12 +116,14 @@ export default function FieldDetailScreen() {
 
     const stationId = found.pump_stations?.id;
     if (stationId) {
+      const fields = await getFieldsByStation(stationId);
       const [latestReading, status, events] = await Promise.all([
         getLatestReading(stationId),
         getDeviceStatus(stationId),
         getIrrigationEvents(id),
       ]);
 
+      setStationFields(fields);
       setReading(latestReading);
       setDeviceStatus(status);
       setIrrigating(status?.relay_state ?? false);
@@ -139,22 +145,7 @@ export default function FieldDetailScreen() {
 
   function handleRelayToggle(value) {
     if (value) {
-      // Starting irrigation — ask which field the hose is pointed at
-      Alert.alert(
-        'Start Irrigation?',
-        `Confirm the hose reel is pointed at "${field.name}" before starting.`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Start',
-            onPress: async () => {
-              const success = await setRelayState(field.pump_stations.id, field.id, true);
-              if (success) setIrrigating(true);
-              else Alert.alert('Error', 'Could not start irrigation');
-            },
-          },
-        ]
-      );
+      sheetRef.current?.expand();
     } else {
       Alert.alert(
         'Stop Irrigation?',
@@ -374,6 +365,13 @@ export default function FieldDetailScreen() {
           </View>
         </View>
 
+        <TouchableOpacity 
+          onPress={() => sheetRef.current?.expand()}
+          style={styles.actionButton}
+        >
+          <Text style={styles.actionButtonText}>Test Bottom Sheet</Text>
+        </TouchableOpacity>
+
         {/* Action Buttons */}
         <Text style={styles.sectionTitle}>Ενέργειες</Text>
         <TouchableOpacity style={styles.actionButton}>
@@ -386,6 +384,16 @@ export default function FieldDetailScreen() {
         </TouchableOpacity>
 
       </ScrollView>
+        {/* <IrrigationBottomSheet
+          sheetRef={sheetRef}
+          station={field?.pump_stations}
+          fields={stationFields}
+          currentFieldId={field?.id}
+          onComplete={() => {
+            setIrrigating(true);
+            loadData();
+          }}
+        /> */}
     </SafeAreaView>
   );
 }

@@ -1,26 +1,27 @@
 {
   "expo": {
-    "name": "app",
+    "name": "Smart Farm",
     "slug": "app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icons/060-grass.png",
-    "scheme": "app",
-    "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
+    "scheme": "smart-farm",
+    "userInterfaceStyle": "light",
     "splash": {
       "image": "./assets/images/icons/060-grass.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#f8f9fa"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.smartfarm.app"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/icons/060-grass.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#f8f9fa"
       },
+      "package": "com.smartfarm.app",
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false
     },
@@ -31,10 +32,19 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-dev-client",
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "12bcb1c9-6e2f-4cc9-af5c-e9c057bff272"
+      }
+    },
+    "owner": "djseas"
   }
 }

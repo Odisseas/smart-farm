@@ -65,7 +65,7 @@ export async function getDeviceStatus(stationId) {
     .from('device_status')
     .select('*')
     .eq('station_id', stationId)
-    .single();
+    .maybeSingle();
 
   if (error) {
     console.log('getDeviceStatus error:', JSON.stringify(error));
@@ -136,4 +136,17 @@ export function deriveFieldStatus(reading) {
   }
 
   return { status: 'ok', statusMessage: 'All systems normal' };
+}
+
+export async function getFieldsByStation(stationId) {
+  const { data, error } = await supabase
+    .from('fields')
+    .select('*')
+    .eq('station_id', stationId);
+
+  if (error) {
+    console.log('getFieldsByStation error:', JSON.stringify(error));
+    return [];
+  }
+  return data;
 }
