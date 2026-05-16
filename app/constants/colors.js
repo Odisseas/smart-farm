@@ -12,6 +12,7 @@ export const Colors = {
   danger: '#e63946',
   dangerFaint: '#e6394655',
   success: '#2d6a4f',
+  successFaint: '#2d6a4f90',
   offline: '#9e9e9e',
 
   // Basics

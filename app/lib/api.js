@@ -94,7 +94,7 @@ export async function getIrrigationEvents(fieldId, limit = 10) {
 
 // Update relay state
 export async function setRelayState(stationId, fieldId, state) {
-  const { error } = await supabase
+  const { error: deviceError } = await supabase
     .from('device_status')
     .update({
       relay_state: state,
@@ -103,8 +103,50 @@ export async function setRelayState(stationId, fieldId, state) {
     })
     .eq('station_id', stationId);
 
-  if (error) {
-    console.log('setRelayState error:', JSON.stringify(error));
+  const { error: stationError } = await supabase
+    .from('pump_stations')
+    .update({
+      active_field_id: state ? fieldId : null,
+    })
+    .eq('id', stationId);
+
+  // Create or close irrigation event
+  if (state) {
+    // Starting — create new event
+    await supabase
+      .from('irrigation_events')
+      .insert({
+        id: crypto.randomUUID(),
+        field_id: fieldId,
+        station_id: stationId,
+        started_at: new Date().toISOString(),
+        trigger: 'manual',
+      });
+  } else {
+    // Stopping — close the open event
+    const { data: openEvent } = await supabase
+      .from('irrigation_events')
+      .select('*')
+      .eq('station_id', stationId)
+      .is('ended_at', null)
+      .maybeSingle();
+
+    if (openEvent) {
+      const durationMinutes = Math.round(
+        (new Date() - new Date(openEvent.started_at)) / 60000
+      );
+      await supabase
+        .from('irrigation_events')
+        .update({
+          ended_at: new Date().toISOString(),
+          duration_minutes: durationMinutes,
+        })
+        .eq('id', openEvent.id);
+    }
+  }
+
+  if (deviceError || stationError) {
+    console.log('setRelayState error:', deviceError?.message ?? stationError?.message);
     return false;
   }
 

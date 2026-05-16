@@ -39,6 +39,13 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="network"
+        options={{
+          title: 'Δίκτυο',
+          tabBarIcon: ({ color }) => <TabIcon icon={Icons.network} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="account"
         options={{
           title: 'Λογαριασμός',

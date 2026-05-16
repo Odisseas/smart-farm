@@ -87,7 +87,6 @@ function FieldCard({ field, onPress }) {
       <Text style={[styles.statusMessage, { color: config.color }]}>
         {field.statusMessage}
       </Text>
-
       {field.reading && (
         <View style={styles.statsRow}>
           <View style={styles.stat}>
@@ -105,13 +104,22 @@ function FieldCard({ field, onPress }) {
         </View>
       )}
 
-      <View style={styles.cardFooter}>
-        <Text style={styles.footerText}>
-          ⚡ {field.reading?.power_status ? 'Online' : 'Offline'}
-        </Text>
-        <Text style={styles.footerText}>
-          🕐 {field.lastSeen}
-        </Text>
+      <View style={styles.cardFooter}>          
+          {field.reading?.power_status ? (
+            <View style={styles.singleStatus}>
+              <TabIcon icon={Icons.ok} size={14}/>
+              <Text style={[styles.footerText, {color: 'green'}]}>Online</Text>
+            </View>
+          ) : (
+            <View style={styles.singleStatus}>
+              <TabIcon icon={Icons.danger} size={14}/>
+              <Text style={[styles.footerText, {color: 'red'}]}>Offline</Text>
+            </View>
+          )}
+        <View style={styles.singleStatus}>
+          <TabIcon icon={Icons.clock} size={14}/>
+          <Text style={styles.footerText}>{field.lastSeen}</Text>
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -379,6 +387,11 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.background,
     paddingTop: 10,
+  },
+  singleStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4
   },
   footerText: {
     fontSize: 11,

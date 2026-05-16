@@ -22,7 +22,6 @@
         "backgroundColor": "#f8f9fa"
       },
       "package": "com.smartfarm.app",
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false
     },
     "web": {

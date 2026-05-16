@@ -13,16 +13,9 @@ function RootLayoutNav() {
 
   useEffect(() => {
     if (loading) return;
-
     const inAuthGroup = segments[0] === 'login';
-
-    if (!user && !inAuthGroup) {
-      // Not logged in — go to login
-      router.replace('/login');
-    } else if (user && inAuthGroup) {
-      // Logged in — go to dashboard
-      router.replace('/');
-    }
+    if (!user && !inAuthGroup) router.replace('/login');
+    else if (user && inAuthGroup) router.replace('/');
   }, [user, loading]);
 
   useEffect(() => {
@@ -41,9 +34,9 @@ function RootLayoutNav() {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <AuthProvider>
-        <RootLayoutNav />
-      </AuthProvider>
+        <AuthProvider>
+          <RootLayoutNav />
+        </AuthProvider>
     </GestureHandlerRootView>
   );
 }

@@ -123,7 +123,7 @@ export default function FieldsScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
         <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>Loading your fields...</Text>
+          <Text style={styles.loadingText}>Φόρτωση χωραφιών...</Text>
         </View>
       </SafeAreaView>
     );

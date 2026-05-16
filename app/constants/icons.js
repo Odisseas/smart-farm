@@ -10,13 +10,14 @@ export const Icons = {
   humidity: require('../assets/images/icons/104-humidity.png'),
   wind: require('../assets/images/icons/057-wind.png'),
   waterPressure: require('../assets/images/icons/valve8.png'),
-  soilMoisture: require('../assets/images/icons/078-grass.png'),
+  soilMoisture: require('../assets/images/icons/033-blood-pressure.png'),
   rain: require('../assets/images/icons/101-rain-3.png'),
 
   // Status
   ok: require('../assets/images/icons/check4.png'),
   warning: require('../assets/images/icons/attn.png'),
   danger: require('../assets/images/icons/warn_2.png'),
+  stopped: require('../assets/images/icons/093-pause.png'),
   offline: require('../assets/images/icons/cancel.png'),
 
   // Crops
@@ -41,9 +42,12 @@ export const Icons = {
   // General
   logo: require('../assets/images/icons/logo8.png'),
   calendar: require('../assets/images/icons/092-clock-1.png'),
+  clock: require('../assets/images/icons/091-clock.png'),
   grid: require('../assets/images/icons/energy.png'),
   config: require('../assets/images/icons/i-cog1.png'),
   back: require('../assets/images/icons/i-left.png'),
+  network: require('../assets/images/icons/019-branch.png'),
+  close: require('../assets/images/icons/x1.png'),
   field: require('../assets/images/icons/078-grass.png')
 };
 

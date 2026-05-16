@@ -1,8 +1,8 @@
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, RefreshControl, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, RefreshControl, Image, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
+import SlideUpPanel from '../../components/SlideUpPanel';
 import { getFieldsByStation } from '../../lib/api';
 import { Icons } from '../../constants/icons';
 import { Colors } from '../../constants/colors';
@@ -94,7 +94,8 @@ function IrrigationRow({ event, isLast }) {
 }
 
 export default function FieldDetailScreen() {
-  const sheetRef = useRef(null);
+  // const sheetRef = useRef(null);
+  const [panelVisible, setPanelVisible] = useState(false);
   const [stationFields, setStationFields] = useState([]);
   const { id } = useLocalSearchParams();
   const router = useRouter();
@@ -143,28 +144,28 @@ export default function FieldDetailScreen() {
     setRefreshing(false);
   }, [id]);
 
-  function handleRelayToggle(value) {
-    if (value) {
-      sheetRef.current?.expand();
-    } else {
-      Alert.alert(
-        'Stop Irrigation?',
-        `This will stop irrigation on "${field.name}".`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Stop',
-            style: 'destructive',
-            onPress: async () => {
-              const success = await setRelayState(field.pump_stations.id, field.id, false);
-              if (success) setIrrigating(false);
-              else Alert.alert('Error', 'Could not stop irrigation');
-            },
+function handleRelayToggle(value) {
+  if (value) {
+    setPanelVisible(true);
+  } else {
+    Alert.alert(
+      'Stop Irrigation?',
+      `This will stop irrigation on "${field.name}".`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Stop',
+          style: 'destructive',
+          onPress: async () => {
+            const success = await setRelayState(field.pump_stations.id, field.id, false);
+            if (success) setIrrigating(false);
+            else Alert.alert('Error', 'Could not stop irrigation');
           },
-        ]
-      );
-    }
+        },
+      ]
+    );
   }
+}
 
   if (loading) {
     return (
@@ -180,9 +181,9 @@ export default function FieldDetailScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
         <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>Field not found</Text>
+          <Text style={styles.loadingText}>Δεν βρέθηκε το χωράφι</Text>
           <TouchableOpacity onPress={() => router.back()}>
-            <Text style={styles.backLink}>← Go back</Text>
+            <Text style={styles.backLink}>← Πήγαινε πίσω</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -193,6 +194,7 @@ export default function FieldDetailScreen() {
   const config = STATUS_CONFIG[status];
 
   return (
+  <View style={{ flex: 1, backgroundColor: Colors.background }}>
     <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
       <ScrollView
         style={styles.container}
@@ -221,7 +223,7 @@ export default function FieldDetailScreen() {
               {/* {config.label} */}
             </Text>
           </View>
-          </View>
+        </View>
 
         {/* Status Message */}
         {status !== 'ok' && (
@@ -229,22 +231,6 @@ export default function FieldDetailScreen() {
             <Text style={styles.alertText}>{statusMessage}</Text>
           </View>
         )}
-
-        {/* Relay Control */}
-        <View style={styles.relayCard}>
-          <View>
-            <Text style={styles.relayTitle}>Ρυθμίσεις Ποτίσματος</Text>
-            <Text style={styles.relaySubtitle}>
-              {irrigating ? 'Ποτίζει!' : '⏸ Σταματημένο'}
-            </Text>
-          </View>
-          <Switch
-            value={irrigating}
-            onValueChange={handleRelayToggle}
-            trackColor={{ false: Colors.offline, true: Colors.primary }}
-            thumbColor={Colors.white}
-          />
-        </View>
 
         {/* Power Status */}
         <View style={[styles.powerBanner, {
@@ -256,6 +242,34 @@ export default function FieldDetailScreen() {
           <Text style={styles.powerText}>
             📡 Station: {field.pump_stations?.name ?? 'Unknown'}
           </Text>
+        </View>
+
+        {/* Relay Control */}
+        <View style={styles.relayCard}>
+          <View>
+            <Text style={styles.relayTitle}>Ρυθμίσεις Ποτίσματος</Text>
+            <Text style={styles.relaySubtitle}>
+              {
+                irrigating ? (
+                  <View style={styles.activeContainer}>
+                    <ActivityIndicator size="14" />
+                    <Text style={styles.relaySubtitle}>Ποτίζει!</Text>
+                  </View>
+                ) : (
+                  <View style={styles.inactiveContainer}>                    
+                    <TabIcon icon={Icons.stopped} size='14' />
+                    <Text style={styles.relaySubtitle}>Σταματημένο</Text>
+                  </View>
+                )
+              }
+            </Text>
+          </View>
+          <Switch
+            value={irrigating}
+            onValueChange={handleRelayToggle}
+            trackColor={{ false: Colors.offline, true: Colors.primary }}
+            thumbColor={Colors.white}
+          />
         </View>
 
         {/* Sensor Readings */}
@@ -311,10 +325,10 @@ export default function FieldDetailScreen() {
         </View>
 
         {/* Irrigation History */}
-        <Text style={styles.sectionTitle}>Irrigation History</Text>
+        <Text style={styles.sectionTitle}>Ιστορικό Ποτίσματος</Text>
         <View style={styles.historyCard}>
           {irrigationEvents.length === 0 ? (
-            <Text style={styles.emptyText}>No irrigation events recorded yet</Text>
+            <Text style={styles.emptyText}>Δεν υπάρχουν ακόμη δεδομένα</Text>
           ) : (
             irrigationEvents.map((event, index) => (
               <IrrigationRow
@@ -342,6 +356,10 @@ export default function FieldDetailScreen() {
             <Text style={styles.infoValue}>{field.rented ? 'Yes' : 'No'}</Text>
           </View>
           <View style={[styles.infoRow, styles.divider]}>
+            <Text style={styles.infoLabel}>Ενοικιαστής</Text>
+            <Text style={styles.infoValue}>{field.rented ? field.renter : '—'}</Text>
+          </View>
+          <View style={[styles.infoRow, styles.divider]}>
             <Text style={styles.infoLabel}>Πότισμα</Text>
             <Text style={styles.infoValue}>
               {IRRIGATION_LABEL[field.irrigation_type] ?? field.irrigation_type ?? '—'}
@@ -365,13 +383,6 @@ export default function FieldDetailScreen() {
           </View>
         </View>
 
-        <TouchableOpacity 
-          onPress={() => sheetRef.current?.expand()}
-          style={styles.actionButton}
-        >
-          <Text style={styles.actionButtonText}>Test Bottom Sheet</Text>
-        </TouchableOpacity>
-
         {/* Action Buttons */}
         <Text style={styles.sectionTitle}>Ενέργειες</Text>
         <TouchableOpacity style={styles.actionButton}>
@@ -384,17 +395,21 @@ export default function FieldDetailScreen() {
         </TouchableOpacity>
 
       </ScrollView>
-        {/* <IrrigationBottomSheet
-          sheetRef={sheetRef}
+      
+        <SlideUpPanel
+          visible={panelVisible}
+          onClose={() => setPanelVisible(false)}
           station={field?.pump_stations}
           fields={stationFields}
           currentFieldId={field?.id}
-          onComplete={() => {
-            setIrrigating(true);
+          onComplete={(startedNow) => {            
+            if (startedNow) setIrrigating(true);
+            setPanelVisible(false);
             loadData();
           }}
-        /> */}
+        />
     </SafeAreaView>
+    </View>
   );
 }
 
@@ -487,7 +502,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 40,
     shadowColor: Colors.text,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
@@ -503,6 +518,17 @@ const styles = StyleSheet.create({
   relaySubtitle: {
     fontSize: 13,
     color: Colors.subtle,
+  },
+  activeContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 10
+  },
+  inactiveContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10
   },
   powerBanner: {
     borderRadius: 10,
