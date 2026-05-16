@@ -135,17 +135,19 @@ export default function HomeScreen() {
   const [lastRefreshed, setLastRefreshed] = useState(null);
   const intervalRef = useRef(null);
 
-  async function loadUserName() {
-    const { data } = await supabase
-      .from('profiles')
-      .select('full_name')
-      .eq('user_id', user.id)
-      .single();
+async function loadUserName() {
+  if (!user?.id) return; // ← guard against null user
+  
+  const { data } = await supabase
+    .from('profiles')
+    .select('full_name')
+    .eq('user_id', user.id)
+    .maybeSingle();
 
-    if (data?.full_name) {
-      setUserName(data.full_name.split(' ')[0]); // first name only
-    }
+  if (data?.full_name) {
+    setUserName(data.full_name.split(' ')[0]);
   }
+}
 
   async function loadData() {
     const rawFields = await getFields();

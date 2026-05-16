@@ -1,5 +1,13 @@
 import { supabase } from './supabase';
 
+function generateUUID() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+    const r = Math.random() * 16 | 0;
+    const v = c == 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+}
+
 // Fetch all fields with their station and latest sensor reading
 export async function getFields() {
   const { data, error } = await supabase
@@ -116,7 +124,7 @@ export async function setRelayState(stationId, fieldId, state) {
     await supabase
       .from('irrigation_events')
       .insert({
-        id: crypto.randomUUID(),
+        id: generateUUID(),
         field_id: fieldId,
         station_id: stationId,
         started_at: new Date().toISOString(),
@@ -124,24 +132,32 @@ export async function setRelayState(stationId, fieldId, state) {
       });
   } else {
     // Stopping — close the open event
+    console.log('Looking for open event with stationId:', stationId);
     const { data: openEvent } = await supabase
       .from('irrigation_events')
       .select('*')
       .eq('station_id', stationId)
       .is('ended_at', null)
+      .limit(1)
       .maybeSingle();
+
+    console.log('Open event found:', openEvent);
 
     if (openEvent) {
       const durationMinutes = Math.round(
         (new Date() - new Date(openEvent.started_at)) / 60000
       );
-      await supabase
+      
+      console.log('Duration minutes:', durationMinutes);
+      const { error: eventError } = await supabase
         .from('irrigation_events')
         .update({
           ended_at: new Date().toISOString(),
           duration_minutes: durationMinutes,
         })
         .eq('id', openEvent.id);
+
+      console.log('Event close error:', eventError);
     }
   }
 
@@ -191,4 +207,36 @@ export async function getFieldsByStation(stationId) {
     return [];
   }
   return data;
+}
+
+export async function getActiveIrrigationEvent(stationId) {
+  const { data, error } = await supabase
+    .from('irrigation_events')
+    .select('*')
+    .eq('station_id', stationId)
+    .is('ended_at', null)
+    .order('started_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    console.log('getActiveIrrigationEvent error:', JSON.stringify(error));
+    return null;
+  }
+  return data;
+}
+
+export async function setIrrigationStopTime(eventId, stopAfterMinutes) {
+  const stopAt = new Date(Date.now() + stopAfterMinutes * 60000);
+
+  const { error } = await supabase
+    .from('irrigation_events')
+    .update({ stop_at: stopAt.toISOString() })
+    .eq('id', eventId);
+
+  if (error) {
+    console.log('setIrrigationStopTime error:', JSON.stringify(error));
+    return false;
+  }
+  return true;
 }

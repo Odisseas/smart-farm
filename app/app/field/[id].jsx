@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import SlideUpPanel from '../../components/SlideUpPanel';
 import { getFieldsByStation } from '../../lib/api';
+import { getActiveIrrigationEvent, setIrrigationStopTime } from '../../lib/api';
 import { Icons } from '../../constants/icons';
 import { Colors } from '../../constants/colors';
 import { getFields, getLatestReading, getRecentReadings, getDeviceStatus, getIrrigationEvents, setRelayState, deriveFieldStatus } from '../../lib/api';
@@ -62,9 +63,19 @@ function IrrigationRow({ event, isLast }) {
     auto: Colors.highlight,
   }[event.trigger] || Colors.subtle;
 
-  const duration = event.duration_minutes
-    ? `${Math.floor(event.duration_minutes / 60)}h ${event.duration_minutes % 60}m`
-    : 'In progress';
+  const triggerLabel = {
+    manual: 'Χειροκίνητο',
+    scheduled: 'Προγραμματισμένο',
+    auto: 'Αυτόματο',
+  }[event.trigger] || event.trigger;
+
+  const duration = event.ended_at
+    ? event.duration_minutes
+      ? `${Math.floor(event.duration_minutes / 60)}ω ${Math.floor(event.duration_minutes % 60)}λ`
+      : '—'
+    : 'Σε εξέλιξη';
+
+  const durationColor = event.ended_at ? Colors.info : Colors.primary;
 
   const startTime = new Date(event.started_at).toLocaleString([], {
     month: 'short',
@@ -79,16 +90,131 @@ function IrrigationRow({ event, isLast }) {
         <Text style={styles.irrigationDate}>{startTime}</Text>
         {event.ended_at && (
           <Text style={styles.irrigationTime}>
-            Until {new Date(event.ended_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            Έως {new Date(event.ended_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </Text>
         )}
       </View>
       <View style={styles.irrigationRight}>
-        <Text style={styles.irrigationDuration}>{duration}</Text>
+        <Text style={[styles.irrigationDuration, { color: durationColor }]}>{duration}</Text>
         <View style={[styles.triggerPill, { backgroundColor: triggerColor }]}>
-          <Text style={styles.triggerPillText}>{event.trigger}</Text>
+          <Text style={styles.triggerPillText}>{triggerLabel}</Text>
         </View>
       </View>
+    </View>
+  );
+}
+
+function IrrigatingStatus({ event, onStopNow, onSetStop }) {
+  const [elapsed, setElapsed] = useState('');
+  const [progress, setProgress] = useState(0);
+  const [stopHours, setStopHours] = useState(2);
+  const [stopMins, setStopMins] = useState(0);
+  const [showStopPicker, setShowStopPicker] = useState(false);
+
+  useEffect(() => {
+    function update() {
+      if (!event?.started_at) return;
+      const start = new Date(event.started_at);
+      const now = new Date();
+      const elapsedMs = now - start;
+      const elapsedMins = Math.floor(elapsedMs / 60000);
+      const hours = Math.floor(elapsedMins / 60);
+      const mins = elapsedMins % 60;
+      setElapsed(`${hours}ω ${String(mins).padStart(2, '0')}λ`);
+
+      if (event.stop_at) {
+        const stop = new Date(event.stop_at);
+        const totalMs = stop - start;
+        const pct = Math.min(100, Math.round((elapsedMs / totalMs) * 100));
+        setProgress(pct);
+      }
+    }
+
+    update();
+    const interval = setInterval(update, 30000); // update every 30 seconds
+    return () => clearInterval(interval);
+  }, [event]);
+
+  const startTime = event?.started_at
+    ? new Date(event.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '—';
+
+  const stopTime = event?.stop_at
+    ? new Date(event.stop_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : null;
+
+  return (
+    <View style={irrigStyles.container}>
+      {/* Header */}
+      <View style={irrigStyles.header}>
+        <Text style={irrigStyles.title}>Πότισμα σε εξέλιξη</Text>
+        <TouchableOpacity style={irrigStyles.stopButton} onPress={onStopNow}>
+          <Text style={irrigStyles.stopButtonText}>Διακοπή</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Time Info */}
+      <View style={irrigStyles.timeRow}>
+        <View style={irrigStyles.timeItem}>
+          <Text style={irrigStyles.timeLabel}>Έναρξη</Text>
+          <Text style={irrigStyles.timeValue}>{startTime}</Text>
+        </View>
+        <View style={irrigStyles.timeItem}>
+          <Text style={irrigStyles.timeLabel}>Διάρκεια</Text>
+          <Text style={irrigStyles.timeValue}>{elapsed}</Text>
+        </View>
+        {stopTime && (
+          <View style={irrigStyles.timeItem}>
+            <Text style={irrigStyles.timeLabel}>Λήξη</Text>
+            <Text style={irrigStyles.timeValue}>{stopTime}</Text>
+          </View>
+        )}
+      </View>
+
+      {/* Progress Bar */}
+      {event?.stop_at && (
+        <View style={irrigStyles.progressContainer}>
+          <View style={irrigStyles.progressBar}>
+            <View style={[irrigStyles.progressFill, { width: `${progress}%` }]} />
+          </View>
+          <Text style={irrigStyles.progressText}>{progress}%</Text>
+        </View>
+      )}
+
+      {/* Schedule Stop */}
+      {!event?.stop_at && (
+        <View style={irrigStyles.stopSchedule}>
+          <Text style={irrigStyles.stopScheduleLabel}>Προγραμματισμός διακοπής:</Text>
+          <View style={irrigStyles.durationRow}>
+            <View style={irrigStyles.durationInput}>
+              <TouchableOpacity onPress={() => setStopHours(h => Math.max(0, h - 1))}>
+                <Text style={irrigStyles.arrow}>▼</Text>
+              </TouchableOpacity>
+              <Text style={irrigStyles.durationValue}>{stopHours}</Text>
+              <TouchableOpacity onPress={() => setStopHours(h => Math.min(24, h + 1))}>
+                <Text style={irrigStyles.arrow}>▲</Text>
+              </TouchableOpacity>
+              <Text style={irrigStyles.durationLabel}>ώρες</Text>
+            </View>
+            <View style={irrigStyles.durationInput}>
+              <TouchableOpacity onPress={() => setStopMins(m => m === 0 ? 45 : m - 15)}>
+                <Text style={irrigStyles.arrow}>▼</Text>
+              </TouchableOpacity>
+              <Text style={irrigStyles.durationValue}>{String(stopMins).padStart(2, '0')}</Text>
+              <TouchableOpacity onPress={() => setStopMins(m => m === 45 ? 0 : m + 15)}>
+                <Text style={irrigStyles.arrow}>▲</Text>
+              </TouchableOpacity>
+              <Text style={irrigStyles.durationLabel}>λεπτά</Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            style={irrigStyles.setStopButton}
+            onPress={() => onSetStop(stopHours * 60 + stopMins)}
+          >
+            <Text style={irrigStyles.setStopButtonText}>Προγραμματισμός διακοπής</Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </View>
   );
 }
@@ -107,6 +233,7 @@ export default function FieldDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [irrigating, setIrrigating] = useState(false);
+  const [activeEvent, setActiveEvent] = useState(null);
 
   async function loadData() {
     const fields = await getFields();
@@ -117,16 +244,18 @@ export default function FieldDetailScreen() {
 
     const stationId = found.pump_stations?.id;
     if (stationId) {
-      const fields = await getFieldsByStation(stationId);
-      const [latestReading, status, events] = await Promise.all([
+      const stationFields = await getFieldsByStation(stationId);
+      const [latestReading, status, events, event] = await Promise.all([
         getLatestReading(stationId),
         getDeviceStatus(stationId),
         getIrrigationEvents(id),
+        getActiveIrrigationEvent(stationId),
       ]);
 
-      setStationFields(fields);
+      setStationFields(stationFields);
       setReading(latestReading);
       setDeviceStatus(status);
+      setActiveEvent(event);
       setIrrigating(status?.relay_state ?? false);
       setIrrigationEvents(events);
     }
@@ -158,7 +287,10 @@ function handleRelayToggle(value) {
           style: 'destructive',
           onPress: async () => {
             const success = await setRelayState(field.pump_stations.id, field.id, false);
-            if (success) setIrrigating(false);
+            if (success) {
+              setIrrigating(false);
+              loadData();
+            }
             else Alert.alert('Error', 'Could not stop irrigation');
           },
         },
@@ -244,33 +376,49 @@ function handleRelayToggle(value) {
           </Text>
         </View>
 
-        {/* Relay Control */}
-        <View style={styles.relayCard}>
-          <View>
-            <Text style={styles.relayTitle}>Ρυθμίσεις Ποτίσματος</Text>
-            <Text style={styles.relaySubtitle}>
-              {
-                irrigating ? (
-                  <View style={styles.activeContainer}>
-                    <ActivityIndicator size="14" />
-                    <Text style={styles.relaySubtitle}>Ποτίζει!</Text>
-                  </View>
-                ) : (
-                  <View style={styles.inactiveContainer}>                    
-                    <TabIcon icon={Icons.stopped} size='14' />
-                    <Text style={styles.relaySubtitle}>Σταματημένο</Text>
-                  </View>
-                )
-              }
-            </Text>
+        {/* Irrigating Status OR Relay Control */}
+        {irrigating && activeEvent ? (
+          activeEvent.field_id === field.id ? (
+            // This field is irrigating
+            <IrrigatingStatus
+              event={activeEvent}
+              onStopNow={() => handleRelayToggle(false)}
+              onSetStop={async (minutes) => {
+                const success = await setIrrigationStopTime(activeEvent.id, minutes);
+                if (success) loadData();
+              }}
+            />
+          ) : (
+            // Different field is irrigating from same station
+            <View style={styles.relayCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.relayTitle}>⏸ Πότισμα σταματημένο</Text>
+                <Text style={styles.relaySubtitle}>
+                  Ο σταθμός ποτίζει αυτή τη στιγμή:
+                </Text>
+                <TouchableOpacity onPress={() => router.push(`/field/${activeEvent.field_id}`)}>
+                  <Text style={[styles.relaySubtitle, { color: Colors.primary, fontWeight: '700', marginTop: 4 }]}>
+                    → {stationFields.find(f => f.id === activeEvent.field_id)?.name ?? 'Άλλο χωράφι'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )
+        ) : (
+          // Nothing irrigating
+          <View style={styles.relayCard}>
+            <View>
+              <Text style={styles.relayTitle}>Έλεγχος Ποτίσματος</Text>
+              <Text style={styles.relaySubtitle}>⏸ Πότισμα σταματημένο</Text>
+            </View>
+            <Switch
+              value={irrigating}
+              onValueChange={handleRelayToggle}
+              trackColor={{ false: Colors.offline, true: Colors.primary }}
+              thumbColor={Colors.white}
+            />
           </View>
-          <Switch
-            value={irrigating}
-            onValueChange={handleRelayToggle}
-            trackColor={{ false: Colors.offline, true: Colors.primary }}
-            thumbColor={Colors.white}
-          />
-        </View>
+        )}
 
         {/* Sensor Readings */}
         <Text style={styles.sectionTitle}>Live Ενδείξεις</Text>
@@ -330,13 +478,22 @@ function handleRelayToggle(value) {
           {irrigationEvents.length === 0 ? (
             <Text style={styles.emptyText}>Δεν υπάρχουν ακόμη δεδομένα</Text>
           ) : (
-            irrigationEvents.map((event, index) => (
-              <IrrigationRow
-                key={event.id}
-                event={event}
-                isLast={index === irrigationEvents.length - 1}
-              />
-            ))
+            <>
+              {irrigationEvents.slice(0, 5).map((event, index) => (
+                <IrrigationRow
+                  key={event.id}
+                  event={event}
+                  isLast={index === Math.min(4, irrigationEvents.length - 1)}
+                />
+              ))}
+              {irrigationEvents.length > 5 && (
+                <TouchableOpacity style={styles.seeAllButton}>
+                  <Text style={styles.seeAllText}>
+                    Προβολή όλων ({irrigationEvents.length}) →
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </>
           )}
         </View>
 
@@ -637,6 +794,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.text,
   },
+  seeAllButton: {
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: Colors.background,
+    alignItems: 'center',
+  },
+  seeAllText: {
+    color: Colors.primary,
+    fontWeight: '600',
+    fontSize: 14,
+  },
   triggerPill: {
     borderRadius: 20,
     paddingHorizontal: 8,
@@ -692,5 +860,128 @@ const styles = StyleSheet.create({
     color: Colors.white,
     fontWeight: '700',
     fontSize: 15,
+  },
+});
+
+const irrigStyles = StyleSheet.create({
+  container: {
+    backgroundColor: Colors.primary,
+    borderRadius: 14,
+    padding: 16,
+    marginBottom: 16,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.white,
+  },
+  stopButton: {
+    backgroundColor: Colors.danger,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  stopButtonText: {
+    color: Colors.white,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  timeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginBottom: 12,
+  },
+  timeItem: {
+    alignItems: 'center',
+  },
+  timeLabel: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.7)',
+    marginBottom: 4,
+  },
+  timeValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.white,
+  },
+  progressContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  progressBar: {
+    flex: 1,
+    height: 8,
+    backgroundColor: 'rgba(255,255,255,0.3)',
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: Colors.white,
+    borderRadius: 4,
+  },
+  progressText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.white,
+    minWidth: 35,
+    textAlign: 'right',
+  },
+  stopSchedule: {
+    marginTop: 8,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 10,
+    padding: 12,
+  },
+  stopScheduleLabel: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.8)',
+    marginBottom: 12,
+    fontWeight: '600',
+  },
+  durationRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 32,
+    marginBottom: 12,
+  },
+  durationInput: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  arrow: {
+    fontSize: 16,
+    color: Colors.white,
+    padding: 4,
+  },
+  durationValue: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    color: Colors.white,
+    minWidth: 50,
+    textAlign: 'center',
+  },
+  durationLabel: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.7)',
+  },
+  setStopButton: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderRadius: 8,
+    padding: 12,
+    alignItems: 'center',
+  },
+  setStopButtonText: {
+    color: Colors.white,
+    fontWeight: '700',
+    fontSize: 14,
   },
 });
