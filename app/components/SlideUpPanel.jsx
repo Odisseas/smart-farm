@@ -2,7 +2,7 @@ import { View, Text, StyleSheet, TouchableOpacity, FlatList, Platform , Animated
 import { useState, useRef, useEffect, useMemo } from 'react';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
-import { setRelayState } from '../lib/api';
+import { setRelayState, getUpcomingSchedules, getAllUpcomingSchedules, cancelSchedule } from '../lib/api';
 import { supabase } from '../lib/supabase';
 
 export default function SlideUpPanel({ visible, onClose, station, fields, currentFieldId, onComplete }) {
@@ -46,6 +46,7 @@ export default function SlideUpPanel({ visible, onClose, station, fields, curren
   }, [visible]);
 
   async function handleStartNow() {
+    console.log('handleStartNow called, mode:', mode);
     if (!selectedFieldId) return;
     setLoading(true);
     const success = await setRelayState(station.id, selectedFieldId, true);
@@ -57,16 +58,26 @@ export default function SlideUpPanel({ visible, onClose, station, fields, curren
   }
 
   async function handleSchedule() {
-  console.log('handleSchedule called', selectedFieldId, startDate);
+    console.log('handleSchedule called', selectedFieldId, startDate.toISOString());
     if (!selectedFieldId) return;
     setLoading(true);
-  console.log('About to insert:', {
-    field_id: selectedFieldId,
-    station_id: station?.id,
-    scheduled_at: startDate.toISOString(),
-    // duration_minutes: Math.round((stopDate - startDate) / 60000),
-  });
 
+    const now = new Date();
+    const isPast = startDate <= new Date(Date.now() - 2 * 60 * 1000);
+    console.log('isPast:', isPast, 'startDate:', startDate.toISOString(), 'now:', now.toISOString());
+
+    if (isPast) {
+      // Start immediately instead
+      const success = await setRelayState(station.id, selectedFieldId, true);
+      setLoading(false);
+      if (success) {
+        onClose();
+        onComplete?.(true);
+      }
+      return;
+    }
+
+    // Future schedule — save normally
     const { error } = await supabase
       .from('irrigation_schedules')
       .insert({
@@ -78,12 +89,18 @@ export default function SlideUpPanel({ visible, onClose, station, fields, curren
         active: true,
       });
 
-  console.log('Insert result:', error);
     setLoading(false);
     if (!error) {
       onClose();
-      onComplete?.(false); // scheduled, not started now
+      onComplete?.(false);
     }
+
+    console.log('Saving schedule:', {
+      field_id: selectedFieldId,
+      station_id: station?.id,
+      scheduled_at: startDate.toISOString(),
+      duration_minutes: (durationHours * 60) + durationMins,
+    });
   }
 
   function formatDateTime(date) {
@@ -95,17 +112,29 @@ export default function SlideUpPanel({ visible, onClose, station, fields, curren
     });
   }
 
-  function openStartPicker() {
+function openStartPicker() {
+  console.log('Opening date picker');
   DateTimePickerAndroid.open({
     value: startDate,
     mode: 'date',
     onChange: (e, date) => {
+      console.log('Date picked:', e.type, date);
       if (date) {
         DateTimePickerAndroid.open({
           value: date,
           mode: 'time',
+          is24Hour: true,
           onChange: (e2, time) => {
-            if (time) setStartDate(time);
+            console.log('Time picked:', e2.type, time);
+            if (time) {
+              const combined = new Date(date);
+              combined.setHours(time.getHours());
+              combined.setMinutes(time.getMinutes());
+              combined.setSeconds(0);
+              combined.setMilliseconds(0);
+              setStartDate(combined);
+              console.log('Final startDate:', combined.toISOString());
+            }
           }
         });
       }
@@ -179,7 +208,10 @@ function openStopPicker() {
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.modeButton, mode === 'schedule' && styles.modeButtonActive]}
-            onPress={() => setMode('schedule')}
+            onPress={() => {
+              console.log('Switching to schedule mode');
+              setMode('schedule')
+            }}
           >
             <Text style={[styles.modeButtonText, mode === 'schedule' && styles.modeButtonTextActive]}>
               Προγραμματισμός
@@ -249,15 +281,27 @@ function openStopPicker() {
         {/* Action Button */}
         { fields.length > 0 ? (
             <TouchableOpacity
-            style={[styles.actionButton, !selectedFieldId && styles.actionButtonDisabled]}
-            onPress={mode === 'schedule' ? handleSchedule : handleStartNow}
-            disabled={!selectedFieldId || loading}
+              style={[styles.actionButton, !selectedFieldId && styles.actionButtonDisabled]}
+              onPress={() => {
+                console.log('Button pressed, mode:', mode, 'selectedFieldId:', selectedFieldId);
+                if (mode === 'schedule') {
+                  handleSchedule();
+                } else {
+                  handleStartNow();
+                }
+              }}
+              disabled={!selectedFieldId || loading}
             >
-            <Text style={styles.actionButtonText}>
-                {loading ? 'Περιμένετε...' : mode === 'schedule' ? 'Ενεργοποίηση Προγράμματος' : 'Έναρξη Ποτίσματος'}
-            </Text>
+              <Text style={styles.actionButtonText}>
+                {loading ? 'Περιμένετε...' : 
+                mode === 'schedule' 
+                  ? startDate <= new Date() 
+                    ? '💧 Άμεση Έναρξη (παρελθοντική ώρα)' 
+                    : '📅 Αποθήκευση Προγράμματος'
+                  : '💧 Έναρξη Ποτίσματος'}
+              </Text>
             </TouchableOpacity>
-        ) : ('')}
+        ) : null }
 
       </Animated.View>
     </Modal>

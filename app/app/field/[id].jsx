@@ -3,11 +3,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import SlideUpPanel from '../../components/SlideUpPanel';
-import { getFieldsByStation } from '../../lib/api';
-import { getActiveIrrigationEvent, setIrrigationStopTime } from '../../lib/api';
+import { getFields, getLatestReading, getFieldsByStation, getRecentReadings, getDeviceStatus, getIrrigationEvents, setRelayState, getActiveIrrigationEvent, setIrrigationStopTime, getUpcomingSchedules, getAllUpcomingSchedules, cancelSchedule, deriveFieldStatus, processDueSchedules } from '../../lib/api';
 import { Icons } from '../../constants/icons';
 import { Colors } from '../../constants/colors';
-import { getFields, getLatestReading, getRecentReadings, getDeviceStatus, getIrrigationEvents, setRelayState, deriveFieldStatus } from '../../lib/api';
 
 function TabIcon({ icon, size }) {
   return (
@@ -23,7 +21,7 @@ function TabIcon({ icon, size }) {
 }
 
 const STATUS_CONFIG = {
-  ok: { color: Colors.success, icon: <TabIcon icon={Icons.ok} size='20' />, label: 'OK' },
+  ok: { color: Colors.success, icon: <TabIcon icon={Icons.ok} size='30' />, label: 'OK' },
   warning: { color: Colors.warning, icon: '⚠️', label: 'Warning' },
   danger: { color: Colors.danger, icon: '🚨', label: 'Alert' },
   offline: { color: Colors.offline, icon: <TabIcon icon={Icons.danger} size='20' />, label: 'Offline' },
@@ -234,6 +232,10 @@ export default function FieldDetailScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [irrigating, setIrrigating] = useState(false);
   const [activeEvent, setActiveEvent] = useState(null);
+  const [upcomingSchedules, setUpcomingSchedules] = useState([]);
+  const [allUpcomingSchedules, setAllUpcomingSchedules] = useState([]);
+  const [lastRelayChange, setLastRelayChange] = useState(null);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
 
   async function loadData() {
     const fields = await getFields();
@@ -245,13 +247,17 @@ export default function FieldDetailScreen() {
     const stationId = found.pump_stations?.id;
     if (stationId) {
       const stationFields = await getFieldsByStation(stationId);
-      const [latestReading, status, events, event] = await Promise.all([
+      const [latestReading, status, events, event, upcoming, allUpcoming] = await Promise.all([
         getLatestReading(stationId),
         getDeviceStatus(stationId),
         getIrrigationEvents(id),
         getActiveIrrigationEvent(stationId),
+        getUpcomingSchedules(stationId),
+        getAllUpcomingSchedules(stationId),
       ]);
 
+      setUpcomingSchedules(upcoming);
+      setAllUpcomingSchedules(allUpcoming);
       setStationFields(stationFields);
       setReading(latestReading);
       setDeviceStatus(status);
@@ -267,31 +273,97 @@ export default function FieldDetailScreen() {
     loadData();
   }, [id]);
 
+  useEffect(() => {
+    if (!lastRelayChange) return;
+    
+    const interval = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - lastRelayChange) / 1000);
+      const remaining = Math.max(0, 45 - elapsed);
+      setCooldownSeconds(remaining);
+      if (remaining === 0) clearInterval(interval);
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [lastRelayChange]);
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await loadData();
     setRefreshing(false);
   }, [id]);
 
-function handleRelayToggle(value) {
+async function handleRelayToggle(value) {
+  // Cooldown check
+  if (cooldownSeconds > 0) {
+    Alert.alert(
+      'Αναμονή',
+      `Παρακαλώ περιμένετε ${cooldownSeconds} δευτερόλεπτα πριν την επόμενη ενέργεια.\n\nΗ γρήγορη εκκίνηση/διακοπή μπορεί να προκαλέσει ζημιά στον εξοπλισμό.`,
+      [{ text: 'OK' }]
+    );
+    return;
+  }
+
   if (value) {
+    // Check for imminent schedule (within 30 mins)
+    if (upcomingSchedules.length > 0) {
+      const sched = upcomingSchedules[0];
+      const schedTime = new Date(sched.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      Alert.alert(
+        'Υπάρχει Πρόγραμμα',
+        `Έχετε προγραμματισμένο πότισμα στις ${schedTime}. Θέλετε να το ακυρώσετε και να ξεκινήσετε τώρα;`,
+        [
+          { text: 'Άκυρο', style: 'cancel' },
+          {
+            text: 'Ακύρωση προγράμματος & Έναρξη',
+            onPress: async () => {
+              await cancelSchedule(sched.id);
+              setPanelVisible(true);
+            }
+          },
+          {
+            text: 'Έναρξη χωρίς ακύρωση',
+            onPress: () => setPanelVisible(true),
+          }
+        ]
+      );
+      return;
+    }
+
+    // Check for future schedules (beyond 30 mins)
+    if (allUpcomingSchedules.length > 0) {
+      const sched = allUpcomingSchedules[0];
+      const schedTime = new Date(sched.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      Alert.alert(
+        'Προγραμματισμένο Πότισμα',
+        `Έχετε πρόγραμμα στις ${schedTime}. Η άμεση έναρξη δεν θα το ακυρώσει αυτόματα.`,
+        [
+          { text: 'Άκυρο', style: 'cancel' },
+          { text: 'Συνέχεια', onPress: () => setPanelVisible(true) }
+        ]
+      );
+      return;
+    }
+
     setPanelVisible(true);
+
   } else {
     Alert.alert(
-      'Stop Irrigation?',
-      `This will stop irrigation on "${field.name}".`,
+      'Διακοπή Ποτίσματος;',
+      `Αυτό θα σταματήσει το πότισμα στο "${field.name}".\n\n⚠️ Αποφύγετε επαναλαμβανόμενες εκκινήσεις/διακοπές για να προστατέψετε τον εξοπλισμό.`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: 'Άκυρο', style: 'cancel' },
         {
-          text: 'Stop',
+          text: 'Διακοπή',
           style: 'destructive',
           onPress: async () => {
             const success = await setRelayState(field.pump_stations.id, field.id, false);
             if (success) {
               setIrrigating(false);
+              setLastRelayChange(Date.now());
               loadData();
+            } else {
+              Alert.alert('Σφάλμα', 'Αδυναμία διακοπής ποτίσματος');
             }
-            else Alert.alert('Error', 'Could not stop irrigation');
           },
         },
       ]
@@ -392,7 +464,7 @@ function handleRelayToggle(value) {
             // Different field is irrigating from same station
             <View style={styles.relayCard}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.relayTitle}>⏸ Πότισμα σταματημένο</Text>
+                <Text style={styles.relayTitle}>Έλεγχος Ποτίσματος</Text>
                 <Text style={styles.relaySubtitle}>
                   Ο σταθμός ποτίζει αυτή τη στιγμή:
                 </Text>
@@ -409,7 +481,7 @@ function handleRelayToggle(value) {
           <View style={styles.relayCard}>
             <View>
               <Text style={styles.relayTitle}>Έλεγχος Ποτίσματος</Text>
-              <Text style={styles.relaySubtitle}>⏸ Πότισμα σταματημένο</Text>
+              <Text style={styles.relaySubtitle}>Πότισμα σταματημένο</Text>
             </View>
             <Switch
               value={irrigating}
@@ -559,8 +631,12 @@ function handleRelayToggle(value) {
           station={field?.pump_stations}
           fields={stationFields}
           currentFieldId={field?.id}
-          onComplete={(startedNow) => {            
-            if (startedNow) setIrrigating(true);
+          onComplete={async (startedNow) => {
+            if (startedNow) {
+              setIrrigating(true);
+              setLastRelayChange(Date.now());
+            }
+            await processDueSchedules(); // ← process any due schedules immediately
             setPanelVisible(false);
             loadData();
           }}

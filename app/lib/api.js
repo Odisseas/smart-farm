@@ -100,6 +100,57 @@ export async function getIrrigationEvents(fieldId, limit = 10) {
   return data;
 }
 
+export async function processDueSchedules() {
+  const { error } = await supabase.rpc('process_due_schedules');
+  if (error) console.log('processDueSchedules error:', JSON.stringify(error));
+}
+
+export async function getUpcomingSchedules(stationId, withinMinutes = 30) {
+  const { data, error } = await supabase
+    .from('irrigation_schedules')
+    .select('*')
+    .eq('station_id', stationId)
+    .eq('active', true)
+    .gte('scheduled_at', new Date().toISOString())
+    .lte('scheduled_at', new Date(Date.now() + withinMinutes * 60000).toISOString())
+    .order('scheduled_at', { ascending: true });
+
+  if (error) {
+    console.log('getUpcomingSchedules error:', JSON.stringify(error));
+    return [];
+  }
+  return data ?? [];
+}
+
+export async function getAllUpcomingSchedules(stationId) {
+  const { data, error } = await supabase
+    .from('irrigation_schedules')
+    .select('*')
+    .eq('station_id', stationId)
+    .eq('active', true)
+    .gte('scheduled_at', new Date().toISOString())
+    .order('scheduled_at', { ascending: true });
+
+  if (error) {
+    console.log('getAllUpcomingSchedules error:', JSON.stringify(error));
+    return [];
+  }
+  return data ?? [];
+}
+
+export async function cancelSchedule(scheduleId) {
+  const { error } = await supabase
+    .from('irrigation_schedules')
+    .update({ active: false })
+    .eq('id', scheduleId);
+
+  if (error) {
+    console.log('cancelSchedule error:', JSON.stringify(error));
+    return false;
+  }
+  return true;
+}
+
 // Update relay state
 export async function setRelayState(stationId, fieldId, state) {
   const { error: deviceError } = await supabase
