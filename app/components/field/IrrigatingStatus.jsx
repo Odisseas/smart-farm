@@ -1,0 +1,253 @@
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { useState, useEffect, memo } from 'react';
+import { Colors } from '../../constants/colors';
+
+const IrrigationStatus = memo(function IrrigatingStatus({ event, onStopNow, onSetStop, cooldownSeconds }) {
+  const [elapsed, setElapsed] = useState('');
+  const [progress, setProgress] = useState(0);
+  const [stopHours, setStopHours] = useState(2);
+  const [stopMins, setStopMins] = useState(0);
+
+  useEffect(() => {
+    function update() {
+      if (!event?.started_at) return;
+      const start = new Date(event.started_at);
+      const now = new Date();
+      const elapsedMs = now - start;
+      const elapsedMins = Math.floor(elapsedMs / 60000);
+      const hours = Math.floor(elapsedMins / 60);
+      const mins = elapsedMins % 60;
+      setElapsed(`${hours}ω ${String(mins).padStart(2, '0')}λ`);
+
+      if (event.stop_at) {
+        const stop = new Date(event.stop_at);
+        const totalMs = stop - start;
+        const pct = Math.min(100, Math.round((elapsedMs / totalMs) * 100));
+        setProgress(pct);
+      }
+    }
+
+    update();
+    const interval = setInterval(update, 30000);
+    return () => clearInterval(interval);
+  }, [event]);
+
+  const startTime = event?.started_at
+    ? new Date(event.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '—';
+
+  const stopTime = event?.stop_at
+    ? new Date(event.stop_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : null;
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.title}>💧 Πότισμα σε εξέλιξη</Text>
+        <TouchableOpacity
+          style={[styles.stopButton, cooldownSeconds > 0 && { backgroundColor: Colors.offline }]}
+          onPress={cooldownSeconds > 0 ? null : onStopNow}
+          disabled={cooldownSeconds > 0}
+        >
+          <Text style={styles.stopButtonText}>
+            {cooldownSeconds > 0 ? `⏱ ${cooldownSeconds}δ` : 'Διακοπή'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {cooldownSeconds > 0 && (
+        <Text style={styles.cooldownText}>
+          ⏱ Αναμονή {cooldownSeconds}δ για προστασία αντλίας
+        </Text>
+      )}
+
+      <View style={styles.timeRow}>
+        <View style={styles.timeItem}>
+          <Text style={styles.timeLabel}>Έναρξη</Text>
+          <Text style={styles.timeValue}>{startTime}</Text>
+        </View>
+        <View style={styles.timeItem}>
+          <Text style={styles.timeLabel}>Διάρκεια</Text>
+          <Text style={styles.timeValue}>{elapsed}</Text>
+        </View>
+        {stopTime && (
+          <View style={styles.timeItem}>
+            <Text style={styles.timeLabel}>Λήξη</Text>
+            <Text style={styles.timeValue}>{stopTime}</Text>
+          </View>
+        )}
+      </View>
+
+      {event?.stop_at && (
+        <View style={styles.progressContainer}>
+          <View style={styles.progressBar}>
+            <View style={[styles.progressFill, { width: `${progress}%` }]} />
+          </View>
+          <Text style={styles.progressText}>{progress}%</Text>
+        </View>
+      )}
+
+      {!event?.stop_at && (
+        <View style={styles.stopSchedule}>
+          <Text style={styles.stopScheduleLabel}>Προγραμματισμός διακοπής:</Text>
+          <View style={styles.durationRow}>
+            <View style={styles.durationInput}>
+              <TouchableOpacity onPress={() => setStopHours(h => Math.min(24, h + 1))}>
+                <Text style={styles.arrow}>▲</Text>
+              </TouchableOpacity>
+              <Text style={styles.durationValue}>{stopHours}</Text>
+              <TouchableOpacity onPress={() => setStopHours(h => Math.max(0, h - 1))}>
+                <Text style={styles.arrow}>▼</Text>
+              </TouchableOpacity>
+              <Text style={styles.durationLabel}>ώρες</Text>
+            </View>
+            <View style={styles.durationInput}>
+              <TouchableOpacity onPress={() => setStopMins(m => m === 45 ? 0 : m + 15)}>
+                <Text style={styles.arrow}>▲</Text>
+              </TouchableOpacity>
+              <Text style={styles.durationValue}>{String(stopMins).padStart(2, '0')}</Text>
+              <TouchableOpacity onPress={() => setStopMins(m => m === 0 ? 45 : m - 15)}>
+                <Text style={styles.arrow}>▼</Text>
+              </TouchableOpacity>
+              <Text style={styles.durationLabel}>λεπτά</Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            style={styles.setStopButton}
+            onPress={() => onSetStop(stopHours * 60 + stopMins)}
+          >
+            <Text style={styles.setStopButtonText}>Προγραμματισμός διακοπής</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+});
+
+export default IrrigationStatus;
+
+const styles = StyleSheet.create({
+  container: {
+    backgroundColor: Colors.primary,
+    borderRadius: 14,
+    padding: 16,
+    marginBottom: 16,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.white,
+  },
+  cooldownText: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.8)',
+    marginBottom: 12,
+  },
+  stopButton: {
+    backgroundColor: Colors.danger,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  stopButtonText: {
+    color: Colors.white,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  timeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginBottom: 12,
+  },
+  timeItem: { alignItems: 'center' },
+  timeLabel: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.7)',
+    marginBottom: 4,
+  },
+  timeValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.white,
+  },
+  progressContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  progressBar: {
+    flex: 1,
+    height: 8,
+    backgroundColor: 'rgba(255,255,255,0.3)',
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: Colors.white,
+    borderRadius: 4,
+  },
+  progressText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.white,
+    minWidth: 35,
+    textAlign: 'right',
+  },
+  stopSchedule: {
+    marginTop: 8,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 10,
+    padding: 12,
+  },
+  stopScheduleLabel: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.8)',
+    marginBottom: 12,
+    fontWeight: '600',
+  },
+  durationRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 32,
+    marginBottom: 12,
+  },
+  durationInput: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  arrow: {
+    fontSize: 16,
+    color: Colors.white,
+    padding: 4,
+  },
+  durationValue: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    color: Colors.white,
+    minWidth: 50,
+    textAlign: 'center',
+  },
+  durationLabel: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.7)',
+  },
+  setStopButton: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderRadius: 8,
+    padding: 12,
+    alignItems: 'center',
+  },
+  setStopButtonText: {
+    color: Colors.white,
+    fontWeight: '700',
+    fontSize: 14,
+  },
+});

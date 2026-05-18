@@ -14,7 +14,7 @@ export const Icons = {
   rain: require('../assets/images/icons/101-rain-3.png'),
 
   // Status
-  ok: require('../assets/images/icons/check4.png'),
+  ok: require('../assets/images/icons/check13.png'),
   warning: require('../assets/images/icons/attn.png'),
   danger: require('../assets/images/icons/warn_2.png'),
   stopped: require('../assets/images/icons/093-pause.png'),
@@ -27,6 +27,7 @@ export const Icons = {
   watermelon: require('../assets/images/icons/036-watermelon.png'),
   melon: require('../assets/images/icons/039-melon-1.png'),
   barley: require('../assets/images/icons/049-barley.png'),
+  seed: require('../assets/images/icons/072-seeding-1.png'),
 
   // Irrigation
   waterGun: require('../assets/images/icons/064-water-gun-1.png'),
@@ -47,6 +48,7 @@ export const Icons = {
   config: require('../assets/images/icons/i-cog1.png'),
   back: require('../assets/images/icons/i-left.png'),
   network: require('../assets/images/icons/019-branch.png'),
+  station: require('../assets/images/icons/energy.png'),
   close: require('../assets/images/icons/x1.png'),
   field: require('../assets/images/icons/078-grass.png')
 };
