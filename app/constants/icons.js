@@ -48,7 +48,7 @@ export const Icons = {
   config: require('../assets/images/icons/i-cog1.png'),
   back: require('../assets/images/icons/i-left.png'),
   network: require('../assets/images/icons/019-branch.png'),
-  station: require('../assets/images/icons/energy.png'),
+  station: require('../assets/images/icons/grid3.png'),
   close: require('../assets/images/icons/x1.png'),
   field: require('../assets/images/icons/078-grass.png')
 };

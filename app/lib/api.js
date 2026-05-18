@@ -277,12 +277,10 @@ export async function getActiveIrrigationEvent(stationId) {
   return data;
 }
 
-export async function setIrrigationStopTime(eventId, stopAfterMinutes) {
-  const stopAt = new Date(Date.now() + stopAfterMinutes * 60000);
-
+export async function setIrrigationStopTime(eventId, stopDateTime) {
   const { error } = await supabase
     .from('irrigation_events')
-    .update({ stop_at: stopAt.toISOString() })
+    .update({ stop_at: stopDateTime.toISOString() })
     .eq('id', eventId);
 
   if (error) {

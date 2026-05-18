@@ -1,6 +1,7 @@
 import { View, Text, StyleSheet, TouchableOpacity, FlatList, Platform , Animated, TouchableWithoutFeedback, Modal, Image } from 'react-native';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { Picker } from '@react-native-picker/picker';
 import { Colors } from '../constants/colors';
 import { setRelayState, getUpcomingSchedules, getAllUpcomingSchedules, cancelSchedule } from '../lib/api';
 import { supabase } from '../lib/supabase';
@@ -144,15 +145,23 @@ function openStartPicker() {
 
 function openStopPicker() {
   DateTimePickerAndroid.open({
-    value: stopDate,
+    value: new Date(),
     mode: 'date',
+    minimumDate: new Date(), // can't pick past
     onChange: (e, date) => {
       if (date) {
         DateTimePickerAndroid.open({
           value: date,
           mode: 'time',
+          is24Hour: true,
           onChange: (e2, time) => {
-            if (time) setStopDate(time);
+            if (time) {
+              const combined = new Date(date);
+              combined.setHours(time.getHours());
+              combined.setMinutes(time.getMinutes());
+              combined.setSeconds(0);
+              onSetStop(combined); // pass full datetime instead of minutes
+            }
           }
         });
       }
@@ -252,27 +261,28 @@ function openStopPicker() {
 
             {/* Duration selector */}
             <Text style={styles.sectionLabel}>Διάρκεια ποτίσματος</Text>
-            <View style={styles.durationRow}>
-              <View style={styles.durationInput}>
-                <TouchableOpacity onPress={() => setDurationHours(h => Math.max(0, h - 1))}>
-                  <Text style={styles.durationArrow}>▼</Text>
-                </TouchableOpacity>
-                <Text style={styles.durationValue}>{durationHours}</Text>
-                <TouchableOpacity onPress={() => setDurationHours(h => Math.min(24, h + 1))}>
-                  <Text style={styles.durationArrow}>▲</Text>
-                </TouchableOpacity>
-                <Text style={styles.durationLabel}>ώρες</Text>
+            <View style={styles.durationPickers}>
+              <View style={styles.pickerColumn}>
+                <Picker
+                  selectedValue={durationHours}
+                  onValueChange={(val) => setDurationHours(val)}
+                  style={styles.picker}
+                >
+                  {Array.from({ length: 24 }, (_, i) => (
+                    <Picker.Item key={i} label={`${i}ω`} value={i} />
+                  ))}
+                </Picker>
               </View>
-
-              <View style={styles.durationInput}>
-                <TouchableOpacity onPress={() => setDurationMins(m => m === 0 ? 45 : m - 15)}>
-                  <Text style={styles.durationArrow}>▼</Text>
-                </TouchableOpacity>
-                <Text style={styles.durationValue}>{String(durationMins).padStart(2, '0')}</Text>
-                <TouchableOpacity onPress={() => setDurationMins(m => m === 45 ? 0 : m + 15)}>
-                  <Text style={styles.durationArrow}>▲</Text>
-                </TouchableOpacity>
-                <Text style={styles.durationLabel}>λεπτά</Text>
+              <View style={styles.pickerColumn}>
+                <Picker
+                  selectedValue={durationMins}
+                  onValueChange={(val) => setDurationMins(val)}
+                  style={styles.picker}
+                >
+                  {Array.from({ length: 60 }, (_, i) => (
+                    <Picker.Item key={i} label={`${String(i).padStart(2, '0')}λ`} value={i} />
+                  ))}
+                </Picker>
               </View>
             </View>
           </View>
@@ -296,9 +306,9 @@ function openStopPicker() {
                 {loading ? 'Περιμένετε...' : 
                 mode === 'schedule' 
                   ? startDate <= new Date() 
-                    ? '💧 Άμεση Έναρξη (παρελθοντική ώρα)' 
-                    : '📅 Αποθήκευση Προγράμματος'
-                  : '💧 Έναρξη Ποτίσματος'}
+                    ? 'Άμεση Έναρξη' 
+                    : 'Αποθήκευση Προγράμματος'
+                  : 'Έναρξη Ποτίσματος'}
               </Text>
             </TouchableOpacity>
         ) : null }
@@ -432,37 +442,16 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginBottom: 8,
   },
-durationRow: {
-  flexDirection: 'row',
-  gap: 24,
-  justifyContent: 'center',
-  marginBottom: 16,
-  backgroundColor: Colors.background,
-  borderRadius: 12,
-  padding: 16,
-},
-durationInput: {
-  alignItems: 'center',
-  gap: 8,
-},
-durationArrow: {
-  fontSize: 18,
-  color: Colors.primary,
-  fontWeight: 'bold',
-  padding: 4,
-},
-durationValue: {
-  fontSize: 36,
-  fontWeight: 'bold',
-  color: Colors.text,
-  minWidth: 50,
-  textAlign: 'center',
-},
-durationLabel: {
-  fontSize: 12,
-  color: Colors.subtle,
-  fontWeight: '500',
-},
+  durationPickers: {
+    flexDirection: 'row',
+    marginBottom: 12,
+  },
+  pickerColumn: {
+    flex: 1,
+  },
+  picker: {
+    flex: 1,
+  },
   dateRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

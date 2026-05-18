@@ -224,8 +224,8 @@ export default function FieldDetailScreen() {
             <IrrigatingStatus
               event={activeEvent}
               onStopNow={() => handleRelayToggle(false)}
-              onSetStop={async (minutes) => {
-                const success = await setIrrigationStopTime(activeEvent.id, minutes);
+              onSetStop={async (stopDateTime) => {
+                const success = await setIrrigationStopTime(activeEvent.id, stopDateTime);
                 if (success) loadData();
               }}
               cooldownSeconds={cooldownSeconds}

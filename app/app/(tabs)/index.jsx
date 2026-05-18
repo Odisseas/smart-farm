@@ -207,7 +207,7 @@ async function loadUserName() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
         <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>Loading your fields...</Text>
+          <Text style={styles.loadingText}>Καλώς ήρθατε...</Text>
         </View>
       </SafeAreaView>
     );

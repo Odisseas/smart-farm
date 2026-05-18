@@ -1,12 +1,11 @@
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useState, useEffect, memo } from 'react';
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../../constants/colors';
 
 const IrrigationStatus = memo(function IrrigatingStatus({ event, onStopNow, onSetStop, cooldownSeconds }) {
   const [elapsed, setElapsed] = useState('');
   const [progress, setProgress] = useState(0);
-  const [stopHours, setStopHours] = useState(2);
-  const [stopMins, setStopMins] = useState(0);
 
   useEffect(() => {
     function update() {
@@ -33,17 +32,29 @@ const IrrigationStatus = memo(function IrrigatingStatus({ event, onStopNow, onSe
   }, [event]);
 
   const startTime = event?.started_at
-    ? new Date(event.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : '—';
+  ? new Date(event.started_at).toLocaleString('el-GR', {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+  : '—';
 
   const stopTime = event?.stop_at
-    ? new Date(event.stop_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : null;
+  ? new Date(event.stop_at).toLocaleString('el-GR', {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+  : null;
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>💧 Πότισμα σε εξέλιξη</Text>
+        <Text style={styles.title}>Πότισμα σε εξέλιξη</Text>
         <TouchableOpacity
           style={[styles.stopButton, cooldownSeconds > 0 && { backgroundColor: Colors.offline }]}
           onPress={cooldownSeconds > 0 ? null : onStopNow}
@@ -88,38 +99,37 @@ const IrrigationStatus = memo(function IrrigatingStatus({ event, onStopNow, onSe
       )}
 
       {!event?.stop_at && (
-        <View style={styles.stopSchedule}>
-          <Text style={styles.stopScheduleLabel}>Προγραμματισμός διακοπής:</Text>
-          <View style={styles.durationRow}>
-            <View style={styles.durationInput}>
-              <TouchableOpacity onPress={() => setStopHours(h => Math.min(24, h + 1))}>
-                <Text style={styles.arrow}>▲</Text>
-              </TouchableOpacity>
-              <Text style={styles.durationValue}>{stopHours}</Text>
-              <TouchableOpacity onPress={() => setStopHours(h => Math.max(0, h - 1))}>
-                <Text style={styles.arrow}>▼</Text>
-              </TouchableOpacity>
-              <Text style={styles.durationLabel}>ώρες</Text>
-            </View>
-            <View style={styles.durationInput}>
-              <TouchableOpacity onPress={() => setStopMins(m => m === 45 ? 0 : m + 15)}>
-                <Text style={styles.arrow}>▲</Text>
-              </TouchableOpacity>
-              <Text style={styles.durationValue}>{String(stopMins).padStart(2, '0')}</Text>
-              <TouchableOpacity onPress={() => setStopMins(m => m === 0 ? 45 : m - 15)}>
-                <Text style={styles.arrow}>▼</Text>
-              </TouchableOpacity>
-              <Text style={styles.durationLabel}>λεπτά</Text>
-            </View>
-          </View>
-          <TouchableOpacity
+        <TouchableOpacity
             style={styles.setStopButton}
-            onPress={() => onSetStop(stopHours * 60 + stopMins)}
-          >
-            <Text style={styles.setStopButtonText}>Προγραμματισμός διακοπής</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+            onPress={() => {
+            DateTimePickerAndroid.open({
+                value: new Date(),
+                mode: 'date',
+                minimumDate: new Date(),
+                onChange: (e, date) => {
+                if (date) {
+                    DateTimePickerAndroid.open({
+                    value: date,
+                    mode: 'time',
+                    is24Hour: true,
+                    onChange: (e2, time) => {
+                        if (time) {
+                        const combined = new Date(date);
+                        combined.setHours(time.getHours());
+                        combined.setMinutes(time.getMinutes());
+                        combined.setSeconds(0);
+                        onSetStop(combined);
+                        }
+                    }
+                    });
+                }
+                }
+            });
+            }}
+        >
+            <Text style={styles.setStopButtonText}>⏰ Ορισμός ώρας διακοπής</Text>
+        </TouchableOpacity>
+        )}
     </View>
   );
 });
@@ -137,7 +147,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 15,
   },
   title: {
     fontSize: 16,
@@ -172,7 +182,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   timeValue: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
     color: Colors.white,
   },
