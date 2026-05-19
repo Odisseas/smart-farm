@@ -1,7 +1,7 @@
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, Platform , Animated, TouchableWithoutFeedback, Modal, Image } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, Platform , Animated, TouchableWithoutFeedback, Modal, Image, ScrollView } from 'react-native';
 import { useState, useRef, useEffect, useMemo } from 'react';
-import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { Picker } from '@react-native-picker/picker';
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import WheelPicker from './WheelPicker';
 import { Colors } from '../constants/colors';
 import { setRelayState, getUpcomingSchedules, getAllUpcomingSchedules, cancelSchedule } from '../lib/api';
 import { supabase } from '../lib/supabase';
@@ -188,6 +188,10 @@ function openStopPicker() {
       ]}>
         {/* Handle */}
         <View style={styles.handle} />
+        <ScrollView 
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
 
         {/* Header */}
         <View style={styles.titleWrapper}>
@@ -261,28 +265,23 @@ function openStopPicker() {
 
             {/* Duration selector */}
             <Text style={styles.sectionLabel}>Διάρκεια ποτίσματος</Text>
-            <View style={styles.durationPickers}>
-              <View style={styles.pickerColumn}>
-                <Picker
+            <View 
+              onStartShouldSetResponder={() => true}
+              onTouchEnd={(e) => e.stopPropagation()}
+            >
+              <View style={styles.durationPickers}>
+                <WheelPicker
+                  width={120}
                   selectedValue={durationHours}
-                  onValueChange={(val) => setDurationHours(val)}
-                  style={styles.picker}
-                >
-                  {Array.from({ length: 24 }, (_, i) => (
-                    <Picker.Item key={i} label={`${i}ω`} value={i} />
-                  ))}
-                </Picker>
-              </View>
-              <View style={styles.pickerColumn}>
-                <Picker
+                  onValueChange={setDurationHours}
+                  items={Array.from({ length: 24 }, (_, i) => ({ label: `${i} ώρες`, value: i }))}
+                />
+                <WheelPicker
+                  width={120}
                   selectedValue={durationMins}
-                  onValueChange={(val) => setDurationMins(val)}
-                  style={styles.picker}
-                >
-                  {Array.from({ length: 60 }, (_, i) => (
-                    <Picker.Item key={i} label={`${String(i).padStart(2, '0')}λ`} value={i} />
-                  ))}
-                </Picker>
+                  onValueChange={setDurationMins}
+                  items={Array.from({ length: 60 }, (_, i) => ({ label: `${String(i).padStart(2, '0')} λεπτά`, value: i }))}
+                />
               </View>
             </View>
           </View>
@@ -312,7 +311,7 @@ function openStopPicker() {
               </Text>
             </TouchableOpacity>
         ) : null }
-
+      </ScrollView>
       </Animated.View>
     </Modal>
   );
@@ -333,6 +332,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     padding: 24,
     paddingBottom: 40,
+    maxHeight: '85%', // ← never goes above 85% of screen
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.15,
