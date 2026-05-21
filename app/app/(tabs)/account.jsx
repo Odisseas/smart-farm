@@ -316,35 +316,6 @@ export default function AccountScreen() {
           </View>
         </Section>
 
-        {/* Pump Stations */}
-        <Section title="Πομόνες">
-          {/* Dummy stations for now */}
-          {[
-            { id: '1', name: 'North Station', fields: 2 },
-            { id: '2', name: 'South Station', fields: 1 },
-          ].map((station, index, arr) => (
-            <View
-              key={station.id}
-              style={[styles.stationRow, index < arr.length - 1 && styles.infoRowBorder]}
-            >
-              <View>
-                <Text style={styles.stationName}>{station.name}</Text>
-                <Text style={styles.stationFields}>
-                  {station.fields} field{station.fields > 1 ? 's' : ''}
-                </Text>
-              </View>
-              <TouchableOpacity style={styles.configButton}>
-                <TabIcon icon={Icons.config} size='14' />
-                <Text style={styles.configButtonText}>Config</Text>
-              </TouchableOpacity>
-            </View>
-          ))}
-          <TouchableOpacity style={styles.addStationButton}>
-            <TabIcon icon={Icons.add} size='18' />
-            <Text style={styles.addStationText}>Προσθήκη</Text>
-          </TouchableOpacity>
-        </Section>
-
         {/* Dashboard Toggles */}
         <Section title="Αρχική - Ενδείξεις">
           <SettingRow
