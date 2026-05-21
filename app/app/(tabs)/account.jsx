@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/auth';
+import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { Icons } from '../../constants/icons';
 import { Colors } from '../../constants/colors';
 
@@ -32,10 +33,33 @@ function TabIcon({ icon, size }) {
   );
 }
 
-function SettingRow({ label, description, value, onValueChange, isLast }) {
+function ThresholdInput({ value, onSave, decimal = false }) {
+  const [text, setText] = useState(String(value));
+
+  useEffect(() => {
+    setText(String(value));
+  }, [value]);
+
+  return (
+    <TextInput
+      style={styles.thresholdInput}
+      value={text}
+      onChangeText={setText}
+      onEndEditing={() => {
+        const num = decimal ? parseFloat(text) : parseInt(text);
+        if (!isNaN(num) && num > 0) onSave(num);
+        else setText(String(value)); // revert if invalid
+      }}
+      keyboardType="numeric"
+    />
+  );
+}
+
+function SettingRow({ label, description, value, onValueChange, isLast, switchIcon }) {
   return (
     <View style={[styles.settingRow, !isLast && styles.settingRowBorder]}>
       <View style={styles.settingText}>
+        {switchIcon && <TabIcon icon={Icons[switchIcon]} size={22} />}
         <Text style={styles.settingLabel}>{label}</Text>
         {description && (
           <Text style={styles.settingDescription}>{description}</Text>
@@ -62,20 +86,13 @@ function InfoRow({ label, value, isLast }) {
 
 export default function AccountScreen() {
   const { user } = useAuth();
+  const { preferences, updatePreference } = useUserPreferences();
   const router = useRouter();
 
   const [fullName, setFullName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState(null);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  // Dashboard toggle preferences
-  const [showTemperature, setShowTemperature] = useState(true);
-  const [showHumidity, setShowHumidity] = useState(true);
-  const [showWind, setShowWind] = useState(true);
-  const [showWaterPressure, setShowWaterPressure] = useState(true);
-  const [showSoilMoisture, setShowSoilMoisture] = useState(true);
-  const [showRain, setShowRain] = useState(true);
 
   useEffect(() => {
     loadProfile();
@@ -329,42 +346,99 @@ export default function AccountScreen() {
         </Section>
 
         {/* Dashboard Toggles */}
-        <Section title="Dashboard — Visible Sensors">
+        <Section title="Αρχική - Ενδείξεις">
           <SettingRow
-            label="🌡️ Temperature"
-            value={showTemperature}
-            onValueChange={setShowTemperature}
+            switchIcon='temperature'
+            label="Θερμοκρασία"
+            value={preferences.show_temperature}
+            onValueChange={(val) => updatePreference('show_temperature', val)}
           />
           <SettingRow
-            label="💧 Humidity"
-            value={showHumidity}
-            onValueChange={setShowHumidity}
+            switchIcon='humidity'
+            label="Υγρασία"
+            value={preferences.show_humidity}
+            onValueChange={(val) => updatePreference('show_humidity', val)}
           />
           <SettingRow
-            label="💨 Wind Speed"
-            value={showWind}
-            onValueChange={setShowWind}
+            switchIcon='wind'
+            label="Ταχύτητα Ανέμου"
+            value={preferences.show_wind}
+            onValueChange={(val) => updatePreference('show_wind', val)}
           />
           <SettingRow
-            label="🔧 Water Pressure"
-            value={showWaterPressure}
-            onValueChange={setShowWaterPressure}
+            switchIcon='waterPressure'
+            label="Πίεση Νερού"
+            value={preferences.show_water_pressure}
+            onValueChange={(val) => updatePreference('show_water_pressure', val)}
           />
           <SettingRow
-            label="🌱 Soil Moisture"
-            value={showSoilMoisture}
-            onValueChange={setShowSoilMoisture}
+            switchIcon='soilMoisture'
+            label="Υγρασία Εδάφους"
+            value={preferences.show_soil_moisture}
+            onValueChange={(val) => updatePreference('show_soil_moisture', val)}
           />
           <SettingRow
-            label="🌧️ Rain"
-            value={showRain}
-            onValueChange={setShowRain}
+            switchIcon='rain'
+            label="Βροχή"
+            value={preferences.show_rain}
+            onValueChange={(val) => updatePreference('show_rain', val)}
+          />
+        </Section>
+
+        {/* Alert Thresholds */}
+        <Section title="Όρια Ειδοποιήσεων">
+          <View style={styles.thresholdRow}>
+            <Text style={styles.thresholdLabel}>💨 Άνεμος (km/h)</Text>
+            <ThresholdInput
+            value={preferences.alert_wind_threshold}
+            onSave={(val) => updatePreference('alert_wind_threshold', val)}
+          />
+          </View>
+          <View style={[styles.thresholdRow, styles.infoRowBorder]}>
+            <Text style={styles.thresholdLabel}>💧 Πίεση αντλίας (bar)</Text>
+            <ThresholdInput
+            value={preferences.alert_pressure_low}
+            onSave={(val) => updatePreference('alert_pressure_low', val)}
+            decimal={true}  // ← allows 1.5, 2.3 etc
+          />
+          </View>
+          <View style={[styles.thresholdRow, styles.infoRowBorder]}>
+            <Text style={styles.thresholdLabel}>🌧️ Βροχή (mm)</Text>
+            <ThresholdInput
+              value={preferences.alert_rain_mm}
+              onSave={(val) => updatePreference('alert_rain_mm', val)}
+              decimal={true}
+            />
+          </View>
+          <View style={[styles.thresholdRow, styles.infoRowBorder]}>
+            <Text style={styles.thresholdLabel}>⏱ Cooldown αντλίας (δευτ.)</Text>
+            <ThresholdInput
+              value={preferences.cooldown_seconds}
+              onSave={(val) => updatePreference('cooldown_seconds', val)}
+            />
+          </View>
+          <View style={[styles.thresholdRow, styles.infoRowBorder]}>
+            <Text style={styles.thresholdLabel}>📅 Εύρος προγράμματος (ώρες)</Text>
+            <ThresholdInput
+              value={preferences.schedule_window_hours}
+              onSave={(val) => updatePreference('schedule_window_hours', val)}
+            />
+          </View>
+        </Section>
+
+        {/* Weather */}
+        <Section title="Καιρός">
+          <SettingRow
+            label="🌤️ Εμφάνιση καιρού"
+            description="Εμφάνιση πρόβλεψης καιρού στο dashboard"
+            value={preferences.weather_enabled}
+            onValueChange={(val) => updatePreference('weather_enabled', val)}
             isLast
           />
         </Section>
 
         {/* App Info */}
-        <Section title="About">
+        <Section title="Σχετικά με την εφαρμογή">
           <InfoRow label="Version" value="0.1.0" />
           <InfoRow label="Environment" value="Development" />
           <InfoRow label="Database" value="Supabase" isLast />
@@ -581,10 +655,13 @@ nameInput: {
   },
   settingText: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     marginRight: 12,
   },
   settingLabel: {
-    fontSize: 15,
+    fontSize: 14,
     color: Colors.text,
     fontWeight: '500',
   },
@@ -623,5 +700,26 @@ nameInput: {
     color: Colors.white,
     fontWeight: '700',
     fontSize: 16,
+  },
+  thresholdRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 14,
+  },
+  thresholdLabel: {
+    fontSize: 14,
+    color: Colors.text,
+    flex: 1,
+  },
+  thresholdInput: {
+    backgroundColor: Colors.background,
+    borderRadius: 8,
+    padding: 8,
+    width: 70,
+    textAlign: 'center',
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.primary,
   },
 });

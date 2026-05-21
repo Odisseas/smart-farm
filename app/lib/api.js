@@ -32,6 +32,21 @@ export async function getFields() {
   return data;
 }
 
+// Fetch all fields with their station and latest sensor reading
+export async function getStations() {
+  const { data, error } = await supabase
+    .from('pump_stations')
+    .select(`*`)
+    .order('name');
+
+  if (error) {
+    console.log('getStations error:', JSON.stringify(error));
+    return [];
+  }
+
+  return data;
+}
+
 // Fetch latest sensor reading for a station
 export async function getLatestReading(stationId) {
   const { data, error } = await supabase
@@ -117,6 +132,22 @@ export async function getUpcomingSchedules(stationId, withinMinutes = 30) {
 
   if (error) {
     console.log('getUpcomingSchedules error:', JSON.stringify(error));
+    return [];
+  }
+  return data ?? [];
+}
+
+export async function getRecentlyFinishedEvents(fieldId, withinMinutes = 120) {
+  const { data, error } = await supabase
+    .from('irrigation_events')
+    .select('*')
+    .eq('field_id', fieldId)
+    .not('ended_at', 'is', null)
+    .gte('ended_at', new Date(Date.now() - withinMinutes * 60000).toISOString())
+    .order('ended_at', { ascending: false });
+
+  if (error) {
+    console.log('getRecentlyFinishedEvents error:', JSON.stringify(error));
     return [];
   }
   return data ?? [];
@@ -222,18 +253,18 @@ export async function setRelayState(stationId, fieldId, state) {
 
 // Helper — derive field status from latest sensor reading
 export function deriveFieldStatus(reading) {
-  if (!reading) return { status: 'offline', statusMessage: 'No data received' };
+  if (!reading) return { status: 'offline', statusMessage: 'Το χωράφι είναι offline' };
 
   if (!reading.power_status) {
-    return { status: 'danger', statusMessage: 'Grid power is offline!' };
+    return { status: 'danger', statusMessage: 'Διακοπή ρεύματος!' };
   }
 
   if (reading.water_pressure_bar < 1.5) {
-    return { status: 'danger', statusMessage: 'Water pressure low!' };
+    return { status: 'danger', statusMessage: 'Απώλεια πίεσης πομόνας!' };
   }
 
-  if (reading.wind_speed_kmh > 25) {
-    return { status: 'warning', statusMessage: 'High wind speed' };
+  if (reading.wind_speed_kmh > 29) {
+    return { status: 'warning', statusMessage: 'Δυνατός Άνεμος', speed: reading.wind_speed_kmh };
   }
 
   if (reading.soil_moisture_pct < 30) {
@@ -241,10 +272,10 @@ export function deriveFieldStatus(reading) {
   }
 
   if (reading.rain_detected) {
-    return { status: 'warning', statusMessage: `Rain detected — ${reading.rain_mm}mm` };
+    return { status: 'warning', statusMessage: `Βροχή — ${reading.rain_mm}mm` };
   }
 
-  return { status: 'ok', statusMessage: 'All systems normal' };
+  return { status: 'ok', statusMessage: 'Όλα δείχνουν εντάξει!' };
 }
 
 export async function getFieldsByStation(stationId) {
@@ -288,4 +319,40 @@ export async function setIrrigationStopTime(eventId, stopDateTime) {
     return false;
   }
   return true;
+}
+
+/**
+ * Convert wind speed from km/h to Beaufort (Bf)
+ * @param {number} kmh - Wind speed in km/h
+ * @returns {number} Beaufort scale (0-12)
+ */
+export function kmhToBeaufort(kmh) {
+  if (kmh < 1) return 0;
+  if (kmh < 6) return 1;
+  if (kmh < 12) return 2;
+  if (kmh < 20) return 3;
+  if (kmh < 29) return 4;
+  if (kmh < 39) return 5;
+  if (kmh < 50) return 6;
+  if (kmh < 62) return 7;
+  if (kmh < 75) return 8;
+  if (kmh < 89) return 9;
+  if (kmh < 103) return 10;
+  if (kmh < 118) return 11;
+  return 12;
+}
+
+/**
+ * Get Beaufort description in Greek
+ * @param {number} bf - Beaufort scale (0-12)
+ * @returns {string} Description in Greek
+ */
+export function getBeaufortDescription(bf) {
+  const descriptions = [
+    'Ηρέmia', 'Ζέφυρος', 'Απαλός άνεμος', 'Ασθενής άνεμος',
+    'Μέτριος άνεμος', 'Ισχυρός άνεμος', 'Δυνατός άνεμος',
+    'Σκληρός άνεμος', 'Θυελλώδης άνεμος', 'Θύελλα',
+    'Σοβαρή θύελλα', 'Βίαια θύελλα', 'Τυφώνας'
+  ];
+  return descriptions[bf] || 'Άγνωστο';
 }

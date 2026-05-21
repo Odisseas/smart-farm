@@ -22,5 +22,6 @@ export const Colors = {
   teal: '#0D9488',       // deeper teal, more distinct from accent
   white: '#ffffff',
   subtle: '#6c757d',
-  light: '#B6B4A8'
+  light: '#B6B4A8',
+  invisible: '#efefef',
 };

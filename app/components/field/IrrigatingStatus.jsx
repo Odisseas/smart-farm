@@ -3,9 +3,12 @@ import { useState, useEffect, memo } from 'react';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../../constants/colors';
 
-const IrrigationStatus = memo(function IrrigatingStatus({ event, onStopNow, onSetStop, cooldownSeconds }) {
+const IrrigationStatus = memo(function IrrigatingStatus({ event, onStopNow, onSetStop, cooldownSeconds, upcomingSchedules = [], recentlyFinished = [],
+  onEditSchedule, onDeleteSchedule }) {
   const [elapsed, setElapsed] = useState('');
   const [progress, setProgress] = useState(0);
+  const [showUpcoming, setShowUpcoming] = useState(false);
+  const [showRecent, setShowRecent] = useState(false);
 
   useEffect(() => {
     function update() {
@@ -27,7 +30,7 @@ const IrrigationStatus = memo(function IrrigatingStatus({ event, onStopNow, onSe
     }
 
     update();
-    const interval = setInterval(update, 30000);
+    const interval = setInterval(update, 1000);
     return () => clearInterval(interval);
   }, [event]);
 
@@ -158,6 +161,60 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: 'rgba(255,255,255,0.8)',
     marginBottom: 12,
+  },
+  scheduleSection: {
+    marginTop: 12,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  sectionToggle: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 12,
+  },
+  sectionToggleText: {
+    color: Colors.white,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  sectionToggleArrow: {
+    color: 'rgba(255,255,255,0.7)',
+    fontSize: 12,
+  },
+  scheduleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.1)',
+  },
+  scheduleInfo: {
+    flex: 1,
+  },
+  scheduleTime: {
+    color: Colors.white,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  scheduleDuration: {
+    color: 'rgba(255,255,255,0.7)',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  scheduleActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  scheduleActionButton: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderRadius: 6,
+    padding: 6,
+  },
+  scheduleActionText: {
+    fontSize: 14,
   },
   stopButton: {
     backgroundColor: Colors.danger,

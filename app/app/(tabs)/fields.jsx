@@ -5,19 +5,7 @@ import { useRouter } from 'expo-router';
 import { Icons } from '../../constants/icons';
 import { Colors } from '../../constants/colors';
 import { getFields, getLatestReading, deriveFieldStatus } from '../../lib/api';
-
-function TabIcon({ icon, size }) {
-  return (
-    <Image
-      source={icon}
-      style={{
-        width: size ?? 24,
-        height: size ?? 24
-      }}
-      resizeMode="contain"
-    />
-  );
-}
+import TabIcon from '../../components/TabIcon';
 
 const STATUS_CONFIG = {
   ok: { color: Colors.success, icon: <TabIcon icon={Icons.ok} size='20' /> },
@@ -27,9 +15,9 @@ const STATUS_CONFIG = {
 };
 
 const IRRIGATION_LABEL = {
-  water_gun: '🔫 Πύραυλος',
+  water_gun: 'Πύραυλος',
   arti_rain: 'Πολυμπέκ',
-  drip: '💧 Σταγονίδια',
+  drip: 'Σταγονίδια',
 };
 
 function FieldCard({ field, onPress }) {
@@ -50,6 +38,7 @@ function FieldCard({ field, onPress }) {
       <View style={styles.infoRow}>
         {field.irrigation_type && (
           <View style={styles.infoPill}>
+            <TabIcon icon={Icons.water} size={14} style={styles.tabIcon} />
             <Text style={styles.infoPillText}>
               {IRRIGATION_LABEL[field.irrigation_type] ?? field.irrigation_type}
             </Text>
@@ -57,12 +46,14 @@ function FieldCard({ field, onPress }) {
         )}
         {field.area_stremma && (
           <View style={styles.infoPill}>
-            <Text style={styles.infoPillText}>📐 {field.area_stremma} στρ.</Text>
+            <TabIcon icon={Icons.size} size={14} />
+            <Text style={styles.infoPillText}>{field.area_stremma} στρ.</Text>
           </View>
         )}
         <View style={styles.infoPill}>
+          <TabIcon icon={field.rented ? Icons.rent : Icons.own} size={14} />
           <Text style={styles.infoPillText}>
-            {field.rented ? '🤝 Rented' : '🏠 Owned'}
+            {field.rented ? 'Ενοίκιο' : 'Ιδιοκτησία'}
           </Text>
         </View>
       </View>
@@ -71,7 +62,7 @@ function FieldCard({ field, onPress }) {
         <Text style={[styles.statusMessage, { color: config.color }]}>
           {field.statusMessage}
         </Text>
-        <Text style={styles.lastSeen}>🕐 {field.lastSeen}</Text>
+        <Text style={styles.lastSeen}><TabIcon icon={Icons.clock} size={12} /> {field.lastSeen}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -292,7 +283,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     flexWrap: 'wrap',
   },
+  tabIcon: {
+    opacity: 0.1
+  },
   infoPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     backgroundColor: Colors.background,
     borderRadius: 20,
     paddingHorizontal: 10,

@@ -1,6 +1,7 @@
 import { View, Text, StyleSheet } from 'react-native';
 import { memo } from 'react';
 import { Colors } from '../../constants/colors';
+import { kmhToBeaufort, getBeaufortDescription } from '../../lib/api';
 
 function SensorCard({ title, value, unit, status }) {
   const statusColor = {
@@ -25,11 +26,14 @@ function SensorCard({ title, value, unit, status }) {
 }
 
 const SensorGrid = memo(function SensorGrid({ reading }) {
+  const windSpeedKmh = reading?.wind_speed_kmh || 0;
+  const windSpeedBf = kmhToBeaufort(windSpeedKmh);
+  const windDescription = getBeaufortDescription(windSpeedBf);
   return (
     <View style={styles.sensorGrid}>
       <SensorCard title="Θερμοκρασία" value={reading?.temperature_c} unit="°C" status={reading ? 'ok' : 'offline'} />
       <SensorCard title="Υγρασία" value={reading?.humidity_pct} unit="%" status={reading ? 'ok' : 'offline'} />
-      <SensorCard title="Αέρας" value={reading?.wind_speed_kmh} unit="km/h" status={reading?.wind_speed_kmh > 25 ? 'warning' : 'ok'} />
+      <SensorCard title="Αέρας" value={windSpeedBf} unit="Bf" status={windSpeedBf > 5 ? 'warning' : 'ok'} />
       <SensorCard
         title="Πίεση Πομόνας"
         value={reading?.water_pressure_bar}

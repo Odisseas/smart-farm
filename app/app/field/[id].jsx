@@ -5,12 +5,13 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Colors } from '../../constants/colors';
 import { Icons } from '../../constants/icons';
-import { getFields, getLatestReading, getFieldsByStation, getDeviceStatus, getIrrigationEvents, setRelayState, getActiveIrrigationEvent, setIrrigationStopTime, getUpcomingSchedules, getAllUpcomingSchedules, cancelSchedule, deriveFieldStatus, processDueSchedules } from '../../lib/api';
+import { getFields, getLatestReading, getFieldsByStation, getDeviceStatus, getIrrigationEvents, setRelayState, getActiveIrrigationEvent, setIrrigationStopTime, getUpcomingSchedules, getAllUpcomingSchedules, cancelSchedule, deriveFieldStatus, processDueSchedules, kmhToBeaufort, getRecentlyFinishedEvents } from '../../lib/api';
 import TabIcon from '../../components/TabIcon';
 import FieldHeader from '../../components/field/FieldHeader';
 import SlideUpPanel from '../../components/SlideUpPanel';
 import IrrigatingStatus from '../../components/field/IrrigatingStatus';
 import RelayCard from '../../components/field/RelayCard';
+import ScheduleSection from '../../components/field/ScheduleSection';
 import SensorGrid from '../../components/field/SensorGrid';
 import IrrigationHistory from '../../components/field/IrrigationHistory';
 import FieldInfo from '../../components/field/FieldInfo';
@@ -38,8 +39,10 @@ export default function FieldDetailScreen() {
   const [activeEvent, setActiveEvent] = useState(null);
   const [upcomingSchedules, setUpcomingSchedules] = useState([]);
   const [allUpcomingSchedules, setAllUpcomingSchedules] = useState([]);
+  const [recentlyFinished, setRecentlyFinished] = useState([]);
   const [lastRelayChange, setLastRelayChange] = useState(null);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [editingSchedule, setEditingSchedule] = useState(null);
 
   async function loadData() {
     const fields = await getFields();
@@ -51,15 +54,17 @@ export default function FieldDetailScreen() {
     const stationId = found.pump_stations?.id;
     if (stationId) {
       const stationFieldList = await getFieldsByStation(stationId);
-      const [latestReading, status, events, event, upcoming, allUpcoming] = await Promise.all([
+      const [latestReading, status, events, event, upcoming, allUpcoming, recentlyFinished] = await Promise.all([
         getLatestReading(stationId),
         getDeviceStatus(stationId),
         getIrrigationEvents(id),
         getActiveIrrigationEvent(stationId),
-        getUpcomingSchedules(stationId),
+        getUpcomingSchedules(stationId, 5),
         getAllUpcomingSchedules(stationId),
+        getRecentlyFinishedEvents(id),
       ]);
 
+      setRecentlyFinished(recentlyFinished);
       setStationFields(stationFieldList);
       setReading(latestReading);
       setDeviceStatus(status);
@@ -76,43 +81,51 @@ export default function FieldDetailScreen() {
   useEffect(() => { loadData(); }, [id]);
 
   useEffect(() => {
-      if (!lastRelayChange) return;
-      const interval = setInterval(() => {
-        const elapsed = Math.floor((Date.now() - lastRelayChange) / 1000);
-        const remaining = Math.max(0, 45 - elapsed);
-        setCooldownSeconds(remaining);
-        if (remaining === 0) clearInterval(interval);
-      }, 1000);
-      return () => clearInterval(interval);
-    }, [lastRelayChange]);
+    if (!field?.pump_stations?.id) return;
 
-    useEffect(() => {
-      if (!field?.pump_stations?.id) return;
+    const channelName = `station_${field.pump_stations.id}`;
 
-      const channelName = `station_${field.pump_stations.id}`;
-      
-      // Remove any existing channel first
-      supabase.removeChannel(supabase.channel(channelName));
-
-      const channel = supabase
-        .channel(channelName)
-        .on('postgres_changes',
-          { event: 'UPDATE', schema: 'public', table: 'device_status', filter: `station_id=eq.${field.pump_stations.id}` },
-          (payload) => {
-            if (!payload.new.relay_state && irrigating) {
-              Alert.alert('✅ Πότισμα ολοκληρώθηκε', 'Το προγραμματισμένο πότισμα έχει ολοκληρωθεί.', [{ text: 'OK' }]);
-            }
-            loadData();
+    const channel = supabase
+      .channel(channelName)
+      .on('postgres_changes',
+        { 
+          event: 'UPDATE', 
+          schema: 'public', 
+          table: 'device_status', 
+          filter: `station_id=eq.${field.pump_stations.id}` 
+        },
+        (payload) => {
+          // Use payload.new directly — don't rely on stale state
+          if (payload.new.relay_state === false && payload.old.relay_state === true) {
+            Alert.alert(
+              '✅ Πότισμα ολοκληρώθηκε',
+              'Το προγραμματισμένο πότισμα έχει ολοκληρωθεί.',
+              [{ text: 'OK' }]
+            );
           }
-        )
-        .on('postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'sensor_readings', filter: `station_id=eq.${field.pump_stations.id}` },
-          () => loadData()
-        )
-        .subscribe();
+          loadData();
+        }
+      )
+      .on('postgres_changes',
+        { 
+          event: 'INSERT', 
+          schema: 'public', 
+          table: 'sensor_readings', 
+          filter: `station_id=eq.${field.pump_stations.id}` 
+        },
+        () => loadData()
+      )
+      .subscribe((status) => {
+        console.log('Realtime status:', status);
+        if (status === 'SUBSCRIBED') {
+          loadData(); // ← reload when reconnected in case we missed updates
+        }
+      });
 
-      return () => supabase.removeChannel(channel);
-    }, [field]);
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [field?.pump_stations?.id]); // ← depend on the ID, not the whole field object
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -199,7 +212,7 @@ export default function FieldDetailScreen() {
     );
   }
 
-  const { status, statusMessage } = deriveFieldStatus(reading);
+  const { status, statusMessage, speed } = deriveFieldStatus(reading);
   const config = STATUS_CONFIG[status];
 
   return (
@@ -215,6 +228,7 @@ export default function FieldDetailScreen() {
             field={field}
             status={status}
             statusMessage={statusMessage}
+            speed={speed}  // <-- Only for Wind
             reading={reading}
             onBack={() => router.back()}
           />
@@ -229,6 +243,16 @@ export default function FieldDetailScreen() {
                 if (success) loadData();
               }}
               cooldownSeconds={cooldownSeconds}
+              upcomingSchedules={allUpcomingSchedules}
+              recentlyFinished={recentlyFinished}
+              onEditSchedule={(schedule) => {
+                setEditingSchedule(schedule);
+                setPanelVisible(true);
+              }}
+              onDeleteSchedule={async (scheduleId) => {
+                await cancelSchedule(scheduleId);
+                loadData();
+              }}
             />
           ) : (
             <RelayCard
@@ -242,6 +266,22 @@ export default function FieldDetailScreen() {
               onStop={() => handleRelayToggle(false)}
               onCancelSchedule={async (schedId) => { await cancelSchedule(schedId); loadData(); }}
               onNavigateToField={(fieldId) => router.push(`/field/${fieldId}`)}
+            />
+          )}
+
+          {/* Upcoming Schedules & Recently Finished */}
+          {(allUpcomingSchedules.length > 0 || recentlyFinished.length > 0) && (
+            <ScheduleSection
+              upcomingSchedules={allUpcomingSchedules}
+              recentlyFinished={recentlyFinished}
+              onEdit={(schedule) => {
+                setEditingSchedule(schedule);
+                setPanelVisible(true);
+              }}
+              onDelete={async (scheduleId) => {
+                await cancelSchedule(scheduleId);
+                loadData();
+              }}
             />
           )}
 
@@ -272,15 +312,17 @@ export default function FieldDetailScreen() {
 
         <SlideUpPanel
           visible={panelVisible}
-          onClose={() => setPanelVisible(false)}
+          onClose={() => { setPanelVisible(false); setEditingSchedule(null); }}
           station={field?.pump_stations}
           fields={stationFields}
           currentFieldId={field?.id}
+          editingSchedule={editingSchedule}
           onComplete={async (startedNow) => {
             if (startedNow) setLastRelayChange(Date.now());
             await processDueSchedules();
             setPanelVisible(false);
-            // Realtime will trigger loadData() automatically
+            setEditingSchedule(null);
+            loadData();
           }}
         />
       </SafeAreaView>

@@ -4,6 +4,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '../context/auth';
+import { UserPreferencesProvider } from '../context/UserPreferencesContext';
 import { Colors } from '../constants/colors';
 
 SplashScreen.preventAutoHideAsync();
@@ -38,7 +39,9 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="dark" backgroundColor={Colors.background} />
         <AuthProvider>
+        <UserPreferencesProvider>
           <RootLayoutNav />
+          </UserPreferencesProvider>
         </AuthProvider>
     </GestureHandlerRootView>
   );

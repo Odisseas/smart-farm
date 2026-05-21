@@ -6,7 +6,7 @@ import { Colors } from '../constants/colors';
 import { setRelayState, getUpcomingSchedules, getAllUpcomingSchedules, cancelSchedule } from '../lib/api';
 import { supabase } from '../lib/supabase';
 
-export default function SlideUpPanel({ visible, onClose, station, fields, currentFieldId, onComplete }) {
+export default function SlideUpPanel({ visible, onClose, station, fields, currentFieldId, onComplete, editingSchedule  }) {
   const slideAnim = useRef(new Animated.Value(600)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const [selectedFieldId, setSelectedFieldId] = useState(currentFieldId ?? null);
@@ -15,6 +15,16 @@ export default function SlideUpPanel({ visible, onClose, station, fields, curren
   const [durationHours, setDurationHours] = useState(2);
   const [durationMins, setDurationMins] = useState(0);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (editingSchedule) {
+      setMode('schedule');
+      setSelectedFieldId(editingSchedule.field_id);
+      setStartDate(new Date(editingSchedule.scheduled_at));
+      setDurationHours(Math.floor(editingSchedule.duration_minutes / 60));
+      setDurationMins(editingSchedule.duration_minutes % 60);
+    }
+  }, [editingSchedule]);
 
   useEffect(() => {
     if (visible) {
@@ -58,51 +68,51 @@ export default function SlideUpPanel({ visible, onClose, station, fields, curren
     }
   }
 
-  async function handleSchedule() {
-    console.log('handleSchedule called', selectedFieldId, startDate.toISOString());
-    if (!selectedFieldId) return;
-    setLoading(true);
+async function handleSchedule() {
+  if (!selectedFieldId) return;
+  setLoading(true);
 
-    const now = new Date();
-    const isPast = startDate <= new Date(Date.now() - 2 * 60 * 1000);
-    console.log('isPast:', isPast, 'startDate:', startDate.toISOString(), 'now:', now.toISOString());
+  console.log('Saving schedule:', {
+    field_id: selectedFieldId,
+    station_id: station?.id,
+    scheduled_at: startDate.toISOString(),
+    duration_minutes: (durationHours * 60) + durationMins,
+    now: new Date().toISOString(),
+    isPast: startDate <= new Date(),
+  });
 
-    if (isPast) {
-      // Start immediately instead
-      const success = await setRelayState(station.id, selectedFieldId, true);
-      setLoading(false);
-      if (success) {
-        onClose();
-        onComplete?.(true);
-      }
-      return;
-    }
-
-    // Future schedule — save normally
-    const { error } = await supabase
+  if (editingSchedule) {
+    await supabase
       .from('irrigation_schedules')
-      .insert({
-        field_id: selectedFieldId,
-        station_id: station.id,
-        scheduled_at: startDate.toISOString(),
-        duration_minutes: (durationHours * 60) + durationMins,
-        repeat: 'none',
-        active: true,
-      });
+      .update({ active: false })
+      .eq('id', editingSchedule.id);
+  }
 
-    setLoading(false);
-    if (!error) {
-      onClose();
-      onComplete?.(false);
-    }
-
-    console.log('Saving schedule:', {
+  const { error } = await supabase
+    .from('irrigation_schedules')
+    .insert({
       field_id: selectedFieldId,
-      station_id: station?.id,
+      station_id: station.id,
       scheduled_at: startDate.toISOString(),
       duration_minutes: (durationHours * 60) + durationMins,
+      repeat: 'none',
+      active: true,
     });
+
+  console.log('Schedule saved, error:', error);
+  
+  if (!error) {
+    console.log('Calling processDueSchedules...');
+    const { data, error: rpcError } = await supabase.rpc('process_due_schedules');
+    console.log('processDueSchedules result:', data, rpcError);
   }
+
+  setLoading(false);
+  if (!error) {
+    onClose();
+    onComplete?.(false);
+  }
+}
 
   function formatDateTime(date) {
     return date.toLocaleString([], {

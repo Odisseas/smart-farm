@@ -7,18 +7,19 @@ export const Icons = {
 
   // Sensors
   temperature: require('../assets/images/icons/116-thermometer-3.png'),
-  humidity: require('../assets/images/icons/104-humidity.png'),
+  humidity: require('../assets/images/icons/107-humidity-2.png'),
   wind: require('../assets/images/icons/057-wind.png'),
   waterPressure: require('../assets/images/icons/valve8.png'),
-  soilMoisture: require('../assets/images/icons/033-blood-pressure.png'),
+  soilMoisture: require('../assets/images/icons/soil.png'),
   rain: require('../assets/images/icons/101-rain-3.png'),
 
   // Status
   ok: require('../assets/images/icons/check13.png'),
   warning: require('../assets/images/icons/attn.png'),
+  attn: require('../assets/images/icons/attn1.png'),
   danger: require('../assets/images/icons/warn_2.png'),
   stopped: require('../assets/images/icons/093-pause.png'),
-  offline: require('../assets/images/icons/cancel.png'),
+  offline: require('../assets/images/icons/offline1.png'),
 
   // Crops
   wheat: require('../assets/images/icons/032-wheat.png'),
@@ -30,6 +31,7 @@ export const Icons = {
   seed: require('../assets/images/icons/072-seeding-1.png'),
 
   // Irrigation
+  water: require('../assets/images/icons/i-water2.png'),
   waterGun: require('../assets/images/icons/064-water-gun-1.png'),
   drip: require('../assets/images/icons/019-drop.png'),
   noIrrigation: require('../assets/images/icons/069-water.png'),
@@ -39,6 +41,8 @@ export const Icons = {
   add: require('../assets/images/icons/i-plus2.png'),
   config: require('../assets/images/icons/i-cog1.png'),
   back: require('../assets/images/icons/i-left.png'),
+  up: require('../assets/images/icons/up3.png'),
+  down: require('../assets/images/icons/down3.png'),
 
   // General
   logo: require('../assets/images/icons/logo8.png'),
@@ -47,10 +51,15 @@ export const Icons = {
   grid: require('../assets/images/icons/energy.png'),
   config: require('../assets/images/icons/i-cog1.png'),
   back: require('../assets/images/icons/i-left.png'),
+  arrow_right: require('../assets/images/icons/arrow-right.png'),
   network: require('../assets/images/icons/019-branch.png'),
   station: require('../assets/images/icons/grid3.png'),
   close: require('../assets/images/icons/x1.png'),
-  field: require('../assets/images/icons/078-grass.png')
+  field: require('../assets/images/icons/078-grass.png'),
+  rent: require('../assets/images/icons/shuffle.png'),
+  own: require('../assets/images/icons/contract.png'),
+  size: require('../assets/images/icons/007-frame.png'),
+  bookmark: require('../assets/images/icons/073-bookmark.png')
 };
 
 // Map crop type strings to icons

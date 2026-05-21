@@ -1,17 +1,19 @@
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { memo } from 'react';
 import { Colors } from '../../constants/colors';
+import { Icons } from '../../constants/icons';
+import TabIcon from '../TabIcon';
 
 function IrrigationRow({ event, isLast }) {
   const triggerColor = {
-    manual: Colors.accent,
-    scheduled: Colors.primary,
+    manual: Colors.teal,
+    scheduled: Colors.info,
     auto: Colors.highlight,
   }[event.trigger] || Colors.subtle;
 
   const triggerLabel = {
     manual: 'Χειροκίνητο',
-    scheduled: 'Προγραμματισμένο',
+    scheduled: 'Πρόγραμμα',
     auto: 'Αυτόματο',
   }[event.trigger] || event.trigger;
 
@@ -19,7 +21,7 @@ function IrrigationRow({ event, isLast }) {
     ? event.duration_minutes
       ? `${Math.floor(event.duration_minutes / 60)}ω ${Math.floor(event.duration_minutes % 60)}λ`
       : '—'
-    : 'Σε εξέλιξη';
+    : <ActivityIndicator size={'small'} color={Colors.info} />;
 
   const durationColor = event.ended_at ? Colors.info : Colors.primary;
 
@@ -28,6 +30,7 @@ function IrrigationRow({ event, isLast }) {
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    hour12: false
   });
 
   return (
@@ -35,16 +38,18 @@ function IrrigationRow({ event, isLast }) {
       <View>
         <Text style={styles.irrigationDate}>{startTime}</Text>
         {event.ended_at && (
-          <Text style={styles.irrigationTime}>
-            Έως {new Date(event.ended_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-          </Text>
+          <View style={styles.irrigationTime}>
+            <TabIcon icon={Icons.arrow_right} size={12} />
+            <Text> Έως </Text>
+            <Text>{new Date(event.ended_at).toLocaleString('el-GR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</Text>
+          </View>
         )}
       </View>
       <View style={styles.irrigationRight}>
-        <Text style={[styles.irrigationDuration, { color: durationColor }]}>{duration}</Text>
-        <View style={[styles.triggerPill, { backgroundColor: triggerColor }]}>
+        <View style={[styles.triggerPill, { backgroundColor: triggerColor + '35' }]}>
           <Text style={styles.triggerPillText}>{triggerLabel}</Text>
         </View>
+        <Text style={[styles.irrigationDuration, { color: durationColor }]}>{duration}</Text>
       </View>
     </View>
   );
@@ -109,6 +114,8 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   irrigationTime: {
+    flexDirection: 'row',
+    alignItems: 'center',
     fontSize: 12,
     color: Colors.subtle,
     marginTop: 2,
@@ -134,16 +141,16 @@ const styles = StyleSheet.create({
   },
   triggerPill: {
     borderRadius: 20,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
   },
   triggerPillText: {
-    color: Colors.white,
+    color: Colors.text,
     fontSize: 11,
     fontWeight: '600',
   },
   divider: {
-    borderTopWidth: 1,
+    borderTopWidth: 2,
     borderTopColor: Colors.background,
   },
 });

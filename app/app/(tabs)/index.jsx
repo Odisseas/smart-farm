@@ -33,16 +33,17 @@ function getGreeting() {
 
 const STATUS_CONFIG = {
   ok: { color: Colors.success, icon: <TabIcon icon={Icons.ok} size='20' />},
-  warning: { color: Colors.warning, icon: <TabIcon icon={Icons.warning} />, label: '' },
-  danger: { color: Colors.danger, icon: '🚨', label: '' },
-  offline: { color: Colors.offline, icon: <TabIcon icon={Icons.offline} />, label: '' },
+  warning: { color: Colors.warning, icon: <TabIcon icon={Icons.warning} size='20' />, label: '' },
+  danger: { color: Colors.danger, icon: <TabIcon icon={Icons.danger} size='20' />, label: '' },
+  offline: { color: Colors.offline, icon: <TabIcon icon={Icons.offline} size='20' />, label: '' },
 };
 
 function AlertBanner({ fields }) {
-  const alerts = fields.filter(f => f.status === 'danger' || f.status === 'offline');
+  const alerts = fields.filter(f => f.status === 'danger');
   const warnings = fields.filter(f => f.status === 'warning');
+  const offlines = fields.filter(f => f.status === 'offline');
 
-  if (alerts.length === 0 && warnings.length === 0) {
+  if (alerts.length === 0 && warnings.length === 0 && offlines.length === 0) {
     return (
       <View style={[styles.alertBanner, { backgroundColor: Colors.success }]}>
         <TabIcon icon={Icons.ok}/>
@@ -59,10 +60,16 @@ function AlertBanner({ fields }) {
           <Text style={styles.alertText}>{f.name}: {f.statusMessage}</Text>
         </View>
       ))}
+      {offlines.map(f => (
+        <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.light }]}>
+          <TabIcon icon={Icons.offline}/>
+          <Text style={styles.alertText}>{f.name}: {f.statusMessage}</Text>
+        </View>
+      ))}
       {warnings.map(f => (
         <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.warning }]}>
           <TabIcon icon={Icons.warning}/>
-          <Text style={styles.alertText}> {f.name}: {f.statusMessage}</Text>
+          <Text style={styles.alertText}>{f.name}: {f.statusMessage}</Text>
         </View>
       ))}
     </View>
@@ -194,13 +201,15 @@ async function loadUserName() {
     setRefreshing(false);
   }, []);
 
-  const alertCount = fields.filter(f => f.status === 'danger' || f.status === 'offline').length;
+  const alertCount = fields.filter(f => f.status === 'danger').length;
   const warningCount = fields.filter(f => f.status === 'warning').length;
+  const offlineCount = fields.filter(f => f.status === 'offline').length;
 
   function getSubtitle() {
-    if (alertCount > 0) return `⚠️ Υπάρχουν ${alertCount} alert${alertCount > 1 ? 's' : ''} — δείτε παρακάτω`;
+    if (alertCount > 0) return (<Text><TabIcon icon={Icons.danger} size={16} /> {alertCount > 1 ? 'Υπάρχουν' : 'Υπάρχει'} {alertCount} {alertCount > 1 ? 'προβλήματα' : 'πρόβλημα'} — δείτε παρακάτω</Text>);
+    if (offlineCount > 0) return (<Text><TabIcon icon={Icons.offline} size={16} /> {offlineCount > 1 ? 'Υπάρχουν' : 'Υπάρχει'} {offlineCount} {offlineCount > 1 ? 'χωράφια' : 'χωράφι'} offline — δείτε παρακάτω</Text>);
     if (warningCount > 0) return `${warningCount} warning${warningCount > 1 ? 's' : ''} to review`;
-    return 'Όλα βαίνουν καλώς 🌱';
+    return 'Όλα βαίνουν καλώς, δεν έχουν διαγνωσθεί προβλήματα 🌱';
   }
 
   if (loading) {
@@ -343,7 +352,6 @@ const styles = StyleSheet.create({
   },
   statusBadge: {
     borderRadius: 20,
-    paddingHorizontal: 10,
     paddingVertical: 4,
   },
   statusBadgeText: {

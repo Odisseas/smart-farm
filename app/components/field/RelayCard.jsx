@@ -22,7 +22,7 @@ export default function RelayCard({
         <View style={styles.relayCardLeft}>
           <View style={[styles.statusIndicator, { backgroundColor: Colors.info }]} />
           <View>
-            <Text style={styles.relayTitle}>Σταθμός σε χρήση</Text>
+            <Text style={styles.relayTitle}>Πομόνα σε χρήση</Text>
             <Text style={styles.relaySubtitle}>Αυτή τη στιγμή ποτίζει:</Text>
             <TouchableOpacity onPress={() => onNavigateToField(activeEvent.field_id)}>
               <Text style={[styles.relaySubtitle, { color: Colors.primary, fontWeight: '700', marginTop: 4 }]}>
@@ -42,7 +42,7 @@ export default function RelayCard({
         <View style={styles.relayCardLeft}>
           <View style={[styles.statusIndicator, { backgroundColor: Colors.info }]} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.relayTitle}>⏳ Πρόγραμμα σε αναμονή</Text>
+            <Text style={styles.relayTitle}>Πρόγραμμα σε αναμονή</Text>
             <Text style={styles.relaySubtitle}>
               Έναρξη στις {new Date(sched.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </Text>

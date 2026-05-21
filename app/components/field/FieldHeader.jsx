@@ -1,6 +1,7 @@
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Colors } from '../../constants/colors';
 import { Icons } from '../../constants/icons';
+import { kmhToBeaufort } from '../../lib/api';
 
 function TabIcon({ icon, size }) {
   return (
@@ -14,12 +15,12 @@ function TabIcon({ icon, size }) {
 
 const STATUS_CONFIG = {
   ok: { color: Colors.success, icon: <TabIcon icon={Icons.ok} size='30' /> },
-  warning: { color: Colors.warning, icon: '⚠️' },
-  danger: { color: Colors.danger, icon: '🚨' },
-  offline: { color: Colors.offline, icon: '📵' },
+  warning: { color: Colors.warning, icon: <TabIcon icon={Icons.attn} size='30' /> },
+  danger: { color: Colors.danger, icon: <TabIcon icon={Icons.danger} size='30' /> },
+  offline: { color: Colors.offline, icon: <TabIcon icon={Icons.offline} size='30' /> },
 };
 
-export default function FieldHeader({ field, status, statusMessage, reading, onBack }) {
+export default function FieldHeader({ field, status, statusMessage, reading, onBack, speed }) {
   const config = STATUS_CONFIG[status];
 
   return (
@@ -46,20 +47,23 @@ export default function FieldHeader({ field, status, statusMessage, reading, onB
       {/* Alert banner */}
       {status !== 'ok' && (
         <View style={[styles.alertBanner, { backgroundColor: config.color }]}>
-          <Text style={styles.alertText}>{statusMessage}</Text>
+          <Text style={styles.alertText}>
+            {statusMessage}
+            {speed ? ` (${kmhToBeaufort(speed)} Bf)` : ''}
+          </Text>
         </View>
       )}
 
       {/* Power banner */}
       <View style={[styles.powerBanner, { backgroundColor: reading?.power_status ? null : Colors.amber }]}>
         <View style={styles.powerTextContainer}>
+            <TabIcon icon={Icons.network} size={16} />
+            <Text style={[styles.powerText, {color: field?.pump_stations ? Colors.subtle : Colors.background}]}>{field.pump_stations?.name ?? 'Άγνωστο'}</Text>
+        </View>
+        <View style={styles.powerTextContainer}>
             <TabIcon icon={Icons.station} size={16} />
             <Text style={[styles.powerText, {color: Colors.subtle}]}>ΔΕΗ: <Text style={[styles.powerText, {color: reading?.power_status ? Colors.accent : Colors.background}]}>{reading?.power_status ? 'Online' : 'OFFLINE'}</Text></Text>
             <View style={[styles.statusIndicator, { backgroundColor: reading?.power_status ? Colors.success : Colors.danger }]} />
-        </View>
-        <View style={styles.powerTextContainer}>
-            <TabIcon icon={Icons.network} size={16} />
-            <Text style={[styles.powerText, {color: field?.pump_stations ? Colors.subtle : Colors.background}]}>{field.pump_stations?.name ?? 'Άγνωστο'}</Text>
         </View>
       </View>
     </>
