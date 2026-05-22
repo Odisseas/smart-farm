@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
 import { useState, useEffect, memo } from 'react';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../../constants/colors';
@@ -64,7 +64,7 @@ const IrrigationStatus = memo(function IrrigatingStatus({ event, onStopNow, onSe
           disabled={cooldownSeconds > 0}
         >
           <Text style={styles.stopButtonText}>
-            {cooldownSeconds > 0 ? `⏱ ${cooldownSeconds}δ` : 'Διακοπή'}
+            {cooldownSeconds > 0 ? `⏱ ${cooldownSeconds}δ` : 'Κλείσιμο'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -85,10 +85,36 @@ const IrrigationStatus = memo(function IrrigatingStatus({ event, onStopNow, onSe
           <Text style={styles.timeValue}>{elapsed}</Text>
         </View>
         {stopTime && (
-          <View style={styles.timeItem}>
+          <Pressable 
+            style={[styles.timeItem, {backgroundColor: Colors.white+'30', padding: 5, borderRadius: 6}]}
+            onPress={() => {
+            DateTimePickerAndroid.open({
+                value: new Date(),
+                mode: 'date',
+                minimumDate: new Date(),
+                onChange: (e, date) => {
+                if (date) {
+                    DateTimePickerAndroid.open({
+                    value: date,
+                    mode: 'time',
+                    is24Hour: true,
+                    onChange: (e2, time) => {
+                        if (time) {
+                        const combined = new Date(date);
+                        combined.setHours(time.getHours());
+                        combined.setMinutes(time.getMinutes());
+                        combined.setSeconds(0);
+                        onSetStop(combined);
+                        }
+                    }
+                    });
+                }
+                }
+            });
+            }}>
             <Text style={styles.timeLabel}>Λήξη</Text>
             <Text style={styles.timeValue}>{stopTime}</Text>
-          </View>
+          </Pressable>
         )}
       </View>
 
@@ -230,6 +256,7 @@ const styles = StyleSheet.create({
   timeRow: {
     flexDirection: 'row',
     justifyContent: 'space-around',
+    alignItems: 'center',
     marginBottom: 12,
   },
   timeItem: { alignItems: 'center' },

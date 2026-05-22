@@ -46,8 +46,8 @@ export default function FieldHeader({ field, status, statusMessage, reading, onB
 
       {/* Alert banner */}
       {status !== 'ok' && (
-        <View style={[styles.alertBanner, { backgroundColor: config.color }]}>
-          <Text style={styles.alertText}>
+        <View style={[styles.alertBanner, { backgroundColor: config.color+'30', borderColor: config.color }]}>
+          <Text style={[styles.alertText, {color: config.color}]}>
             {statusMessage}
             {speed ? ` (${kmhToBeaufort(speed)} Bf)` : ''}
           </Text>
@@ -114,7 +114,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   alertBanner: {
-    borderRadius: 10,
+    borderLeftWidth: 6,
+    borderRadius: 6,
     padding: 12,
     marginBottom: 16,
   },

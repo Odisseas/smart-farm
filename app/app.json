@@ -33,6 +33,7 @@
       "expo-router",
       "expo-secure-store",
       "expo-dev-client",
+      // "expo-haptics",
       "@react-native-community/datetimepicker"
     ],
     "experiments": {

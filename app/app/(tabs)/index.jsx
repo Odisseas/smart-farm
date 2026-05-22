@@ -1,226 +1,319 @@
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'expo-router';
-import { Icons } from '../../constants/icons';
 import { Colors } from '../../constants/colors';
-import { getFields, getLatestReading, deriveFieldStatus } from '../../lib/api';
-import { useAuth } from '../../context/auth';
 import { supabase } from '../../lib/supabase';
-
-const REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes
-
-function TabIcon({ icon, size }) {
-  return (
-    <Image
-      source={icon}
-      style={{
-        width: size ?? 24,
-        height: size ?? 24
-      }}
-      resizeMode="contain"
-    />
-  );
-}
+import { useAuth } from '../../context/auth';
+import { useUserPreferences } from '../../context/UserPreferencesContext';
+import { getIrrigatingStations, getUpcomingSchedulesAllStations, getRecentIrrigationsAllStations, getAllStations, getAllStationsWithReadings } from '../../lib/api';
+import { fetchWeather, getWeatherIcon } from '../../lib/weather';
+import TabIcon from '../../components/TabIcon';
+import { Icons } from '../../constants/icons';
+// import * as Haptics from 'expo-haptics';
 
 function getGreeting() {
   const hour = new Date().getHours();
   if (hour >= 5 && hour < 12) return 'Καλημέρα';
   if (hour >= 12 && hour < 18) return 'Καλησπέρα';
-  if (hour >= 18 && hour < 22) return 'Καλό απόγευμα';
-  return 'Good night';
+  if (hour >= 18 && hour < 22) return 'Καλό βράδυ';
+  return 'Χαίρεται';
 }
 
-const STATUS_CONFIG = {
-  ok: { color: Colors.success, icon: <TabIcon icon={Icons.ok} size='20' />},
-  warning: { color: Colors.warning, icon: <TabIcon icon={Icons.warning} size='20' />, label: '' },
-  danger: { color: Colors.danger, icon: <TabIcon icon={Icons.danger} size='20' />, label: '' },
-  offline: { color: Colors.offline, icon: <TabIcon icon={Icons.offline} size='20' />, label: '' },
-};
+function WeatherStrip({ weather }) {
+  if (!weather) return null;
 
-function AlertBanner({ fields }) {
-  const alerts = fields.filter(f => f.status === 'danger');
-  const warnings = fields.filter(f => f.status === 'warning');
-  const offlines = fields.filter(f => f.status === 'offline');
-
-  if (alerts.length === 0 && warnings.length === 0 && offlines.length === 0) {
-    return (
-      <View style={[styles.alertBanner, { backgroundColor: Colors.success }]}>
-        <TabIcon icon={Icons.ok}/>
-        <Text style={styles.alertText}>Χωρίς προβλήματα</Text>
-      </View>
-    );
-  }
+  // console.log(weather.warnings);
 
   return (
-    <View>
-      {alerts.map(f => (
-        <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.danger }]}>
-          <TabIcon icon={Icons.danger}/>
-          <Text style={styles.alertText}>{f.name}: {f.statusMessage}</Text>
+    <View style={styles.weatherCard}>
+      <View style={styles.weatherMain}>
+        <Text style={styles.weatherIcon}><TabIcon icon={Icons[getWeatherIcon(weather.weatherCode)]} size={65}/></Text>
+        <View>
+          <Text style={styles.weatherTemp}>{weather.temperature}°C</Text>
+          <Text style={styles.weatherSub}>
+            💨 {weather.windSpeed} km/h · 💧 {weather.humidity}%
+          </Text>
         </View>
-      ))}
-      {offlines.map(f => (
-        <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.light }]}>
-          <TabIcon icon={Icons.offline}/>
-          <Text style={styles.alertText}>{f.name}: {f.statusMessage}</Text>
+        {weather.maxRainProbability > 30 && (
+          <View style={styles.rainBadge}>
+            <Text style={styles.rainBadgeText}>🌧️ {weather.maxRainProbability}%</Text>
+          </View>
+        )}
+      </View>
+
+      {weather.warnings.length > 0 && (
+        <View style={styles.weatherWarnings}>
+          {weather.warnings.map((w, i) => (
+            <View
+              key={i}
+              style={[styles.weatherWarning, {
+                // backgroundColor: w.severity === 'danger'
+                //   ? `${Colors.danger}10`
+                //   : `${Colors.warning}10`,
+              }]}
+            >
+              <Text style={styles.weatherWarningPill}>{w.type === 'rain' ? 'Βροχή' : null}</Text>
+              <Text style={styles.weatherWarningText}>{w.message}</Text>
+            </View>
+          ))}
         </View>
-      ))}
-      {warnings.map(f => (
-        <View key={f.id} style={[styles.alertBanner, { backgroundColor: Colors.warning }]}>
-          <TabIcon icon={Icons.warning}/>
-          <Text style={styles.alertText}>{f.name}: {f.statusMessage}</Text>
-        </View>
-      ))}
+      )}
     </View>
   );
 }
 
-function FieldCard({ field, onPress }) {
-  const config = STATUS_CONFIG[field.status];
+function IrrigatingCard({ station, onPress }) {
+  const startTime = station.activeEvent?.started_at
+    ? new Date(station.activeEvent.started_at).toLocaleTimeString('el-GR', {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,})
+    : '—';
+
+  const endTime = station.activeEvent?.stop_at
+    ? new Date(station.activeEvent.stop_at).toLocaleTimeString('el-GR', {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,})
+    : null;
 
   return (
-    <TouchableOpacity style={styles.card} onPress={onPress}>
-      <View style={styles.cardHeader}>
+    <Pressable
+      style={({ pressed }) => [styles.irrigatingCard, pressed && { opacity: 0.85 }]}
+      onPress={() => {
+        // Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        onPress();
+      }}
+    >
+      <View style={styles.irrigatingHeader}>
+        <View style={styles.liveDot} />
+        <Text style={styles.irrigatingStation}>{station.pump_stations?.name}</Text>
         <View>
-          <Text style={styles.fieldName}>{field.name}</Text>
-          <Text style={styles.cropType}>{field.crop_type}</Text>
+        <View style={[styles.irrigatingTime, {flexDirection: 'row', alignItems: 'center', gap: 5}]}>
+          <ActivityIndicator size={12}/>
+          <Text style={{color: Colors.accent, fontWeight: '800'}}>Ποτίζει</Text>
         </View>
-        <View style={[styles.statusBadge]}>
-          <Text style={styles.statusBadgeText}>{config.icon}</Text>
         </View>
       </View>
-
-      <Text style={[styles.statusMessage, { color: config.color }]}>
-        {field.statusMessage}
+      <Text style={styles.irrigatingField}>
+        <TabIcon icon={Icons.downRight} size={14} /> {station.pump_stations?.active_field?.name ?? '—'} · {station.pump_stations?.active_field?.crop_type ?? '—'}
       </Text>
-      {field.reading && (
-        <View style={styles.statsRow}>
-          <View style={styles.stat}>
-            <View style={styles.statLabel}><TabIcon icon={Icons.waterPressure} size={16}/><Text style={styles.statLabelText}>Πίεση</Text></View>
-            <Text style={styles.statValue}>{field.reading.water_pressure_bar} bar</Text>
-          </View>
-          <View style={styles.stat}>
-            <View style={styles.statLabel}><TabIcon icon={Icons.wind} size={16}/><Text style={styles.statLabelText}>Αέρας</Text></View>
-            <Text style={styles.statValue}>{field.reading.wind_speed_kmh} km/h</Text>
-          </View>
-          <View style={styles.stat}>
-            <View style={styles.statLabel}><TabIcon icon={Icons.soilMoisture} size={16}/><Text style={styles.statLabelText}>Υγρασία</Text></View>
-            <Text style={styles.statValue}>{field.reading.soil_moisture_pct}%</Text>
-          </View>
-        </View>
-      )}
-
-      <View style={styles.cardFooter}>          
-          {field.reading?.power_status ? (
-            <View style={styles.singleStatus}>
-              <TabIcon icon={Icons.ok} size={14}/>
-              <Text style={[styles.footerText, {color: 'green'}]}>Online</Text>
-            </View>
-          ) : (
-            <View style={styles.singleStatus}>
-              <TabIcon icon={Icons.danger} size={14}/>
-              <Text style={[styles.footerText, {color: 'red'}]}>Offline</Text>
-            </View>
-          )}
-        <View style={styles.singleStatus}>
-          <TabIcon icon={Icons.clock} size={14}/>
-          <Text style={styles.footerText}>{field.lastSeen}</Text>
-        </View>
+      <View style={styles.irrigatingFooter}>
+        <Text style={styles.irrigatingFooterText}>{startTime}</Text>
+        <TabIcon icon={Icons.arrow_right} size={10} />
+        <Text style={styles.irrigatingFooterText}>{endTime ? `${endTime}` : 'Χωρίς προγραμματισμένη λήξη'}</Text>
       </View>
-    </TouchableOpacity>
+    </Pressable>
+  );
+}
+
+function AlertCard({ name, message, severity, stationId }) {
+  const router = useRouter();
+  return (
+    <Pressable
+      style={[styles.alertCard, {backgroundColor: Colors[severity]+'19', flexDirection: 'row', alignItems: 'center', gap: 15, flexWrap: 'wrap', borderColor: Colors[severity]+'50'}]}
+      onPress={() => {if (stationId) router.push(`/station/${stationId}`);}}>
+      <TabIcon icon={Icons[severity]} size={14} />
+      <Text style={{color: Colors[severity], fontWeight: '900'}}>{name}</Text>
+      <View style={{color: Colors[severity], flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 12}}>
+        <Text style={[styles.statusPills, {backgroundColor: Colors[severity]+'20', color: Colors[severity]}]}>{message}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function UpcomingRow({ schedule }) {
+  const router = useRouter();
+  return (
+    <Pressable style={styles.upcomingRow} onPress={() => {if (schedule.field_id) router.push(`/field/${schedule.field_id}`);}}>
+      <View style={styles.upcomingLeft}>
+        <Text style={styles.upcomingStation}>{schedule.pump_stations?.name}</Text>
+        <Text style={styles.upcomingField}>{schedule.fields?.name}</Text>
+      </View>
+      <View style={styles.upcomingRight}>
+        <Text style={styles.upcomingTime}>
+          {new Date(schedule.scheduled_at).toLocaleString('el-GR', {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          })}
+        </Text>
+        <Text style={styles.upcomingDuration}>
+          {Math.floor(schedule.duration_minutes / 60)}ω {schedule.duration_minutes % 60}λ
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function RecentRow({ event, onPress }) {
+  return (
+    <Pressable style={({ pressed }) => [styles.recentRow, pressed && { opacity: 0.7 }]} onPress={onPress}>
+      <View style={styles.recentLeft}>
+        <Text style={styles.recentStation}>{event.pump_stations?.name}</Text>
+        <Text style={styles.recentField}>{event.fields?.name}</Text>
+      </View>
+      <View style={styles.recentRight}>
+        <Text style={styles.recentTime}>
+          {new Date(event.ended_at).toLocaleString('el-GR', {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          })}
+        </Text>
+        <Text style={styles.recentDuration}>
+          {Math.floor(event.duration_minutes / 60)}ω {Math.floor(event.duration_minutes % 60)}λ
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const [fields, setFields] = useState([]);
+  const { preferences } = useUserPreferences();
+
+  const [irrigating, setIrrigating] = useState([]);
+  const [upcoming, setUpcoming] = useState([]);
+  const [recent, setRecent] = useState([]);
+  const [weather, setWeather] = useState(null);
+  const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [userName, setUserName] = useState('');
-  const [lastRefreshed, setLastRefreshed] = useState(null);
-  const intervalRef = useRef(null);
 
-async function loadUserName() {
-  if (!user?.id) return; // ← guard against null user
-  
-  const { data } = await supabase
-    .from('profiles')
-    .select('full_name')
-    .eq('user_id', user.id)
-    .maybeSingle();
-
-  if (data?.full_name) {
-    setUserName(data.full_name.split(' ')[0]);
+  async function loadUserName() {
+    if (!user?.id) return;
+    const { data } = await supabase
+      .from('profiles')
+      .select('full_name')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (data?.full_name) setUserName(data.full_name.split(' ')[0]);
   }
-}
 
   async function loadData() {
-    const rawFields = await getFields();
+    const [irrigatingData, upcomingData, recentData, stationsData] = await Promise.all([
+      getIrrigatingStations(),
+      getUpcomingSchedulesAllStations(preferences.schedule_window_hours),
+      getRecentIrrigationsAllStations(5),
+      getAllStationsWithReadings(),
+    ]);
 
-    const enriched = await Promise.all(
-      rawFields.map(async (field) => {
-        const stationId = field.pump_stations?.id;
-        const reading = stationId ? await getLatestReading(stationId) : null;
-        const { status, statusMessage } = deriveFieldStatus(reading);
+    setIrrigating(irrigatingData);
+    setUpcoming(upcomingData);
+    setRecent(recentData);
+    setLastUpdated(new Date());
 
-        const lastSeen = reading
-          ? new Date(reading.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          : 'Never';
+    // Generate alerts from station readings
+    const newAlerts = [];
+    for (const station of stationsData) {
+      const reading = station.latestReading;
+      if (!reading) continue;
 
-        return { ...field, reading, status, statusMessage, lastSeen };
-      })
-    );
-
-    const sorted = enriched.sort((a, b) => {
-      const order = { danger: 0, offline: 1, warning: 2, ok: 3 };
-      return order[a.status] - order[b.status];
-    });
-
-    setFields(sorted);
-    setLastRefreshed(new Date());
+      if (!reading.power_status) {
+        newAlerts.push({
+          name: station.name,
+          message: 'Διακοπή ρεύματος!',
+          severity: 'danger',
+          stationId: station.id,
+        });
+      }
+      if (reading.water_pressure_bar < preferences.alert_pressure_low) {
+        newAlerts.push({
+          name: station.name,
+          message: `Χαμηλή πίεση (${reading.water_pressure_bar} bar)`,
+          severity: 'danger',
+          stationId: station.id,
+        });
+      }
+      if (reading.wind_speed_kmh > preferences.alert_wind_threshold) {
+        newAlerts.push({
+          name: station.name,
+          message:  `Ισχυροί άνεμοι (${reading.wind_speed_kmh} km/h)`,
+          severity: 'warning',
+          stationId: station.id,
+        });
+      }
+      if (reading.rain_detected && reading.rain_mm > preferences.alert_rain_mm) {
+        newAlerts.push({
+          name: station.name,
+          message: `Βροχόπτωση (${reading.rain_mm}mm)`,
+          severity: 'warning',
+          stationId: station.id,
+        });
+      }
+    }
+    setAlerts(newAlerts);
     setLoading(false);
+  }
+
+  async function loadWeather() {
+    if (!preferences.weather_enabled) return;
+    const data = await fetchWeather();
+    setWeather(data);
   }
 
   useEffect(() => {
     loadUserName();
     loadData();
+    loadWeather();
+  }, []);
 
-    // Auto-refresh every 5 minutes
-    intervalRef.current = setInterval(() => {
-      loadData();
-    }, REFRESH_INTERVAL);
+  // Realtime subscription
+  useEffect(() => {
+    const channel = supabase
+      .channel('dashboard')
+      .on('postgres_changes',
+        { event: '*', schema: 'public', table: 'device_status' },
+        () => loadData()
+      )
+      .on('postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'irrigation_events' },
+        () => loadData()
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') loadData();
+      });
 
-    return () => clearInterval(intervalRef.current);
+    return () => supabase.removeChannel(channel);
   }, []);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await loadData();
+    await Promise.all([loadData(), loadWeather()]);
     setRefreshing(false);
-  }, []);
+  }, [preferences]);
 
-  const alertCount = fields.filter(f => f.status === 'danger').length;
-  const warningCount = fields.filter(f => f.status === 'warning').length;
-  const offlineCount = fields.filter(f => f.status === 'offline').length;
-
-  function getSubtitle() {
-    if (alertCount > 0) return (<Text><TabIcon icon={Icons.danger} size={16} /> {alertCount > 1 ? 'Υπάρχουν' : 'Υπάρχει'} {alertCount} {alertCount > 1 ? 'προβλήματα' : 'πρόβλημα'} — δείτε παρακάτω</Text>);
-    if (offlineCount > 0) return (<Text><TabIcon icon={Icons.offline} size={16} /> {offlineCount > 1 ? 'Υπάρχουν' : 'Υπάρχει'} {offlineCount} {offlineCount > 1 ? 'χωράφια' : 'χωράφι'} offline — δείτε παρακάτω</Text>);
-    if (warningCount > 0) return `${warningCount} warning${warningCount > 1 ? 's' : ''} to review`;
-    return 'Όλα βαίνουν καλώς, δεν έχουν διαγνωσθεί προβλήματα 🌱';
-  }
+  const hasAlerts = alerts.length > 0 || (weather?.warnings?.length > 0);
+  const hasDangerAlerts = alerts.filter(a => a.severity === 'danger').length > 0;
+  const hasWarningAlerts = alerts.filter(a => a.severity === 'warning').length > 0;
+  const hasWeather = weather?.warnings?.length > 0;
+  const allClear = irrigating.length === 0 && !hasAlerts;
 
   if (loading) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
         <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>Καλώς ήρθατε...</Text>
+          <Text style={styles.loadingText}>Φόρτωση...</Text>
         </View>
       </SafeAreaView>
     );
   }
+
+  console.log('hasAlerts: ' + hasAlerts);
+  console.log(alerts);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
@@ -233,184 +326,276 @@ async function loadUserName() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.greeting}>
-            {getGreeting()}{userName ? `, ${userName}` : ''}! 👋
-          </Text>
-          <Text style={styles.subtitle}>{getSubtitle()}</Text>
-          {lastRefreshed && (
-            <Text style={styles.lastRefreshed}>
-              Last updated: {lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          <View>
+            <Text style={styles.greeting}>
+              {getGreeting()}{userName ? `, ${userName}` : ''}! 👋
             </Text>
-          )}
+            <View style={styles.subtitle}>
+              {allClear ?? <View style={styles.statusPills}><Text>Όλοι οι σταθμοί λειτουργούν κανονικά</Text></View>}
+              {irrigating.length > 0 ? <View style={[styles.statusPills, {backgroundColor: Colors.accent+'20'}]}><View style={styles.liveDot} /><Text style={{color: Colors.accent, fontWeight: '800'}}>Ποτίζουν ({irrigating.length})</Text></View> : null }
+              {hasDangerAlerts ? <View style={[styles.statusPills, {backgroundColor: Colors.danger+'20'}]}><View style={[styles.liveDot, {backgroundColor: Colors.danger}]} /><Text style={{color: Colors.danger, fontWeight: '800'}}>Προβλήματα ({alerts.filter(a => a.severity === 'danger').length})</Text></View> : null }
+              {hasWarningAlerts ? <View style={[styles.statusPills, {backgroundColor: Colors.warning+'20'}]}><View style={[styles.liveDot, {backgroundColor: Colors.warning}]} /><Text style={{color: Colors.warning, fontWeight: '800'}}>Ειδοποιήσεις ({alerts.filter(a => a.severity === 'warning').length})</Text></View> : null }
+              {hasWeather ? <View style={[styles.statusPills, {backgroundColor: Colors.info+'20'}]}><View style={[styles.liveDot, {backgroundColor: Colors.info}]} /><Text style={{color: Colors.info, fontWeight: '800'}}>Προγνώσεις ({weather?.warnings?.length})</Text></View> : null }
+            </View>            
+            {lastUpdated && (
+              <Text style={styles.lastUpdated}>
+                Τελευταία Ενημέρωση: {lastUpdated.toLocaleTimeString('el-GR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false })}
+              </Text>
+            )}
+          </View>
         </View>
 
-        {/* Alert Banner */}
-        <AlertBanner fields={fields} />
+        {/* Weather */}
+        {preferences.weather_enabled && <WeatherStrip weather={weather} />}
 
-        {/* Field Cards */}
-        <Text style={styles.sectionTitle}>Ενεργά Χωράφια ({fields.length})</Text>
-        {fields.map(field => (
-          <FieldCard
-            key={field.id}
-            field={field}
-            onPress={() => router.push(`/field/${field.id}`)}
-          />
-        ))}
+        {/* Alerts */}
+        {alerts.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Ειδοποιήσεις / Προβλήματα</Text>
+            {alerts.map((alert, i) => (
+              <AlertCard key={i} {...alert} />
+            ))}
+          </View>
+        )}
 
-        <Text style={styles.lastUpdated}>Ανανέωση κάθε 5 λεπτά · Τραβήξτε προς τα κάτω για Ανανέωση
-        </Text>
+        {/* Currently Irrigating */}
+        {irrigating.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Σε εξέλιξη</Text>
+            {irrigating.map(station => (
+              <IrrigatingCard
+                key={station.id}
+                station={station}
+                onPress={() => {
+                  const fieldId = station.pump_stations?.active_field_id;
+                  if (fieldId) router.push(`/field/${fieldId}`);
+                }}
+              />
+            ))}
+          </View>
+        )}
+
+        {/* Upcoming Schedules */}
+        {upcoming.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>
+              Επόμενες {preferences.schedule_window_hours} ώρες
+            </Text>
+            <View style={styles.listCard}>
+              {upcoming.map((sched, i) => (
+                <View key={sched.id}>
+                  <UpcomingRow schedule={sched} />
+                  {i < upcoming.length - 1 && <View style={styles.divider} />}
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* Recent Irrigations */}
+        {recent.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Πρόσφατα ποτίσματα</Text>
+            <View style={[styles.listCard], {backgroundColor: Colors.white, overflow: 'hidden', borderRadius: 15}}>
+              {recent.map((evt, i) => (
+                <View key={evt.id}>
+                  <RecentRow
+                    event={evt} 
+                    onPress={() => evt.field_id && router.push(`/field/${evt.field_id}`)}
+                  />
+                  {i < recent.length - 1 && <View style={styles.divider} />}
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* All clear empty state */}
+        {allClear && upcoming.length === 0 && recent.length === 0 && (
+          <View style={styles.allClear}>
+            <Text style={styles.allClearIcon}>🌱</Text>
+            <Text style={styles.allClearText}>Όλα καλά!</Text>
+            <Text style={styles.allClearSub}>Δεν υπάρχουν ενεργά ποτίσματα ή ειδοποιήσεις</Text>
+          </View>
+        )}
+
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 32,
-  },
-  loadingContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: '1rem'
-  },
-  loadingText: {
-    fontSize: 16,
-    color: Colors.subtle,
-  },
-  header: {
-    marginBottom: 16,
-    marginTop: 8,
-  },
-  greeting: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: Colors.text,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: Colors.subtle,
-    marginTop: 4,
-  },
-  lastRefreshed: {
-    fontSize: 11,
-    color: Colors.subtle,
-    marginTop: 4,
-  },
-  alertBanner: {
-    flex: 1,
-    alignItems: 'center',
-    flexDirection: 'row',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
-  },
-  alertText: {
-    color: Colors.white,
-    fontWeight: '700',
-    fontSize: 14,
-    marginLeft: 12
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.text,
-    marginTop: 16,
-    marginBottom: 12,
-  },
-  card: {
+  container: { flex: 1, backgroundColor: Colors.background },
+  content: { padding: 16, paddingBottom: 32 },
+  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  loadingText: { fontSize: 16, color: Colors.subtle },
+  header: { marginBottom: 16, marginTop: 8 },
+  greeting: { fontSize: 24, fontWeight: 'bold', color: Colors.text },
+  subtitle: { fontSize: 14, color: Colors.subtle, marginTop: 6, flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  statusPills: { fontWeight: '700', backgroundColor: Colors.accent+'95', borderRadius: 15, paddingBlock: 4, paddingInline: 12, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  lastUpdated: { fontSize: 11, color: Colors.subtle, marginTop: 6, marginLeft: 5 },
+
+  // Weather
+  weatherCard: {
     backgroundColor: Colors.white,
     borderRadius: 14,
     padding: 16,
-    marginBottom: 12,
-    shadowColor: Colors.text,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
+    marginBottom: 16,
   },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  fieldName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  cropType: {
-    fontSize: 13,
-    color: Colors.subtle,
-    marginTop: 2,
-  },
-  statusBadge: {
-    borderRadius: 20,
-    paddingVertical: 4,
-  },
-  statusBadgeText: {
-    color: Colors.white,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  statusMessage: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 12,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    borderRadius: 10,
-    paddingBlock: 12,
-    marginBottom: 12,
-  },
-  stat: {
-    justifyContent: "center"
-  },
-  statLabel: {
-    flex: 1,
+  weatherMain: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    marginBottom: 4,
+    gap: 12,
   },
-  statLabelText: {
-    fontSize: 11,
-    color: Colors.subtle,
+  weatherIcon: { fontSize: 36 },
+  weatherTemp: { fontSize: 24, fontWeight: 'bold', color: Colors.text },
+  weatherSub: { fontSize: 13, color: Colors.subtle, marginTop: 2 },
+  rainBadge: {
+    marginLeft: 'auto',
+    backgroundColor: `${Colors.info}22`,
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
-  statValue: {
+  rainBadgeText: { color: Colors.info, fontWeight: '700', fontSize: 13 },
+  weatherWarnings: { marginTop: 12, gap: 6 },
+  weatherWarning: {
+    flex: 1,
+    alignItems: 'flex-start',
+    borderRadius: 6,
+    padding: 10,
+  },
+  weatherWarningText: { fontSize: 13, fontWeight: '500', color: Colors.text+'80' },
+  weatherWarningPill: { fontSize: 10, fontWeight: '500', backgroundColor: Colors.info + '35', borderRadius: 12, paddingBlock: 3, paddingInline: 10, color: Colors.info, marginBottom: 5 },
+
+  // Sections
+  section: { marginBottom: 20 },
+  sectionTitle: {
     fontSize: 15,
     fontWeight: '700',
     color: Colors.text,
+    marginBottom: 10,
   },
-  cardFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    borderTopWidth: 1,
-    borderTopColor: Colors.background,
-    paddingTop: 10,
+
+  // Alerts
+  alertCard: {
+    borderRadius: 6,
+    padding: 12,
+    marginBottom: 8,
+    borderLeftWidth: 6
   },
-  singleStatus: {
+  alertCardText: { fontSize: 14, fontWeight: '600' },
+
+  // Irrigating
+  irrigatingCard: {
+    backgroundColor: Colors.white,
+    borderRadius: 14,
+    padding: 16,
+    marginBottom: 8,
+    shadowColor: Colors.text,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.01,
+    elevation: 1
+  },
+  irrigatingHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4
+    gap: 8,
+    marginBottom: 8,
   },
-  footerText: {
-    fontSize: 11,
-    color: Colors.subtle,
+  liveDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.success,
+    opacity: 0.8,
   },
-  lastUpdated: {
+  irrigatingStation: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
+    flex: 1,
+  },
+  irrigatingTime: {
+    backgroundColor: Colors.accent+'20',
     fontSize: 12,
-    color: Colors.subtle,
-    textAlign: 'center',
-    marginTop: 16,
+    borderRadius: 12,
+    paddingBlock: 4,
+    paddingInline: 8,
+    color: 'green',
   },
+  irrigatingField: {
+    fontSize: 14,
+    color: Colors.light,
+    marginBottom: 12,
+    paddingInline: 4
+  },
+  irrigatingFooter: {
+    flex: 1,
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 4,
+    borderTopWidth: 1,
+    borderTopColor: Colors.accent+'20',
+    paddingTop: 10,
+  },
+  irrigatingFooterText: {
+    fontSize: 12,
+    color: Colors.text+'5f',
+    textAlign: 'right',
+  },
+
+  // List card
+  listCard: {
+    backgroundColor: Colors.white,
+    borderRadius: 14,
+    overflow: 'hidden',
+    shadowColor: Colors.text,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.01,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: Colors.background,
+    marginHorizontal: 16,
+  },
+
+  // Upcoming
+  upcomingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 14,
+  },
+  upcomingLeft: { flex: 1 },
+  upcomingStation: { fontSize: 14, fontWeight: '600', color: Colors.text },
+  upcomingField: { fontSize: 12, color: Colors.subtle, marginTop: 2 },
+  upcomingRight: { alignItems: 'flex-end' },
+  upcomingTime: { fontSize: 13, fontWeight: '600', borderRadius: 12, paddingInline: 8, paddingBlock: 2, backgroundColor: Colors.info+'20', color: Colors.info },
+  upcomingDuration: { fontSize: 11, color: Colors.subtle, marginTop: 2 },
+
+  // Recent
+  recentRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 14,
+  },
+  recentLeft: { flex: 1 },
+  recentStation: { fontSize: 14, fontWeight: '600', color: Colors.text },
+  recentField: { fontSize: 12, color: Colors.subtle, marginTop: 2 },
+  recentRight: { alignItems: 'flex-end' },
+  recentTime: { fontSize: 13, fontWeight: '600',  borderRadius: 12, paddingInline: 8, paddingBlock: 2, backgroundColor: Colors.subtle+'15', color: Colors.subtle },
+  recentDuration: { fontSize: 11, color: Colors.accent, marginTop: 2 },
+
+  // All clear
+  allClear: {
+    alignItems: 'center',
+    paddingVertical: 48,
+  },
+  allClearIcon: { fontSize: 64, marginBottom: 16 },
+  allClearText: { fontSize: 22, fontWeight: 'bold', color: Colors.text, marginBottom: 8 },
+  allClearSub: { fontSize: 14, color: Colors.subtle, textAlign: 'center' },
 });

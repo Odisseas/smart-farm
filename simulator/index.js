@@ -34,12 +34,12 @@ function generateReading() {
     temperature_c: randomBetween(isDaytime ? 22 : 16, isDaytime ? 36 : 22),
     humidity_pct: randomBetween(40, 75),
     pressure_hpa: randomBetween(1008, 1020),
-    wind_speed_kmh: randomBetween(0, 30),
+    wind_speed_kmh: randomBetween(10, 30),
     soil_moisture_pct: randomBetween(30, 65),
     water_pressure_bar: randomBetween(2.8, 3.8),
-    rain_detected: Math.random() < 0.05,
+    rain_detected: Math.random() < 0.75,
     rain_mm: 0,
-    power_status: Math.random() > 0.02,
+    power_status: Math.random() > 0.15,
   };
 }
 

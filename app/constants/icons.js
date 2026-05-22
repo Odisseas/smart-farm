@@ -12,10 +12,22 @@ export const Icons = {
   waterPressure: require('../assets/images/icons/valve8.png'),
   soilMoisture: require('../assets/images/icons/soil.png'),
   rain: require('../assets/images/icons/101-rain-3.png'),
+  
+  // Weather
+  w1: require('../assets/images/icons/sun.png'),
+  w2: require('../assets/images/icons/cloudy.png'),
+  w3: require('../assets/images/icons/cloud3.png'),
+  w4: require('../assets/images/icons/atmo1.png'),
+  w5: require('../assets/images/icons/cloudy1.png'),
+  w6: require('../assets/images/icons/rainy.png'),
+  w7: require('../assets/images/icons/snowy.png'),
+  w8: require('../assets/images/icons/storm.png'),
+  w9: require('../assets/images/icons/thunder.png'),
+  w10: require('../assets/images/icons/cloudy.png'),
 
   // Status
   ok: require('../assets/images/icons/check13.png'),
-  warning: require('../assets/images/icons/attn.png'),
+  warning: require('../assets/images/icons/warn1.png'),
   attn: require('../assets/images/icons/attn1.png'),
   danger: require('../assets/images/icons/warn_2.png'),
   stopped: require('../assets/images/icons/093-pause.png'),
@@ -52,13 +64,16 @@ export const Icons = {
   config: require('../assets/images/icons/i-cog1.png'),
   back: require('../assets/images/icons/i-left.png'),
   arrow_right: require('../assets/images/icons/arrow-right.png'),
+  right: require('../assets/images/icons/i-right.png'),
   network: require('../assets/images/icons/019-branch.png'),
   station: require('../assets/images/icons/grid3.png'),
   close: require('../assets/images/icons/x1.png'),
+  cancel: require('../assets/images/icons/cancel.png'),
   field: require('../assets/images/icons/078-grass.png'),
   rent: require('../assets/images/icons/shuffle.png'),
   own: require('../assets/images/icons/contract.png'),
   size: require('../assets/images/icons/007-frame.png'),
+  downRight: require('../assets/images/icons/down-right.png'),
   bookmark: require('../assets/images/icons/073-bookmark.png')
 };
 

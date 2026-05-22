@@ -2,7 +2,7 @@ import { View, Text, StyleSheet, PanResponder } from 'react-native';
 import { useRef, useState } from 'react';
 import { Colors } from '../constants/colors';
 
-const ITEM_HEIGHT = 30;
+const ITEM_HEIGHT = 40;
 const VISIBLE_ITEMS = 3;
 
 export default function WheelPicker({ items, selectedValue, onValueChange, width }) {
@@ -61,6 +61,7 @@ export default function WheelPicker({ items, selectedValue, onValueChange, width
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
     height: ITEM_HEIGHT * VISIBLE_ITEMS,
     overflow: 'hidden',
     position: 'relative',

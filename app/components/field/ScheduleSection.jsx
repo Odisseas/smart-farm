@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Pressable } from 'react-native';
 import { useState, memo } from 'react';
 import { Colors } from '../../constants/colors';
 import { Icons } from '../../constants/icons';
@@ -11,7 +11,7 @@ function ScheduleRow({ schedule, onEdit, onDelete }) {
   );
   
   return (
-    <View style={styles.row}>
+    <Pressable style={styles.row} onPress={() => onEdit(schedule)}>
       <View style={styles.rowInfo}>
         <View style={[styles.rowTime, { padding: 0 }]}>
           <ActivityIndicator size={'small'} color={Colors.light + '95'} />
@@ -34,16 +34,13 @@ function ScheduleRow({ schedule, onEdit, onDelete }) {
         <Text style={styles.rowDuration}>
           {Math.floor(schedule.duration_minutes / 60)}ω {Math.floor(schedule.duration_minutes % 60)}λ
         </Text>
-    </View>
-      <View style={styles.rowActions}>
-        <TouchableOpacity style={styles.editButton} onPress={() => onEdit(schedule)}>
-          <Text style={styles.editButtonText}>Αλλαγή</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.deleteButton} onPress={() => onDelete(schedule.id)}>
-          <Text style={styles.deleteButtonText}>Ακύρωση</Text>
-        </TouchableOpacity>
       </View>
-    </View>
+      <View style={styles.rowActions}>
+        <Pressable style={styles.deleteButton} onPress={() => onDelete(schedule.id)}>
+          <Text style={styles.deleteButtonText}><TabIcon icon={Icons.cancel} /></Text>
+        </Pressable>
+      </View>
+    </Pressable>
   );
 }
 
@@ -187,15 +184,18 @@ const styles = StyleSheet.create({
   sectionContent: {
   },
   row: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'flex-start',
+    gap: 4,
     backgroundColor: Colors.teal + '10',
     padding: 14,
   },
   rowInfo: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'flex-start',
-    gap: 25
+    flexWrap: 'wrap',
+    gap: 5
   },
   rowTime: {
     flex: 1,
@@ -208,15 +208,11 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   rowDuration: {
+    marginLeft: 28,
     fontSize: 12,
     color: Colors.subtle,
-    marginTop: 2,
   },
   rowActions: {
-    marginTop: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
   },
   editButton: {
     backgroundColor: Colors.info,
@@ -228,10 +224,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   deleteButton: {
-    backgroundColor: Colors.danger,
     borderRadius: 8,
-    paddingBlock: 6,
-    paddingInline: 12
+    padding: 8
   },
   deleteButtonText: {
     fontSize: 14,

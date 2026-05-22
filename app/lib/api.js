@@ -115,6 +115,100 @@ export async function getIrrigationEvents(fieldId, limit = 10) {
   return data;
 }
 
+// Fetch ALL irrigations
+export async function getRecentIrrigationsAllStations(limit = 10) {
+  const { data, error } = await supabase
+    .from('irrigation_events')
+    .select(`
+      *,
+      fields (name, crop_type),
+      pump_stations (name)
+    `)
+    .not('ended_at', 'is', null)
+    .order('ended_at', { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    console.log('getRecentIrrigationsAllStations error:', JSON.stringify(error));
+    return [];
+  }
+  return data ?? [];
+}
+
+// Fetch ALL Schedules
+export async function getUpcomingSchedulesAllStations(withinHours = 12) {
+  const { data, error } = await supabase
+    .from('irrigation_schedules')
+    .select(`
+      *,
+      fields (name, crop_type),
+      pump_stations (name)
+    `)
+    .eq('active', true)
+    .gte('scheduled_at', new Date().toISOString())
+    .lte('scheduled_at', new Date(Date.now() + withinHours * 3600000).toISOString())
+    .order('scheduled_at', { ascending: true });
+
+  if (error) {
+    console.log('getUpcomingSchedulesAllStations error:', JSON.stringify(error));
+    return [];
+  }
+  return data ?? [];
+}
+
+// Fetch currently irrigating stations
+export async function getIrrigatingStations() {
+  const { data, error } = await supabase
+    .from('device_status')
+    .select(`
+      *,
+      pump_stations (
+        id,
+        name,
+        active_field_id
+      )
+    `)
+    .eq('relay_state', true);
+
+  if (error) {
+    console.log('getIrrigatingStations error:', JSON.stringify(error));
+    return [];
+  }
+
+  // Fetch field details separately for each station
+  if (!data) return [];
+  
+  const enriched = await Promise.all(
+    data.map(async (station) => {
+      if (!station.pump_stations?.active_field_id) return station;
+      
+      const { data: field } = await supabase
+        .from('fields')
+        .select('name, crop_type')
+        .eq('id', station.pump_stations.active_field_id)
+        .maybeSingle();
+
+        const { data: activeEvent } = await supabase
+          .from('irrigation_events')
+          .select('started_at, stop_at')
+          .eq('station_id', station.pump_stations?.id)
+          .is('ended_at', null)
+          .maybeSingle();
+      
+      return {
+        ...station,
+        pump_stations: {
+          ...station.pump_stations,
+          active_field: field,
+        },
+        activeEvent,
+      };
+    })
+  );
+
+  return enriched;
+}
+
 export async function processDueSchedules() {
   const { error } = await supabase.rpc('process_due_schedules');
   if (error) console.log('processDueSchedules error:', JSON.stringify(error));
@@ -151,6 +245,30 @@ export async function getRecentlyFinishedEvents(fieldId, withinMinutes = 120) {
     return [];
   }
   return data ?? [];
+}
+
+export async function getAllStationsWithReadings() {
+  const { data, error } = await supabase
+    .from('pump_stations')
+    .select('id, name');
+
+  if (error || !data) return [];
+
+  const enriched = await Promise.all(
+    data.map(async (station) => {
+      const { data: reading } = await supabase
+        .from('sensor_readings')
+        .select('*')
+        .eq('station_id', station.id)
+        .order('recorded_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      return { ...station, latestReading: reading };
+    })
+  );
+
+  return enriched;
 }
 
 export async function getAllUpcomingSchedules(stationId) {
