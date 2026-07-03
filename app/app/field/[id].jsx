@@ -5,7 +5,9 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Colors } from '../../constants/colors';
 import { Icons } from '../../constants/icons';
-import { getFields, getLatestReading, getFieldsByStation, getDeviceStatus, getIrrigationEvents, setRelayState, getActiveIrrigationEvent, setIrrigationStopTime, getUpcomingSchedules, getAllUpcomingSchedules, cancelSchedule, deriveFieldStatus, processDueSchedules, kmhToBeaufort, getRecentlyFinishedEvents } from '../../lib/api';
+import { getFields, getLatestReading, getFieldsByStation, getDeviceStatus, getIrrigationEvents, setRelayState, getActiveIrrigationEvent, setIrrigationStopTime, getUpcomingSchedules, getAllUpcomingSchedules, cancelSchedule, deriveFieldStatus, processDueSchedules, kmhToBeaufort, getRecentlyFinishedEvents, getPausedSchedules, resumeSchedule } from '../../lib/api';
+import { useUserPreferences } from '../../context/UserPreferencesContext';
+import { useAppData } from '../../context/AppDataContext';
 import TabIcon from '../../components/TabIcon';
 import FieldHeader from '../../components/field/FieldHeader';
 import SlideUpPanel from '../../components/SlideUpPanel';
@@ -15,6 +17,8 @@ import ScheduleSection from '../../components/field/ScheduleSection';
 import SensorGrid from '../../components/field/SensorGrid';
 import IrrigationHistory from '../../components/field/IrrigationHistory';
 import FieldInfo from '../../components/field/FieldInfo';
+import ConfirmDialog from '../../components/ConfirmDialog';
+import AnimatedCard from '../../components/field/AnimatedCard';
 
 const STATUS_CONFIG = {
   ok: { color: Colors.success, icon: '✅', label: 'OK' },
@@ -26,6 +30,7 @@ const STATUS_CONFIG = {
 export default function FieldDetailScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
+  const { reloadIrrigating, reloadSchedules } = useAppData();
 
   const [panelVisible, setPanelVisible] = useState(false);
   const [field, setField] = useState(null);
@@ -43,6 +48,9 @@ export default function FieldDetailScreen() {
   const [lastRelayChange, setLastRelayChange] = useState(null);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [editingSchedule, setEditingSchedule] = useState(null);
+  const [pausedSchedules, setPausedSchedules] = useState([]);
+  const [dialog, setDialog] = useState({ visible: false, title: '', message: '', options: [] });
+  const [panelMode, setPanelMode] = useState('now');
 
   async function loadData() {
     const fields = await getFields();
@@ -54,7 +62,7 @@ export default function FieldDetailScreen() {
     const stationId = found.pump_stations?.id;
     if (stationId) {
       const stationFieldList = await getFieldsByStation(stationId);
-      const [latestReading, status, events, event, upcoming, allUpcoming, recentlyFinished] = await Promise.all([
+      const [latestReading, status, events, event, upcoming, allUpcoming, recentlyFinished, paused] = await Promise.all([
         getLatestReading(stationId),
         getDeviceStatus(stationId),
         getIrrigationEvents(id),
@@ -62,8 +70,10 @@ export default function FieldDetailScreen() {
         getUpcomingSchedules(stationId, 5),
         getAllUpcomingSchedules(stationId),
         getRecentlyFinishedEvents(id),
+        getPausedSchedules(stationId),
       ]);
 
+      setPausedSchedules(paused);
       setRecentlyFinished(recentlyFinished);
       setStationFields(stationFieldList);
       setReading(latestReading);
@@ -143,6 +153,7 @@ export default function FieldDetailScreen() {
       if (upcomingSchedules.length > 0) {
         const sched = upcomingSchedules[0];
         const schedTime = new Date(sched.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        
         Alert.alert('Υπάρχει Πρόγραμμα', `Έχετε προγραμματισμένο πότισμα στις ${schedTime}.`,
           [
             { text: 'Άκυρο', style: 'cancel' },
@@ -156,36 +167,55 @@ export default function FieldDetailScreen() {
       if (allUpcomingSchedules.length > 0) {
         const sched = allUpcomingSchedules[0];
         const schedTime = new Date(sched.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        Alert.alert('Προγραμματισμένο Πότισμα', `Έχετε πρόγραμμα στις ${schedTime}. Η άμεση έναρξη δεν θα το ακυρώσει.`,
-          [
-            { text: 'Άκυρο', style: 'cancel' },
-            { text: 'Συνέχεια', onPress: () => setPanelVisible(true) },
-          ]
-        );
+        setDialog({
+          visible: true,
+          title: 'Προγραμματισμένο Πότισμα',
+          icon: Icons.warning,
+          message: `Έχετε πρόγραμμα στις ${schedTime}. Η άμεση έναρξη δεν θα το ακυρώσει.`,
+          options: [
+            {
+              icon: Icons.ok,
+              label: 'Ναι, κλείσιμο (χωρίς ακύρωση προγράμματος)',
+              onPress: () => setPanelVisible(true),
+            },
+            {
+              label: 'Άκυρο',
+              style: 'cancel',
+            },
+          ],
+        });
         return;
       }
 
       setPanelVisible(true);
     } else {
-      Alert.alert('Διακοπή Ποτίσματος;', `Θα σταματήσει το πότισμα στο "${field.name}".\n\n⚠️ Αποφύγετε επαναλαμβανόμενες εκκινήσεις/διακοπές.`,
-        [
-          { text: 'Άκυρο', style: 'cancel' },
+      setDialog({
+        visible: true,
+        title: 'Διακοπή Ποτίσματος',
+        icon: Icons.cancel,
+        message: `Αυτό θα σταματήσει το πότισμα στο χωράφι, είστε σίγουροι;`,
+        options: [
           {
-            text: 'Διακοπή',
-            style: 'destructive',
+            icon: Icons.ok,
+            label: 'Συνέχεια',
             onPress: async () => {
               const success = await setRelayState(field.pump_stations.id, field.id, false);
-              // Success:
               if (success) {
                 setLastRelayChange(Date.now());
-                // Realtime will trigger loadData() automatically
+                reloadIrrigating(); // ← updates dashboard immediately
+                reloadSchedules();  // ← updates paused section immediately
+                loadData();         // ← updates local field detail screen
               } else {
                 Alert.alert('Σφάλμα', 'Αδυναμία διακοπής ποτίσματος');
               }
             },
           },
-        ]
-      );
+          {
+            label: 'Άκυρο',
+            style: 'cancel',
+          },
+        ],
+      });
     }
   }
 
@@ -234,46 +264,56 @@ export default function FieldDetailScreen() {
           />
 
           {/* Irrigation Control */}
-          {irrigating && activeEvent && activeEvent.field_id === field.id ? (
-            <IrrigatingStatus
-              event={activeEvent}
-              onStopNow={() => handleRelayToggle(false)}
-              onSetStop={async (stopDateTime) => {
-                const success = await setIrrigationStopTime(activeEvent.id, stopDateTime);
-                if (success) loadData();
-              }}
-              cooldownSeconds={cooldownSeconds}
-              upcomingSchedules={allUpcomingSchedules}
-              recentlyFinished={recentlyFinished}
-              onEditSchedule={(schedule) => {
-                setEditingSchedule(schedule);
-                setPanelVisible(true);
-              }}
-              onDeleteSchedule={async (scheduleId) => {
-                await cancelSchedule(scheduleId);
-                loadData();
-              }}
-            />
-          ) : (
-            <RelayCard
-              irrigating={irrigating}
-              activeEvent={activeEvent}
-              field={field}
-              stationFields={stationFields}
-              upcomingSchedules={upcomingSchedules}
-              cooldownSeconds={cooldownSeconds}
-              onStart={() => handleRelayToggle(true)}
-              onStop={() => handleRelayToggle(false)}
-              onCancelSchedule={async (schedId) => { await cancelSchedule(schedId); loadData(); }}
-              onNavigateToField={(fieldId) => router.push(`/field/${fieldId}`)}
-            />
-          )}
+          {/* Relay Card — always visible */}
+          <RelayCard
+            irrigating={irrigating}
+            activeEvent={activeEvent}
+            field={field}
+            stationFields={stationFields}
+            upcomingSchedules={upcomingSchedules}
+            cooldownSeconds={cooldownSeconds}
+            onStart={() => handleRelayToggle(true)}
+            onStop={() => handleRelayToggle(false)}
+            onCancelSchedule={async (schedId) => { await cancelSchedule(schedId); loadData(); }}
+            onNavigateToField={(fieldId) => router.push(`/field/${fieldId}`)}
+            onSchedule={() => {
+              // Open panel in schedule mode
+              setPanelVisible(true);
+              setPanelMode('schedule');
+            }}
+          />
+
+          {/* Irrigation Status — animates in/out */}
+          <AnimatedCard visible={irrigating && activeEvent?.field_id === field.id}>
+            {irrigating && activeEvent?.field_id === field.id && (
+              <IrrigatingStatus
+                event={activeEvent}
+                onStopNow={() => handleRelayToggle(false)}
+                onSetStop={async (stopDateTime) => {
+                  const success = await setIrrigationStopTime(activeEvent.id, stopDateTime);
+                  if (success) loadData();
+                }}
+                cooldownSeconds={cooldownSeconds}
+                upcomingSchedules={allUpcomingSchedules}
+                recentlyFinished={recentlyFinished}
+                onEditSchedule={(schedule) => {
+                  setEditingSchedule(schedule);
+                  setPanelVisible(true);
+                }}
+                onDeleteSchedule={async (scheduleId) => {
+                  await cancelSchedule(scheduleId);
+                  loadData();
+                }}
+              />
+            )}
+          </AnimatedCard>
 
           {/* Upcoming Schedules & Recently Finished */}
-          {(allUpcomingSchedules.length > 0 || recentlyFinished.length > 0) && (
+          {(allUpcomingSchedules.length > 0 || recentlyFinished.length > 0 || pausedSchedules.length > 0) && (
             <ScheduleSection
               upcomingSchedules={allUpcomingSchedules}
               recentlyFinished={recentlyFinished}
+              pausedSchedules={pausedSchedules}
               onEdit={(schedule) => {
                 setEditingSchedule(schedule);
                 setPanelVisible(true);
@@ -281,6 +321,16 @@ export default function FieldDetailScreen() {
               onDelete={async (scheduleId) => {
                 await cancelSchedule(scheduleId);
                 loadData();
+              }}
+              onResume={async (scheduleId) => {
+                const success = await resumeSchedule(scheduleId);
+                // After stopping irrigation
+                if (success) {
+                  setLastRelayChange(Date.now());
+                  loadData();           // ← refresh local field data
+                  reloadIrrigating();   // ← tell dashboard instantly
+                  reloadSchedules();    // ← tell dashboard instantly
+                }
               }}
             />
           )}
@@ -312,6 +362,7 @@ export default function FieldDetailScreen() {
 
         <SlideUpPanel
           visible={panelVisible}
+          initialMode={panelMode}
           onClose={() => { setPanelVisible(false); setEditingSchedule(null); }}
           station={field?.pump_stations}
           fields={stationFields}
@@ -321,9 +372,19 @@ export default function FieldDetailScreen() {
             if (startedNow) setLastRelayChange(Date.now());
             await processDueSchedules();
             setPanelVisible(false);
-            setEditingSchedule(null);
-            loadData();
+            loadData();           // ← local field data
+            reloadIrrigating();   // ← dashboard instantly
+            reloadSchedules();    // ← dashboard instantly
           }}
+        />
+
+        <ConfirmDialog
+          visible={dialog.visible}
+          title={dialog.title}
+          icon={dialog.icon}
+          message={dialog.message}
+          options={dialog.options}
+          onClose={() => setDialog(d => ({ ...d, visible: false }))}
         />
       </SafeAreaView>
     </View>

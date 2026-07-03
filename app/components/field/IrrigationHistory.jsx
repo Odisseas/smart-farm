@@ -86,15 +86,10 @@ export default IrrigationHistory;
 
 const styles = StyleSheet.create({
   historyCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.alterBg,
     borderRadius: 14,
     padding: 16,
-    marginBottom: 24,
-    shadowColor: Colors.text,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
+    marginBottom: 24
   },
   emptyText: {
     fontSize: 14,

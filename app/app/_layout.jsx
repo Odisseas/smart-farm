@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '../context/auth';
 import { UserPreferencesProvider } from '../context/UserPreferencesContext';
+import { AppDataProvider } from '../context/AppDataContext';
 import { Colors } from '../constants/colors';
 
 SplashScreen.preventAutoHideAsync();
@@ -36,11 +37,13 @@ function RootLayoutNav() {
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: Colors.background }}>
       <StatusBar style="dark" backgroundColor={Colors.background} />
         <AuthProvider>
         <UserPreferencesProvider>
-          <RootLayoutNav />
+            <AppDataProvider>
+              <RootLayoutNav />
+            </AppDataProvider>
           </UserPreferencesProvider>
         </AuthProvider>
     </GestureHandlerRootView>

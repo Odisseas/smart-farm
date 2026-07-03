@@ -116,23 +116,31 @@ export async function getIrrigationEvents(fieldId, limit = 10) {
 }
 
 // Fetch ALL irrigations
-export async function getRecentIrrigationsAllStations(limit = 10) {
+export async function getRecentIrrigationsAllStations(limit = 5) {
   const { data, error } = await supabase
     .from('irrigation_events')
     .select(`
       *,
       fields (name, crop_type),
-      pump_stations (name)
+      pump_stations (name),
+      irrigation_schedules!schedule_id (status)
     `)
     .not('ended_at', 'is', null)
     .order('ended_at', { ascending: false })
-    .limit(limit);
+    .limit(limit * 2); // fetch more to account for filtered ones
 
   if (error) {
     console.log('getRecentIrrigationsAllStations error:', JSON.stringify(error));
     return [];
   }
-  return data ?? [];
+
+  // Filter out paused schedule events and limit
+  return (data ?? [])
+    .filter(event => 
+      !event.irrigation_schedules || 
+      event.irrigation_schedules.status !== 'paused'
+    )
+    .slice(0, limit);
 }
 
 // Fetch ALL Schedules
@@ -153,7 +161,21 @@ export async function getUpcomingSchedulesAllStations(withinHours = 12) {
     console.log('getUpcomingSchedulesAllStations error:', JSON.stringify(error));
     return [];
   }
-  return data ?? [];
+  return (data ?? []).map(schedule => {
+    const startDate = new Date(schedule.scheduled_at);
+
+    const endDate = new Date(
+      startDate.getTime() +
+      schedule.duration_minutes * 60000
+    );
+
+    return {
+      ...schedule,
+      start_date: startDate,
+      end_date: endDate,
+      end_at: endDate.toISOString(),
+    };
+  });
 }
 
 // Fetch currently irrigating stations
@@ -193,16 +215,21 @@ export async function getIrrigatingStations() {
           .select('started_at, stop_at')
           .eq('station_id', station.pump_stations?.id)
           .is('ended_at', null)
+          .order('started_at', { ascending: false })
+          .limit(1)
           .maybeSingle();
+
+        const { data: schedule } = await supabase
+        .from('irrigation_schedules')
+        .select('original_duration_minutes, duration_minutes')
+        .eq('id', activeEvent?.schedule_id)
+        .maybeSingle();
       
-      return {
-        ...station,
-        pump_stations: {
-          ...station.pump_stations,
-          active_field: field,
-        },
-        activeEvent,
-      };
+        return {
+          ...station,
+          pump_stations: { ...station.pump_stations, active_field: field },
+          activeEvent: { ...activeEvent, original_duration_minutes: schedule?.original_duration_minutes },
+        };
     })
   );
 
@@ -231,10 +258,33 @@ export async function getUpcomingSchedules(stationId, withinMinutes = 30) {
   return data ?? [];
 }
 
+// get ALL paused schedules
+export async function getPausedSchedulesAllStations() {
+  const { data, error } = await supabase
+    .from('irrigation_schedules')
+    .select(`
+      *,
+      fields (name, crop_type),
+      pump_stations (name)
+    `)
+    .eq('status', 'paused')
+    .eq('active', true)
+    .order('paused_at', { ascending: false });
+
+  if (error) {
+    console.log('getPausedSchedulesAllStations error:', JSON.stringify(error));
+    return [];
+  }
+  return data ?? [];
+}
+
 export async function getRecentlyFinishedEvents(fieldId, withinMinutes = 120) {
   const { data, error } = await supabase
     .from('irrigation_events')
-    .select('*')
+    .select(`
+      *,
+      irrigation_schedules!schedule_id (status)
+    `)
     .eq('field_id', fieldId)
     .not('ended_at', 'is', null)
     .gte('ended_at', new Date(Date.now() - withinMinutes * 60000).toISOString())
@@ -244,7 +294,12 @@ export async function getRecentlyFinishedEvents(fieldId, withinMinutes = 120) {
     console.log('getRecentlyFinishedEvents error:', JSON.stringify(error));
     return [];
   }
-  return data ?? [];
+
+  // Filter out events linked to paused schedules
+  return (data ?? []).filter(event => 
+    !event.irrigation_schedules || 
+    ['completed', 'cancelled'].includes(event.irrigation_schedules.status)
+  );
 }
 
 export async function getAllStationsWithReadings() {
@@ -300,13 +355,44 @@ export async function cancelSchedule(scheduleId) {
   return true;
 }
 
-// Update relay state
-export async function setRelayState(stationId, fieldId, state) {
+// Detect Schedule conflict detections
+export async function getConflictingSchedules(stationId, startTime, endTime) {
+  const { data, error } = await supabase
+    .from('irrigation_schedules')
+    .select('*, fields(name)')
+    .eq('station_id', stationId)
+    .eq('active', true)
+    .in('status', ['pending', 'in_progress', 'paused'])
+    .or(`scheduled_at.lte.${endTime},and(scheduled_at.gte.${startTime})`);
+
+  if (error) {
+    console.log('getConflictingSchedules error:', JSON.stringify(error));
+    return [];
+  }
+
+  // Filter more precisely in JS
+  const start = new Date(startTime);
+  const end = new Date(endTime);
+
+  return (data ?? []).filter(sched => {
+    const schedStart = new Date(sched.scheduled_at);
+    const schedEnd = new Date(
+      schedStart.getTime() + (sched.duration_minutes ?? 0) * 60000
+    );
+
+    // True overlap: schedules intersect
+    return schedStart < end && schedEnd > start;
+  });
+}
+
+// Set RELAY state
+export async function setRelayState(stationId, fieldId, state, autoRestart = false) {
   const { error: deviceError } = await supabase
     .from('device_status')
     .update({
       relay_state: state,
       field_id: state ? fieldId : null,
+      auto_restart: autoRestart,
       updated_at: new Date().toISOString(),
     })
     .eq('station_id', stationId);
@@ -318,7 +404,6 @@ export async function setRelayState(stationId, fieldId, state) {
     })
     .eq('id', stationId);
 
-  // Create or close irrigation event
   if (state) {
     // Starting — create new event
     await supabase
@@ -331,33 +416,67 @@ export async function setRelayState(stationId, fieldId, state) {
         trigger: 'manual',
       });
   } else {
-    // Stopping — close the open event
-    console.log('Looking for open event with stationId:', stationId);
+    // Stopping — close open event and handle schedule
     const { data: openEvent } = await supabase
       .from('irrigation_events')
       .select('*')
       .eq('station_id', stationId)
       .is('ended_at', null)
+      .order('started_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-
-    console.log('Open event found:', openEvent);
 
     if (openEvent) {
       const durationMinutes = Math.round(
         (new Date() - new Date(openEvent.started_at)) / 60000
       );
-      
-      console.log('Duration minutes:', durationMinutes);
+
       const { error: eventError } = await supabase
         .from('irrigation_events')
         .update({
           ended_at: new Date().toISOString(),
           duration_minutes: durationMinutes,
+          pause_reason: 'manual',
         })
         .eq('id', openEvent.id);
 
-      console.log('Event close error:', eventError);
+      // Handle linked schedule
+      if (openEvent.schedule_id) {
+        console.log('Found linked schedule:', openEvent.schedule_id);
+        const { data: schedule } = await supabase
+          .from('irrigation_schedules')
+          .select('*')
+          .eq('id', openEvent.schedule_id)
+          .maybeSingle();
+
+        console.log('Schedule data:', schedule);
+
+        if (schedule) {
+          const elapsed = Math.round(
+            (new Date() - new Date(openEvent.started_at)) / 60000
+          );
+          
+          // Use remaining_minutes as budget if set (resumed schedule)
+          // Otherwise use original_duration
+          const budget = schedule.remaining_minutes ?? 
+                        schedule.original_duration_minutes ?? 
+                        schedule.duration_minutes ?? 0;
+          
+          const remaining = Math.max(0, budget - elapsed);
+
+          console.log('Schedule stop:', { elapsed, budget, remaining });
+
+          await supabase
+            .from('irrigation_schedules')
+            .update({
+              status: remaining > 1 ? 'paused' : 'completed',
+              remaining_minutes: remaining > 1 ? remaining : null,
+              paused_at: remaining > 1 ? new Date().toISOString() : null,
+              active: remaining > 1 ? true : false,
+            })
+            .eq('id', schedule.id);
+        }
+      }
     }
   }
 
@@ -367,6 +486,77 @@ export async function setRelayState(stationId, fieldId, state) {
   }
 
   return true;
+}
+
+// Resume paused schedules
+export async function resumeSchedule(scheduleId) {
+  const { data: schedule, error } = await supabase
+    .from('irrigation_schedules')
+    .select('*')
+    .eq('id', scheduleId)
+    .maybeSingle();
+
+  if (error || !schedule) return false;
+
+  // Turn on relay
+  const { error: deviceError } = await supabase
+    .from('device_status')
+    .update({
+      relay_state: true,
+      field_id: schedule.field_id,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('station_id', schedule.station_id);
+
+  await supabase
+    .from('pump_stations')
+    .update({ active_field_id: schedule.field_id })
+    .eq('id', schedule.station_id);
+
+  // Create new event linked to schedule
+  const stopAt = schedule.remaining_minutes
+    ? new Date(Date.now() + schedule.remaining_minutes * 60000).toISOString()
+    : null;
+
+  await supabase
+    .from('irrigation_events')
+    .insert({
+      id: generateUUID(),
+      field_id: schedule.field_id,
+      station_id: schedule.station_id,
+      started_at: new Date().toISOString(),
+      stop_at: stopAt,
+      trigger: 'scheduled',
+      schedule_id: scheduleId,
+    });
+
+  // Update schedule status
+  await supabase
+    .from('irrigation_schedules')
+    .update({
+      status: 'in_progress',
+      paused_at: null,
+    })
+    .eq('id', scheduleId);
+
+  return !deviceError;
+}
+
+// Get Paused schedules for given station
+export async function getPausedSchedules(stationId) {
+  const { data, error } = await supabase
+    .from('irrigation_schedules')
+    .select('*, fields(name, crop_type)')
+    .eq('station_id', stationId)
+    .eq('status', 'paused')
+    .eq('active', true)  // ← only active ones
+    .order('paused_at', { ascending: false });
+
+  if (error) {
+    console.log('getPausedSchedules error:', JSON.stringify(error));
+    return [];
+  }
+  return data ?? [];
 }
 
 // Helper — derive field status from latest sensor reading

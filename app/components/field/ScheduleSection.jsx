@@ -37,10 +37,44 @@ function ScheduleRow({ schedule, onEdit, onDelete }) {
       </View>
       <View style={styles.rowActions}>
         <Pressable style={styles.deleteButton} onPress={() => onDelete(schedule.id)}>
-          <Text style={styles.deleteButtonText}><TabIcon icon={Icons.cancel} /></Text>
+          <Text style={styles.deleteButtonText}><TabIcon icon={Icons.cancel} size={35} /></Text>
         </Pressable>
       </View>
     </Pressable>
+  );
+}
+
+function PausedRow({ schedule, onResume, onDelete }) {
+  return (
+    <View style={styles.row}>
+      <View style={styles.rowInfo}>
+        <Text style={styles.rowTime}>
+          {schedule.fields?.name ?? '—'}
+        </Text>
+        <Text style={[styles.rowDuration, {marginLeft: 0}]}>
+          Απομένουν: {Math.floor(schedule.remaining_minutes / 60)}ω {Math.floor(schedule.remaining_minutes % 60)}λ
+        </Text>
+        {schedule.paused_at && (
+          <Text style={[styles.rowDuration, { color: Colors.hotpink, marginLeft:  0}]}>
+            Παύση: {new Date(schedule.paused_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
+          </Text>
+        )}
+      </View>
+      <View style={[styles.rowActions, {flexDirection: 'row', alignItems: 'center', gap: 5}]}>
+        <TouchableOpacity
+          style={[styles.editButton, { backgroundColor: Colors.primary + 'ff' }]}
+          onPress={onResume}
+        >
+          <Text style={[styles.editButtonText, {color: Colors.white}]}>Συνέχεια</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.deleteButton}
+          onPress={onDelete}
+        >
+          <TabIcon icon={Icons.cancel} size={40} />
+        </TouchableOpacity>
+      </View>
+    </View>
   );
 }
 
@@ -74,8 +108,8 @@ function RecentRow({ event }) {
   );
 }
 
-function CollapsibleSection({ title, count, color, children }) {
-  const [expanded, setExpanded] = useState(false);
+function CollapsibleSection({ title, count, color, children, defaultExpanded = false }) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
 
   return (
     <View style={[styles.section, { backgroundColor: color + '20' }]}>
@@ -101,16 +135,38 @@ function CollapsibleSection({ title, count, color, children }) {
   );
 }
 
-const ScheduleSection = memo(function ScheduleSection({ upcomingSchedules, recentlyFinished, onEdit, onDelete }) {
-  if (upcomingSchedules.length === 0 && recentlyFinished.length === 0) return null;
+const ScheduleSection = memo(function ScheduleSection({ upcomingSchedules, recentlyFinished, pausedSchedules = [], onEdit, onDelete, onResume }) {
+  if (upcomingSchedules.length === 0 && recentlyFinished.length === 0 && pausedSchedules.length === 0) return null;
+
+  console.log('onResume prop:', typeof onResume);
 
   return (
     <View style={styles.container}>
+      {/* Paused Schedules */}
+      {pausedSchedules.length > 0 && (
+        <CollapsibleSection
+          title="Σε παύση"
+          count={pausedSchedules.length}
+          color={Colors.hotpink}
+          defaultExpanded={true}
+        >
+          {pausedSchedules.map(sched => (
+            <PausedRow
+              key={sched.id}
+              schedule={sched}
+              onResume={() => onResume(sched.id)}
+              onDelete={() => onDelete(sched.id)}
+            />
+          ))}
+        </CollapsibleSection>
+      )}
+
+      {/* Upcoming */}
       {upcomingSchedules.length > 0 && (
         <CollapsibleSection
           title="Προγραμματισμένα"
           count={upcomingSchedules.length}
-          color={Colors.info}
+          color={Colors.purple}
         >
           {upcomingSchedules.map(sched => (
             <ScheduleRow
@@ -123,9 +179,10 @@ const ScheduleSection = memo(function ScheduleSection({ upcomingSchedules, recen
         </CollapsibleSection>
       )}
 
+      {/* Recently Finished */}
       {recentlyFinished.length > 0 && (
         <CollapsibleSection
-          title="Πρόσφατα ποτίσματα"
+          title="Πρόσφατα"
           count={recentlyFinished.length}
           color={Colors.success}
         >
@@ -224,8 +281,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   deleteButton: {
-    borderRadius: 8,
-    padding: 8
   },
   deleteButtonText: {
     fontSize: 14,

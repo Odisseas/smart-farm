@@ -1,20 +1,28 @@
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, Platform , Animated, TouchableWithoutFeedback, Modal, Image, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, Platform , Animated, TouchableWithoutFeedback, Modal, Image, ScrollView, Switch, Alert } from 'react-native';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import WheelPicker from './WheelPicker';
 import { Colors } from '../constants/colors';
-import { setRelayState, getUpcomingSchedules, getAllUpcomingSchedules, cancelSchedule } from '../lib/api';
+import { setRelayState, getUpcomingSchedules, getAllUpcomingSchedules, cancelSchedule, getConflictingSchedules } from '../lib/api';
 import { supabase } from '../lib/supabase';
+import ConfirmDialog from './ConfirmDialog';
 
-export default function SlideUpPanel({ visible, onClose, station, fields, currentFieldId, onComplete, editingSchedule  }) {
+export default function SlideUpPanel({ visible, onClose, station, fields, currentFieldId, onComplete, editingSchedule, initialMode = 'now'  }) {
   const slideAnim = useRef(new Animated.Value(600)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const [selectedFieldId, setSelectedFieldId] = useState(currentFieldId ?? null);
-  const [mode, setMode] = useState('now');
+  // const [mode, setMode] = useState('now');
   const [startDate, setStartDate] = useState(new Date());
   const [durationHours, setDurationHours] = useState(2);
   const [durationMins, setDurationMins] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [autoRestart, setAutoRestart] = useState(false);
+  const [dialog, setDialog] = useState({ visible: false, title: '', message: '', options: [] });
+  const [mode, setMode] = useState(initialMode);
+
+  useEffect(() => {
+    if (visible) setMode(initialMode);
+  }, [visible, initialMode]);
 
   useEffect(() => {
     if (editingSchedule) {
@@ -57,10 +65,10 @@ export default function SlideUpPanel({ visible, onClose, station, fields, curren
   }, [visible]);
 
   async function handleStartNow() {
-    console.log('handleStartNow called, mode:', mode);
+    // console.log('handleStartNow called, mode:', mode);
     if (!selectedFieldId) return;
     setLoading(true);
-    const success = await setRelayState(station.id, selectedFieldId, true);
+    const success = await setRelayState(station.id, selectedFieldId, true, autoRestart);
     setLoading(false);
     if (success) {
       onClose();
@@ -72,14 +80,131 @@ async function handleSchedule() {
   if (!selectedFieldId) return;
   setLoading(true);
 
-  console.log('Saving schedule:', {
-    field_id: selectedFieldId,
-    station_id: station?.id,
-    scheduled_at: startDate.toISOString(),
-    duration_minutes: (durationHours * 60) + durationMins,
-    now: new Date().toISOString(),
-    isPast: startDate <= new Date(),
-  });
+  const schedStart = startDate;
+  const schedEnd = new Date(startDate.getTime() + ((durationHours * 60) + durationMins) * 60000);
+
+  // Check for conflicts
+  const conflicts = await getConflictingSchedules(
+    station.id,
+    schedStart.toISOString(),
+    schedEnd.toISOString()
+  );
+
+  // Filter out the schedule being edited
+  const realConflicts = editingSchedule
+    ? conflicts.filter(c => c.id !== editingSchedule.id)
+    : conflicts;
+
+  if (realConflicts.length > 0) {
+    // Check if overlap or just back-to-back
+    const isOverlap = realConflicts.some(c => {
+      const cStart = new Date(c.scheduled_at);
+      const cEnd = new Date(cStart.getTime() + (c.duration_minutes ?? 0) * 60000);
+      return cStart < schedEnd && cEnd > schedStart;
+    });
+
+    const conflict = realConflicts[0];
+    const conflictField = conflict.fields?.name ?? 'άγνωστο χωράφι';
+    const conflictStart = new Date(conflict.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+    const conflictEnd = new Date(new Date(conflict.scheduled_at).getTime() + conflict.duration_minutes * 60000)
+      .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+
+    setLoading(false);
+
+    if (isOverlap) {
+      // Full conflict — show options
+      setDialog({
+        visible: true,
+        title: 'Σύγκρουση προγράμματος',
+        message: `Υπάρχει ήδη πρόγραμμα για ${conflictField} (${conflictStart} → ${conflictEnd}) που συγκρούεται με το νέο σας πρόγραμμα.`,
+        options: [
+          {
+            label: 'Συγχώνευση',
+            recommended: true,
+            onPress: () => handleMerge(conflict, schedEnd),
+          },
+          {
+            label: '⏭ Μετάθεση',
+            onPress: () => handlePostpone(conflict),
+          },
+          {
+            label: 'Αντικατάσταση',
+            style: 'destructive',
+            onPress: () => saveSchedule(schedStart, schedEnd),
+          },
+          {
+            label: 'Άκυρο',
+            style: 'cancel',
+          },
+        ],
+      });
+    } else {
+      // Back-to-back warning
+      setDialog({
+        visible: true,
+        title: 'Συνεχόμενα προγράμματα',
+        message: `Το νέο πρόγραμμα ξεκινά λίγο μετά το τέλος του προγράμματος για ${conflictField} (λήγει ${conflictEnd}). Είστε σίγουροι;`,
+        options: [
+          {
+            label: 'Ναι, αποθήκευση',
+            recommended: true,
+            onPress: () => saveSchedule(schedStart, schedEnd),
+          },
+          {
+            label: 'Άκυρο',
+            style: 'cancel',
+          },
+        ],
+      });
+    }
+    return;
+  }
+
+  // No conflicts — save directly
+  await saveSchedule(schedStart, schedEnd);
+}
+
+async function handleMerge(existingSchedule, newEndTime) {
+  setLoading(true);
+  
+  const existingEnd = new Date(
+    new Date(existingSchedule.scheduled_at).getTime() + 
+    existingSchedule.duration_minutes * 60000
+  );
+  
+  // Extend to whichever ends later
+  const mergedEnd = newEndTime > existingEnd ? newEndTime : existingEnd;
+  const mergedDuration = Math.round(
+    (mergedEnd - new Date(existingSchedule.scheduled_at)) / 60000
+  );
+
+  await supabase
+    .from('irrigation_schedules')
+    .update({ duration_minutes: mergedDuration })
+    .eq('id', existingSchedule.id);
+
+  setLoading(false);
+  onClose();
+  onComplete?.(false);
+}
+
+async function handlePostpone(existingSchedule) {
+  setLoading(true);
+
+  // Start new schedule right after existing one ends
+  const postponedStart = new Date(
+    new Date(existingSchedule.scheduled_at).getTime() + 
+    existingSchedule.duration_minutes * 60000
+  );
+  const postponedEnd = new Date(
+    postponedStart.getTime() + ((durationHours * 60) + durationMins) * 60000
+  );
+
+  await saveSchedule(postponedStart, postponedEnd);
+}
+
+async function saveSchedule(start, end) {
+  setLoading(true);
 
   if (editingSchedule) {
     await supabase
@@ -88,26 +213,24 @@ async function handleSchedule() {
       .eq('id', editingSchedule.id);
   }
 
+  const duration = Math.round((end - start) / 60000);
+
   const { error } = await supabase
     .from('irrigation_schedules')
     .insert({
       field_id: selectedFieldId,
       station_id: station.id,
-      scheduled_at: startDate.toISOString(),
-      duration_minutes: (durationHours * 60) + durationMins,
+      scheduled_at: start.toISOString(),
+      duration_minutes: duration,
+      original_duration_minutes: duration,
       repeat: 'none',
+      status: 'pending',
       active: true,
     });
 
   console.log('Schedule saved, error:', error);
-  
-  if (!error) {
-    console.log('Calling processDueSchedules...');
-    const { data, error: rpcError } = await supabase.rpc('process_due_schedules');
-    console.log('processDueSchedules result:', data, rpcError);
-  }
-
   setLoading(false);
+
   if (!error) {
     onClose();
     onComplete?.(false);
@@ -274,7 +397,7 @@ function openStopPicker() {
             </TouchableOpacity>
 
             {/* Duration selector */}
-            <Text style={styles.sectionLabel}>Διάρκεια ποτίσματος</Text>
+            <Text style={[styles.sectionLabel, {padding: 10}]}>Διάρκεια ποτίσματος</Text>
             <View 
               onStartShouldSetResponder={() => true}
               onTouchEnd={(e) => e.stopPropagation()}
@@ -296,6 +419,23 @@ function openStopPicker() {
             </View>
           </View>
         )}
+
+        {/* Automatic switch */}
+        {mode === 'now' && (
+        <View style={styles.autoRestartRow}>
+          <View>
+            <Text style={styles.autoRestartLabel}>🔄 Αυτόματη επανεκκίνηση</Text>
+            <Text style={styles.autoRestartSub}>Συνέχεια αυτόματα μετά από διακοπή ρεύματος</Text>
+          </View>
+          <Switch
+            value={autoRestart}
+            onValueChange={setAutoRestart}
+            trackColor={{ false: Colors.offline, true: Colors.primary }}
+            thumbColor={Colors.white}
+          />
+        </View>
+      )}
+      </ScrollView>
 
         {/* Action Button */}
         { fields.length > 0 ? (
@@ -321,8 +461,14 @@ function openStopPicker() {
               </Text>
             </TouchableOpacity>
         ) : null }
-      </ScrollView>
       </Animated.View>
+      <ConfirmDialog
+        visible={dialog.visible}
+        title={dialog.title}
+        message={dialog.message}
+        options={dialog.options}
+        onClose={() => setDialog(d => ({ ...d, visible: false }))}
+      />
     </Modal>
   );
 }
@@ -479,6 +625,25 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.primary,
     fontWeight: '600',
+  },
+  autoRestartRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: Colors.background,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 12,
+  },
+  autoRestartLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  autoRestartSub: {
+    fontSize: 11,
+    color: Colors.subtle,
+    marginTop: 2,
   },
   actionButton: {
     backgroundColor: Colors.primary,

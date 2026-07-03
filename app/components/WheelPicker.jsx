@@ -87,11 +87,11 @@ const styles = StyleSheet.create({
   },
   itemText: {
     fontSize: 15,
-    color: Colors.subtle,
+    color: Colors.subtle+'90',
   },
   selectedText: {
     fontSize: 19,
     fontWeight: '700',
-    color: Colors.text,
+    color: Colors.accent,
   },
 });

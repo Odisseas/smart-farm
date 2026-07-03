@@ -6,7 +6,7 @@ import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/auth';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
-import { getIrrigatingStations, getUpcomingSchedulesAllStations, getRecentIrrigationsAllStations, getAllStations, getAllStationsWithReadings } from '../../lib/api';
+import { useAppData } from '../../context/AppDataContext';
 import { fetchWeather, getWeatherIcon } from '../../lib/weather';
 import TabIcon from '../../components/TabIcon';
 import { Icons } from '../../constants/icons';
@@ -100,9 +100,11 @@ function IrrigatingCard({ station, onPress }) {
         </View>
         </View>
       </View>
-      <Text style={styles.irrigatingField}>
-        <TabIcon icon={Icons.downRight} size={14} /> {station.pump_stations?.active_field?.name ?? '—'} · {station.pump_stations?.active_field?.crop_type ?? '—'}
-      </Text>
+      <View style={styles.irrigatingField}>
+        <TabIcon icon={Icons.downRight} size={14} />
+        <Text style={{color: Colors.subtle}}>{station.pump_stations?.active_field?.name ?? '—'}</Text>
+        <Text style={{fontSize: 10, color: Colors.light}}>{station.pump_stations?.active_field?.crop_type ?? '—'}</Text>
+      </View>
       <View style={styles.irrigatingFooter}>
         <Text style={styles.irrigatingFooterText}>{startTime}</Text>
         <TabIcon icon={Icons.arrow_right} size={10} />
@@ -112,22 +114,50 @@ function IrrigatingCard({ station, onPress }) {
   );
 }
 
-function AlertCard({ name, message, severity, stationId }) {
+function PausedCard({ schedule, onPress }) {
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.pausedCard, pressed && { opacity: 0.8 }]}
+      onPress={onPress}
+    >
+      <View style={styles.pausedHeader}>
+        <Text style={styles.pausedStation}>{schedule.pump_stations?.name}</Text>
+        <View style={styles.pausedBadge}>
+          <Text style={styles.pausedBadgeText}>Παύση</Text>
+        </View>
+      </View>
+      <Text style={styles.pausedField}>
+        {schedule.fields?.name} · {schedule.fields?.crop_type}
+      </Text>
+      <View style={styles.pausedFooter}>
+        <Text style={styles.pausedRemaining}>
+          Απομένουν: {Math.floor(schedule.remaining_minutes / 60)}ω {Math.floor(schedule.remaining_minutes % 60)}λ
+        </Text>
+        <Text style={styles.pausedTime}>
+          Παύση: {new Date(schedule.paused_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function AlertCard({ message, severity, stationId, stationName }) {
   const router = useRouter();
   return (
     <Pressable
-      style={[styles.alertCard, {backgroundColor: Colors[severity]+'19', flexDirection: 'row', alignItems: 'center', gap: 15, flexWrap: 'wrap', borderColor: Colors[severity]+'50'}]}
+      style={[styles.alertCard, {backgroundColor: Colors[severity]+'10', flexDirection: 'row', alignItems: 'center', columnGap: 10, rowGap: 10, flexWrap: 'wrap', borderColor: Colors[severity]+'50'}]}
       onPress={() => {if (stationId) router.push(`/station/${stationId}`);}}>
       <TabIcon icon={Icons[severity]} size={14} />
-      <Text style={{color: Colors[severity], fontWeight: '900'}}>{name}</Text>
-      <View style={{color: Colors[severity], flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 12}}>
-        <Text style={[styles.statusPills, {backgroundColor: Colors[severity]+'20', color: Colors[severity]}]}>{message}</Text>
+      <Text style={{color: Colors.text, fontWeight: '900', flex: 1}}>{stationName}</Text>
+      <View style={{color: Colors[severity], flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 20}}>
+        <Text style={[styles.statusPills, {backgroundColor: Colors[severity]+'20', color: Colors[severity], fontSize: 10 }]}>{message}</Text>
       </View>
     </Pressable>
   );
 }
 
 function UpcomingRow({ schedule }) {
+  console.log(schedule);
   const router = useRouter();
   return (
     <Pressable style={styles.upcomingRow} onPress={() => {if (schedule.field_id) router.push(`/field/${schedule.field_id}`);}}>
@@ -145,9 +175,21 @@ function UpcomingRow({ schedule }) {
             hour12: false,
           })}
         </Text>
-        <Text style={styles.upcomingDuration}>
-          {Math.floor(schedule.duration_minutes / 60)}ω {schedule.duration_minutes % 60}λ
-        </Text>
+        <View style={{flex: 1, flexDirection:'row',alignItems:'center',gap:5}}>
+          <Text style={styles.upcomingDuration}>
+            {Math.floor(schedule.duration_minutes / 60)}ω {schedule.duration_minutes % 60}λ
+          </Text>
+          <TabIcon icon={Icons.arrow_right} size={10} />
+          <Text style={[styles.upcomingDuration, {fontWeight: '800', color: Colors.purple}]}>
+            {new Date(schedule.end_at).toLocaleString('el-GR', {
+              day: 'numeric',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            })}
+          </Text>
+        </View>
       </View>
     </Pressable>
   );
@@ -182,15 +224,13 @@ export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { preferences } = useUserPreferences();
+  const { 
+    irrigating, upcoming, paused, recent, 
+    alerts, weather, loading, lastUpdated,
+    loadAll 
+  } = useAppData();
 
-  const [irrigating, setIrrigating] = useState([]);
-  const [upcoming, setUpcoming] = useState([]);
-  const [recent, setRecent] = useState([]);
-  const [weather, setWeather] = useState(null);
-  const [alerts, setAlerts] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState(null);
   const [userName, setUserName] = useState('');
 
   async function loadUserName() {
@@ -203,104 +243,21 @@ export default function HomeScreen() {
     if (data?.full_name) setUserName(data.full_name.split(' ')[0]);
   }
 
-  async function loadData() {
-    const [irrigatingData, upcomingData, recentData, stationsData] = await Promise.all([
-      getIrrigatingStations(),
-      getUpcomingSchedulesAllStations(preferences.schedule_window_hours),
-      getRecentIrrigationsAllStations(5),
-      getAllStationsWithReadings(),
-    ]);
-
-    setIrrigating(irrigatingData);
-    setUpcoming(upcomingData);
-    setRecent(recentData);
-    setLastUpdated(new Date());
-
-    // Generate alerts from station readings
-    const newAlerts = [];
-    for (const station of stationsData) {
-      const reading = station.latestReading;
-      if (!reading) continue;
-
-      if (!reading.power_status) {
-        newAlerts.push({
-          name: station.name,
-          message: 'Διακοπή ρεύματος!',
-          severity: 'danger',
-          stationId: station.id,
-        });
-      }
-      if (reading.water_pressure_bar < preferences.alert_pressure_low) {
-        newAlerts.push({
-          name: station.name,
-          message: `Χαμηλή πίεση (${reading.water_pressure_bar} bar)`,
-          severity: 'danger',
-          stationId: station.id,
-        });
-      }
-      if (reading.wind_speed_kmh > preferences.alert_wind_threshold) {
-        newAlerts.push({
-          name: station.name,
-          message:  `Ισχυροί άνεμοι (${reading.wind_speed_kmh} km/h)`,
-          severity: 'warning',
-          stationId: station.id,
-        });
-      }
-      if (reading.rain_detected && reading.rain_mm > preferences.alert_rain_mm) {
-        newAlerts.push({
-          name: station.name,
-          message: `Βροχόπτωση (${reading.rain_mm}mm)`,
-          severity: 'warning',
-          stationId: station.id,
-        });
-      }
-    }
-    setAlerts(newAlerts);
-    setLoading(false);
-  }
-
-  async function loadWeather() {
-    if (!preferences.weather_enabled) return;
-    const data = await fetchWeather();
-    setWeather(data);
-  }
-
   useEffect(() => {
     loadUserName();
-    loadData();
-    loadWeather();
-  }, []);
-
-  // Realtime subscription
-  useEffect(() => {
-    const channel = supabase
-      .channel('dashboard')
-      .on('postgres_changes',
-        { event: '*', schema: 'public', table: 'device_status' },
-        () => loadData()
-      )
-      .on('postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'irrigation_events' },
-        () => loadData()
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') loadData();
-      });
-
-    return () => supabase.removeChannel(channel);
-  }, []);
+  }, [user]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([loadData(), loadWeather()]);
+    await loadAll();
     setRefreshing(false);
-  }, [preferences]);
+  }, [loadAll]);
 
   const hasAlerts = alerts.length > 0 || (weather?.warnings?.length > 0);
   const hasDangerAlerts = alerts.filter(a => a.severity === 'danger').length > 0;
   const hasWarningAlerts = alerts.filter(a => a.severity === 'warning').length > 0;
   const hasWeather = weather?.warnings?.length > 0;
-  const allClear = irrigating.length === 0 && !hasAlerts;
+  const allClear = irrigating.length === 0 && paused.length === 0 && !hasAlerts;
 
   if (loading) {
     return (
@@ -332,10 +289,11 @@ export default function HomeScreen() {
             </Text>
             <View style={styles.subtitle}>
               {allClear ?? <View style={styles.statusPills}><Text>Όλοι οι σταθμοί λειτουργούν κανονικά</Text></View>}
-              {irrigating.length > 0 ? <View style={[styles.statusPills, {backgroundColor: Colors.accent+'20'}]}><View style={styles.liveDot} /><Text style={{color: Colors.accent, fontWeight: '800'}}>Ποτίζουν ({irrigating.length})</Text></View> : null }
-              {hasDangerAlerts ? <View style={[styles.statusPills, {backgroundColor: Colors.danger+'20'}]}><View style={[styles.liveDot, {backgroundColor: Colors.danger}]} /><Text style={{color: Colors.danger, fontWeight: '800'}}>Προβλήματα ({alerts.filter(a => a.severity === 'danger').length})</Text></View> : null }
-              {hasWarningAlerts ? <View style={[styles.statusPills, {backgroundColor: Colors.warning+'20'}]}><View style={[styles.liveDot, {backgroundColor: Colors.warning}]} /><Text style={{color: Colors.warning, fontWeight: '800'}}>Ειδοποιήσεις ({alerts.filter(a => a.severity === 'warning').length})</Text></View> : null }
-              {hasWeather ? <View style={[styles.statusPills, {backgroundColor: Colors.info+'20'}]}><View style={[styles.liveDot, {backgroundColor: Colors.info}]} /><Text style={{color: Colors.info, fontWeight: '800'}}>Προγνώσεις ({weather?.warnings?.length})</Text></View> : null }
+              {irrigating.length > 0 ? <View style={[styles.statusPills, {backgroundColor: Colors.accent+'20'}]}><View style={styles.liveDot} /><Text style={{color: Colors.accent, fontWeight: '800', fontSize: 12}}>Ποτίζουν ({irrigating.length})</Text></View> : null }
+              {hasDangerAlerts ? <View style={[styles.statusPills, {backgroundColor: Colors.danger+'20'}]}><View style={[styles.liveDot, {backgroundColor: Colors.danger, width: 6, height: 6}]} /><Text style={{color: Colors.danger, fontWeight: '800', fontSize: 12}}>Προβλήματα ({alerts.filter(a => a.severity === 'danger').length})</Text></View> : null }
+              {hasWarningAlerts ? <View style={[styles.statusPills, {backgroundColor: Colors.warning+'20'}]}><View style={[styles.liveDot, {backgroundColor: Colors.warning, width: 6, height: 6}]} /><Text style={{color: Colors.warning, fontWeight: '800', fontSize: 12}}>Ειδοποιήσεις ({alerts.filter(a => a.severity === 'warning').length})</Text></View> : null }
+              {hasWeather ? <View style={[styles.statusPills, {backgroundColor: Colors.info+'20'}]}><View style={[styles.liveDot, {backgroundColor: Colors.info, width: 6, height: 6}]} /><Text style={{color: Colors.info, fontWeight: '800', fontSize: 12}}>Προγνώσεις ({weather?.warnings?.length})</Text></View> : null }
+              {paused.length > 0 ? <View style={[styles.statusPills, {backgroundColor: Colors.hotpink+'20'}]}><View style={[styles.liveDot, {backgroundColor: Colors.hotpink, width: 6, height: 6}]} /><Text style={{color: Colors.hotpink, fontWeight: '800', fontSize: 12}}>Σε παύση ({paused.length})</Text></View> : null }
             </View>            
             {lastUpdated && (
               <Text style={styles.lastUpdated}>
@@ -368,6 +326,23 @@ export default function HomeScreen() {
                 station={station}
                 onPress={() => {
                   const fieldId = station.pump_stations?.active_field_id;
+                  if (fieldId) router.push(`/field/${fieldId}`);
+                }}
+              />
+            ))}
+          </View>
+        )}
+
+        {/* Paused Schedules */}
+        {paused.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Σε παύση</Text>
+            {paused.map(schedule => (
+              <PausedCard
+                key={schedule.id}
+                schedule={schedule}
+                onPress={() => {
+                  const fieldId = schedule.field_id;
                   if (fieldId) router.push(`/field/${fieldId}`);
                 }}
               />
@@ -441,6 +416,10 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 16,
     marginBottom: 16,
+    elevation: 1,
+    shadowColor: Colors.pastelGreen,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.01,
   },
   weatherMain: {
     flexDirection: 'row',
@@ -525,6 +504,9 @@ const styles = StyleSheet.create({
     color: 'green',
   },
   irrigatingField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     fontSize: 14,
     color: Colors.light,
     marginBottom: 12,
@@ -573,7 +555,7 @@ const styles = StyleSheet.create({
   upcomingStation: { fontSize: 14, fontWeight: '600', color: Colors.text },
   upcomingField: { fontSize: 12, color: Colors.subtle, marginTop: 2 },
   upcomingRight: { alignItems: 'flex-end' },
-  upcomingTime: { fontSize: 13, fontWeight: '600', borderRadius: 12, paddingInline: 8, paddingBlock: 2, backgroundColor: Colors.info+'20', color: Colors.info },
+  upcomingTime: { fontSize: 13, fontWeight: '600', borderRadius: 12, paddingInline: 8, paddingBlock: 2, backgroundColor: Colors.purple+'20', color: Colors.purple },
   upcomingDuration: { fontSize: 11, color: Colors.subtle, marginTop: 2 },
 
   // Recent
@@ -589,6 +571,62 @@ const styles = StyleSheet.create({
   recentRight: { alignItems: 'flex-end' },
   recentTime: { fontSize: 13, fontWeight: '600',  borderRadius: 12, paddingInline: 8, paddingBlock: 2, backgroundColor: Colors.subtle+'15', color: Colors.subtle },
   recentDuration: { fontSize: 11, color: Colors.accent, marginTop: 2 },
+
+  // Paused
+  pausedCard: {
+    backgroundColor: Colors.white,
+    borderRadius: 10,
+    padding: 16,
+    marginBottom: 8,
+    shadowColor: Colors.text,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.01,
+    shadowRadius: 8,
+    elevation: 1
+  },
+  pausedHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  pausedStation: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  pausedBadge: {
+    backgroundColor: Colors.hotpink + '22',
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  pausedBadgeText: {
+    color: Colors.hotpink,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  pausedField: {
+    fontSize: 13,
+    color: Colors.subtle,
+    marginBottom: 10,
+  },
+  pausedFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    borderTopColor: Colors.background,
+    paddingTop: 10,
+  },
+  pausedRemaining: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.hotpink,
+  },
+  pausedTime: {
+    fontSize: 12,
+    color: Colors.subtle,
+  },
 
   // All clear
   allClear: {

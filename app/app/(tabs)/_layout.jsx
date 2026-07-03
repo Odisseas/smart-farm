@@ -20,8 +20,8 @@ export function TabIcon({ icon, color }) {
 export default function TabLayout() {
   return (
     <Tabs screenOptions={{
-      tabBarActiveTintColor: Colors.primary,
-      tabBarInactiveTintColor: Colors.subtle,
+      tabBarActiveTintColor: Colors.accent,
+      tabBarInactiveTintColor: Colors.light,
       headerShown: false,
     }}>
       <Tabs.Screen

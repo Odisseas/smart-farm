@@ -23,7 +23,9 @@ const IrrigationStatus = memo(function IrrigatingStatus({ event, onStopNow, onSe
 
       if (event.stop_at) {
         const stop = new Date(event.stop_at);
-        const totalMs = stop - start;
+        const totalMs = event.original_duration_minutes 
+          ? event.original_duration_minutes * 60000  // ← use original
+          : stop - start;
         const pct = Math.min(100, Math.round((elapsedMs / totalMs) * 100));
         setProgress(pct);
       }
@@ -81,7 +83,7 @@ const IrrigationStatus = memo(function IrrigatingStatus({ event, onStopNow, onSe
           <Text style={styles.timeValue}>{startTime}</Text>
         </View>
         <View style={styles.timeItem}>
-          <Text style={styles.timeLabel}>Διάρκεια</Text>
+          <Text style={styles.timeLabel}>Ποτίζει</Text>
           <Text style={styles.timeValue}>{elapsed}</Text>
         </View>
         {stopTime && (
