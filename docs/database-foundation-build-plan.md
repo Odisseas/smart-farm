@@ -1,7 +1,7 @@
 # Smart Farm — database foundation build plan
 
-- **Status:** Migrations 001–014 are merged into `development` through PR #7 (merge commit `b4a0cc334d1ce798d8ce2794068dad888369b1b7`); clean-database CI passed 512/512 assertions across fourteen suites on exact PR head `227eaea473b44b3b2f9403b63634d96a0ae6b681` (run `52021925123`)
-- **Target branch:** `development`; create the next feature branch from the latest merged head before implementing migration 015
+- **Status:** Migrations 001–014 are merged into `development` through PR #7 (merge commit `b4a0cc334d1ce798d8ce2794068dad888369b1b7`); clean-database CI passed 512/512 assertions across fourteen suites and merge-push CI passed. Migration 015 (station mains state and safety-profile history) is under implementation on this branch
+- **Target branch:** `feature/station-power-safety-foundation`, based on latest `development` after PR #7
 - **Database target:** Supabase development/testing project `czrzabklbaqtivgjkyno`
 - **Production:** Separate project later; this project is not production.
 - **Scope:** Establish the tenant/identity foundation, then build farm structure, telemetry, irrigation and notifications in ordered migrations.
