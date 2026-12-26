@@ -1,7 +1,7 @@
 # Smart Farm — proposed database schema (v1)
 
 **Status:** Working schema reference — implementation scope and v1 deferrals are governed by `docs/database-foundation-build-plan.md`; this document is not directly executable SQL  
-**Target branch:** `development`  
+**Target branch:** `feature/station-power-safety-foundation`  
 **Deployment model:** One shared production Supabase project initially, plus a separate development project. The schema must not prevent a farm from being moved to a dedicated database/project later.
 
 This document is the proposed target model. It is not a migration and must not be applied to a live database. The legacy schema snapshot and audit are historical references, not specifications to preserve verbatim.
@@ -770,4 +770,4 @@ The legacy app/database access audit and conceptual ER review have been complete
 8. Adapt the Expo app incrementally to the validated schema and trusted APIs; do not retain legacy compatibility tables merely to avoid refactoring.
 9. Add retention/maintenance jobs only after policies and Supabase operational constraints are verified.
 
-**Current state (2026-12-27):** migrations 001–014 are merged into `development` through PR #7 (merge commit `b4a0cc334d1ce798d8ce2794068dad888369b1b7`). Clean-database CI passed **512/512 pgTAP assertions across fourteen suites** on exact PR #7 head `227eaea473b44b3b2f9403b63634d96a0ae6b681` (run `52021925123`); merge-push CI is tracked separately. Migrations 001–004 are confirmed applied to the hosted development project; migrations 005–014 are not applied there. No operational migration has been applied beyond the previously confirmed 001–004.
+**Current state (2026-12-27):** migrations 001–014 are merged into `development` through PR #7 (merge commit `b4a0cc334d1ce798d8ce2794068dad888369b1b7`). Clean-database CI passed **512/512 pgTAP assertions across fourteen suites** on exact PR #7 head `227eaea473b44b3b2f9403b63634d96a0ae6b681` (run `52021925123`); merge-push CI also passed. Migration 015 (station mains state and safety-profile history) is under implementation on `feature/station-power-safety-foundation`. Migrations 001–004 are confirmed applied to the hosted development project; migrations 005–015 are not applied there. No operational migration has been applied beyond the previously confirmed 001–004.
