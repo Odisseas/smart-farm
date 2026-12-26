@@ -507,9 +507,9 @@ insert into public.station_operation_history (
    'manual pause', '2030-02-01 10:15:00+00');
 
 select throws_ok(
-  $update public.station_operation_history
+  $$update public.station_operation_history
     set reason = 'rewritten'
-    where operation_id = 'b5000000-0000-0000-0000-000000000001'$,
+    where operation_id = 'b5000000-0000-0000-0000-000000000001'$$,
   '23514', 'station_operation_history_is_immutable',
   'operation history cannot be rewritten'
 );
