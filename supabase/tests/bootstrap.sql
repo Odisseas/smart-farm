@@ -47,10 +47,18 @@ create table if not exists storage.objects (
 alter table storage.buckets add column if not exists public boolean not null default false;
 alter table storage.buckets add column if not exists allowed_mime_types text[];
 alter table storage.buckets add column if not exists file_size_limit bigint;
-insert into storage.buckets (id, name, public, allowed_mime_types)
-values ('farm-avatars', 'Farm avatars', false, array['image/jpeg', 'image/png', 'image/webp']::text[])
+insert into storage.buckets (id, name, public, allowed_mime_types, file_size_limit)
+values (
+  'farm-avatars',
+  'Farm avatars',
+  false,
+  array['image/jpeg', 'image/png', 'image/webp']::text[],
+  5242880
+)
 on conflict (id) do update
-set public = false, allowed_mime_types = excluded.allowed_mime_types;
+set public = false,
+    allowed_mime_types = excluded.allowed_mime_types,
+    file_size_limit = excluded.file_size_limit;
 
 alter table storage.objects enable row level security;
 grant usage on schema storage to anon, authenticated, service_role;
