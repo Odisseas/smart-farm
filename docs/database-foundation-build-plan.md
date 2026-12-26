@@ -1,6 +1,6 @@
 # Smart Farm — database foundation build plan
 
-- **Status:** Migrations 001–010 are merged into `development`; migrations 011–013 (schedules, operations/segments, safety profiles/commands/plans) are under implementation and clean-database validation in draft PR #7
+- **Status:** Migrations 001–010 are merged into `development`; migrations 011–013 are implemented in draft PR #7 and passed 506/506 clean-database assertions across fourteen suites on exact head `67fcb7a42ef2a56c3fd9c0003ee68efedc91fa52`
 - **Target branch:** `feature/irrigation-domain`, reconciled with the latest `development` after PR #6
 - **Database target:** Supabase development/testing project `czrzabklbaqtivgjkyno`
 - **Production:** Separate project later; this project is not production.
@@ -113,7 +113,7 @@ Do not combine all domains into one migration. Each migration should be small en
 - [x] Document the irrigation database implementation design, migration boundaries, locking order, routing acknowledgement contexts and required database integration coverage.
 - [ ] Migration 011: one-time schedules, immutable schedule versions, schedule transition history and scheduled-occurrence routing acknowledgement.
 - [ ] Migration 012: continuous station operations, field-irrigation segments, operation history and real-time start/hot-swap acknowledgements.
-- [ ] Migration 013: explicit station safety profiles, idempotent device commands and immutable versioned station-local plans.
+- [x] Migration 013: explicit station safety profiles, idempotent device commands and immutable versioned station-local plans.
 - [ ] Migration 014: narrow transactional human RPCs and trusted scheduler/operation transitions after all required tables exist. No generic service-role write endpoint.
 - [ ] Add clean-database pgTAP tests for each migration, then concurrency tests for overlapping schedules, concurrent station claims, hot-swap and stale acknowledgement/recovery.
 - [ ] Keep all hosted Supabase migrations unapplied until clean-database tests and review pass and the user explicitly authorizes application.
