@@ -124,7 +124,7 @@ Every applicable test must assert these invariants:
 | IRR-MAN-005 | P0 | Owner + Manager attempts to start | Allowed through Manager's inherited Operator capability. |
 | IRR-MAN-006 | P0 | User selects a field belonging to another farm | Rejected by trusted server/database validation; no partial records. |
 | IRR-MAN-007 | P0 | User selects a field not eligible/assigned to the station | Rejected according to the station/field assignment rules. |
-| IRR-MAN-008 | P0 | Station is already irrigating Field A1; request start for Field A2 | Rejected as busy; existing event and active field remain unchanged. |
+| IRR-MAN-008 | P0 | Station is already irrigating Field A1; user submits an ordinary new start for Field A2 rather than the dedicated hot-swap workflow | Rejected as busy; existing station operation and active field segment remain unchanged. The separate real-time hot-swap workflow is tested in section 11. |
 | IRR-MAN-009 | P0 | Two members start the same idle station concurrently | Exactly one operation wins; one active event maximum; other receives a clear conflict result. |
 | IRR-MAN-010 | P0 | Client retries the same start request after timeout | Idempotent response; no second event or second physical start. |
 | IRR-MAN-011 | P0 | Controller rejects/fails to start | Event/command records failure; station is not falsely marked running; user sees failure. |
