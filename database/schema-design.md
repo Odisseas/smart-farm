@@ -257,8 +257,8 @@ Commands should target a specific actuator where applicable, while being deliver
 
 The approved behaviour draft is `docs/irrigation-state-machine.md`. The table sketches above are not yet sufficient to implement it. The final model must account for the following:
 
-- **Schedule lifecycle:** pending, starting, running, paused, completed, cancelled and failed, with validated transitions. A schedule is a plan; it is not proof of physical pump state.
-- **Event lifecycle:** starting, running, interrupted, completed and failed. Each resumed run creates a new event linked to the same schedule; interrupted event history is never overwritten.
+- **Schedule lifecycle:** pending, held, starting, running, paused, completed, cancelled and failed, with validated transitions. Held means the scheduled occurrence became due without required routing acknowledgement; it requires explicit Start now, Reschedule or Cancel and never auto-catches-up. A schedule is a plan; it is not proof of physical pump state.
+- **Operation/segment lifecycle:** station operations represent continuous pump runs; field-irrigation segments represent field-specific intervals within those runs. Hot-swap closes/opens segments without closing the station operation if the pump remains on. Each actual resumed pump run is a new operation linked to the same schedule; history is never overwritten.
 - **Station/actuator state:** distinguish desired state, last reported physical state, connectivity and telemetry freshness. Do not treat a database relay boolean as physical confirmation.
 - **Commands:** persist idempotent start/stop commands, command versions, expiry, delivery/acknowledgement/completion/failure and the requesting member or trusted device. A queued command is not an executed command.
 - **Offline execution:** model controller-delivered schedule instructions (or a versioned device plan) with validity/expiry, local stop deadline, maximum runtime and cancellation/version information. The controller must be able to enforce safe stop conditions without cloud connectivity.
@@ -266,7 +266,7 @@ The approved behaviour draft is `docs/irrigation-state-machine.md`. The table sk
 - **Power loss:** record interruption reason, preserve remaining duration (including uncertainty if the controller could not persist its last state) and create a farm-scoped alert.
 - **Optional auto-restart:** the user chooses per irrigation session when starting manually or creating a schedule. There is no station-level default. Following power loss, restart only the remaining duration after power stability, fresh telemetry and safety checks. A deliberate manual pause never triggers automatic restart.
 - **Unknown/stale telemetry:** represent unknown/stale explicitly. Do not treat missing power telemetry as permission to start.
-- **Concurrency:** enforce one active event per station and atomic schedule claiming. Client-side conflict checks are advisory; the database/controller is authoritative.
+- **Concurrency:** enforce one active station operation per station, one active field segment per station, station-level non-overlapping schedules across all served fields, and atomic schedule claiming. Client-side conflict checks are advisory; the database/controller is authoritative.
 - **Auditability:** state transitions, user actions, device actions and reconciliation decisions need attributable audit records.
 
 Likely schema additions or refinements include a durable command table, a device-local plan/delivery representation, an event/telemetry ingestion idempotency key, explicit actuator/connectivity status, and a farm-scoped alert occurrence table. We should not create every proposed table automatically: the ER model should choose the smallest normalized design that supports these requirements.
