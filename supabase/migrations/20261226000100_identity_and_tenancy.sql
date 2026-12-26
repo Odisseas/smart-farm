@@ -300,7 +300,10 @@ as $$
   );
 $$;
 
-revoke all on function public.can_view_farm_profile(uuid) from public, anon;\ngrant execute on function public.can_view_farm_profile(uuid) to authenticated;\n\nrevoke all on function public.is_active_farm_member(uuid) from public, anon;
+revoke all on function public.can_view_farm_profile(uuid) from public, anon;
+grant execute on function public.can_view_farm_profile(uuid) to authenticated;
+
+revoke all on function public.is_active_farm_member(uuid) from public, anon;
 revoke all on function public.has_farm_role(uuid, text[]) from public, anon;
 grant execute on function public.is_active_farm_member(uuid) to authenticated;
 grant execute on function public.has_farm_role(uuid, text[]) to authenticated;
