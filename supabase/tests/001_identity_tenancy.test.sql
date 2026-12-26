@@ -1,6 +1,6 @@
 begin;
 
-select plan(37);
+select plan(38);
 
 select has_table('public', 'profiles', 'profiles table exists');
 select has_table('public', 'farms', 'farms table exists');
@@ -56,6 +56,14 @@ select ok(
       and allowed_mime_types @> array['image/jpeg', 'image/png', 'image/webp']::text[]
   ),
   'farm avatar bucket is private and restricted to supported image MIME types'
+);
+select ok(
+  exists (
+    select 1 from storage.buckets
+    where id = 'farm-avatars'
+      and file_size_limit = 5242880
+  ),
+  'farm avatar bucket enforces a 5 MiB upload size limit'
 );
 select ok(
   (select c.relrowsecurity from pg_catalog.pg_class c
