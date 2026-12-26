@@ -1,6 +1,6 @@
 begin;
 
-select plan(25);
+select plan(27);
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('90000000-0000-0000-0000-000000000001', 'invite-owner@example.test', pg_catalog.now()),
@@ -10,7 +10,8 @@ insert into auth.users (id, email, email_confirmed_at) values
   ('90000000-0000-0000-0000-000000000005', 'declinee@example.test', pg_catalog.now()),
   ('90000000-0000-0000-0000-000000000006', 'expiree@example.test', pg_catalog.now()),
   ('90000000-0000-0000-0000-000000000007', 'replacee@example.test', pg_catalog.now()),
-  ('90000000-0000-0000-0000-000000000008', 'owner-invitee@example.test', pg_catalog.now());
+  ('90000000-0000-0000-0000-000000000008', 'owner-invitee@example.test', pg_catalog.now()),
+  ('90000000-0000-0000-0000-000000000009', 'inbox-accept@example.test', pg_catalog.now());
 
 insert into public.farms (id, name, timezone, country_code, created_by)
 values (
@@ -107,6 +108,32 @@ select is((select invitation_status from public.get_farm_invitation_history(
   '91000000-0000-0000-0000-000000000001'
   ) where invitation_id = :'invite_invitation_id'), 'accepted',
   'Inviter history retains accepted status');
+
+-- The in-app inbox does not expose the raw email token. A matching verified
+-- account can therefore accept explicitly using the invitation ID alone.
+reset role;
+set local role service_role;
+select invitation_id
+from public.create_farm_invitation(
+  '90000000-0000-0000-0000-000000000001',
+  '91000000-0000-0000-0000-000000000001',
+  'inbox-accept@example.test',
+  array['operator']::text[]
+)
+\\gset inbox_
+reset role;
+
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub', '90000000-0000-0000-0000-000000000009', true);
+select lives_ok(
+  pg_catalog.format(
+    'select public.respond_to_farm_invitation(%L::uuid, %L, NULL)',
+    :'inbox_invitation_id', 'accept'
+  ),
+  'Matching verified invitee can accept from the in-app inbox without an email token'
+);
+select ok(public.is_active_farm_member('91000000-0000-0000-0000-000000000001'),
+  'Tokenless inbox acceptance creates an active farm membership');
 
 -- Declining never creates membership and produces an inviter outbox event.
 reset role;
