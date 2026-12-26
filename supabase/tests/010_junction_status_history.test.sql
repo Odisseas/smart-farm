@@ -191,26 +191,26 @@ select lives_ok(
   'Manager can create a second field junction at the same station'
 );
 select lives_ok(
-  $insert into junction_test_ids values (
+  $$insert into junction_test_ids values (
     'orchard', public.create_station_field_junction(
       '33000000-0000-0000-0000-000000000001',
       '63000000-0000-0000-0000-000000000001',
       '53000000-0000-0000-0000-000000000003'
     )
-  )$,
+  )$$,
   'a station can have a junction for another field'
 );
 
 select pg_catalog.set_config('request.jwt.claim.sub',
   '23000000-0000-0000-0000-000000000001', true);
 select lives_ok(
-  $insert into junction_test_ids values (
+  $$insert into junction_test_ids values (
     'other_farm', public.create_station_field_junction(
       '33000000-0000-0000-0000-000000000002',
       '63000000-0000-0000-0000-000000000003',
       '53000000-0000-0000-0000-000000000004'
     )
-  )$,
+  )$$,
   'a separate farm can maintain its own junction catalogue'
 );
 
@@ -420,17 +420,17 @@ select is(
   'retiring an already retired junction is idempotent'
 );
 select throws_ok(
-  $select public.set_station_field_junction_status(
+  $$select public.set_station_field_junction_status(
     (select junction_id from junction_test_ids where label = 'south'), 'off'
-  )$,
+  )$$,
   'P0001', 'junction_retired',
   'retired junction cannot have its status changed'
 );
 
 select throws_ok(
-  $update public.station_field_junctions
+  $$update public.station_field_junctions
     set reported_status = 'off'
-    where id = (select junction_id from junction_test_ids where label = 'south')$,
+    where id = (select junction_id from junction_test_ids where label = 'south')$$,
   '23514', 'retired_junction_is_immutable',
   'retired junction status is immutable even to a privileged database writer'
 );
