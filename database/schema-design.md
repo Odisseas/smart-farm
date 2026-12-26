@@ -214,9 +214,10 @@ Do not retain the legacy one-row-per-station design unchanged. Current status sh
 
 Distinguish between:
 - alert rules/configuration (thresholds and enablement), and
-- alert occurrences (a specific condition observed at a specific time, acknowledged/resolved state).
+- alert occurrences (a shared farm-scoped incident observed at a specific time, with its own open/resolved lifecycle); and
+- per-member alert acknowledgements, stored separately from the incident so each authorized member can independently mark it as seen.
 
-Personal notification preferences belong to `user_preferences`; farm/device safety thresholds should be farm- or station-scoped. The exact alert schema can follow after the existing app's alert logic is audited.
+Personal notification preferences belong to `user_preferences`; farm/device safety thresholds should be farm- or station-scoped. Alert acknowledgement is per member, not global: one member acknowledging an alert must not mark it acknowledged for other members. Model this as a separate alert/member relation (for example `alert_acknowledgements`) with an acknowledgement timestamp. The shared alert's resolution state remains independent of each member's acknowledgement.
 
 ## 7. Irrigation operations
 
