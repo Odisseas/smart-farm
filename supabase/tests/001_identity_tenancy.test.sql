@@ -1,6 +1,6 @@
 begin;
 
-select plan(28);
+select plan(30);
 
 select has_table('public', 'profiles', 'profiles table exists');
 select has_table('public', 'farms', 'farms table exists');
@@ -47,6 +47,24 @@ select ok(
    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'public' and c.relname = 'farm_invitation_events'),
   'invitation outbox has RLS enabled'
+);
+select ok(
+  (select c.relrowsecurity from pg_catalog.pg_class c
+   join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relname = 'farm_invitations'),
+  'farm invitations have RLS enabled'
+);
+select ok(
+  (select c.relrowsecurity from pg_catalog.pg_class c
+   join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relname = 'farm_invitation_roles'),
+  'farm invitation roles have RLS enabled'
+);
+select ok(
+  (select c.relrowsecurity from pg_catalog.pg_class c
+   join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relname = 'farm_ownership_transfers'),
+  'ownership transfers have RLS enabled'
 );
 
 select ok(
