@@ -246,7 +246,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select
     p_profile_user_id = auth.uid()
     or exists (
