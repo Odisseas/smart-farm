@@ -413,7 +413,7 @@ insert into public.routing_acknowledgements (
    'other farm routing acknowledgement');
 
 select throws_ok(
-  $insert into public.routing_acknowledgements (
+  $$insert into public.routing_acknowledgements (
       farm_id, schedule_id, schedule_version_id, station_id, target_field_id,
       acknowledgement_type, destination_path_confirmed_open,
       previous_path_confirmed_closed, acknowledged_by
@@ -425,13 +425,13 @@ select throws_ok(
       '64000000-0000-0000-0000-000000000001',
       'scheduled_start', true, false,
       '14000000-0000-0000-0000-000000000002'
-    )$,
+    )$$,
   '23505', null,
   'a schedule version cannot receive duplicate routing acknowledgements'
 );
 
 select throws_ok(
-  $insert into public.routing_acknowledgements (
+  $$insert into public.routing_acknowledgements (
       farm_id, schedule_id, schedule_version_id, station_id, target_field_id,
       acknowledgement_type, destination_path_confirmed_open,
       previous_path_confirmed_closed, acknowledged_by
@@ -443,7 +443,7 @@ select throws_ok(
       '64000000-0000-0000-0000-000000000003',
       'scheduled_start', true, false,
       '24000000-0000-0000-0000-000000000001'
-    )$,
+    )$$,
   '23503', null,
   'an acknowledgement cannot reference another farm schedule version'
 );
