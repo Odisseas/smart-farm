@@ -1,6 +1,6 @@
 # Smart Farm — database foundation build plan
 
-- **Status:** Active implementation plan
+- **Status:** Initial identity migration series drafted; SQL validation and functional tests pending
 - **Target branch:** `database/foundation-build`
 - **Database target:** Supabase development/testing project `czrzabklbaqtivgjkyno`
 - **Production:** Separate project later; this project is not production.
