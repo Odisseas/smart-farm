@@ -131,3 +131,20 @@ This inventory was prepared from source files and documentation on `development`
 - electrical/hardware inspection.
 
 Recheck these statuses when code, database policies or infrastructure change.
+
+
+## 9. Newly documented scheduling and field-routing target (NOT IMPLEMENTED)
+
+The accepted product behaviour is documented in [irrigation-scheduling-specification.md](irrigation-scheduling-specification.md) and [ADR-0010](decisions/0010-station-scheduling-and-manual-field-routing.md). The following are design requirements only; this inventory does not claim that they exist in the current app or database:
+
+- station-level transactional schedule conflict prevention across all fields served by a station;
+- pre-save conflict dialogs and explicit immediate-stop confirmation;
+- manual, mutually exclusive station/field junction indicators with actor/time history (no physical junction control or verification);
+- explicit routing acknowledgements separate from indicator state, including held scheduled occurrences and Start now / Reschedule / Cancel recovery;
+- real-time-only field hot-swapping, represented as sequential field-irrigation segments within one continuous station pump operation;
+- prohibition on future automatic hot-swaps;
+- manual extension workflow that explicitly resolves conflicts with upcoming schedules;
+- outcome-based notifications after confirmed operational changes;
+- realtime consistency across station, field, dashboard, schedule and history views.
+
+The current legacy implementation has not been re-audited or modified to implement these newly agreed behaviours. Do not infer completion from the documentation or the existence of legacy scheduling screens.
