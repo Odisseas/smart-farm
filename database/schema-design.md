@@ -278,30 +278,89 @@ The relay is not itself the mains-power sensor. Every actuator belongs to one de
 
 ### 6.1 `sensor_readings`
 
-Use an append-only, long-form time-series table rather than adding a new column every time a new sensor is introduced. **Decision confirmed:** one row per sensor measurement (normalized model).
+Use an append-only, long-form time-series table: one row per sensor measurement. This is the normalized v1 model.
 
 | Column | Type | Null | Purpose |
 |---|---|---:|---|
-| `id` | uuid PK (or generated identity) | no | Reading identifier |
+| `id` | uuid PK | no | Server-side reading identifier |
 | `farm_id` | uuid | no | Tenant partition/filter key |
 | `sensor_id` | uuid | no | Sensor that produced the measurement |
+| `source_reading_id` | uuid | no | Stable device-generated ID for retry-safe ingestion |
 | `recorded_at` | timestamptz | no | Device measurement time |
-| `received_at` | timestamptz | no | Server ingestion time, default now() |
+| `received_at` | timestamptz | no | Trusted server ingestion time |
 | `value` | double precision | no | Numeric measurement |
-| `quality` | text | yes | Optional quality/validity marker |
+| `quality` | text/enum | no | Validity/quality classification |
 | `metadata` | jsonb | yes | Small, bounded supplementary metadata only |
 
-Composite FK `(farm_id, sensor_id) -> sensors(farm_id, id)`. Do not duplicate station/field IDs in every reading unless a measured query pattern justifies a denormalized snapshot; the sensor's placement and the irrigation event provide the relationships. If historical placement must be preserved, model placement history explicitly rather than silently changing old readings' meaning.
+**Integrity and ingestion rules:**
+- Composite FK `(farm_id, sensor_id) -> sensors(farm_id, id)`. Enforce `unique (sensor_id, source_reading_id)` so a device retrying a buffered reading cannot create duplicates. The device-generated ID is an idempotency key, not an authorization credential.
+- `received_at` is assigned by the trusted ingestion service/database and cannot be supplied or backdated by the device. `recorded_at` is device time and is not trusted as server time.
+- Validate the sensor is enabled and belongs to an authenticated, registered device. The device may submit readings only for sensors registered to that device; never trust a client-supplied farm, device or sensor relationship without checking it.
+- Validate the measurement type, unit and numeric range against the sensor catalogue and supported measurement definition. Reject malformed or impossible values; retain a bounded quality classification for valid-but-suspect readings such as out-of-calibration or stale device clock. Do not silently clamp values.
+- Reject non-finite numeric values. Define per-measurement bounds and unit compatibility in trusted ingestion configuration, not arbitrary client-supplied metadata.
+- Limit payload size, batch size and ingestion rate. Bound `metadata` keys/size and do not accept secrets or arbitrary nested payloads.
+- Out-of-order readings are expected after offline buffering. Preserve both timestamps and accept valid late readings within a documented retention/ingestion window. Do not reorder or rewrite historical readings to make them appear current.
+- Readings are append-only for normal application roles. Corrections, if ever needed, must be represented by a separate correction/quality record or trusted administrative process, not silent edits.
+- Index `(farm_id, sensor_id, recorded_at DESC)` for sensor history and the idempotency key for duplicate detection. Consider time partitioning only when actual volume justifies it and the chosen Supabase/PostgreSQL environment supports the operational workflow.
+- Raw readings do not themselves create user notifications. Validated rules evaluate them and create deduplicated alert occurrences under section 6.4.
 
-Readings are append-only for normal application roles. Use server-side ingestion with validation, rate limits and idempotency. Plan indexes around `(farm_id, sensor_id, recorded_at DESC)`. Consider time partitioning only when actual volume justifies it and the chosen Supabase/PostgreSQL environment supports the operational workflow.
+### 6.2 `sensor_reading_aggregates` (deferred)
 
-### 6.2 `sensor_reading_aggregates` (later, not necessarily v1)
-
-Hourly/daily aggregates can preserve useful trends after raw readings expire. Decide exact buckets and metrics after sensor types and expected sample rates are known. Aggregates must be reproducible and carry a clear time-bucket definition/timezone policy.
+Hourly/daily aggregates may preserve useful trends after raw readings expire. Exact buckets, metrics and retention policy are deferred until sensor types and expected sample rates are known. Aggregates must be reproducible and carry a clear bucket definition; store bucket boundaries in UTC and apply the farm timezone only for presentation unless a specific local-calendar aggregate is deliberately defined.
 
 ### 6.3 `device_state` and `actuator_state` (derived/current state)
 
-Do not retain the legacy one-row-per-station `device_status` design. Use one current `device_state` record per device for connectivity/health (last heartbeat, reported firmware, health summary and freshness), and one current `actuator_state` record per actuator for desired/commanded state and last controller-reported state. Keep mains availability as a separate sensor measurement. A stale heartbeat means unknown/offline, not healthy. Current-state rows are projections of authenticated device reports and trusted command processing; they are not user-editable settings. Preserve important transitions in operational/audit history.
+These are current-state projections, not user-editable settings and not substitutes for append-only readings, commands or operational history. Update them only through trusted ingestion and command-processing paths. Application clients have read access according to farm membership but no direct write access.
+
+#### `device_state`
+
+One current row per registered device.
+
+| Column | Type | Null | Purpose |
+|---|---|---:|---|
+| `farm_id` | uuid | no | Tenant |
+| `device_id` | uuid | no | Device; unique per row |
+| `reported_health` | text/enum | no | Controller-reported `healthy`, `degraded`, `fault` or `unknown` |
+| `reported_at` | timestamptz | yes | Device-reported time of health snapshot |
+| `last_received_at` | timestamptz | no | Server time of last authenticated communication |
+| `reported_firmware_version` | text | yes | Latest reported firmware |
+| `health_summary` | jsonb | yes | Bounded, validated diagnostic summary |
+| `updated_at` | timestamptz | no | Server projection update time |
+
+Enforce one row per `(farm_id, device_id)` and a composite FK to `devices(farm_id, id)`. A missing state row means no report has yet been received. Connectivity freshness is calculated from server-maintained `last_received_at` and a defined heartbeat policy; do not trust a device-supplied online/offline flag. The UI may distinguish online, stale and offline using configured freshness thresholds, but a stale/missing heartbeat means communication is unknown or lost, not that mains power is absent or that the device is healthy. Device-reported health (healthy/degraded/fault) is a separate dimension from connectivity.
+
+The server receipt timestamp is authoritative for last contact. Device `reported_at` is diagnostic only and may be wrong because of clock drift. Do not update `last_received_at` from an unauthenticated message. Battery voltage/charge, mains presence and other measured health values belong in validated sensor readings, not duplicated as arbitrary health-summary fields. Preserve meaningful health/fault transitions through alert occurrences and relevant audit/operational records; do not store every heartbeat as a separate event.
+
+#### `actuator_state`
+
+One current row per registered actuator.
+
+| Column | Type | Null | Purpose |
+|---|---|---:|---|
+| `farm_id` | uuid | no | Tenant |
+| `actuator_id` | uuid | no | Actuator; unique per row |
+| `desired_state` | text/enum | no | Latest trusted requested target, e.g. `on` / `off` |
+| `last_command_id` | uuid | yes | Command that set the current desired state |
+| `reported_state` | text/enum | no | Controller-reported output state: `on`, `off`, `unknown` or `fault` |
+| `evidence_type` | text/enum | no | `none`, `controller_output` or `independent_feedback` |
+| `reported_at` | timestamptz | yes | Device-reported feedback time |
+| `received_at` | timestamptz | yes | Server receipt time for this feedback |
+| `updated_at` | timestamptz | no | Server projection update time |
+
+Enforce one row per `(farm_id, actuator_id)` and composite tenant-aware FKs to the actuator and, where used, the referenced command. The desired state changes only when a trusted command is issued. The reported state changes only when authenticated controller feedback is received. A command being queued, delivered, received or acknowledged must never by itself change the reported state to ON or OFF.
+
+`controller_output` means the controller reports its output/relay state; it is not independent proof that the relay contacts physically changed or that the pump is running. `independent_feedback` is allowed only when a separate feedback source actually measures the relevant physical state (for example an auxiliary contact or suitable electrical/current feedback). Sensor evidence of water pressure/flow is a separate measurement and must not be conflated with relay state. If no feedback has been received, use `unknown`, not the desired state.
+
+A stale feedback timestamp makes the reported state stale/unknown for current-operation decisions; preserve the last value and its timestamp for diagnostics, but never present it as fresh confirmation. Mains availability remains a separate measurement. Pi connectivity, mains presence, relay desired state and relay reported state must never be inferred from one another.
+
+#### Evidence and station-operation lifecycle
+
+- A command record proves that the system requested an action. Delivery/acknowledgement proves only the corresponding protocol stage.
+- Authenticated controller feedback proves what the controller reports about its output. It does not automatically prove water flow or successful irrigation.
+- Independent electrical or hydraulic feedback may provide stronger evidence, but only when the relevant sensor/feedback hardware exists, is configured and reports fresh valid data.
+- Station operations and field segments must retain their source/evidence references and actual event timestamps. Do not create a successful running operation merely because a cloud command was inserted.
+- Where the installed hardware cannot independently confirm pump operation, expose that limitation honestly in status and history. The system can report that the controller says the relay is ON, while separately showing whether water pressure/flow evidence is available.
+- On reconnect, buffered readings and controller events are ingested idempotently and in their original event-time order where possible. Server receipt time remains distinct. Conflicting or duplicate reports must not overwrite newer state without checking device identity, sequence/version and event ordering.
 
 ### 6.4 Alerts and farm-configurable rules
 
