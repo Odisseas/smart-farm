@@ -104,52 +104,70 @@ Notification controls belong in the dedicated `user_notification_preferences` en
 
 ### 5.1 `fields`
 
-A parcel/field belonging to one farm.
+A parcel belonging to one farm. Current crop only in v1.
 
 | Column | Type | Null | Purpose |
 |---|---|---:|---|
 | `id` | uuid PK | no | Field identifier |
-| `farm_id` | uuid FK | no | Owning farm |
-| `name` | text | no | Field name |
+| `farm_id` | uuid | no | Tenant |
+| `name` | text | no | Farm-unique display name |
 | `area_stremma` | numeric | yes | Area in Greek stremmata |
-| `crop_type` | text | yes | Current/planned crop |
-| `seed_variety` | text | yes | Variety |
-| `irrigation_type` | text | yes | Controlled value, initially water_gun / sprinkler / drip / other |
-| `station_id` | uuid FK | yes | Usual/assigned pump station, if any |
-| `image_path` | text | yes | Storage path |
-| `owner_name` | text | yes | Optional landowner details |
+| `crop_type` | text | yes | Current crop |
+| `seed_variety` | text | yes | Current variety |
+| `irrigation_type` | text | yes | Controlled value: water_gun / sprinkler / drip / other |
+| `image_path` | text | yes | Storage object path |
+| `owner_name` | text | yes | Optional landowner detail |
 | `is_rented` | boolean | no | Whether rented; default false |
 | `renter_name` | text | yes | Optional renter |
 | `tax_declaration_ref` | text | yes | Optional declaration reference |
-| `agrotiko_code` | text | yes | Optional Greek parcel identifier, retained as a future integration field |
+| `agrotiko_code` | text | yes | Optional future integration identifier |
 | `notes` | text | yes | Notes |
 | `created_at`, `updated_at` | timestamptz | no | Audit timestamps |
 | `archived_at` | timestamptz | yes | Soft archive |
 
-Use `numeric` rather than float for area entered by a person. **Decision confirmed:** store only the current crop on the field for v1; defer season-by-season crop history to a later feature. The `station_id` relationship is optional; a field can exist before equipment is assigned. One station commonly serves multiple fields; a field has at most one usual/assigned station in v1. A station may temporarily have no assigned field, and its currently irrigated field is tracked separately in `pump_stations.active_field_id`.
+Use `numeric` for manually entered area. A field has no writable `station_id`: its usual and temporary station assignments are represented only by `field_station_assignments` below. Current crop-season history is deferred. Use a farm-scoped unique constraint for active field names if that is the intended product rule; do not make archived names block reuse unless explicitly decided.
+
+### 5.1.1 `field_station_assignments`
+
+Authoritative, effective-dated assignment history. Each row links one field to one station within the same farm.
+
+| Column | Type | Null | Purpose |
+|---|---|---:|---|
+| `id` | uuid PK | no | Assignment period |
+| `farm_id` | uuid | no | Tenant |
+| `field_id` | uuid | no | Assigned field |
+| `station_id` | uuid | no | Assigned station |
+| `assignment_type` | text/enum | no | `usual` or `temporary` |
+| `starts_at` | timestamptz | no | Effective start |
+| `ends_at` | timestamptz | yes | Null while current |
+| `created_by` | uuid | yes | Authenticated actor, null for trusted system action |
+| `ended_by` | uuid | yes | Actor who ended/replaced it |
+| `reason` | text | yes | Optional explanation |
+| `created_at` | timestamptz | no | Record creation time |
+
+Use composite tenant-aware FKs to fields and stations, and checks that `ends_at > starts_at` when ended. A field may have at most one current usual assignment and at most one current temporary assignment. A current temporary assignment overrides the usual assignment for operational selection; ending it returns the effective assignment to the still-current usual assignment. A field may have neither. A station may have many current field assignments. Assignment changes must close/open rows transactionally and retain history. Actual irrigation segments record what was irrigated, independently of assignment history.
+
+Do not infer a temporary assignment from an irrigation event, and do not silently create an assignment just because an operator starts irrigation on another field. The operation must explicitly choose whether it is an authorized temporary assignment or a one-off permitted use; the latter policy needs to be enforced by the trusted operation.
 
 ### 5.2 `pump_stations`
 
-A physical pumping/irrigation installation that can serve multiple fields, but can irrigate only one field at a time under the current operating model.
+A physical pumping installation and constrained pump resource.
 
 | Column | Type | Null | Purpose |
 |---|---|---:|---|
 | `id` | uuid PK | no | Station identifier |
-| `farm_id` | uuid FK | no | Owning farm |
+| `farm_id` | uuid | no | Tenant |
 | `name` | text | no | Station name |
 | `location_notes` | text | yes | Human-readable location |
-| `latitude`, `longitude` | numeric | yes | Optional coordinates; validate ranges and protect precise location data |
+| `latitude`, `longitude` | numeric | yes | Optional coordinates; validate ranges |
 | `power_source` | text | yes | Grid / generator / solar / other |
 | `pump_model` | text | yes | Pump details |
 | `reel_model` | text | yes | Hose-reel details |
-| `active_field_id` | uuid FK | yes | Current irrigation target, if active |
 | `notes` | text | yes | Notes |
 | `created_at`, `updated_at` | timestamptz | no | Audit timestamps |
 | `archived_at` | timestamptz | yes | Soft archive |
 
-Use a composite FK `(farm_id, active_field_id) -> fields(farm_id, id)` so a station cannot point to another farm's field. The reverse field-to-station relationship must use the same composite-key pattern. If circular FK creation is awkward, create one constraint in a later migration.
-
-The active-field value is operational state, distinct from a field's usual station assignment. It must reference a field belonging to the same farm and be updated transactionally with the irrigation event and command lifecycle, not independently by unrelated client calls.
+Do not store `active_field_id`. The current irrigated field is derived from the station's single open `field_irrigation_segments` row, joined through its open `station_operations` row. Enforce at most one open station operation per station and at most one open field segment per station. A cached current-state projection may be introduced only as a measured optimization with atomic maintenance and reconciliation. Station/field assignment is represented by `field_station_assignments`; the station/field junction catalogue is separately represented by `station_field_junctions`.
 
 ### 5.3 `devices` (hardware identity; schema now, activation later)
 
@@ -210,14 +228,16 @@ Hourly/daily aggregates can preserve useful trends after raw readings expire. De
 
 Do not retain the legacy one-row-per-station design unchanged. Current status should be associated with a device and updated from authenticated device heartbeats/telemetry. Some status can be derived from `devices.last_seen_at`; actuator state should be modelled separately from connectivity. Final columns depend on the command/actuator model and must be agreed before migration.
 
-### 6.4 Alerts
+### 6.4 Alerts and farm-configurable rules
 
-Distinguish between:
-- alert rules/configuration (thresholds and enablement), and
-- alert occurrences (a shared farm-scoped incident observed at a specific time, with its own open/resolved lifecycle); and
-- per-member alert acknowledgements, stored separately from the incident so each authorized member can independently mark it as seen.
+V1 includes alert rules and shared alert occurrences. Rule definitions are system-supported types; each farm may configure the supported thresholds, enablement and applicable station/sensor scope. This preserves the existing threshold controls while moving them out of personal UI preferences and into farm-owned configuration.
 
-Personal notification preferences belong to `user_preferences`; farm/device safety thresholds should be farm- or station-scoped. Alert acknowledgement is per member, not global: one member acknowledging an alert must not mark it acknowledged for other members. Model this as a separate alert/member relation (for example `alert_acknowledgements`) with an acknowledgement timestamp. The shared alert's resolution state remains independent of each member's acknowledgement.
+- `alert_rules`: `id`, `farm_id`, rule type/code, enabled, threshold/configuration fields, optional station/sensor scope, persistence/debounce settings, created/updated actor and timestamps. Prefer typed columns for known rule parameters; use bounded JSON only for genuinely variable rule-specific options.
+- `alerts`: `id`, `farm_id`, category, severity, source/rule reference, optional station/device/field references, deduplication key, occurrence details, opened/resolved timestamps and resolution actor/reason.
+- `alert_acknowledgements`: `farm_id`, `alert_id`, `user_id`, acknowledged timestamp; unique per alert/member.
+- Personal notification preferences remain in `user_notification_preferences`, not `user_preferences` and not `alert_rules`.
+
+A rule evaluation creates or updates a shared incident only after its validation/persistence and deduplication conditions are met. Do not generate notifications for every raw sensor measurement. Alert visibility, each member's acknowledgement, incident resolution and notification delivery are separate lifecycles. Initial v1 rule types should be limited to the conditions already represented by the app (for example power availability, water pressure, wind and rain) plus essential controller/irrigation faults; do not invent an open-ended rule builder now.
 
 ## 7. Irrigation operations
 
@@ -274,9 +294,11 @@ Likely schema additions or refinements include a durable command table, a device
 
 ## 8. Agriculture records and media
 
-### 8.1 `fertilization_log`
+### 8.1 Fertilization logging — deferred
 
-Farm-scoped record linked to a field. Use UUID PK consistently. Store applied time, product name/type, quantity, unit, method, applied_by, cost as `numeric`, invoice reference and notes. Validate positive quantity and non-negative cost. Consider a separate product catalogue only if users need reusable products/inventory.
+Do not create a `fertilization_log` table or related product catalogue in the v1 operational migrations. The legacy table is historical evidence only; it is not sufficient reason to include the feature in the foundation. Revisit it after the core farm, telemetry and irrigation workflows are working and the fertilization workflow is defined.
+
+
 
 ### 8.2 `snapshots` (defer until camera workflow exists)
 
@@ -322,55 +344,68 @@ Retention durations and quotas are product decisions; do not invent them in the 
 
 ## 11. Tenant-aware integrity and indexes
 
-Every child relationship between tenant-owned tables should include `farm_id` in the FK. Examples:
-- `fields(farm_id, station_id) -> pump_stations(farm_id, id)`
-- `pump_stations(farm_id, active_field_id) -> fields(farm_id, id)`
+Every relationship between farm-owned records must be tenant-consistent. Parent tables should expose `UNIQUE (farm_id, id)`; child tables should use composite foreign keys such as:
+
+- `field_station_assignments(farm_id, field_id) -> fields(farm_id, id)`
+- `field_station_assignments(farm_id, station_id) -> pump_stations(farm_id, id)`
+- `devices(farm_id, station_id) -> pump_stations(farm_id, id)`
 - `sensors(farm_id, device_id) -> devices(farm_id, id)`
 - `sensor_readings(farm_id, sensor_id) -> sensors(farm_id, id)`
-- `irrigation_events(farm_id, field_id) -> fields(farm_id, id)`
-- `irrigation_events(farm_id, station_id) -> pump_stations(farm_id, id)`
-- `irrigation_events(farm_id, schedule_id) -> irrigation_schedules(farm_id, id)`
+- `station_operations(farm_id, station_id) -> pump_stations(farm_id, id)`
+- `field_irrigation_segments(farm_id, operation_id) -> station_operations(farm_id, id)`
+- `field_irrigation_segments(farm_id, field_id) -> fields(farm_id, id)`
+- `irrigation_schedules(farm_id, field_id) -> fields(farm_id, id)`
+- `irrigation_schedules(farm_id, station_id) -> pump_stations(farm_id, id)`
+- equivalent composite references for commands, plans, junctions, alerts and notifications.
 
-Candidate indexes (confirm against actual query patterns):
-- `farm_members(user_id, farm_id)` and unique `(farm_id, user_id)`.
-- `fields(farm_id, archived_at)`.
-- `pump_stations(farm_id, archived_at)`.
-- `sensor_readings(farm_id, sensor_id, recorded_at DESC)`.
-- `irrigation_schedules(farm_id, status, scheduled_at)`.
-- `irrigation_events(farm_id, station_id, started_at DESC)`.
-- `fertilization_log(farm_id, field_id, applied_at DESC)`.
+Candidate indexes, to be validated against actual access patterns:
+- active membership lookup by `(user_id, farm_id)` and the existing identity migration's active-membership uniqueness;
+- fields/stations by `(farm_id, archived_at)`;
+- assignment history by `(farm_id, field_id, starts_at DESC)` and `(farm_id, station_id, starts_at DESC)`, plus partial unique indexes for current usual and temporary assignments;
+- sensor readings by `(farm_id, sensor_id, recorded_at DESC)`;
+- schedules by `(farm_id, station_id, scheduled_at)` and status as appropriate;
+- one-open-operation partial unique index on station;
+- one-open-field-segment partial unique index on station;
+- alert inbox/history by `(farm_id, opened_at DESC)`, acknowledgement by unique `(alert_id, user_id)`;
+- notification inbox by `(recipient_user_id, created_at DESC)`, delivery retry by status/next-attempt.
 
-PostgreSQL does not automatically create indexes on the referencing side of foreign keys. Add indexes deliberately.
+PostgreSQL does not automatically index referencing FK columns. Add indexes deliberately. Do not create speculative indexes for deferred fertilization, snapshots, aggregates or analytics.
 
 ## 12. Legacy-to-new mapping
 
-| Legacy table | Proposed destination | Notes |
+| Legacy table | V1 destination | Notes |
 |---|---|---|
-| `profiles` | `profiles` | Simplify to auth user ID as PK |
-| `user_preferences` | `user_preferences` | Classify personal vs farm-wide settings |
-| `fields` | `fields` | Add mandatory farm ownership; preserve useful agricultural fields |
-| `pump_stations` | `pump_stations` | Add farm ownership; enforce active-field consistency |
-| `device_status` | `devices` + current device/actuator state | Rework after hardware/status model is agreed |
-| `sensor_readings` | `sensors` + `sensor_readings` | Convert wide measurement columns to sensor/value records |
-| `irrigation_schedules` | `irrigation_schedules` | Consolidate lifecycle and recurrence model |
-| `irrigation_events` | `irrigation_events` | Add farm ownership and safe lifecycle |
-| `fertilization_log` | `fertilization_log` | Add farm ownership; use UUID and numeric values |
-| `snapshots` | deferred `snapshots` | Include field relationship if implemented |
+| `profiles` | `profiles` | Profile keyed by Auth user ID; private avatar path |
+| `user_preferences` | `user_preferences` | UI/display preferences only; classify old fields |
+| `fields` | `fields` + `field_station_assignments` | Remove direct station pointer; preserve current crop and useful parcel fields |
+| `pump_stations` | `pump_stations` | Remove writable active-field pointer; derive active target from open segment |
+| `device_status` | `devices`, `device_state`, `actuator_state` | Separate connectivity/health from relay state |
+| `sensor_readings` | `sensors` + `sensor_readings` | Normalize to one measurement per row |
+| `irrigation_schedules` | `irrigation_schedules` | One-time schedules; recurrence deferred |
+| `irrigation_events` | `station_operations` + `field_irrigation_segments` | Preserve actual pump runtime and field-specific intervals |
+| `fertilization_log` | Deferred | Not part of v1 foundation |
+| `snapshots` | Deferred | No camera workflow in v1 |
 
 This is a conceptual mapping, not a data migration script. Existing synthetic records should not be migrated until their intended use is decided.
 
 ## 13. Decisions required before writing migrations
 
-These questions affect schema shape and should be settled explicitly:
+The following product-level scope decisions are settled:
 
-1. **Farm/account cardinality — CONFIRMED:** support multiple users per farm and allow one user to belong to multiple farms from day one. Farm membership scopes access; role-based permissions distinguish viewing live farm activity from performing sensitive operations. The initial UI can remain simple, but a farm must never be locked to a single user.
-2. **Field crop history — CONFIRMED:** `fields.crop_type` stores the current crop only in v1; add crop seasons when the workflow is defined.
-3. **Station assignment — CONFIRMED:** one station can serve multiple fields; each field has one usual/assigned station (optional), and the station's currently irrigated field is tracked separately. Field/station assignment history is required in v1, including usual and temporary assignment periods; see ADR-0009.
-4. **Telemetry shape — CONFIRMED:** normalized sensor/value model, one row per measurement. This is a larger app/API change than preserving the legacy wide readings table.
-5. **Irrigation scheduling — AUDIT REQUIRED:** preserve the existing irrigation logic and capabilities. Inspect the current app, database functions and cron jobs to establish the actual behaviour for recurring schedules, pause/resume, templates, auto-restart, cooldown, stop-at, conflict handling, manual start/stop and history. Reconcile documentation and code before deciding whether anything is obsolete. Do not silently drop existing behaviour.
-6. **Hardware control:** Keep device identity and future command lifecycle in the design, but do not enable real control until device authentication, acknowledgements and local fail-safe behaviour are designed. **Offline operation:** station controllers should execute only previously authorized, locally stored plans with local stop limits, record activity durably and reconcile idempotently after reconnect. The exact controller capability must be validated before hardware activation.
-7. **Power loss:** pause, preserve remaining duration and alert farm members. **Automatic restart — CONFIRMED:** the user chooses per irrigation session when manually starting or scheduling whether that session may restart after power restoration. No station-level default. A deliberate manual pause is separate and never automatically resumes under the power-loss policy.
-8. **Communication loss:** distinguish loss of cloud connectivity from loss of station power. The station should continue a valid local plan where safely supported; cloud state must be marked unknown/offline until reconciled.
+1. **Tenant model:** multiple users per farm and multiple farms per user from day one.
+2. **Roles:** additive Owner, Manager, Operator and Viewer assignments; Manager inherits Operator permissions; Owner remains distinct unless also Manager.
+3. **Field crop history:** current crop only in v1; crop-season history deferred.
+4. **Station assignments:** effective-dated `field_station_assignments` is authoritative. A temporary assignment overrides the usual assignment while active; ending it returns to the current usual assignment. No direct writable field/station or station/active-field pointers.
+5. **Telemetry:** normalized sensor/value model, one row per measurement; device time and server receipt time both retained.
+6. **Hardware:** one primary Pi controller per station; subordinate modules allowed; multi-controller coordination deferred. Real control is not enabled until device authentication, commands, acknowledgements and local fail-safe behaviour are implemented.
+7. **Irrigation:** one-time schedules only. Station-level conflicts, explicit routing acknowledgements, held-schedule recovery, station operations and field segments are required. No future hot-swap. Manual pause never auto-restarts. Auto-restart is a per-session choice after power loss.
+8. **Alerts:** shared farm alerts and individual acknowledgements are required. V1 supports a bounded set of system-defined rule types with farm-configurable thresholds and enablement. Personal notification preferences are separate.
+9. **Notifications:** recipient-specific inbox items, per-channel delivery records and per-user preferences are separate from shared alerts.
+10. **History/security:** tenant-aware composite FKs, RLS, audit attribution, idempotent trusted operations and category-specific retention.
+11. **Fertilization:** deferred until the core foundation is working. Do not create its table in v1.
+12. **Other deferrals:** crop-season history, recurring schedules/templates, camera snapshots, historical sensor export, aggregates/advanced analytics and multi-controller coordination.
+
+No further product-policy decision is required to begin the detailed schema review. Remaining choices are technical design questions: exact column names/types, status enums, exclusion/locking strategy, RPC boundaries, RLS expressions, indexes and retention implementation. Do not begin migrations until those are reviewed.
 
 ## 14. Implementation sequence after approval
 
