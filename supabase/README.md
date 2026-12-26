@@ -2,6 +2,8 @@
 
 The migrations in this directory are the new Smart Farm schema. They are not derived deployment scripts for the legacy database.
 
+The canonical role and permission mapping, table-level access rules and trusted-operation boundaries are documented in [the database access-control matrix](../docs/database-access-control-matrix.md). The permission helper migration and tests must stay aligned with that contract.
+
 ## Target environment
 
 The initial target is the dedicated Supabase development/testing project:
