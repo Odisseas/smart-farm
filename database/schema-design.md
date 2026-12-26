@@ -92,13 +92,13 @@ Multiple membership is a core v1 requirement, not merely a future capability: ow
 
 ### 4.4 `user_preferences`
 
-Personal display and alert preferences, not farm-owned operational data.
+Personal interface preferences, not farm-owned operational data.
 
 - `user_id` UUID primary key / FK to `auth.users`.
-- Sensor visibility toggles, dashboard preferences, schedule display window, weather preference and personal notification settings.
+- Sensor visibility toggles, dashboard preferences, schedule display window and weather preference.
 - `created_at`, `updated_at`.
 
-Preferences that affect farm-wide device behaviour or safety must eventually live in farm/device configuration, not in an individual user's preferences. Existing preference fields need review and classification before migration.
+Notification controls belong in the dedicated `user_notification_preferences` entity described in section 12.8, so channel/category opt-ins, quiet hours and Do Not Disturb have an explicit schema and lifecycle. Preferences that affect farm-wide device behaviour or safety must live in farm/device configuration, not in an individual user's preferences. Existing legacy preference fields need review and classification before migration.
 
 ## 5. Farm structure and equipment
 
