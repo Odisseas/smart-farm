@@ -44,7 +44,7 @@ The schedule lifecycle describes the plan, not the physical relay:
 
 | State | Meaning | Typical next states |
 |---|---|---|
-| `pending` | Enabled and waiting for its planned start | `starting`, `cancelled`, `failed` |
+| `pending` | Enabled and waiting for its planned start | `starting`, `held`, `cancelled`, `failed` |\n| `held` | Due schedule requires explicit operator intervention (for example, routing acknowledgement was not recorded); it cannot start automatically | `starting` via explicit Start now, `pending` via explicit reschedule/new occurrence, `cancelled`, `failed` |
 | `starting` | A start has been claimed and dispatched; execution is not yet confirmed | `running`, `paused`, `failed` |
 | `running` | An irrigation event is confirmed active | `paused`, `completed`, `failed`, `cancelled` |
 | `paused` | Interrupted or deliberately paused; remaining duration is retained | `starting`, `cancelled`, `failed` |
@@ -54,7 +54,7 @@ The schedule lifecycle describes the plan, not the physical relay:
 
 A schedule must not be marked `running` merely because a cloud request was accepted. The controller's acknowledgement/telemetry policy must define when execution is confirmed.
 
-A retry should be an explicit transition with an audit record, not an invisible rewrite of a failed schedule.
+A retry should be an explicit transition with an audit record, not an invisible rewrite of a failed schedule. A held schedule is not a failed schedule and must never be auto-retried or started as a catch-up operation. See [irrigation-scheduling-specification.md](irrigation-scheduling-specification.md) for the held-schedule recovery rules.
 
 ## 5. Irrigation event lifecycle
 
