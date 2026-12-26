@@ -320,6 +320,87 @@ begin
 end;
 $$;
 
+create or replace function public.get_farm_invitation_history(p_farm_id uuid)
+returns table (
+  invitation_id uuid,
+  email_normalized text,
+  proposed_roles text[],
+  invitation_status text,
+  invited_by uuid,
+  invitation_created_at timestamptz,
+  invitation_expires_at timestamptz,
+  accepted_at timestamptz,
+  accepted_by uuid,
+  declined_at timestamptz,
+  declined_by uuid,
+  revoked_at timestamptz,
+  revoked_by uuid,
+  revocation_reason text,
+  expired_at timestamptz,
+  replaced_by_invitation_id uuid
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+begin
+  if v_actor is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+
+  -- Match the lock order used by invite creation, response and revocation.
+  perform 1
+  from public.farms f
+  where f.id = p_farm_id
+  for update;
+
+  if not found then
+    raise exception 'Farm not found' using errcode = 'P0002';
+  end if;
+  if not public.has_farm_role(p_farm_id, array['owner', 'manager']::text[]) then
+    raise exception 'Only Owners and Managers can view invitation history' using errcode = '42501';
+  end if;
+
+  -- Expiry is a quiet terminal transition: no notification outbox event.
+  update public.farm_invitations fi
+  set status = 'expired',
+      expired_at = pg_catalog.now()
+  where fi.farm_id = p_farm_id
+    and fi.status = 'pending'
+    and fi.expires_at <= pg_catalog.now();
+
+  return query
+  select fi.id,
+         fi.email_normalized,
+         coalesce(
+           pg_catalog.array_agg(fir.role order by fir.role)
+             filter (where fir.role is not null),
+           array[]::text[]
+         ),
+         fi.status,
+         fi.invited_by,
+         fi.created_at,
+         fi.expires_at,
+         fi.accepted_at,
+         fi.accepted_by,
+         fi.declined_at,
+         fi.declined_by,
+         fi.revoked_at,
+         fi.revoked_by,
+         fi.revocation_reason,
+         fi.expired_at,
+         fi.replaced_by_invitation_id
+  from public.farm_invitations fi
+  left join public.farm_invitation_roles fir
+    on fir.invitation_id = fi.id
+  where fi.farm_id = p_farm_id
+  group by fi.id
+  order by fi.created_at desc;
+end;
+$$;
+
 create or replace function public.respond_to_farm_invitation(
   p_invitation_id uuid,
   p_action text,
@@ -558,12 +639,14 @@ $$;
 revoke all on function public.create_farm_invitation(uuid, uuid, text, text[]) from public, anon, authenticated;
 revoke all on function public.get_my_pending_farm_invitations() from public, anon;
 revoke all on function public.get_my_farm_invitation_history() from public, anon;
+revoke all on function public.get_farm_invitation_history(uuid) from public, anon;
 revoke all on function public.respond_to_farm_invitation(uuid, text, text) from public, anon;
 revoke all on function public.revoke_farm_invitation(uuid, text) from public, anon;
 
 grant execute on function public.create_farm_invitation(uuid, uuid, text, text[]) to service_role;
 grant execute on function public.get_my_pending_farm_invitations() to authenticated;
 grant execute on function public.get_my_farm_invitation_history() to authenticated;
+grant execute on function public.get_farm_invitation_history(uuid) to authenticated;
 grant execute on function public.respond_to_farm_invitation(uuid, text, text) to authenticated;
 grant execute on function public.revoke_farm_invitation(uuid, text) to authenticated;
 
