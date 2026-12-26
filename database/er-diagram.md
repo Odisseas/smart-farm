@@ -104,7 +104,8 @@ erDiagram
 | `farms` | Tenant / agricultural operation | Created by a user, but creator is not automatically the authorization mechanism |
 | `farm_members` | Membership lifecycle within a farm | User/farm relationship; membership history and effective dates are retained |
 | `farm_member_roles` | Additive role assignments within one membership | One or more roles per membership; retain effective dates and assignment actor; supports Owner + Manager |
-| `user_preferences` | Personal UI/display preferences | One row per user; notification controls live separately in `user_notification_preferences` |\n| `user_notification_preferences` | Personal notification opt-in/out and quiet-mode settings | One row per user; never controls another member's eligibility or farm-wide alert visibility |
+| `user_preferences` | Personal UI/display preferences | One row per user; notification controls live separately in `user_notification_preferences` |
+| `user_notification_preferences` | Personal notification opt-in/out and quiet-mode settings | One row per user; never controls another member's eligibility or farm-wide alert visibility |
 
 Role assignments are separate from membership identity. The conceptual `farm_member_roles` relation supports multiple simultaneous responsibilities (for example Owner + Manager) and preserves role-change history. Exact keys, rejoining/membership-episode representation and temporal constraints remain for schema review.
 
@@ -328,7 +329,7 @@ Role eligibility is additive: Operators receive operational notifications by def
 
 **Critical notifications are also subject to each user's explicit preferences.** There is no mandatory quiet-hours bypass and no forced delivery after a user opts out. Each member independently controls critical-category opt-in/out and enabled channels. A Manager may silence their own notifications while sleeping; Operators who remain on duty continue receiving theirs.
 
-A user's suppression preference affects only that user's notification creation/delivery. It does not resolve, delete or hide the shared alert from members authorized to view it. Suppressed notifications are not marked delivered, read or acknowledged. Keep alert visibility, recipient eligibility, preference-based suppression, channel delivery, reading, per-member acknowledgement and incident resolution separate.
+Silent/quiet mode suppresses that user's configured external delivery channels but does not suppress an otherwise eligible in-app inbox item. A separate explicit category opt-out may suppress that user's notification in the opted-out category. Neither setting resolves or hides the shared alert from members authorized to view it. Suppressed external delivery is not recorded as delivered. Keep alert visibility, recipient eligibility, preference-based suppression, channel delivery, reading, per-member acknowledgement and incident resolution separate.
 
 Do not create a notification for every raw sensor measurement. Create notifications from validated/deduplicated alert or administrative occurrences, with sensible persistence thresholds and rate limits. Retain historical recipient and delivery attribution after membership ends.
 
