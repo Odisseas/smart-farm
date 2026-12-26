@@ -321,7 +321,7 @@ insert into public.routing_acknowledgements (
 );
 
 select throws_ok(
-  $insert into public.field_irrigation_segments (
+  $$insert into public.field_irrigation_segments (
       farm_id, station_id, operation_id, field_id,
       routing_acknowledgement_id, start_source, started_at, started_by_user_id
     ) values (
@@ -332,13 +332,13 @@ select throws_ok(
       'a5000000-0000-0000-0000-000000000004',
       'manual', '2030-02-01 08:31:00+00',
       '15000000-0000-0000-0000-000000000002'
-    )$,
+    )$$,
   '23505', null,
   'a station cannot have two open field segments'
 );
 
 select throws_ok(
-  $insert into public.station_operations (
+  $$insert into public.station_operations (
       farm_id, station_id, source, status, requested_by_user_id,
       auto_restart_after_power_loss, requested_duration_seconds,
       remaining_duration_seconds, stop_deadline_at, idempotency_key
