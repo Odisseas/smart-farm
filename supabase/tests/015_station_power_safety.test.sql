@@ -6,10 +6,6 @@ select has_table('public', 'station_power_state',
   'station mains availability has its own state projection');
 select has_table('public', 'station_safety_settings_history',
   'station safety configuration has immutable audit history');
-select has_function('public', 'set_station_safety_settings',
-  array['uuid','integer','integer','integer','integer','text','uuid'],
-  'Owner/Manager safety configuration uses a narrow RPC');
-
 select ok((select relrowsecurity from pg_catalog.pg_class
   where oid = 'public.station_power_state'::pg_catalog.regclass),
   'station power state has RLS enabled');
@@ -166,6 +162,12 @@ select is((select maximum_runtime_seconds from public.station_safety_settings
 select is((select count(*)::integer from public.station_safety_settings_history
   where farm_id = '37000000-0000-0000-0000-000000000002'),
   0, 'safety history remains tenant isolated');
+select is((select count(*)::integer from public.station_power_state
+  where farm_id = '37000000-0000-0000-0000-000000000001'),
+  2, 'farm members can read their own station mains state');
+select is((select count(*)::integer from public.station_power_state
+  where farm_id = '37000000-0000-0000-0000-000000000002'),
+  0, 'farm members cannot read another farm mains state');
 
 select pg_catalog.set_config('request.jwt.claim.sub',
   '17000000-0000-0000-0000-000000000002', true);
@@ -180,6 +182,8 @@ select throws_ok(
 );
 
 reset role;
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '17000000-0000-0000-0000-000000000001', true);
 
 select lives_ok(
   $$select public.set_station_safety_settings(
