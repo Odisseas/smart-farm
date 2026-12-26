@@ -396,55 +396,127 @@ Keep audit writes behind trusted database operations/services. Authenticated cli
 
 ### 7.1 `irrigation_schedules`
 
-A planned irrigation operation belongs to one farm, one field and one station. The current app/database workflow audit has been completed. The accepted v1 behaviour is defined by the irrigation scheduling specification and ADR-0010. Preserve the agreed behaviours in the new model; do not carry over legacy implementation defects or recurrence fields that are explicitly deferred.
+A schedule is one planned occurrence, not evidence that irrigation physically happened. V1 supports one-time schedules only.
 
 Suggested columns:
-- `id`, `farm_id`, `field_id`, `station_id`.
-- `scheduled_at` timestamptz; `duration_seconds` integer.
-- `status` with a constrained lifecycle (pending, held, starting, running, paused, completed, cancelled, failed). A due schedule missing its required routing acknowledgement enters held and cannot start automatically.
-- `auto_restart_after_power_loss` boolean, explicitly selected when the schedule is created; it is copied to the actual session/operation for audit.
-- No recurrence/template columns in v1. Each row represents one scheduled occurrence; templates and recurrence require a later, separately reviewed design.
-- `is_enabled`, `paused_at`, `remaining_seconds` only if pause/resume is a supported product feature.
-- `created_by`, `created_at`, `updated_at`, optional `notes`.
+- Identity/tenant: `id`, `farm_id`, `field_id`, `station_id`.
+- Plan: `scheduled_at`, immutable `planned_duration_seconds`, mutable trusted `remaining_seconds` initialized to the planned duration.
+- Lifecycle: constrained `status` (pending, held, starting, running, paused, completed, cancelled, failed), `held_at`, `paused_at`, `completed_at`, `cancelled_at`, `failed_at`, and bounded reason/code fields where useful.
+- `schedule_version` integer/bigint incremented for every material plan change, including station, field, planned time or duration. Routing acknowledgements and device-plan items bind to this version.
+- `auto_restart_after_power_loss` boolean, explicitly selected at creation and copied as an immutable snapshot to each actual station operation.
+- `created_by`, `created_at`, `updated_at`, optional notes and audit references.
 
-Use composite FKs for farm/field and farm/station consistency. Add checks for positive durations and valid state transitions. Templates should be separate from executable schedules if they have materially different lifecycle/ownership; do not overload a schedule row with unrelated template fields.
+Keep original planned duration separate from remaining duration. A pause/resume never overwrites the original request. A held schedule that has not run retains its full remaining duration; if any duration was actually delivered before interruption, Start now uses only the reconciled remainder. Remaining duration is changed only by trusted operations/device reconciliation, never by client updates.
 
-### 7.2 Station operations and field-irrigation segments
+Use composite tenant-aware FKs for farm/field and farm/station consistency. Validate positive planned duration and non-negative remaining duration. No recurrence/template columns in v1. Do not add a redundant `is_enabled` flag: lifecycle status is authoritative.
 
-The original single field-specific irrigation-event shape is insufficient for the accepted real-time hot-swap behaviour. The target model must distinguish:
+**Station-level schedule serialization and overlap enforcement:**
+- Every trusted schedule create/edit/replace/postpone/reschedule/recovery operation first locks the relevant `pump_stations` row with `SELECT ... FOR UPDATE`. For operations involving multiple stations, lock station IDs in deterministic sorted order to avoid deadlocks.
+- While holding the lock, revalidate membership/permission, effective field assignment, station/field eligibility, requested interval, every relevant schedule on that station, and any active station operation/committed stop deadline. Only then apply the complete mutation in one transaction.
+- Use half-open intervals `[scheduled_at, scheduled_at + planned_duration)`; exact back-to-back boundaries are allowed.
+- The authoritative overlap check considers executable future `pending` schedules. A `held` schedule is no longer an automatic reservation; its explicit Start now recovery must be checked as an immediate operation against current station state and upcoming schedules. A `paused` schedule likewise does not reserve its old time slot; explicit resume must be revalidated.
+- A due schedule is atomically claimed by the single authoritative scheduler while holding the station lock. It leaves `pending` as `starting` or `held`; concurrent workers cannot claim it twice.
+- Consider a partial GiST exclusion constraint over a generated `tstzrange` for `pending` schedule windows as defence in depth, using `btree_gist`. The station-row lock and trusted transaction remain the documented authoritative workflow. Confirm extension availability and migration cost before adopting the exclusion constraint; do not make a client-side preflight authoritative.
+- The active operation has its own independent station-level uniqueness constraint. A schedule row never reserves a pump after it becomes held/paused/completed/cancelled/failed.
 
-- A **station operation**: one continuous pump run at one station, whether manual or scheduled. Candidate logical entity: station_operations. It records actual pump start/stop, actor/source, controller evidence, status and stop reason. Store the effective `auto_restart_after_power_loss` choice on the operation as an immutable session snapshot; manual pause remains non-restartable regardless of this setting. A scheduled operation references its schedule; a manual operation has no schedule reference.
-- A **field-irrigation segment**: one field's actual irrigation interval within a station operation. Candidate logical entity: field_irrigation_segments. It records farm, station, field, parent operation, actual start/end, actor/source and field-switch reason. The station is constrained to match the parent operation. The schedule association belongs on the parent operation, not redundantly on each segment.
+Conflict resolution remains explicit and transactional:
+- Current operation conflict: stop immediately only after explicit confirmation, or record an explicit stop deadline at the new schedule boundary and ensure the new operation starts only after the old stop is confirmed; otherwise cancel/reschedule. Never silently interrupt or hot-swap.
+- Existing pending schedule conflict: merge only genuinely compatible same-field plans; postpone by choosing and revalidating a new time; replace only by explicitly superseding the identified conflicting schedule(s); or cancel without mutation.
+- Prioritizing an extended current run requires the operator to choose a new time for each displaced schedule; never auto-shift.
+- Every change records actor, reason, before/after values and outcome.
 
-A real-time hot-swap closes the previous field segment and opens the destination segment at the transition time. If the pump remains running, the parent station operation remains open. If the pump actually stops, the parent operation closes. A station operation may contain multiple sequential field segments but never overlapping active field segments.
+### 7.2 `station_operations` and `field_irrigation_segments`
 
-Pause/resume creates a distinct station operation/run where the pump actually stopped and later restarted; retain the same schedule association and do not overwrite prior operation/segment history. Do not represent a hot-swap as a pump stop/start.
+The model separates one continuous pump run from the field intervals served during it.
 
-Prevent more than one active station operation per station with a partial unique index or equivalent transactional constraint. Start/stop and field-segment transitions must be atomic and concurrency-safe. Never treat a database boolean as confirmation that a physical relay changed state.
+**`station_operations`** is the parent record for one continuous pump run. Suggested columns:
+- `id`, `farm_id`, `station_id`, nullable `schedule_id` (the schedule association belongs here only).
+- `status`: starting, running, interrupted, completed, failed; use a constrained lifecycle.
+- `trigger_source`: manual, scheduled, automatic_power_recovery, local_controller or another bounded system value.
+- `started_by` nullable authenticated member; device-originated actor/device reference where applicable.
+- Immutable `auto_restart_after_power_loss` session snapshot; manual pause remains ineligible regardless of this value.
+- Requested/planned duration snapshot, actual start/stop timestamps, stop/interruption reason, controller evidence references and relevant command IDs.
+- An idempotency/source-event identifier for controller reconciliation.
 
-### 7.3 `device_commands` (future hardware control)
+A scheduled operation references its schedule; an ad-hoc manual operation has no schedule reference. A pause followed by a real pump restart creates a new station operation linked to the same schedule. Never reopen or overwrite an interrupted operation.
 
-Commands should target a specific actuator where applicable, while being delivered through its owning device (normally the station Pi). The Pi is the station's local execution authority; the cloud does not directly assume control of every sensor/module. When real hardware is introduced, commands should have an explicit lifecycle: queued, delivered, acknowledged, completed, failed/expired. Include farm, device/station, command type, safe parameters, requested_by, timestamps, expiry and idempotency key. Only trusted server-side services create commands; devices authenticate independently and acknowledge execution. This is not a substitute for hardware safety interlocks or local fail-safe logic.
+**`field_irrigation_segments`** records one target field's actual interval within a station operation. Suggested columns:
+- `id`, `farm_id`, `station_id`, `station_operation_id`, `field_id`.
+- `started_at`, nullable `ended_at`, start/end reason, actor/source and routing-acknowledgement reference.
+- Composite FKs ensure farm/station consistency with the parent operation and farm/field consistency with the field.
 
-### 7.4 State-machine requirements to carry into the schema
+A hot-swap closes the old segment and opens the destination segment at the transition time without closing the parent operation if the pump remains running. Segments within one operation must not overlap. A segment's station must match its parent operation. Do not duplicate `schedule_id` on segments.
 
-The approved behaviour draft is `docs/irrigation-state-machine.md`. The table sketches above are not yet sufficient to implement it. The final model must account for the following:
+Enforce with partial unique indexes:
+- At most one open station operation per `(farm_id, station_id)`.
+- At most one open field segment per `(farm_id, station_id)`.
+- At most one open field segment per parent `station_operation_id`.
 
-- **Schedule lifecycle:** pending, held, starting, running, paused, completed, cancelled and failed, with validated transitions. Held means the scheduled occurrence became due without required routing acknowledgement; it requires explicit Start now, Reschedule or Cancel and never auto-catches-up. A schedule is a plan; it is not proof of physical pump state.
-- **Operation/segment lifecycle:** station operations represent continuous pump runs; field-irrigation segments represent field-specific intervals within those runs. Hot-swap closes/opens segments without closing the station operation if the pump remains on. Each actual resumed pump run is a new operation linked to the same schedule; history is never overwritten.
-- **Station/actuator state:** distinguish desired state, last reported physical state, connectivity and telemetry freshness. Do not treat a database relay boolean as physical confirmation.
-- **Commands:** persist idempotent start/stop commands, command versions, expiry, delivery/acknowledgement/completion/failure and the requesting member or trusted device. A queued command is not an executed command.
-- **Offline execution:** model controller-delivered schedule instructions (or a versioned device plan) with validity/expiry, local stop deadline, maximum runtime and cancellation/version information. The controller must be able to enforce safe stop conditions without cloud connectivity.
-- **Offline event reconciliation:** accept device-originated event records with device timestamps and server receipt timestamps; deduplicate by stable event/command identifiers and reconcile before issuing new commands after reconnect.
-- **Power loss:** record interruption reason, preserve remaining duration (including uncertainty if the controller could not persist its last state) and create a farm-scoped alert.
-- **Optional auto-restart:** the user chooses per irrigation session when starting manually or creating a schedule. There is no station-level default. Following power loss, restart only the remaining duration after power stability, fresh telemetry and safety checks. A deliberate manual pause never triggers automatic restart.
-- **Unknown/stale telemetry:** represent unknown/stale explicitly. Do not treat missing power telemetry as permission to start.
-- **Concurrency:** enforce one active station operation per station, one active field segment per station, station-level non-overlapping schedules across all served fields, and atomic schedule claiming. Client-side conflict checks are advisory; the database/controller is authoritative.
-- **Auditability:** state transitions, user actions, device actions and reconciliation decisions need attributable audit records.
+Use trusted transactional operations for start, stop, pause, resume and hot-swap. They lock the station row, validate effective field assignment, role, routing acknowledgement, station/device safety and schedule conflicts, then persist the intent/history/command atomically. A row marked `starting` or a queued command is not proof of physical actuation. Advance to `running` only from authenticated controller evidence under the agreed confirmation policy. A failed or uncertain stop must remain uncertain and alert; do not falsely close the physical operation.
 
-Likely schema additions or refinements include a durable command table, a device-local plan/delivery representation, an event/telemetry ingestion idempotency key, explicit actuator/connectivity status, and a farm-scoped alert occurrence table. We should not create every proposed table automatically: the ER model should choose the smallest normalized design that supports these requirements.
+### 7.3 `routing_acknowledgements`
 
-**Important:** these are requirements, not a final table definition. Hardware protocol, acknowledgement timeouts and offline plan expiry remain open; per-session auto-restart scope is confirmed.
+A routing acknowledgement is a distinct, attributable record; it is never inferred from the junction indicator. It binds the operator's explicit confirmation to the exact intended action.
+
+Suggested columns:
+- `id`, `farm_id`, `station_id`, `field_id`, `acknowledged_by`, server `acknowledged_at`.
+- Exactly one context reference: `schedule_id` plus the acknowledged `schedule_version` for an advance scheduled occurrence, or `station_operation_id` for a real-time start/hot-swap.
+- `purpose`: scheduled_occurrence, immediate_start, held_recovery or hot_swap.
+- For a hot-swap, `previous_field_id` plus explicit booleans/timestamps for operator confirmation that the destination path is open and the previous path is closed. For a start with no previous field, only destination-open confirmation applies.
+- Optional bounded reason/metadata and audit reference.
+
+Use tenant-aware composite FKs and checks that enforce exactly one context and valid purpose/context combinations. A scheduled acknowledgement is valid only for the same schedule version, station and target field; material schedule edits increment the version and require a new acknowledgement. A hot-swap acknowledgement binds to the parent operation and destination field; both hydraulic confirmations are required before the segment transition is recorded. Multiple acknowledgements may exist for the same schedule/operation to preserve history; trusted operations select the exact valid acknowledgement, never a client-supplied arbitrary ID.
+
+The reminder is always shown, even if the junction indicator is ON. Acknowledgement may be completed well in advance for a scheduled occurrence. The indicator can change independently and never creates, edits or invalidates an acknowledgement by itself.
+
+### 7.4 `device_commands` (hardware activation later)
+
+Commands are durable requests, not physical state. They target a specific actuator where applicable and are delivered through the station's primary controller device.
+
+Suggested columns:
+- `id`, `farm_id`, `station_id`, `device_id`, nullable `actuator_id`, optional `station_operation_id` and `schedule_id`.
+- Bounded `command_type` and validated `parameters` JSON; do not accept arbitrary executable payloads.
+- Monotonic per-station `command_sequence`, stable `idempotency_key`, `status` (queued, delivered, acknowledged, completed, failed, expired, cancelled).
+- `requested_by` member for user actions or authenticated device/service actor reference for system actions.
+- `created_at`, `delivered_at`, `acknowledged_at`, `completed_at`, `expires_at`, bounded error/result fields and device evidence references.
+
+Unique constraints enforce idempotency and command sequence. Only trusted backend operations create commands; app roles cannot insert/update them directly. Devices authenticate independently and may only read/acknowledge commands addressed to their registered identity. A command acknowledgement is not necessarily proof of physical output; reported actuator state remains separate.
+
+A stop command must supersede/ invalidate queued older start or restart commands for the same station. The controller must reject stale sequence numbers and expired commands, so reconnecting cannot execute an obsolete start after a newer stop/cancellation. Command delivery/acknowledgement timeouts and retry limits remain technical configuration decisions.
+
+### 7.5 `device_plans` and `device_plan_items` (offline execution)
+
+A device plan is a versioned, immutable snapshot of the instructions a station controller is authorized to execute while offline. Do not make the Pi depend on mutable schedule rows remaining reachable.
+
+**`device_plans`** suggested columns:
+- `id`, `farm_id`, `station_id`, primary controller `device_id`, monotonically increasing `plan_version`.
+- `status`: published, superseded, revoked or expired; created/published/revoked timestamps.
+- `valid_from`, `valid_until`, bounded configuration/version reference, canonical payload hash and trusted publisher/service actor.
+- Unique `(device_id, plan_version)`; immutable once published. New instructions create a new version rather than editing a published plan.
+
+**`device_plan_items`** are immutable instruction snapshots:
+- `id`, `farm_id`, `device_plan_id`, `schedule_id`, `schedule_version`, station/field identifiers.
+- Scheduled start, planned duration, auto-restart choice, hard local stop deadline, maximum runtime, local safety/configuration version and stable idempotency key.
+- Enough signed/validated data for the controller to identify the instruction, reject expired/superseded/cancelled work and record the actual local execution. Never include secrets or broad service credentials.
+
+Publishing a replacement/revocation must communicate a newer version or explicit tombstone. The controller persists the highest accepted version and refuses stale plans/items. A cached plan may execute offline only while its validity window and local safety limits remain satisfied. Local stop deadline and maximum runtime are enforced by the controller, not the cloud. Offline activity is buffered with stable IDs and reconciled idempotently after reconnect before new cloud commands are issued.
+
+Do not add a separate plan-delivery table unless actual delivery history, partial item acknowledgement or multi-device distribution requires it; initial publication/acknowledgement evidence can be represented on plan/device state. Revisit when the controller protocol is selected.
+
+### 7.6 State-machine and reconciliation requirements
+
+- **Schedule lifecycle:** pending, held, starting, running, paused, completed, cancelled and failed. Held requires explicit Start now, Reschedule or Cancel and never auto-catches-up.
+- **Station operation/segment lifecycle:** operations represent continuous pump runs; segments represent actual field intervals. Hot-swap changes segments only; actual pump stop/resume creates a new operation.
+- **Concurrency:** station-row lock serializes every trusted schedule/operation/routing mutation; partial unique indexes protect active operations/segments. Schedule interval checks use half-open ranges. The client may preflight for UX but is never authoritative.
+- **State evidence:** desired command state, controller-reported actuator state, mains availability, device health/connectivity and field-routing acknowledgement remain separate. No command or database update proves water flow.
+- **Offline execution:** immutable versioned plan snapshots include expiry, local stop deadline, maximum runtime and cancellation/version information.
+- **Reconciliation:** device-originated events retain device timestamps and trusted server receipt timestamps; stable IDs make ingestion idempotent. Reconcile actual controller state before dispatching new commands after reconnect.
+- **Power loss:** record interruption reason, preserve remaining duration (including uncertainty if not persisted) and create a farm-scoped alert.
+- **Auto-restart:** selected per schedule/manual session and copied to each operation. Restart only eligible power-loss interruptions, for remaining duration after stability, fresh telemetry and safety checks. Manual pause never auto-restarts.
+- **Unknown/stale telemetry:** never treat missing/stale power or device state as safe permission to start.
+- **Auditability:** every user/device transition and reconciliation decision is attributed and recorded.
+
+Hardware protocol, acknowledgement timeouts, offline-plan validity, local clock tolerance and retention remain implementation details to resolve before hardware activation. No hardware-specific protocol or board is selected by this schema.
 
 ## 8. Agriculture records and media
 
