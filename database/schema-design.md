@@ -243,13 +243,13 @@ A rule evaluation creates or updates a shared incident only after its validation
 
 ### 7.1 `irrigation_schedules`
 
-A planned irrigation operation belongs to one farm, one field and one station. **Preservation requirement:** retain the existing app's irrigation capabilities and user-visible behaviour during the database reconstruction. Before changing the schema or implementation, audit the current scheduling, pause/resume, recurrence, auto-restart, cooldown, stop-at, conflict handling, manual start/stop and history flows. Map each existing behaviour to the new model; do not remove or simplify a feature merely because its current implementation is awkward. Any proposed behaviour change must be explicit and agreed.
+A planned irrigation operation belongs to one farm, one field and one station. The current app/database workflow audit has been completed. The accepted v1 behaviour is defined by the irrigation scheduling specification and ADR-0010. Preserve the agreed behaviours in the new model; do not carry over legacy implementation defects or recurrence fields that are explicitly deferred.
 
 Suggested columns:
 - `id`, `farm_id`, `field_id`, `station_id`.
 - `scheduled_at` timestamptz; `duration_seconds` integer.
 - `status` with a constrained lifecycle (draft, pending, held, starting, running, paused, completed, cancelled, failed). A due schedule missing its required routing acknowledgement enters held and cannot start automatically.
-- `repeat_rule` / recurrence definition only if recurrence is genuinely needed in v1; do not rely on free-form text.
+- No recurrence/template columns in v1. Each row represents one scheduled occurrence; templates and recurrence require a later, separately reviewed design.
 - `is_enabled`, `paused_at`, `remaining_seconds` only if pause/resume is a supported product feature.
 - `created_by`, `created_at`, `updated_at`, optional `notes`.
 
@@ -407,196 +407,16 @@ The following product-level scope decisions are settled:
 
 No further product-policy decision is required to begin the detailed schema review. Remaining choices are technical design questions: exact column names/types, status enums, exclusion/locking strategy, RPC boundaries, RLS expressions, indexes and retention implementation. Do not begin migrations until those are reviewed.
 
-## 14. Implementation sequence after approval
-
-1. Audit the existing irrigation workflow end-to-end, including app code, RPCs, cron jobs and state transitions; document the behaviours that must be preserved.
-2. Resolve the remaining decisions in section 13 and map every retained irrigation behaviour to the target model.
-3. Produce an ER diagram and final table/constraint definitions.
-4. Write ordered migrations for a clean development Supabase project.
-5. Add RLS and tenant-isolation tests, including multiple members with different roles, before app integration.
-6. Add synthetic seed data for at least two farms and multiple users per farm.
-7. Reconcile app API/context/screens and simulator payloads with the approved schema without regressing irrigation behaviour.
-8. Add retention/maintenance jobs only after their policies and Supabase constraints are verified.
-
-**No live database has been modified.**
-
-
-## 15. Confirmed decisions added during ER review
-
-This section records decisions confirmed after the initial draft. Where an earlier section or open question conflicts with this addendum, this section is authoritative and the earlier wording must be reconciled before migrations.
-
-### 15.1 Farm roles, permissions and invitations
-
-- The v1 roles are **Owner, Manager, Operator and Viewer**, assigned per farm. One user may have different roles on different farms.
-- **Owner:** full control, including ownership transfer, farm settings and membership.
-- **Manager:** manage farm configuration, fields, stations, devices, schedules and membership/invitations, but cannot transfer ownership.
-- **Operator:** monitor and operate irrigation (start, stop, pause and resume) but cannot administer or delete farm assets.
-- **Viewer:** read-only access to farm data, history, alerts and status.
-- Enforce permissions in RLS and trusted database/server operations, not only in the app UI. All authorized members receive shared real-time visibility.
-- A farm must always have at least one Owner. Ownership transfer is to an existing member and must be atomic.
-- Owners and Managers may invite by email with a proposed farm role. Acceptance requires authentication and explicit action. Pending invitations confer no access; invitations expire and can be revoked.
-
-### 15.2 Membership departure and historical attribution
-
-- Membership is a historical relationship, not a disposable join row. Preserve each membership period, its role, effective start/end dates and relevant actor/audit details.
-- Leaving or being removed immediately ends access to that farm but does not delete the user's Smart Farm account.
-- Preserve all authored irrigation events, commands, audit entries and other operational history with original user attribution. Do not cascade-delete or replace the actor with an anonymous identity because membership ended.
-- A user may continue belonging to other farms. Role changes must also be historically auditable.
-- The final membership model must support multiple membership periods for the same user/farm pair while allowing only one active period at a time.
-
-### 15.3 Field/station assignment history
-
-Add a `field_station_assignments` relation with farm, field, station, assignment type (usual or temporary), effective start/end timestamps and the actor who made the change. Enforce tenant-consistent references. Changes to the current assignment must close the prior period and create the new period transactionally.
-
-This history is distinct from `irrigation_events`: assignment history records which station was assigned; irrigation events record which station actually irrigated which field and when. Actual event history is authoritative for what physically happened.
-
-### 15.4 Account lifecycle
-
-- Normal account closure means **deactivation**, not permanent deletion. Deactivation blocks sign-in/access while preserving identity and historical attribution.
-- Before deactivation, ownership of every farm owned by that account must be transferred.
-- Permanent account deletion is a separate, carefully controlled process subject to applicable privacy and legal-erasure requirements. Any required erasure/pseudonymization must be deliberately designed; it must not casually delete unrelated farm records or corrupt historical operational facts.
-
-### 15.5 Farm lifecycle
-
-- Normal farm closure means **archiving**. An archived farm is read-only for authorized members and retains its data.
-- Permanent farm deletion is a separate, delayed and explicitly confirmed process. Provide a data-export opportunity, a cancellation/recovery period and an audit trail.
-- Before archiving/deleting, safely stop or reconcile active irrigation, pending commands and locally cached/offline controller plans. Cloud deletion must never leave a controller executing stale instructions.
-- Account and farm lifecycles are independent. Neither may cascade-delete the other, and actions must not affect a user's other farms.
-- Permanent deletion must be tenant-scoped and define treatment of backups, telemetry, audit records and legally required retention before implementation.
-
-### 15.6 Schedule templates and recurrence
-
-The initial v1 database models one-time schedules. Reusable templates and recurrence are deferred: the inspected current UI creates one-time schedules and the historical backup contained no recurring or template schedules. They may be added later through a reviewed migration if a demonstrated requirement emerges.
-
-## 12. Confirmed membership, lifecycle and platform-administration decisions
-
-### 12.1 Farm roles and ownership
-
-The v1 farm roles are **Owner, Manager, Operator and Viewer**, assigned per membership (a user may have different roles on different farms).
-
-- Owner: full farm control, including ownership transfer, membership and farm settings.
-- Manager: manage farm configuration, fields, stations, devices, schedules and membership, but cannot transfer ownership.
-- Operator: view farm information and perform authorized irrigation operations (start, stop, pause, resume); cannot administer or delete farm assets.
-- Viewer: read-only access to permitted farm information; cannot change configuration or issue operational commands.
-
-Permissions must be enforced by RLS and trusted server/database operations, not only by hiding UI controls. Authorized members receive shared real-time visibility. Alert acknowledgement remains individual per member.
-
-A farm must always have at least one Owner. Ownership transfer is an atomic operation to an existing member; concurrent changes must not leave a farm ownerless.
-
-### 12.2 Invitations and membership departure
-
-Owners and Managers may invite a person by email with a proposed farm role. The invitee must authenticate and explicitly accept. Pending invitations confer no access; they expire and can be revoked.
-
-Leaving or being removed from a farm ends that membership period and revokes access immediately. It does not delete the user's Smart Farm account or erase their contribution history. Preserve membership periods, roles, effective dates, and authored irrigation events, commands and audit records with their original actor attribution. Do not cascade-delete or anonymize operational history merely because membership ends. A user may remain active on other farms.
-
-### 12.3 Independent account and farm lifecycles
-
-- Account closure defaults to **deactivation**, not permanent deletion. Deactivation blocks sign-in/access but preserves identity and historical attribution. Transfer all farm ownership before deactivation.
-- Permanent account deletion is a separate, carefully controlled process subject to applicable privacy and legal-erasure requirements. Define how affected historical attribution is handled; do not promise indefinite retention of personal data where erasure is legally required.
-- Farm closure defaults to **archiving**. Archived farms retain their data and are read-only for authorized users.
-- Permanent farm deletion is a separate, delayed, explicitly confirmed process. Provide an export opportunity and a cancellable recovery period before purge.
-- Before archiving/deleting a farm, safely stop or reconcile active irrigation, pending commands and locally cached/offline controller plans. Never leave a controller executing stale instructions because cloud records disappeared.
-- Account and farm lifecycles are independent. Neither may cascade-delete the other's data or affect unrelated farms.
-- Permanent deletion must have explicit tenant-scoped rules for telemetry, backups, audit records and legally required retention.
-
-### 12.4 Platform administration (separate security domain)
-
-Smart Farm requires a platform-administration subsystem distinct from farm membership and farm roles. A platform administrator is not automatically a member of any farm, and platform administration is not a fifth farm role.
-
-The platform administration layer should provide:
-- Cross-farm operational and resource metrics (farm counts, database/table/index usage, storage growth, device connectivity, synchronization health, background-job failures and backup status).
-- Aggregate/resource visibility without routine access to sensitive farm content, personal details or raw operational records.
-- Central, platform-managed retention policies with safe defaults; farmers should not need to operate database maintenance.
-- Controlled, tenant-scoped maintenance actions, including previewing eligible data, affected date ranges and estimated storage recovery before execution.
-- Audited maintenance execution, with retries designed to be idempotent.
-- Strong protection for platform identities (MFA and separate credentials).
-
-Routine platform administration must not permit arbitrary browsing of farm-sensitive data or arbitrary deletion of operational history. A separate break-glass support path may provide narrowly scoped, time-limited, justified and fully audited access when necessary.
-
-Use distinct platform identity/authorization records or claims; never infer platform privileges from a farm role or a client-supplied flag. Exact implementation (separate auth identity versus protected platform-role mapping) remains to be selected during security design.
-
-### 12.5 Data retention and cleanup
-
-Retention is centrally defined and platform-managed, with different policies by data category rather than one blanket deletion rule. Proposed direction:
-- Raw sensor readings: retain for a configurable period; aggregate useful trends before purging eligible raw data where appropriate.
-- Sensor aggregates: retain longer to preserve historical trends and statistics.
-- Irrigation events and actual operational history: long-term retention by default.
-- Membership history and audit records: protected retention; never remove as a side effect of membership departure.
-- Device diagnostic logs and temporary synchronization data: category-specific retention and cleanup after successful reconciliation.
-- Schedules, commands and device plans: retain the history needed for accountability and offline reconciliation; expire obsolete executable plans safely.
-
-Before raw readings are purged, ensure required aggregates have been generated and validated. Cleanup must be tenant-scoped, previewable, auditable and safe to retry. Exact retention periods, aggregation intervals, backup expiry and legal holds remain open decisions; do not invent fixed durations at schema stage.
-
-### 12.6 Sensor-data retention and historical export
-
-**Direction confirmed:** use category-specific retention rather than a single retention period.
-
-- Raw sensor readings are retained for a configurable period. Where useful, generate and validate hourly/daily aggregates before eligible raw readings are purged.
-- Aggregates should be retained substantially longer so farmers can still inspect historical trends after raw data expires.
-- Actual irrigation events and other important operational history receive long-term retention by default.
-- Membership history and audit records are protected from routine cleanup.
-- Device diagnostic logs and temporary synchronization data have separate retention rules.
-- Exact durations, aggregation intervals, backup expiry and legal holds remain to be decided after expected sampling rates, storage growth and operational needs are understood.
-
-Historical sensor-data export is a useful future capability, but it is **not a v1 priority**. Defer the user-facing export workflow until the platform has accumulated meaningful real-world history and the core monitoring/irrigation functionality is established. Keep the data model and retention pipeline compatible with a future export; do not build export infrastructure prematurely.
-
-
-### 12.7 Role composition and notification eligibility (CONFIRMED)
-
-Farm roles describe responsibility as well as authority. **Manager is an Operator with elevated privileges**, not a separate non-operational role. A Manager therefore inherits all Operator permissions and operational notification eligibility, then gains the additional farm-management permissions and relevant management notifications. The Manager cannot transfer ownership.
-
-Owner is a distinct ownership/administrative role, not an automatic operational role. An Owner who is not also a Manager does not receive routine operational notifications merely because they own the farm; they receive critical and administrative notifications specifically relevant to ownership. An Owner who is also assigned the Manager role receives Manager/Operator notifications as well. Viewer is read-only and receives only notifications explicitly relevant or addressed to that member, not the general operational stream by default.
-
-Notification eligibility is therefore additive across the roles held by a member:
-- **Operator:** operational notifications by default.
-- **Manager:** all Operator operational notifications, plus relevant management/administrative notifications.
-- **Owner:** ownership-specific critical and administrative notifications; no routine operational notifications unless also a Manager.
-- **Viewer:** individually targeted/relevant notifications only.
-
-Keep the shared farm alert/incident separate from recipient eligibility and delivery. A shared alert may be visible to authorized members without every member being a notification recipient. Per-member acknowledgement remains independent, and push/email delivery attempts and outcomes belong in a separate delivery record. Personal targeting may address a particular member regardless of role. Notification delivery must never be treated as alert acknowledgement or incident resolution.
-
-**Schema implication:** the membership model must represent the combination of Owner and Manager for a person who holds both responsibilities. Do not force this into a single mutually exclusive role value; review a normalized membership-role assignment or equivalent representation before freezing the schema and RLS policies.
-
-
-### 12.8 Notification structure and personal controls (CONFIRMED)
-
-Notifications are recipient-specific and separate from shared farm alerts. Use the following logical building blocks:
-
-- `alerts`: the farm-scoped incident, with category, severity, source, occurrence/resolution lifecycle and a stable deduplication key. It remains visible to every member authorized to view farm alerts, regardless of notification preferences.
-- `alert_acknowledgements`: one acknowledgement per alert/member, with its own timestamp and actor. Acknowledgement remains independent of notification delivery and incident resolution.
-- `notifications`: an individual inbox/notification item addressed to one user. It may reference an alert, but can also represent non-alert events such as an invitation or ownership change. Store the recipient, farm/context, notification type, creation/read timestamps and the reason the recipient was selected (for example `operator_operational`, `manager_administrative`, `owner_critical` or `explicit_target`).
-- `notification_deliveries`: per-notification, per-channel delivery state and attempts (for example in-app, push and later email), including retry/idempotency data and provider references where relevant. A delivery attempt is not an acknowledgement.
-- `user_notification_preferences`: per-user category and channel opt-in/out, quiet hours and Do Not Disturb settings. These are personal settings and must never alter another member's preferences or the underlying farm alert.
-
-Role eligibility is additive: Operators receive operational notifications by default; Managers inherit Operator notifications and also receive relevant management notifications; Owners receive ownership-specific notifications, and receive operational notifications only when they also hold Manager; Viewers receive individually targeted/relevant notifications rather than the general operational stream. Explicit personal targeting may add a recipient regardless of their default role eligibility.
-
-**Critical notifications are user-controllable.** Do not force them through quiet hours or override a user's explicit opt-out. Each member independently chooses whether to receive critical notifications and through which enabled channels. A member may enable Do Not Disturb or opt out of critical notifications without affecting other members—for example, a sleeping Manager can silence their own notifications while on-duty Operators continue receiving theirs.
-
-Silent/quiet mode suppresses that user's configured external delivery channels but does not suppress an otherwise eligible in-app inbox item. A separate explicit category opt-out may suppress that user's notification in the opted-out category. Neither setting resolves or hides the underlying alert from members authorized to view it. A suppressed external delivery must not be recorded as delivered; no suppressed notification is marked read or acknowledged. Keep notification eligibility, preference-based suppression, channel delivery, notification reading, alert acknowledgement and incident resolution as distinct states.
-
-Do not generate notifications for every raw sensor measurement. Generate them from validated alert/rule occurrences, with persistence thresholds, deduplication and rate limiting to avoid floods. Preserve recipient identity and delivery history when membership later ends; ending membership revokes farm access but does not rewrite historical notification/audit attribution.
-
-
-**Role model correction:** an earlier draft of this section described a single `role` column and listed a preliminary set of role values. That is superseded by the confirmed additive role model in section 12.7 and [ADR-0002](../docs/decisions/0002-multi-farm-membership-and-roles.md). Do not implement the earlier single-role proposal.
-
-
-## 12.9 Scheduling, manual routing and field-segment model (CONFIRMED PRODUCT REQUIREMENTS)
-
-See [the irrigation scheduling and field-routing specification](../docs/irrigation-scheduling-specification.md) and [ADR-0010](../docs/decisions/0010-station-scheduling-and-manual-field-routing.md). The following are logical requirements for the eventual schema; they do not authorize migrations and table names remain subject to normalization review.
-
-The existing draft's single field-specific irrigation event is not sufficient for real-time hot-swapping. Model two levels:
-
-- **Station operation** (candidate logical entity: station_operations): one continuous pump operation at one station, with actual pump start/stop, actor/source, controller evidence and overall outcome.
-- **Field-irrigation segment** (candidate logical entity: field_irrigation_segments): one field's interval within a station operation. Each segment has station, field, parent operation, actual start/end, actor/source, stop/start reason and optional schedule/session association. A field hot-swap closes one segment and opens another without closing the parent operation when the pump remains running.
-
-Also represent:
-- **Station/field junction configuration** (candidate station_field_junctions): which fields are served by a station and the latest mutually exclusive user-reported indicator state (ON/OFF/unknown). This is not hardware telemetry.
-- **Junction status history:** actor, timestamp, previous/new reported state and reason. Marking one junction ON requires a confirmed app action that marks the other junction indicators for that station OFF.
-- **Routing acknowledgements:** explicit acknowledgement of the manual junction reminder, tied to the station, target field and relevant schedule occurrence or real-time operation. Store actor/time separately from the reported indicator. Never infer acknowledgement from indicator state.
-- **Held schedule lifecycle:** add a distinct held/intervention-required state for a due scheduled occurrence without routing acknowledgement. It cannot start automatically; recovery is an explicit Start now, Reschedule or Cancel action.
-- **Schedule conflict enforcement:** station-level interval exclusion across all fields served by that station, with exact back-to-back intervals allowed. Enforce transactionally, including concurrent schedule creation/editing.
-- **Audit:** field switches, segment boundaries, junction indicator changes, routing acknowledgements, held-schedule recovery, immediate stops and extension-driven reschedules must retain actor, timestamp, reason and outcome.
-
-Manual junctions are physically operated outside the app. No junction actuator or sensor is implied. A reported ON state is never proof of physical routing. Scheduled starts require an explicit acknowledgement for the relevant occurrence even when the indicator says ON. Future schedules are separate pump operations and must not encode a future continuous-pump hot-swap.
-
-The final model must preserve the difference between planned schedule duration, station pump runtime and each field's actual irrigation interval. Do not overload one event row to represent all three.
+## 14. Implementation sequence
+
+The legacy app/database access audit and conceptual ER review have been completed. The remaining work is:
+
+1. Finish reviewing this column-level schema in logical groups: farm structure/assignments; devices/telemetry; irrigation; alerts/notifications/audit.
+2. Resolve technical details that affect integrity: assignment overlap rules, schedule exclusion/locking, operation/segment lifecycle constraints, idempotency keys and device-plan versioning.
+3. Define RLS policies and trusted RPC/service boundaries, including the distinction between authenticated app users and authenticated station devices.
+4. Write ordered migrations on a feature branch based on the identity foundation after PR #3 is merged into `development`. Do not build the operational migration branch on an unmerged identity branch.
+5. Apply migrations to the development Supabase project and test constraints, RLS, RPCs and realtime behaviour with synthetic users/farms.
+6. Adapt the app API/context/screens to the approved schema incrementally. Do not retain legacy compatibility tables merely to avoid refactoring.
+7. Add retention/maintenance jobs only after their policies and Supabase operational constraints are verified.
+
+**Current state:** documentation/design only. The identity migrations already exist in the separate PR #3 and have been applied to the development Supabase project. No operational migrations or database changes have been made.
