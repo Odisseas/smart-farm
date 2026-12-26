@@ -560,32 +560,77 @@ Do not create a `fertilization_log` table or related product catalogue in the v1
 
 Farm-scoped media metadata linked to a field and optionally a station/device. Store object path, capture time, trigger and metadata. Store image bytes in Supabase Storage or another object store, not in PostgreSQL. The legacy table lacks the documented `field_id`; the new design must explicitly include it if retained.
 
-## 9. RLS and database security
+## 9. Security boundaries, RLS and trusted operations
 
-RLS is the security boundary for all farm-owned tables.
+Security is divided between three identities. They are not interchangeable:
 
-### Membership helper
+1. **Human users:** authenticated by Supabase Auth. Their authority comes from `auth.uid()`, current farm membership, active additive roles and the requested action.
+2. **Trusted backend services:** Edge Functions and narrowly scoped database functions perform actions requiring server secrets, external providers, device authentication or service-only access. A backend must verify the caller's user JWT and derive the actor ID from its verified claims; never trust an actor ID supplied by the mobile request.
+3. **Station devices:** independently authenticated registered hardware. A device identity is not a human account and has no general farm-member privileges. Its authority is limited to its registered device/station and the specific ingestion/command operations it needs.
 
-Use a small, carefully reviewed helper such as `is_farm_member(target_farm_id uuid)` that checks `farm_members` for `auth.uid()`. If implemented as SECURITY DEFINER to avoid policy recursion, it must:
-- have a fixed, safe `search_path`;
-- schema-qualify referenced objects;
-- expose only the minimum required result;
-- have EXECUTE revoked from `PUBLIC` and granted only to intended roles;
-- avoid accepting arbitrary user IDs from the client.
+The Expo app may contain the Supabase project URL and publishable/anon key; those are not secrets. It must never contain a service-role key, database password, invitation signing secret, email-provider credential or station-device credential shared across devices.
 
-Policies should use the authenticated user's identity and the row's `farm_id`. Separate read, insert, update and delete policies where appropriate. Membership alone should not automatically imply permission to control pumps; write permissions for operational actions need role/permission checks and server-side validation.
+### 9.1 Human-user access
 
-Additional rules:
-- No broad `USING (true)` policies on tenant-owned tables.
-- No client access to device secrets or service-role credentials.
-- No SECURITY DEFINER RPC callable by anon unless explicitly justified.
-- Functions that start/stop irrigation must validate membership, role, farm consistency, effective field assignment, current routing acknowledgement, schedule/operation state and concurrency.
-- Farm members may read shared alerts; each member may create only their own acknowledgement, and cannot resolve an incident merely by acknowledging it.
-- Alert-rule configuration is restricted to the appropriate farm administrators (Owner/Manager). Alert creation, deduplication and resolution are performed by trusted processing or authorized operational actions, not arbitrary client writes.
-- Notification inbox reads are restricted to the recipient; notification preference reads/writes are restricted to the owning user. Delivery rows and provider references are service-only.
-- Audit rows are append-only and service-written. Audit read access is limited to authorized farm roles; never grant clients update/delete.
-- Storage object paths must include farm ownership and have matching storage policies.
-- Test both positive and negative access using at least two separate authenticated users.
+- Supabase Auth is the only human identity source. The client sends its normal user access token; RLS evaluates `auth.uid()`.
+- All farm-owned tables enable RLS. Reads are scoped to active membership in the row's farm, with narrower rules for member rosters, invitations, notification inboxes, audit history and private media.
+- Membership alone does not grant operational write authority. Use a central permission helper or explicit action checks that correctly implement the additive role policy: Manager inherits Operator permissions; Owner has administration/ownership permissions but does not silently inherit routine Operator permissions unless also Manager; Operator operates permitted irrigation; Viewer is read-only.
+- The existing `has_farm_role(farm_id, roles)` helper checks exact assigned roles. Do not assume it automatically implements Manager inheritance. Operational functions/policies must use an explicit permission mapping (for example `has_farm_permission(farm_id, permission)`) or include Manager in the relevant Operator permission checks.
+- Direct client writes should be limited to low-risk, self-owned data where RLS and column grants are sufficient (for example the user's own profile fields, own UI preferences and own notification read state/alert acknowledgement). Farm configuration, membership/role changes, assignments, schedules, irrigation operations, commands, alert-rule changes, junction state and device registration must go through trusted transactional operations.
+- Client-side validation is for UX only. Every trusted operation revalidates the caller, active membership, effective role/permission, farm archival state, tenant-consistent references, current resource state and concurrency inside the transaction.
+- Human-facing transactional database functions may be callable by `authenticated` when they derive the actor exclusively from `auth.uid()` and enforce all authorization internally. They must not accept a caller-selected actor ID as authority.
+
+### 9.2 Trusted database functions and Edge Functions
+
+Use a narrow boundary rather than routing every simple query through a server:
+
+- **Authenticated SQL RPC:** suitable for atomic, database-local actions initiated by a signed-in user, such as farm creation, membership administration, schedule conflict resolution and irrigation intent. The function derives the actor with `auth.uid()`, applies permission checks, locks the required rows and writes audit/history records in the same transaction.
+- **Edge Function:** required when an operation needs a server-only secret, external provider, device credential verification, webhook, or controlled service-role access. Examples include invitation email delivery, station device ingestion/command exchange and external notification delivery.
+- An Edge Function handling a human request verifies the Supabase JWT (including issuer/audience/expiry and signature using the supported Supabase verification path), derives the user ID from verified claims, then invokes a narrow backend operation. It must not trust a body field such as `actor_id`, `farm_id` or `role` without independently verifying the user's authority over it.
+- Service-role credentials exist only in server-side secret storage. Keep their use short, explicit and limited to the required operation. Do not create a generic Edge Function that accepts arbitrary table names, SQL or unrestricted service-role requests.
+- Database functions using `SECURITY DEFINER` must use an empty/fixed safe `search_path`, schema-qualify referenced objects, validate all arguments, and have EXECUTE revoked from `PUBLIC` and `anon`. Grant only the intended role. Review function ownership and table grants as well as RLS; SECURITY DEFINER bypasses ordinary caller RLS where the owner has sufficient rights.
+- Service-only outboxes, delivery records, device credentials and audit writes have no authenticated client grants or policies. Service-role access is not a substitute for application-level authorization.
+
+**Invitation token correction required:** the currently reviewed `20261226000300_invitation_lifecycle.sql` defines `create_farm_invitation()` as returning the raw `acceptance_token` and grants EXECUTE to `authenticated`. This contradicts the accepted security decision that raw invitation tokens are generated/returned only to a trusted server-side delivery function and never to the mobile app. The migration is already applied to the development project, so do not edit the applied migration in place. Add a corrective follow-up migration before enabling real invitations: replace the function boundary so only `service_role` can invoke token creation, pass an actor ID only after an Edge Function has verified the caller's JWT, and keep the raw token within that server-side delivery flow. Revoke authenticated execution and verify no alternate token-returning path exists. The existing authenticated `respond_to_farm_invitation()` can remain user-facing because it derives the invitee from `auth.uid()`, verifies the account's confirmed email and checks the supplied invitation token against the stored hash.
+
+### 9.3 Station-device identity and access
+
+- Every station controller and subordinate device has a unique registered device identity associated with one farm and station. A station has at most one active primary controller in v1.
+- Device identity and credential lifecycle are separate from `auth.users` and farm membership. Never create a shared farm-wide device password or use the public Supabase anon key as device authentication.
+- Provisioning, credential rotation, revocation and station reassignment are trusted administration workflows. A device cannot register itself, change its station/farm, create another device or grant itself capabilities.
+- Device credentials must be unique per device, revocable and replaceable without changing human accounts. The exact credential format (for example a per-device asymmetric key or a per-device secret with signed requests) remains hardware/protocol work; choose it only after the controller transport and secure storage capability are known. Do not store plaintext device secrets in ordinary application tables or return them in normal device reads.
+- Device requests are authenticated at a narrow server boundary. Derive the device ID from the verified credential, not an untrusted request-body ID. Bind every request to the registered device/station, enforce timestamp/nonce or monotonic sequence anti-replay, rate limits and payload bounds, and reject revoked, stale or mismatched devices.
+- Devices may submit authenticated readings/events and retrieve only commands/plans addressed to their identity. They cannot query arbitrary farm tables, member profiles, invitations, notification inboxes or other devices.
+- Device-originated data is untrusted input until validated: check registered sensor/actuator ownership, measurement type/unit, finite/range limits, event identity, sequence and timestamp tolerance. Preserve device event time separately from trusted server receipt time.
+- A device command acknowledgement is protocol evidence, not proof of physical actuation. Controller-reported state and independent physical feedback remain separate.
+
+### 9.4 RLS and grants by data class
+
+- **Farm structure/configuration:** active farm members may read permitted records; Owner/Manager administration writes occur through trusted operations. Operators cannot change farm configuration; Viewers cannot mutate it.
+- **Operational data:** authorized farm members may read schedules, station operations, field segments and relevant telemetry. Operators and Managers may perform permitted irrigation actions; Owner-only users do not gain routine Operator authority unless also Manager. Every operation enforces routing and safety rules regardless of role.
+- **Shared alerts:** active farm members may read shared incidents. Each member may create only their own acknowledgement. Acknowledgement does not resolve an incident. Alert-rule configuration is Owner/Manager administration; alert evaluation, deduplication and system incident writes are trusted.
+- **Notifications:** inbox reads and read-state changes are recipient-only. Preferences are self-owned. Delivery state/provider references are service-only.
+- **Audit:** immutable and service-written. Authorized farm roles may read the relevant farm history; clients cannot insert fabricated actors or update/delete history.
+- **Profiles:** users may edit only their own permitted profile fields. Shared-farm profile visibility exposes only the approved display name/avatar fields, never Auth email or credentials.
+- **Storage:** private object paths are tenant-scoped and policies enforce the intended uploader/reader relationship. Signed URLs are bearer access until expiry; use short lifetimes where membership revocation must take effect quickly.
+
+### 9.5 Required security tests
+
+Test with at least two human users across two farms and distinct roles, plus separately authenticated device identities. Include positive and negative cases:
+- cross-farm reads/writes and guessed UUIDs;
+- ended membership, archived farm and role revocation during attempted actions;
+- Manager's inherited Operator permissions and Owner-without-Manager restrictions;
+- Viewer attempting every mutation path, including RPCs and Realtime;
+- direct table writes bypassing intended RPC workflows;
+- SECURITY DEFINER execution by anon/authenticated/service_role and function search-path safety;
+- service-only outboxes, device credentials, command queues and delivery records;
+- invitation token never returned to a mobile caller or exposed in logs;
+- device A attempting to read/acknowledge device B's commands, replay an old request, or submit another station's sensor/event;
+- credential rotation/revocation, stale telemetry and command expiry;
+- private avatar read/write across same-farm and different-farm members;
+- notification recipient isolation and independent alert acknowledgements.
+
+RLS is necessary but not sufficient: verify SQL grants, function EXECUTE privileges, SECURITY DEFINER ownership, Edge Function JWT verification, secret handling and device authentication as separate layers.
 
 ## 10. Retention, quotas and operational housekeeping
 
