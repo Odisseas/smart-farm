@@ -195,10 +195,10 @@ These tables describe the physical manual water-network connection between a sta
 
 Rules:
 - Enforce one catalogue row per `(farm_id, station_id, field_id)`, with composite tenant-aware foreign keys to both station and field. Also expose `unique (id, farm_id)` for the history FK.
-- A junction record represents a known physical connection. Do not create one just because an assignment exists. A connection that is physically removed should be retired rather than deleting its history. Set `retired_at` and `retired_by` together; `retirement_reason` is optional. Retired junctions remain readable for historical context but cannot be selected for routing acknowledgement or have their reported status changed. Retirement is performed through a trusted operation and is auditable; preserve the last reported indicator rather than inventing a physical OFF transition.
+- A junction record represents one physical connection generation. Do not create one just because an assignment exists. A connection that is physically removed should be retired rather than deleting its history. Set `retired_at` and `retired_by` together; `retirement_reason` is optional. Retired generations remain readable for historical context but cannot be selected for new routing acknowledgements or have their reported status changed. A replacement physical connection for the same station/field pair may be created as a new active generation after the old one is retired. Retirement is performed through a trusted operation and is auditable; preserve the last reported indicator rather than inventing a physical OFF transition.
 - Creating or retiring a catalogue record requires `farm.structure.manage` (Owner/Manager). Changing its user-reported operational indicator requires `farm.irrigation.operate` (Manager/Operator); an Operator cannot add or retire physical connections.
 - New junctions begin as `unknown` unless a user explicitly records a reported state. Never default to ON or OFF.
-- At most one non-retired junction per station may have `reported_status = 'on'`. Enforce this with a partial unique index.
+- At most one active catalogue generation may exist per farm/station/field pair, and at most one non-retired junction per station may have `reported_status = 'on'`. Enforce both with partial unique indexes.
 - Changing a junction to ON requires an explicit user confirmation if another junction at that station is currently reported ON. The confirmation operation must atomically set the selected junction ON, set the other currently-ON junctions at that station OFF, and append a history row for every changed record. Do not silently change other statuses.
 - Status changes are performed through a trusted transaction, not direct client table updates. The transaction locks the station row, verifies farm membership/permission and junction state, applies the confirmed changes, and writes history. The station lock serializes concurrent attempts to mark different junctions ON.
 - The indicator is not sensor telemetry and does not prove the physical junction position. It must never by itself authorize an irrigation start or replace a routing acknowledgement.
@@ -277,6 +277,38 @@ The optional `field_id` describes physical placement, not ownership or assignmen
 An actuator represents a controllable physical output, such as the mains relay that switches the underground irrigation pump. It belongs to a device and station. Suggested fields include `id`, `farm_id`, `device_id`, `station_id`, `actuator_type`, `code`, `name`, `enabled`, and timestamps. The Pi may control a relay directly or through an attached module; commands should target a specific actuator while retaining the originating/receiving device identity.
 
 The relay is not itself the mains-power sensor. Every actuator belongs to one device and the same farm/station as that device; enforce this with a composite tenant-aware FK. Its stable code is unique within the device. Model desired/commanded state and last controller-reported state separately from incoming mains availability. The actuator's `last_command_id` will receive its FK when the device-command table is introduced, avoiding a forward dependency in the hardware/telemetry migrations. A dedicated mains-presence sensor (connected to the Pi or a subordinate monitoring module) detects whether incoming power exists even when irrigation is not running. UPS/battery telemetry should also be represented as sensor readings or validated device health metrics. Do not infer mains availability from relay state, Pi connectivity, or a stale heartbeat.
+
+### 5.6 Irrigation schedules, operations and routing
+
+The detailed implementation contract is in [irrigation database design](../docs/irrigation-database-design.md). The following is the logical target model; the reviewed migrations define the exact constraints and privileges.
+
+#### Schedules and versions
+
+- `irrigation_schedules`: one-time schedule lifecycle, current status, remaining duration, claim/hold/cancel metadata and current plan projection.
+- `irrigation_schedule_versions`: immutable snapshots of station, field, scheduled start, requested duration and per-schedule power-restoration auto-restart choice. Every material edit/recovery creates a new version.
+- `irrigation_schedule_history`: append-only state/action history with actor/source, reason and timestamp.
+- `routing_acknowledgements`: acknowledgement tied to the exact schedule version or real-time operation context. A stale version's acknowledgement cannot authorize a changed schedule.
+
+Use half-open station intervals `[start, end)`. Different fields on one station still conflict; different stations may overlap. Enforce executable schedule overlap in PostgreSQL and revalidate against active station operations inside a locked trusted transaction. Pending/starting/running schedules reserve their window; held/paused schedules require explicit recovery and a new feasibility check. One-time schedules only in v1.
+
+#### Station operations and field segments
+
+- `station_operations`: one continuous pump run, including source, requesting actor, optional schedule/version, per-session auto-restart choice, requested/remaining duration, stop deadline, controller evidence and lifecycle.
+- `field_irrigation_segments`: actual field intervals within an operation, including actor/source, start/end reason and routing acknowledgement.
+- `station_operation_history`: append-only operation transitions and reconciliation evidence.
+
+A real-time hot-swap closes one field segment and opens another without ending the parent operation when the pump remains running. A real stop followed by resume creates a new operation linked to the same schedule. Enforce one station-occupying operation and one open field segment per station. `stop_pending` and `state_uncertain` continue to occupy the station.
+
+#### Commands and station-local plans
+
+- `station_safety_settings`: explicit per-station maximum runtime, cooldown, power-stability and telemetry-freshness limits. No defaults are invented; an incomplete profile blocks executable plans.
+- `station_safety_settings`: explicit per-station maximum runtime, cooldown, power-stability and telemetry-freshness limits. No defaults are invented; an incomplete profile blocks executable plans.
+- `device_commands`: ordered, idempotent, expiring and supersedable requests addressed to the station's registered primary controller and pump actuator.
+- `device_plans` and `device_plan_items`: immutable, versioned snapshots of authorized station work with validity and hard local stop/runtime limits.
+
+Commands are requests, not actuation evidence. Device acknowledgement, controller-reported state and independent physical feedback remain separate. Only a valid plan delivered and persisted before disconnection may execute offline. Device credentials and transport remain a separate trusted-ingress design; no secret is exposed to the Expo app.
+
+See [irrigation database implementation design](../docs/irrigation-database-design.md) for migration boundaries, locking, authorization and regression requirements.
 
 ## 6. Monitoring and telemetry
 
@@ -490,7 +522,7 @@ Use trusted transactional operations for start, stop, pause, resume and hot-swap
 
 ### 7.3 `routing_acknowledgements`
 
-A routing acknowledgement is a distinct, attributable record; it is never inferred from the junction indicator. It binds the operator's explicit confirmation to the exact intended action.
+A routing acknowledgement is a distinct, attributable record; it is never inferred from the junction indicator. It binds the operator's explicit confirmation to the exact intended action and exact destination junction generation. A field-switch acknowledgement also binds the previous junction generation and captures both reported indicator values/update timestamps at acknowledgement time.
 
 Suggested columns:
 - `id`, `farm_id`, `station_id`, `field_id`, `acknowledged_by`, server `acknowledged_at`.
@@ -737,4 +769,4 @@ The legacy app/database access audit and conceptual ER review have been complete
 8. Adapt the Expo app incrementally to the validated schema and trusted APIs; do not retain legacy compatibility tables merely to avoid refactoring.
 9. Add retention/maintenance jobs only after policies and Supabase operational constraints are verified.
 
-**Current state (2026-12-26):** migrations 001–009 are merged into `development` through PR #5 (merge commit `243d4cc54768561ed92cd53b23f6972568b41d1b`). Migration 010 (junction catalogue/status/history) is implemented on `feature/junction-status-history` and proposed in draft PR #6. Clean-database CI passed 362/362 assertions across eleven suites on exact PR #6 head `5dca38133154b7a847f55fcf051d8ab6b92a215b` (run `52015821126`), including a two-session concurrent status-change test. Migrations 001–004 are confirmed applied to the hosted development project; migrations 005–009 are merged but not applied there, and migration 010 is proposed but not applied. No operational migration has been applied beyond the previously confirmed 001–004.
+**Current state (2026-12-27):** migrations 001–010 are merged into `development` (PR #6 includes junction catalogue/status/history; its clean-database CI passed 362/362 assertions across eleven suites). Migrations 011–014 (schedules, station operations/segments, safety profiles, commands/plans, junction generations and routing evidence) are implemented in draft PR #7 on `feature/irrigation-domain`; clean-database CI passed **510/510 assertions across fourteen suites** on exact PR head `6042a1bfaa183325052858ff2c6ba80004d066a2` (run `52021448348`). Migrations 001–004 are confirmed applied to the hosted development project; migrations 005–014 are not applied there. No operational migration has been applied beyond the previously confirmed 001–004.
