@@ -130,9 +130,9 @@ erDiagram
 
 ### Assignment and active-field modelling
 
-- `field_station_assignments` is the authoritative relationship for which station is currently the usual or temporary assignment for a field. The current assignment is the active effective-dated row. Do not also maintain a writable `fields.station_id` pointer unless a later implementation proves a projection is necessary and defines how it is kept transactionally consistent.
-- Assignment history is not irrigation history. It records which station was assigned to a field; field-irrigation segments record which station actually irrigated it.
-- Do not maintain a separate writable `pump_stations.active_field_id` as a second source of truth. The active target is derived from the open field-irrigation segment. A cached projection is an implementation optimization only if it can be updated atomically and reconciled.
+- `field_station_assignments` is the sole authoritative relationship for usual and temporary station assignments. A field may have at most one current usual assignment and at most one current temporary assignment. A current temporary assignment overrides the usual assignment for operational selection; ending the temporary period restores the still-current usual assignment. Either assignment may be absent.
+- Assignment changes close/open effective-dated rows transactionally. Do not maintain a writable `fields.station_id` pointer as a second source of truth. Assignment history is not irrigation history: it records which station was assigned; field-irrigation segments record which station actually irrigated the field.
+- Do not maintain a writable `pump_stations.active_field_id`. The active target is derived from the open field-irrigation segment within the station's open operation. A cached projection is an implementation optimization only if measured need justifies it and it can be updated atomically and reconciled.
 - All field/station links must be tenant-consistent. A field may have no usual assignment; a station may serve many fields.
 - One station/field junction indicator may be ON at a time for a station. Changing one to ON requires explicit confirmation and records the other indicators as OFF. This remains a user-maintained indicator, not proof of physical valve/junction position.
 - Current crop is stored on the field. Crop-season history is deferred.
@@ -196,7 +196,7 @@ A routing acknowledgement applies to a particular scheduled occurrence or a part
 
 | Entity | Responsibility | Key relationship / rule |
 |---|---|---|
-| `alert_rules` | Validated conditions that may create an alert occurrence | Farm/station-scoped configuration; exact configurable thresholds and defaults need column-level design |
+| `alert_rules` | Validated conditions that may create an alert occurrence | Bounded system-defined rule types with farm-configurable thresholds, enablement and optional station/sensor scope |
 | `alerts` | Shared farm-scoped incident occurrence | Open/resolved lifecycle, category, severity, source and deduplication identity |
 | `alert_acknowledgements` | Per-member acknowledgement of a shared alert | Unique alert/member pair; does not resolve the incident |
 | `notifications` | Recipient-specific inbox item | One recipient; may reference an alert or a non-alert event; records recipient-selection reason |
@@ -212,6 +212,7 @@ A routing acknowledgement applies to a particular scheduled occurrence or a part
 - Role-based notification eligibility is additive: Operators receive operational notifications; Managers inherit Operator notifications plus relevant management notifications; Owners receive ownership-specific critical/administrative notifications and routine operational notifications only if also Managers; Viewers receive individually targeted/relevant notifications rather than the general operational stream.
 - Explicit personal targeting may add a recipient. Personal opt-out can suppress that member's notification without affecting other members or the shared alert.
 - Quiet mode suppresses configured external interruptions but does not hide an otherwise eligible in-app inbox item. Explicit category opt-out may suppress that category for that user. Critical notifications do not bypass explicit user preferences or quiet hours.
+- V1 alert rules use a bounded set of system-defined conditions already represented by the app (for example power availability, water pressure, wind and rain), plus essential controller/irrigation faults. Farms can configure supported thresholds and enablement; there is no general-purpose user-defined rule builder in v1.
 - Do not create notifications for every raw sensor measurement. Generate them from validated/deduplicated alert or administrative occurrences, with persistence thresholds and rate limits.
 
 ## 8. Audit, retention and lifecycle
@@ -240,7 +241,7 @@ A routing acknowledgement applies to a particular scheduled occurrence or a part
 | User-facing historical sensor export | Deferred |
 | Camera/snapshot workflows | Deferred |
 | Sensor aggregates | Design retention compatibility now; implement after sample rates and useful buckets are known |
-| Fertilization/application log | Not included in the v1 ER core until the feature requirement is confirmed |
+| Fertilization/application log | Deferred until the core farm, telemetry and irrigation foundation is working; no v1 table |
 | Platform break-glass support workflow | Separate security design; not a farm role |
 | Hardware protocol and Pi implementation | Deferred; logical device/command/plan model only |
 | Physical hydraulic/electrical safety validation | Must precede real hardware operation |
@@ -251,22 +252,21 @@ A routing acknowledgement applies to a particular scheduled occurrence or a part
 These are implementation details, not unresolved product decisions:
 
 1. Finalize exact keys and temporal constraints for membership episodes and additive role history, including one active membership per farm/user and at least one active Owner.
-2. Define how active `field_station_assignments` are represented and constrained, including whether temporary assignments supersede or coexist with a usual assignment.
+2. Implement the confirmed assignment rule: at most one active usual and one active temporary assignment per field; an active temporary assignment takes precedence, then the usual assignment applies when the temporary period ends. Define temporal overlap constraints and transaction semantics.
 3. Define command, schedule and routing-acknowledgement references so every acknowledgement is tied to exactly one valid start intent and cannot be reused.
 4. Define the transaction/locking strategy for station-level schedule conflicts, active operations, segment switches and manual extensions.
 5. Define authoritative versus projected current state for station operation, actuator and device health; ensure projections can be reconciled from controller evidence.
 6. Define immutable device-plan item snapshots, cancellation/version semantics, local expiry and safe offline stop limits.
-7. Define alert-rule ownership/defaults, validation, deduplication and rate limiting; keep personal UI preferences separate from farm safety thresholds.
+7. Define exact alert-rule columns/default thresholds, validation, deduplication and rate limiting for the bounded system-defined v1 rule types; keep personal UI preferences separate from farm-level rule configuration.
 8. Define the exact RLS policies, trusted RPC/Edge Function boundaries, device authentication and idempotency contracts.
 9. Define notification recipient selection, suppression and delivery state transitions in enough detail to test independently.
 10. Define retention categories and legal-erasure/backup handling before production.
 
 ## 11. Review and implementation sequence
 
-1. Review and approve this logical entity model.
-2. Reconcile the companion schema-design document and build plan with this model.
-3. Produce the column-level schema: keys, constraints, indexes, state transitions and transaction boundaries.
-4. Review the RLS/permission matrix and trusted operations against the identity foundation.
-5. Write migrations only after the logical and column-level designs are approved.
-6. Validate migrations, RLS, RPCs and operational invariants in the separate development Supabase project using synthetic data.
-7. Adapt the existing app incrementally to the approved schema. Do not connect the legacy app to partially implemented operational tables or preserve unsafe legacy write paths.
+1. Review this logical entity model and the aligned column-level schema together.
+2. Resolve remaining technical details: temporal assignment constraints, station timeline locking, command/acknowledgement references and controller reconciliation.
+3. Review the RLS/permission matrix and trusted operations against the identity foundation.
+4. Write migrations only after the logical and column-level designs are approved.
+5. Validate migrations, RLS, RPCs and operational invariants in the separate development Supabase project using synthetic data.
+6. Adapt the existing app incrementally to the approved schema. Do not connect the legacy app to partially implemented operational tables or preserve unsafe legacy write paths.
