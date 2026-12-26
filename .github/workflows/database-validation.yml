@@ -52,5 +52,13 @@ jobs:
         run: |
           for test_file in supabase/tests/*.test.sql; do
             echo "Running $test_file"
-            psql -v ON_ERROR_STOP=1 -f "$test_file"
+            output=$(psql -v ON_ERROR_STOP=1 -f "$test_file" 2>&1) || {
+              printf '%s\n' "$output"
+              exit 1
+            }
+            printf '%s\n' "$output"
+            if printf '%s\n' "$output" | grep -Eq '^[[:space:]]*not ok [0-9]+'; then
+              echo "::error::pgTAP assertions failed in $test_file"
+              exit 1
+            fi
           done
