@@ -535,7 +535,7 @@ Do not add a separate plan-delivery table unless actual delivery history, partia
 
 ### 7.6 State-machine and reconciliation requirements
 
-- **Schedule lifecycle:** pending, held, starting, running, paused, completed, cancelled and failed. Held requires explicit Start now, Reschedule or Cancel and never auto-catches-up.
+- **Schedule lifecycle:** pending, held, starting, running, paused, cancelling, completed, cancelled and failed. A running schedule enters cancelling until the stop outcome is reconciled. Held requires explicit Start now, Reschedule or Cancel and never auto-catches-up.
 - **Station operation/segment lifecycle:** operations represent continuous pump runs; segments represent actual field intervals. Hot-swap changes segments only; actual pump stop/resume creates a new operation.
 - **Concurrency:** station-row lock serializes every trusted schedule/operation/routing mutation; partial unique indexes protect active operations/segments. Schedule interval checks use half-open ranges. The client may preflight for UX but is never authoritative.
 - **State evidence:** desired command state, controller-reported actuator state, mains availability, device health/connectivity and field-routing acknowledgement remain separate. No command or database update proves water flow.
