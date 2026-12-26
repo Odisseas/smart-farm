@@ -98,13 +98,16 @@ Do not combine all domains into one migration. Each migration should be small en
 - [x] Private `farm-avatars` Storage bucket and its policies provisioned and verified.
 - [x] Legacy app database-access audit completed.
 - [x] Logical ER model reconciled with confirmed v1 scope.
-- [x] Column-level schema draft aligned with the ER model; no operational migrations created yet.
+- [x] Column-level schema draft aligned with the ER model, including irrigation operations, commands/offline plans, alerts, notifications and audit; no operational migrations created yet.
+- [x] Human-user, trusted-backend and station-device security boundaries documented.
+- [x] Reviewed existing identity migration function grants and identified the invitation-token return path and explicit Manager-to-Operator permission mapping as items requiring correction before invitations/operational actions are enabled.
 
 ### Next
 
-- [ ] Complete review of the column-level schema in domain groups: farm structure/assignments; hardware/telemetry; irrigation; alerts/notifications/audit.
-- [ ] Resolve remaining technical details: temporal assignment constraints, station timeline locking, command/routing-acknowledgement references, device-plan versioning and controller reconciliation.
-- [ ] Review RLS and trusted-operation boundaries, including separate station-device authentication.
+- [ ] Add a corrective migration for invitation creation: revoke authenticated execution of the token-returning function and move token generation/return behind a JWT-verifying Edge Function and service-role-only database operation. The original migration is already applied to the development project; do not edit it in place.
+- [ ] Implement and test a central permission mapping so Manager inherits Operator permissions while Owner remains distinct unless also Manager. The existing `has_farm_role()` helper checks exact role assignments and does not itself implement inheritance.
+- [ ] Resolve remaining technical details: temporal assignment constraints, station timeline locking, command/routing-acknowledgement references, device-plan versioning, device credential/provisioning design and controller reconciliation.
+- [ ] Convert the reviewed RLS/trusted-operation boundaries into table grants, policies, RPCs and Edge Function contracts; keep device authentication separate from human Supabase Auth.
 - [ ] Keep PR #3 separate and merge it into `development` only after its review is complete. Base the operational-schema feature branch on the resulting updated `development` branch.
 - [ ] Write small ordered operational migrations, beginning with farm structure and assignment history.
 - [ ] Add pgTAP tests for constraints, tenant isolation, role permissions, transactional invariants and concurrency before applying operational migrations to the hosted development project.
