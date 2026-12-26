@@ -1,6 +1,6 @@
 begin;
 
-select plan(33);
+select plan(35);
 
 select has_table('public', 'profiles', 'profiles table exists');
 select has_table('public', 'farms', 'farms table exists');
@@ -70,6 +70,15 @@ select ok(
 select ok(
   not has_column_privilege('authenticated', 'public.farm_invitations', 'token_hash', 'SELECT'),
   'authenticated clients cannot read invitation token hashes'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.farm_invitation_events', 'SELECT'),
+  'authenticated clients cannot read the notification outbox'
+);
+select ok(
+  has_table_privilege('service_role', 'public.farm_invitation_events', 'SELECT')
+  and has_column_privilege('service_role', 'public.farm_invitation_events', 'processed_at', 'UPDATE'),
+  'trusted server role can process outbox events'
 );
 select ok(
   not has_table_privilege('authenticated', 'public.farm_members', 'INSERT')
