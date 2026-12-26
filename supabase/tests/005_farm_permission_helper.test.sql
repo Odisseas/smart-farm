@@ -1,6 +1,6 @@
 begin;
 
-select plan(20);
+select plan(24);
 
 -- The helper is deliberately callable by authenticated clients for RLS
 -- policies, but it derives identity from auth.uid() and accepts no user ID.
@@ -53,7 +53,8 @@ insert into auth.users (id, email, email_confirmed_at) values
   ('10000000-0000-0000-0000-000000000006', 'owner-manager@example.test', pg_catalog.now()),
   ('20000000-0000-0000-0000-000000000001', 'other-farm@example.test', pg_catalog.now()),
   ('10000000-0000-0000-0000-000000000008', 'ended-member@example.test', pg_catalog.now()),
-  ('10000000-0000-0000-0000-000000000009', 'revoked-role@example.test', pg_catalog.now());
+  ('10000000-0000-0000-0000-000000000009', 'revoked-role@example.test', pg_catalog.now()),
+  ('10000000-0000-0000-0000-000000000010', 'pending-invitee@example.test', pg_catalog.now());
 
 insert into public.farms (id, name, timezone, country_code, created_by) values
   ('30000000-0000-0000-0000-000000000001', 'Permission Farm Alpha',
@@ -313,6 +314,40 @@ select pg_catalog.set_config(
 select ok(
   not public.has_farm_permission('30000000-0000-0000-0000-000000000001', 'farm.read'),
   'revoked role grants no permissions'
+);
+
+-- Revoke only the Operator role from an Owner + Operator member. The
+-- remaining Owner permissions must survive while irrigation permissions vanish.
+select pg_catalog.set_config(
+  'request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', true
+);
+select lives_ok(
+  $select public.change_farm_member_role(
+    '30000000-0000-0000-0000-000000000001',
+    '40000000-0000-0000-0000-000000000005',
+    'operator', false, 'permission helper test'
+  )$,
+  'Owner can revoke only the Operator role from an Owner + Operator member'
+);
+
+select pg_catalog.set_config(
+  'request.jwt.claim.sub', '10000000-0000-0000-0000-000000000005', true
+);
+select ok(
+  public.has_farm_permission('30000000-0000-0000-0000-000000000001', 'farm.owners.manage'),
+  'revoking Operator leaves the separate Owner permissions intact'
+);
+select ok(
+  not public.has_farm_permission('30000000-0000-0000-0000-000000000001', 'farm.irrigation.operate'),
+  'revoking Operator removes irrigation permissions not supplied by Owner'
+);
+
+select pg_catalog.set_config(
+  'request.jwt.claim.sub', '10000000-0000-0000-0000-000000000010', true
+);
+select ok(
+  not public.has_farm_permission('30000000-0000-0000-0000-000000000001', 'farm.read'),
+  'a pending invitee without active membership receives no farm permissions'
 );
 
 select pg_catalog.set_config('request.jwt.claim.sub', '', true);
