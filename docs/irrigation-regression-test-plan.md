@@ -464,6 +464,7 @@ These tests extend the catalogue above and are required before the rebuilt sched
 | IRR-TIME-008 | P0 | User explicitly chooses immediate stop as part of replacement | Current irrigation is identified and explicit confirmation obtained; actor/reason audited; other relevant members notified only after stop is confirmed. |
 | IRR-TIME-009 | P1 | New schedule begins after current run's planned end | It can be saved if all station constraints pass; target-field routing reminder/acknowledgement is still required. |
 | IRR-TIME-010 | P0 | User attempts to create a future continuous-pump field hot-swap | Rejected/not offered; future field changes must be separate pump operations. |
+| IRR-TIME-011 | P0 | User chooses to continue current irrigation until the next schedule boundary | Current station operation receives an explicit stop deadline at that boundary, physically stops before the next operation, and the next schedule independently passes routing acknowledgement/safety checks; no continuous-pump hot-swap occurs. |
 
 ### N. Manual junction indicator and acknowledgement
 
