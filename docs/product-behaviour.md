@@ -77,7 +77,7 @@ A schedule describes intended work. An irrigation event records an actual run. A
 
 Every user-initiated operation records the requesting member. A command being accepted or queued does not prove that the pump physically started or stopped.
 
-See [irrigation-state-machine.md](irrigation-state-machine.md) for the detailed lifecycle and [irrigation-workflow-audit.md](irrigation-workflow-audit.md) for the legacy preservation baseline.
+See [irrigation-state-machine.md](irrigation-state-machine.md) for the detailed lifecycle, [irrigation-scheduling-specification.md](irrigation-scheduling-specification.md) for scheduling and field-routing rules, and [irrigation-workflow-audit.md](irrigation-workflow-audit.md) for the legacy preservation baseline.
 
 ## 6. Power loss and connectivity loss
 
@@ -155,3 +155,20 @@ When product behaviour changes:
 3. Identify affected database, API, app, controller and test requirements.
 4. Implement and test the change.
 5. Update the implementation status so documentation does not imply a feature exists when it is only planned.
+
+
+## 13. Scheduling and manual field routing (CONFIRMED)
+
+The authoritative detailed behaviour is in [irrigation-scheduling-specification.md](irrigation-scheduling-specification.md) and [ADR-0010](decisions/0010-station-scheduling-and-manual-field-routing.md).
+
+Key product rules:
+- Station time conflicts apply across all fields served by that station. Different stations may operate concurrently. Exact back-to-back intervals are allowed; overlapping active schedules on one station must not be persisted.
+- Conflict and routing decisions are shown to the initiating user before schedule persistence. They are not farm-wide notifications.
+- Field junctions are manually operated and outside app control. The app maintains a mutually exclusive, user-reported indicator per station/field connection, with actor/time history. It is not hardware verification.
+- Every start, schedule and real-time field hot-swap displays a manual routing reminder and requires explicit acknowledgement, even when the target indicator is already ON. Advance preparation is allowed.
+- Hot-swapping is real-time only. A future schedule is a separate pump operation and must not depend on an automatic continuous-pump field switch.
+- A scheduled occurrence without routing acknowledgement is held at its due time; no automatic start or catch-up occurs. An authorized user chooses Start now, Reschedule or Cancel.
+- A continuous station pump operation may contain multiple sequential field-irrigation segments. A hot-swap closes one field segment and starts another without falsifying pump stop/start history.
+- Extending a current irrigation cannot silently displace an upcoming schedule. The operator either keeps the upcoming schedule or prioritizes the current run and explicitly chooses a new time for the displaced schedule.
+
+These are accepted product requirements, not claims that the current app, database or controller already implements them.
