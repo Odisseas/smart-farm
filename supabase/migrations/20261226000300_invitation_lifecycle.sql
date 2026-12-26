@@ -61,6 +61,9 @@ declare
   v_expires_at timestamptz;
   v_archived_at timestamptz;
   v_existing_user_id uuid;
+  v_actor_can_invite boolean;
+  v_actor_is_owner boolean;
+  v_existing_is_member boolean;
 begin
   if v_actor is null then
     raise exception 'Authentication required' using errcode = '28000';
