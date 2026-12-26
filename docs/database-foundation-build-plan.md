@@ -1,7 +1,7 @@
 # Smart Farm — database foundation build plan
 
-- **Status:** Migrations 001–009 are merged into `development`; junction status/history is the next schema stage
-- **Target branch:** Create the next feature branch from the latest `development` after the PR #5 merge validation completes
+- **Status:** Migrations 001–009 are merged into `development`; migration 010 is implemented and proposed in draft PR #6
+- **Target branch:** `feature/junction-status-history`, based on the latest `development` head after PR #5 merge validation
 - **Database target:** Supabase development/testing project `czrzabklbaqtivgjkyno`
 - **Production:** Separate project later; this project is not production.
 - **Scope:** Establish the tenant/identity foundation, then build farm structure, telemetry, irrigation and notifications in ordered migrations.
@@ -103,11 +103,13 @@ Do not combine all domains into one migration. Each migration should be small en
 
 ### Next
 
-- [ ] Implement station/field junction catalogue and status history in the next migration: one catalogue row per farm/station/field physical connection; user-reported `on`/`off`/`unknown`; explicit retirement; append-only history including initial state and batch-linked automatic OFF transitions.
-- [ ] Implement the trusted junction status mutation as one transaction. Lock the station row, derive the actor from `auth.uid()`, validate permission and active records, require explicit confirmation before setting other ON indicators OFF, and append every transition to history. Prevent concurrent ON states.
-- [ ] Add pgTAP coverage for tenant isolation, role permissions, direct-write denial, initial/history attribution, retirement, explicit confirmation, station-level concurrency and append-only history.
-- [ ] Keep routing acknowledgements separate from the persistent junction indicator; do not allow the indicator alone to authorize irrigation.
-- [ ] After junction status/history, implement irrigation schedules, station operations, field segments, per-occurrence routing acknowledgements, device commands and versioned offline plans in separate reviewed migrations.
+- [x] Implement migration 010: tenant-scoped station/field junction catalogue, user-reported status and append-only transition history.
+- [x] Add trusted creation, status-change and retirement RPCs with Owner/Manager structure permissions and Manager/Operator operational-status permissions.
+- [x] Require explicit confirmation before an ON status change marks other active junction indicators OFF; lock the station and write every transition in one history batch.
+- [x] Add pgTAP coverage for RLS/grants, tenant isolation, role boundaries, initial state history, status transitions, idempotency, retirement and immutable retired status.
+- [x] Add a two-session dblink concurrency test; clean-database CI passed 362/362 assertions across eleven suites on PR #6 head `5dca38133154b7a847f55fcf051d8ab6b92a215b` (run `52015821126`).
+- [ ] Review and merge PR #6 into `development`; do not apply migration 010 to the hosted Supabase project without explicit approval.
+- [ ] After PR #6 merges, implement irrigation schedules, station operations, field segments, per-occurrence routing acknowledgements, device commands and versioned offline plans in separate reviewed migrations.
 - [ ] Apply the access-control matrix to each operational domain through explicit grants, RLS policies and narrow trusted RPC/Edge Function contracts. Keep device authentication separate from human Supabase Auth.
 - [ ] Adapt the Expo app incrementally only after the operational schema and trusted APIs are validated.
 - [ ] Apply migrations 005 onward to the hosted development project only after clean-database tests, review and explicit approval.
