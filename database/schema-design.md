@@ -302,6 +302,7 @@ A real-time hot-swap closes one field segment and opens another without ending t
 #### Commands and station-local plans
 
 - `station_safety_settings`: explicit per-station maximum runtime, cooldown, power-stability and telemetry-freshness limits. No defaults are invented; an incomplete profile blocks executable plans.
+- `station_safety_settings`: explicit per-station maximum runtime, cooldown, power-stability and telemetry-freshness limits. No defaults are invented; an incomplete profile blocks executable plans.
 - `device_commands`: ordered, idempotent, expiring and supersedable requests addressed to the station's registered primary controller and pump actuator.
 - `device_plans` and `device_plan_items`: immutable, versioned snapshots of authorized station work with validity and hard local stop/runtime limits.
 
