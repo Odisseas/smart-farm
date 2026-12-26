@@ -154,7 +154,8 @@ from public.create_farm_invitation(
 reset role;
 
 update public.farm_invitations
-set expires_at = pg_catalog.now() - interval '1 minute'
+set created_at = pg_catalog.now() - interval '8 days',
+    expires_at = pg_catalog.now() - interval '1 minute'
 where id = :'expired_invitation_id';
 
 set local role authenticated;
