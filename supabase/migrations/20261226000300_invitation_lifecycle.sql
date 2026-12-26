@@ -64,7 +64,7 @@ begin
   if v_email is null or v_email = '' or pg_catalog.strpos(v_email, '@') <= 1 then
     raise exception 'A valid email address is required' using errcode = '22023';
   end if;
-  if p_roles is null or cardinality(p_roles) = 0 then
+  if p_roles is null or pg_catalog.cardinality(p_roles) = 0 then
     raise exception 'At least one proposed role is required' using errcode = '22023';
   end if;
   if exists (
@@ -74,7 +74,7 @@ begin
     raise exception 'Invitation contains an unknown role' using errcode = '22023';
   end if;
 
-  select array_agg(distinct role_name order by role_name)
+  select pg_catalog.array_agg(distinct role_name order by role_name)
     into v_roles
   from pg_catalog.unnest(p_roles) as role_item(role_name);
 
@@ -156,8 +156,8 @@ begin
   returning id into v_new_invitation_id;
 
   insert into public.farm_invitation_roles (invitation_id, role)
-  select v_new_invitation_id, r
-  from pg_catalog.unnest(v_roles) r;
+  select v_new_invitation_id, role_name
+  from pg_catalog.unnest(v_roles) as role_item(role_name);
 
   if v_old_invitation_id is not null then
     update public.farm_invitations
@@ -213,7 +213,7 @@ begin
          fi.farm_id,
          f.name,
          p.full_name,
-         coalesce(array_agg(fir.role order by fir.role) filter (where fir.role is not null), array[]::text[]),
+         coalesce(pg_catalog.array_agg(fir.role order by fir.role) filter (where fir.role is not null), array[]::text[]),
          fi.created_at,
          fi.expires_at
   from public.farm_invitations fi
