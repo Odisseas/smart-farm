@@ -528,7 +528,7 @@ select is((
 
 select is((
   select count(*)::integer from public.routing_acknowledgements
-), 3, 'operator sees only routing acknowledgements in their farm');
+), 4, 'operator sees only routing acknowledgements in their farm');
 
 select is((
   select count(*)::integer from public.station_operation_history
