@@ -464,14 +464,18 @@ declare
   v_ack_schedule_version_id uuid;
   v_ack_station_id uuid;
   v_ack_target_field_id uuid;
+  v_ack_previous_field_id uuid;
+  v_previous_segment_ended_at timestamptz;
   v_operation_schedule_id uuid;
   v_operation_schedule_version_id uuid;
   v_operation_resume_parent_id uuid;
 begin
   select a.acknowledgement_type, a.operation_id, a.schedule_id,
-         a.schedule_version_id, a.station_id, a.target_field_id
+         a.schedule_version_id, a.station_id, a.target_field_id,
+         a.previous_field_id
     into v_ack_type, v_ack_operation_id, v_ack_schedule_id,
-         v_ack_schedule_version_id, v_ack_station_id, v_ack_target_field_id
+         v_ack_schedule_version_id, v_ack_station_id, v_ack_target_field_id,
+         v_ack_previous_field_id
   from public.routing_acknowledgements a
   where a.id = new.routing_acknowledgement_id
     and a.farm_id = new.farm_id;
@@ -524,6 +528,23 @@ begin
       raise exception using
         errcode = '23514',
         message = 'field_segment_switch_routing_context_mismatch';
+    end if;
+
+    select s.ended_at
+      into v_previous_segment_ended_at
+    from public.field_irrigation_segments s
+    where s.farm_id = new.farm_id
+      and s.station_id = new.station_id
+      and s.operation_id = new.operation_id
+      and s.field_id = v_ack_previous_field_id
+      and s.ended_at is not null
+    order by s.ended_at desc
+    limit 1;
+
+    if not found or v_previous_segment_ended_at is distinct from new.started_at then
+      raise exception using
+        errcode = '23514',
+        message = 'field_segment_switch_previous_segment_mismatch';
     end if;
   else
     raise exception using
