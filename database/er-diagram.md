@@ -6,7 +6,7 @@
 
 This document is the single logical ER reference for the v1 operational model. It consolidates decisions recorded in the architecture decision log and removes superseded questions. It describes entities, ownership and relationships—not final SQL columns, enum values, indexes, RLS expressions or RPC signatures. Those are the next design stage.
 
-The identity/tenancy foundation is merged through PR #3. Migrations 001–004 have been applied to the development Supabase project; migrations 005–006 are merged but have not yet been applied there. This document does not replace or modify those migrations.
+The identity/tenancy foundation is merged through PR #3 and farm structure through PR #4. Hosted development migration history is confirmed through 004; migrations 005–007 are merged but have not yet been applied there. This document does not replace or modify those migrations.
 
 ## 1. Modelling principles
 
