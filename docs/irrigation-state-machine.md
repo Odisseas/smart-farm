@@ -260,21 +260,33 @@ These rules must always hold, regardless of app state or number of farm members:
 11. All authorized farm members see the same reconciled operational state; one member's client is never the source of truth.
 12. A cloud database update is not physical actuation confirmation. Physical state requires a controller acknowledgement/telemetry signal.
 
-## 9. Architecture implications (not yet a schema or implementation)
+## 9. Architecture implications (working direction; not yet hardware selection or implementation)
+
+The working architecture is **cloud coordinates farms; each station's Raspberry Pi operates that station**. Each station is expected to have one primary Pi acting as local controller/gateway. It communicates with the cloud when connected, but it must be able to execute valid cached irrigation instructions, enforce local stop limits, record events and buffer telemetry while offline. ESP32 or other modules may act as subordinate sensor/communications nodes and normally report through the Pi. Direct-to-cloud modules remain an optional future exception.
+
+The station hardware model must distinguish:
+- Incoming mains availability, measured independently by a mains-presence sensor.
+- Relay commanded state and relay-reported physical state.
+- Pi/device connectivity and health.
+- UPS/battery state and remaining backup capacity.
+
+A battery-backed Pi can detect and report an outage only while its own backup power and monitoring path remain operational. The mains monitor must observe the incoming supply independently of the UPS output. If backup capacity becomes critical, the Pi should persist state and perform a controlled shutdown. Battery backup does not replace electrical protection or a fail-safe relay/control design. The exact circuit and ability to switch the relay during each failure mode must be validated during hardware design.
 
 The eventual implementation will need:
 
 - One authoritative schedule-claiming/processing mechanism, replacing the competing legacy cron/RPC paths.
 - Transactional server operations for start, stop, pause, resume, cancellation and schedule conflict enforcement.
-- Idempotent device commands and acknowledgements.
-- A durable device-local schedule/command queue with versioning and expiry.
+- Idempotent device commands and acknowledgements, addressed to an actuator and delivered through the station Pi.
+- A durable Pi-local schedule/command queue with versioning and expiry.
+- A local sensor/module ingestion path (for example wired or wireless ESP32 links) and buffered cloud synchronization.
+- Independent mains-presence and UPS/battery monitoring, separate from relay state.
 - Local maximum-runtime, stop-deadline and hardware interlocks.
 - Explicit telemetry freshness/quality and unknown states.
 - Farm-scoped alerts and realtime updates for authorized members.
 - Role/permission checks at the server boundary, not just in the mobile UI.
 - Audit history for both cloud-initiated and controller-initiated transitions.
 
-This document does not select a specific controller, communications protocol, hardware safety circuit, timeout value or Supabase implementation.
+This is a working architecture, not a hardware purchase or final engineering specification. It does not select a specific Pi model, ESP board, Blues Notecard, LoRa/Wi-Fi/wired protocol, battery chemistry/capacity, electrical safety circuit, timeout value or Supabase implementation.
 
 ## 10. Open decisions before implementation
 
