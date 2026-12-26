@@ -48,7 +48,7 @@ The schedule lifecycle describes the plan, not the physical relay:
 | `pending` | Enabled and waiting for its planned start | `starting`, `held`, `cancelled`, `failed` |
 | `held` | Due schedule requires explicit operator intervention (for example, routing acknowledgement was not recorded); it cannot start automatically | `starting` via explicit Start now, `pending` via explicit reschedule/new occurrence, `cancelled`, `failed` |
 | `starting` | A start has been claimed and dispatched; execution is not yet confirmed | `running`, `paused`, `failed` |
-| `running` | An irrigation event is confirmed active | `paused`, `completed`, `failed`, `cancelled` |
+| `running` | A station operation is confirmed active | `paused`, `completed`, `failed`, `cancelled` |
 | `paused` | Interrupted or deliberately paused; remaining duration is retained | `starting`, `cancelled`, `failed` |
 | `completed` | Requested irrigation duration has been fulfilled or explicitly ended as complete | terminal |
 | `cancelled` | User/authorized member cancelled the remaining plan | terminal |
@@ -58,23 +58,26 @@ A schedule must not be marked `running` merely because a cloud request was accep
 
 A retry should be an explicit transition with an audit record, not an invisible rewrite of a failed schedule. A held schedule is not a failed schedule and must never be auto-retried or started as a catch-up operation. See [irrigation-scheduling-specification.md](irrigation-scheduling-specification.md) for the held-schedule recovery rules.
 
-## 5. Irrigation event lifecycle
+## 5. Station-operation and field-segment lifecycle
 
-Each continuous actual pump run is recorded as a station operation. Field-specific intervals are recorded separately as child field-irrigation segments: 
+Each continuous actual pump run is recorded as a station operation. Field-specific intervals are recorded separately as child field-irrigation segments.
 
-| Event state | Meaning |
+| Station-operation state | Meaning |
 |---|---|
-| `starting` | Start command is being delivered or acknowledged |
-| `running` | Controller reports irrigation active |
-| `interrupted` | Run stopped before the intended duration (power loss, manual pause, communication-related local safety stop, etc.) |
-| `completed` | Run ended normally at its stop condition |
+| `starting` | Start command is being delivered or acknowledged; pump operation is not yet confirmed |
+| `running` | Controller evidence confirms the pump operation is active |
+| `interrupted` | The pump run stopped before its intended duration (power loss, manual pause, or a local safety stop) |
+| `completed` | The pump run ended at its stop condition |
 | `failed` | Start/stop could not be completed or verified under the defined policy |
 
 A station operation should retain:
 - farm and station;
 - optional schedule reference;
+- trigger/source (manual, scheduled, automatic restart, local controller);
+- requesting member when user-initiated;
 - the immutable per-session auto-restart choice;
-- actual pump start/stop evidence and outcome.
+- actual pump start/stop timestamps, device identity, command references and controller evidence;
+- requested/planned duration, measured elapsed duration where available, and stop/interruption reason.
 
 Each field-irrigation segment should retain:
 - farm, station, field and parent operation;
@@ -82,15 +85,7 @@ Each field-irrigation segment should retain:
 - actor/source and field-switch reason;
 - relevant routing acknowledgement.
 
-Do not put the schedule reference redundantly on each segment. A station operation may contain multiple sequential field segments. A real pump stop followed by resume creates a new station operation linked to the same schedule; a hot-swap does not.
-- trigger/source (manual, scheduled, automatic restart, local controller);
-- requested-by user when user-initiated;
-- start, stop and acknowledgement timestamps;
-- requested duration and measured elapsed duration where available;
-- stop/interruption reason;
-- device identity and relevant command IDs.
-
-Do not overwrite an interrupted event when resuming. Close it as interrupted and create a new event linked to the same schedule.
+Do not put the schedule reference redundantly on each segment. A station operation may contain multiple sequential field segments. A real pump stop followed by resume creates a new station operation linked to the same schedule; a hot-swap does not. Do not overwrite an interrupted operation when resuming; preserve it and create a new operation.
 
 ## 6. State transitions and required behaviour
 
@@ -122,7 +117,7 @@ A stop request must have priority over a queued start/restart for the same stati
 2. Validate farm/station/field consistency, station availability, schedule overlap policy, cooldown, current device status and power status.
 3. Ensure the controller has the schedule and its hard stop condition locally before allowing operation.
 4. Dispatch an idempotent start instruction.
-5. Confirm start from the controller; create/advance the event and schedule to running.
+5. Confirm start from the controller; create/advance the station operation and schedule to running.
 6. If the station is offline, do not pretend the cloud started it. If the schedule was already delivered and remains valid locally, the station may execute it under section 6.8. Otherwise leave it pending or mark it failed according to an explicit expiry policy.
 
 Only one authoritative scheduling processor should exist. The legacy cron job and app-called RPC must not both independently start schedules.
@@ -132,14 +127,14 @@ Only one authoritative scheduling processor should exist. The legacy cron job an
 - The controller must enforce the stop deadline locally, even without cloud connectivity.
 - The server-side scheduler may also monitor deadlines, but it must not be the only mechanism capable of stopping irrigation.
 - The controller reports the actual stop time and reason.
-- The event is closed and the linked schedule becomes completed only after the stop outcome is confirmed or reconciled under a documented timeout policy.
+- The station operation is closed and the linked schedule becomes completed only after the stop outcome is confirmed or reconciled under a documented timeout policy.
 - A missing stop acknowledgement creates an alert and an uncertain state; it must not be silently recorded as a successful physical stop.
 
 ### 6.5 Manual pause and resume
 
 **Pause:**
 - Stop the active run safely.
-- Close the current event as interrupted with reason `manual_pause`.
+- Close the current station operation as interrupted with reason `manual_pause`.
 - Calculate and persist remaining duration from the original requested duration and trusted elapsed time.
 - Set the schedule to paused and make the pause visible to farm members.
 
@@ -147,7 +142,7 @@ Only one authoritative scheduling processor should exist. The legacy cron job an
 - Require the schedule/session still to be valid and not cancelled/expired.
 - Recheck station availability, power, cooldown and safety interlocks.
 - A deliberate manual pause is not a power-loss interruption. It must not trigger the power-restoration auto-restart policy; resuming after a manual pause requires an authorized user action.
-- Create a new event linked to the original schedule; do not reopen the previous event.
+- Create a new station operation linked to the original schedule; do not reopen the previous operation.
 - Set the new local stop deadline from the remaining duration.
 
 ### 6.6 Power loss: pause and alert
@@ -155,7 +150,7 @@ Only one authoritative scheduling processor should exist. The legacy cron job an
 When a reliable station/controller signal confirms power loss during irrigation:
 
 1. The controller must enter its safe power-loss behaviour. The pump/relay must not be assumed to remain controllable if the controller itself has lost power.
-2. Record the active event as interrupted with reason `power_loss`.
+2. Record the active station operation as interrupted with reason `power_loss`.
 3. Preserve remaining duration using the best trusted timing source available. Record uncertainty if the controller lost power before it could persist the exact value.
 4. Set the schedule to paused, unless the remaining duration is exhausted or an explicit cancellation/failure rule applies.
 5. Create a farm-scoped alert visible to all authorized members. The alert should identify the station, field, time and interruption reason without exposing data to other farms. Each member acknowledges it independently; one member's acknowledgement must not change another member's acknowledgement state. Resolving the underlying incident is separate.
@@ -247,7 +242,7 @@ Communication loss is not itself proof that irrigation stopped.
 
 | Trigger | Schedule result | Event result | Alert |
 |---|---|---|---|
-| Manual start accepted and confirmed | unchanged for ad-hoc run; running for scheduled run | new event running | optional operational notification |
+| Manual start accepted and confirmed | unchanged for ad-hoc run; running for scheduled run | new station operation running | optional operational notification |
 | Normal timed stop | completed when duration fulfilled | completed | normally none |
 | Manual pause with time remaining | paused; requires deliberate user resume | current event interrupted: manual_pause | notify farm members |
 | Power loss | paused with remaining duration | interrupted: power_loss | required farm alert |
@@ -255,8 +250,8 @@ Communication loss is not itself proof that irrigation stopped.
 | Power restored, session auto-restart on and checks pass | starting then running | new event running | required restart notification |
 | Manual pause | remains paused until an authorized user resumes | no automatic new event | pause notification |
 | Power restored, checks fail | remains paused | no new event | required fault alert |
-| Communication lost, valid local plan | schedule may continue locally | controller records actual run | required offline alert |
-| Communication lost, no safe local plan | pending/paused/failed per expiry policy; never falsely running | no confirmed new event | required offline/safety alert |
+| Communication lost, valid local plan | schedule may continue locally | controller records actual station operation and field segments | required offline alert |
+| Communication lost, no safe local plan | pending/paused/failed per expiry policy; never falsely running | no confirmed new station operation | required offline/safety alert |
 | User cancels pending/paused plan | cancelled | no active event | audit record |
 | User cancels running plan | cancelling until stop reconciled, then cancelled | interrupted/completed per actual outcome | alert if stop unconfirmed |
 
@@ -264,8 +259,8 @@ Communication loss is not itself proof that irrigation stopped.
 
 These rules must always hold, regardless of app state or number of farm members:
 
-1. A station cannot have two simultaneous active irrigation events.
-2. An event belongs to one farm, one station and one field from that same farm.
+1. A station cannot have two simultaneous active station operations.
+2. A station operation belongs to one farm and one station; each child field segment belongs to the same farm/station and one field.
 3. A station can irrigate only one field at a time under the current model.
 4. A schedule cannot start if cancelled, expired, already claimed or superseded.
 5. A retry/replayed message cannot create a duplicate start, stop or event.
@@ -318,7 +313,7 @@ These are deliberately left open rather than guessed:
 7. How long to wait for command acknowledgement before declaring the cloud view uncertain.
 8. **Manual pause auto-restart eligibility — RESOLVED:** manual pause never triggers automatic restart; an authorized user must resume it.
 9. **Farm role baseline — RESOLVED:** Owner, Manager, Operator and Viewer responsibilities are defined in [ADR-0002](decisions/0002-multi-farm-membership-and-roles.md) and [product-behaviour.md](product-behaviour.md). The detailed permission matrix for individual administrative actions and safety settings remains to be completed.
-10. Whether an offline schedule can start at its planned time if the station was already offline before that schedule was delivered (it cannot safely do so without a previously delivered valid local plan).
+10. ~~Whether an offline schedule can start without prior delivery~~ **RESOLVED:** it cannot. An offline schedule may execute only when a valid, authorized, unexpired plan was delivered and persisted locally before connectivity was lost.
 
 ## 11. Test scenarios required before hardware activation
 
