@@ -17,7 +17,7 @@ $$;
 
 do $$
 begin
-  create role service_role nologin bypassrls;
+  create role service_role nologin;
 exception when duplicate_object then null;
 end
 $$;
