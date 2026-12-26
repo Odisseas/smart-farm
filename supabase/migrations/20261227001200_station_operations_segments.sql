@@ -10,6 +10,7 @@ create table public.station_operations (
   station_id uuid not null,
   schedule_id uuid,
   schedule_version_id uuid,
+  resumed_from_operation_id uuid,
   source text not null,
   status text not null,
   requested_by_user_id uuid references auth.users(id) on delete restrict,
@@ -38,6 +39,9 @@ create table public.station_operations (
     foreign key (schedule_version_id, farm_id, schedule_id)
     references public.irrigation_schedule_versions(id, farm_id, schedule_id)
     on delete restrict,
+  constraint station_operations_resume_same_station
+    foreign key (resumed_from_operation_id, farm_id, station_id)
+    references public.station_operations(id, farm_id, station_id) on delete restrict,
   constraint station_operations_controller_same_station
     foreign key (controller_device_id, farm_id, station_id)
     references public.devices(id, farm_id, station_id) on delete restrict,
@@ -46,6 +50,17 @@ create table public.station_operations (
       (schedule_id is null and schedule_version_id is null)
       or (schedule_id is not null and schedule_version_id is not null)
     ),
+  constraint station_operations_scheduled_source_has_schedule
+    check (source <> 'scheduled' or schedule_id is not null),
+  constraint station_operations_resume_source_has_parent
+    check (
+      (source in ('manual_resume', 'automatic_power_recovery')
+        and resumed_from_operation_id is not null)
+      or (source not in ('manual_resume', 'automatic_power_recovery')
+        and resumed_from_operation_id is null)
+    ),
+  constraint station_operations_human_request_has_actor
+    check (source not in ('manual', 'manual_resume') or requested_by_user_id is not null),
   constraint station_operations_source_valid
     check (source in (
       'manual', 'scheduled', 'manual_resume',
@@ -75,6 +90,16 @@ create table public.station_operations (
     ),
   constraint station_operations_end_reason_length
     check (end_reason is null or pg_catalog.length(end_reason) <= 500),
+  constraint station_operations_confirmed_start_has_evidence
+    check (
+      status not in ('running', 'stop_pending', 'completed', 'interrupted')
+      or started_at is not null
+    ),
+  constraint station_operations_completed_or_interrupted_has_stop
+    check (
+      status not in ('completed', 'interrupted')
+      or ended_at is not null
+    ),
   constraint station_operations_idempotency_unique
     unique (farm_id, station_id, idempotency_key)
 );
@@ -88,6 +113,10 @@ create unique index station_operations_one_active_per_station_uidx
 create index station_operations_schedule_idx
   on public.station_operations (farm_id, schedule_id, created_at desc)
   where schedule_id is not null;
+
+create unique index station_operations_one_continuation_per_operation_uidx
+  on public.station_operations (resumed_from_operation_id)
+  where resumed_from_operation_id is not null;
 
 create index station_operations_station_history_idx
   on public.station_operations (farm_id, station_id, created_at desc);
@@ -327,7 +356,7 @@ create table public.field_irrigation_segments (
     references public.routing_acknowledgements(id, farm_id) on delete restrict,
   constraint field_irrigation_segments_start_source_valid
     check (start_source in (
-      'manual', 'scheduled', 'resume',
+      'manual', 'scheduled', 'resume', 'field_switch',
       'automatic_power_recovery', 'local_controller'
     )),
   constraint field_irrigation_segments_end_source_valid
@@ -350,8 +379,103 @@ create table public.field_irrigation_segments (
     check (
       (ended_at is null and end_source is null and ended_by_user_id is null)
       or (ended_at is not null and end_source is not null)
-    )
+    ),
+  constraint field_irrigation_segments_human_start_has_actor
+    check (start_source not in ('manual', 'resume', 'field_switch') or started_by_user_id is not null),
+  constraint field_irrigation_segments_human_end_has_actor
+    check (end_source <> 'user' or ended_by_user_id is not null)
 );
+
+create function public.validate_field_irrigation_segment_routing_context()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_ack_type text;
+  v_ack_operation_id uuid;
+  v_ack_schedule_id uuid;
+  v_ack_schedule_version_id uuid;
+  v_ack_station_id uuid;
+  v_ack_target_field_id uuid;
+  v_operation_schedule_id uuid;
+  v_operation_schedule_version_id uuid;
+  v_operation_resume_parent_id uuid;
+begin
+  select a.acknowledgement_type, a.operation_id, a.schedule_id,
+         a.schedule_version_id, a.station_id, a.target_field_id
+    into v_ack_type, v_ack_operation_id, v_ack_schedule_id,
+         v_ack_schedule_version_id, v_ack_station_id, v_ack_target_field_id
+  from public.routing_acknowledgements a
+  where a.id = new.routing_acknowledgement_id
+    and a.farm_id = new.farm_id;
+
+  if not found
+     or v_ack_station_id <> new.station_id
+     or v_ack_target_field_id <> new.field_id then
+    raise exception using
+      errcode = '23514',
+      message = 'field_segment_routing_acknowledgement_context_mismatch';
+  end if;
+
+  select o.schedule_id, o.schedule_version_id, o.resumed_from_operation_id
+    into v_operation_schedule_id, v_operation_schedule_version_id,
+         v_operation_resume_parent_id
+  from public.station_operations o
+  where o.id = new.operation_id
+    and o.farm_id = new.farm_id
+    and o.station_id = new.station_id;
+
+  if not found then
+    raise exception using
+      errcode = '23503',
+      message = 'field_segment_operation_not_found';
+  end if;
+
+  if v_ack_type = 'scheduled_start' then
+    if v_operation_schedule_id is distinct from v_ack_schedule_id
+       or v_operation_schedule_version_id is distinct from v_ack_schedule_version_id
+       or new.start_source not in ('scheduled', 'resume', 'local_controller') then
+      raise exception using
+        errcode = '23514',
+        message = 'field_segment_scheduled_routing_context_mismatch';
+    end if;
+  elsif v_ack_type = 'manual_start' then
+    if (
+      v_ack_operation_id is distinct from new.operation_id
+      and not (
+        new.start_source = 'automatic_power_recovery'
+        and v_ack_operation_id = v_operation_resume_parent_id
+      )
+    ) or new.start_source not in ('manual', 'resume', 'automatic_power_recovery') then
+      raise exception using
+        errcode = '23514',
+        message = 'field_segment_manual_routing_context_mismatch';
+    end if;
+  elsif v_ack_type = 'field_switch' then
+    if v_ack_operation_id is distinct from new.operation_id
+       or new.start_source <> 'field_switch' then
+      raise exception using
+        errcode = '23514',
+        message = 'field_segment_switch_routing_context_mismatch';
+    end if;
+  else
+    raise exception using
+      errcode = '23514',
+      message = 'field_segment_routing_acknowledgement_type_invalid';
+  end if;
+
+  return new;
+end;
+$;
+
+revoke all on function public.validate_field_irrigation_segment_routing_context()
+  from public, anon, authenticated, service_role;
+
+create trigger field_irrigation_segments_validate_routing
+before insert on public.field_irrigation_segments
+for each row execute function public.validate_field_irrigation_segment_routing_context();
 
 create unique index field_irrigation_segments_one_open_per_station_uidx
   on public.field_irrigation_segments (farm_id, station_id)
@@ -429,7 +553,7 @@ revoke all on public.station_operations,
   from public, anon, authenticated, service_role;
 
 grant select (
-  id, farm_id, station_id, schedule_id, schedule_version_id, source, status,
+  id, farm_id, station_id, schedule_id, schedule_version_id, resumed_from_operation_id, source, status,
   requested_by_user_id, controller_device_id, auto_restart_after_power_loss,
   requested_duration_seconds, remaining_duration_seconds, stop_deadline_at,
   started_at, start_received_at, ended_at, end_received_at, end_reason,
