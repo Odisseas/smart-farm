@@ -34,7 +34,7 @@ Keep these concepts distinct in the data model:
 - **Station state:** the latest known operational state of the station and its active field.
 - **Device command:** a requested action sent to a controller, with delivery and acknowledgement state. A command being queued is not proof that it was executed.
 - **Device-local plan:** the bounded set of schedules and stop conditions already delivered to the controller so it can operate safely without cloud connectivity.
-- **Alert:** a recorded occurrence that can be seen by authorized farm members and acknowledged/resolved independently of the irrigation event.
+- **Alert:** a shared farm-scoped occurrence visible to authorized farm members. Its incident lifecycle (open/resolved) is separate from each member's individual acknowledgement.
 
 Every farm-owned record must be scoped to a farm. Every user-initiated action must record the authenticated member who requested it. Device-originated actions must identify the authenticated device.
 
@@ -146,7 +146,7 @@ When a reliable station/controller signal confirms power loss during irrigation:
 2. Record the active event as interrupted with reason `power_loss`.
 3. Preserve remaining duration using the best trusted timing source available. Record uncertainty if the controller lost power before it could persist the exact value.
 4. Set the schedule to paused, unless the remaining duration is exhausted or an explicit cancellation/failure rule applies.
-5. Create a farm-scoped alert visible to all authorized members. The alert should identify the station, field, time and interruption reason without exposing data to other farms.
+5. Create a farm-scoped alert visible to all authorized members. The alert should identify the station, field, time and interruption reason without exposing data to other farms. Each member acknowledges it independently; one member's acknowledgement must not change another member's acknowledgement state. Resolving the underlying incident is separate.
 6. When power returns, do not automatically assume the station is safe or ready. Confirm stable power, controller health, current configuration, station availability and fresh telemetry before any restart.
 
 If power status becomes unknown or stale rather than explicitly false, raise a telemetry/device-status alert and prevent a new cloud-initiated start until the safety policy can establish a safe state. A locally running controller may continue only within its pre-authorized local safety limits.
@@ -209,6 +209,7 @@ When connectivity returns:
 - The UI can explain conflicts, but the database/authoritative scheduler must enforce them transactionally.
 - Concurrent requests from different farm members must serialize safely. A second start cannot claim an already active station.
 - All actions must be attributed to the requesting member and broadcast to authorized members.
+- Alert acknowledgement is per member. The shared alert remains visible as unacknowledged to other members until each acknowledges it; incident resolution is tracked separately.
 - Role permissions must distinguish viewing live status from starting, stopping, editing schedules, changing safety settings and managing membership.
 
 ### 6.10 Cancellation
@@ -286,7 +287,7 @@ The eventual implementation will need:
 - Independent mains-presence and UPS/battery monitoring, separate from relay state.
 - Local maximum-runtime, stop-deadline and hardware interlocks.
 - Explicit telemetry freshness/quality and unknown states.
-- Farm-scoped alerts and realtime updates for authorized members.
+- Farm-scoped alerts and realtime updates for authorized members; per-member acknowledgement state is independent.
 - Role/permission checks at the server boundary, not just in the mobile UI.
 - Audit history for both cloud-initiated and controller-initiated transitions.
 
