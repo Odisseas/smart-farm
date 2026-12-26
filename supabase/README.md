@@ -44,6 +44,11 @@ The initial target is the dedicated Supabase development/testing project:
    - Explicit Manager-to-Operator inheritance; Owner remains distinct
    - Authenticated-only helper for consistent RLS/RPC authorization
 
+6. `20261226000600_permission_policy_alignment.sql`
+   - Align identity-table SELECT policies with canonical permission keys
+   - Align membership and invitation RPC authorization with the helper
+   - Preserve explicit Owner-only guards for ownership-sensitive targets
+
 ## Important deployment rule
 
 Do not apply these migrations to the hosted testing project until the SQL has been reviewed and the tests have been run against a clean Supabase-compatible database. Do not apply them to production.
@@ -55,6 +60,7 @@ The pgTAP suite now covers:
 - `003_invitation_lifecycle.test.sql`: verified-email binding, token validation, multi-role acceptance, decline, quiet expiry, replacement, revocation and inviter outbox events.
 - `004_concurrency.test.sql`: two-session races for last-Owner protection and same-email invitation replacement.
 - `005_farm_permission_helper.test.sql`: complete permission-key matrix for Owner, Manager, Operator, Viewer and additive role combinations, plus revocation, membership termination, unknown keys and function grants.
+- `006_permission_policy_alignment.test.sql`: verifies identity-table RLS policies and authenticated membership/invitation RPCs use the canonical permission contract while retaining Owner-only protections.
 
 The CI workflow runs these against a clean Supabase Postgres image with minimal Auth/Storage compatibility fixtures. This exercises PostgreSQL migrations, RLS and RPC behavior; it is not a full Auth/Storage service integration test.
 
