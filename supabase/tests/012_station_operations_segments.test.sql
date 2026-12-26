@@ -121,6 +121,7 @@ insert into public.fields (id, farm_id, name) values
 insert into public.pump_stations (id, farm_id, name) values
   ('75000000-0000-0000-0000-000000000001', '35000000-0000-0000-0000-000000000001', 'Station One'),
   ('75000000-0000-0000-0000-000000000002', '35000000-0000-0000-0000-000000000001', 'Station Two'),
+  ('75000000-0000-0000-0000-000000000004', '35000000-0000-0000-0000-000000000001', 'Station Three'),
   ('75000000-0000-0000-0000-000000000003', '35000000-0000-0000-0000-000000000002', 'Other Station');
 
 -- One scheduled session on Station Two, with its exact immutable routing acknowledgement.
@@ -360,7 +361,7 @@ select throws_ok(
       remaining_duration_seconds, stop_deadline_at, idempotency_key
     ) values (
       '35000000-0000-0000-0000-000000000001',
-      '75000000-0000-0000-0000-000000000003',
+      '75000000-0000-0000-0000-000000000004',
       'manual', 'running', '15000000-0000-0000-0000-000000000002',
       false, 600, 600, '2030-02-01 10:00:00+00',
       'b6000000-0000-0000-0000-000000000005'
