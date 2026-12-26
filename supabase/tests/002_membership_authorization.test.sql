@@ -1,6 +1,6 @@
 begin;
 
-select plan(16);
+select plan(21);
 
 -- Synthetic identities: three members in one farm and one isolated member.
 insert into auth.users (id, email, email_confirmed_at) values
@@ -31,6 +31,11 @@ insert into public.farm_member_roles (farm_member_id, role, assigned_by) values
   ('40000000-0000-0000-0000-000000000003', 'manager', '10000000-0000-0000-0000-000000000001'),
   ('40000000-0000-0000-0000-000000000004', 'owner', '20000000-0000-0000-0000-000000000001');
 
+insert into storage.objects (bucket_id, name) values
+  ('farm-avatars', '10000000-0000-0000-0000-000000000001/avatar.png'),
+  ('farm-avatars', '10000000-0000-0000-0000-000000000002/avatar.png'),
+  ('farm-avatars', '20000000-0000-0000-0000-000000000001/avatar.png');
+
 set local role authenticated;
 
 -- Operator: sees same-farm profiles and farm data, but not the member roster.
@@ -48,6 +53,31 @@ select is((select count(*)::integer from public.farm_members), 0,
   'Operator cannot read membership roster');
 select is((select count(*)::integer from public.farm_member_roles), 0,
   'Operator cannot read role assignment history');
+
+select is((select count(*)::integer from storage.objects where bucket_id = 'farm-avatars'), 2,
+  'Operator can read own and same-farm avatars but not another farm');
+select throws_ok(
+  'insert into storage.objects (bucket_id, name) values (''farm-avatars'', ''10000000-0000-0000-0000-000000000001/forged.png'')',
+  '42501', null,
+  'Operator cannot upload an avatar under another member path'
+);
+select lives_ok(
+  'insert into storage.objects (bucket_id, name) values (''farm-avatars'', ''10000000-0000-0000-0000-000000000002/new-avatar.png'')',
+  'Operator can upload their own avatar'
+);
+select is((
+  with deleted as (
+    delete from storage.objects
+    where bucket_id = 'farm-avatars'
+      and name = '10000000-0000-0000-0000-000000000001/avatar.png'
+    returning id
+  )
+  select count(*)::integer from deleted
+), 0, 'Operator cannot delete another member avatar');
+select lives_ok(
+  'delete from storage.objects where bucket_id = ''farm-avatars'' and name = ''10000000-0000-0000-0000-000000000002/new-avatar.png''',
+  'Operator can delete their own avatar'
+);
 
 -- Manager inherits Operator permissions; Owner does not implicitly inherit them.
 select pg_catalog.set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000003', true);
