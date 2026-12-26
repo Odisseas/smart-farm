@@ -2,7 +2,6 @@
 -- and other active members of the same farm.
 begin;
 
-alter table storage.objects enable row level security;
 
 create policy farm_avatars_select_same_farm
 on storage.objects
