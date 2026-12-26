@@ -437,14 +437,14 @@ select throws_ok(
 
 -- A replacement physical connection is a new active generation; the retired row remains historical.
 select lives_ok(
-  $insert into junction_test_ids values (
+  $$insert into junction_test_ids values (
     'south_replacement', public.create_station_field_junction(
       '33000000-0000-0000-0000-000000000001',
       '63000000-0000-0000-0000-000000000001',
       '53000000-0000-0000-0000-000000000002',
       'Replacement physical junction'
     )
-  )$,
+  )$$,
   'a retired physical junction can be replaced by a new catalogue generation'
 );
 select is((
