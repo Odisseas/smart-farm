@@ -1,6 +1,6 @@
 # Smart Farm — proposed database schema (v1)
 
-**Status:** Design draft — three core modelling decisions confirmed; remaining items require review before SQL migrations  
+**Status:** Design draft — four core modelling decisions confirmed; irrigation workflow audit and remaining items require review before SQL migrations  
 **Target branch:** `development`  
 **Deployment model:** One shared production Supabase project initially, plus a separate development project. The schema must not prevent a farm from being moved to a dedicated database/project later.
 
@@ -88,7 +88,7 @@ Membership and authorization boundary between users and farms.
 
 Constraints: primary key or unique constraint on `(farm_id, user_id)`; role CHECK constraint. Initially enforce at most one owner per farm with a partial unique index. Farm creation and initial owner membership must happen atomically through a reviewed database function or trusted server operation.
 
-The schema can represent multiple memberships, but v1 UI can expose only the primary owner workflow. Do not implement invitations or role-management screens yet.
+Multiple membership is a core v1 requirement, not merely a future capability: owners, managers, agronomists and field workers must be able to access the same farm's live operational information. The initial UI may keep farm administration simple, but it must support more than one authenticated member per farm. Define role-based permissions before enabling sensitive actions; read visibility and real-time updates must be available to every authorized member. Invitation and membership-management UX can be phased, but the data model and access policies must support it from day one.
 
 ### 4.4 `user_preferences`
 
@@ -214,7 +214,7 @@ Personal notification preferences belong to `user_preferences`; farm/device safe
 
 ### 7.1 `irrigation_schedules`
 
-A planned irrigation operation belongs to one farm, one field and one station.
+A planned irrigation operation belongs to one farm, one field and one station. **Preservation requirement:** retain the existing app's irrigation capabilities and user-visible behaviour during the database reconstruction. Before changing the schema or implementation, audit the current scheduling, pause/resume, recurrence, auto-restart, cooldown, stop-at, conflict handling, manual start/stop and history flows. Map each existing behaviour to the new model; do not remove or simplify a feature merely because its current implementation is awkward. Any proposed behaviour change must be explicit and agreed.
 
 Suggested columns:
 - `id`, `farm_id`, `field_id`, `station_id`.
@@ -335,21 +335,22 @@ This is a conceptual mapping, not a data migration script. Existing synthetic re
 
 These questions affect schema shape and should be settled explicitly:
 
-1. **Farm/account cardinality:** The proposed model permits one user to own multiple farms and multiple users to belong to one farm. Is that acceptable for v1, even if the UI initially creates one farm per new account?
+1. **Farm/account cardinality — CONFIRMED:** support multiple users per farm and allow one user to belong to multiple farms from day one. Farm membership scopes access; role-based permissions distinguish viewing live farm activity from performing sensitive operations. The initial UI can remain simple, but a farm must never be locked to a single user.
 2. **Field crop history — CONFIRMED:** `fields.crop_type` stores the current crop only in v1; add crop seasons when the workflow is defined.
 3. **Station assignment — CONFIRMED:** one station can serve multiple fields; each field has one usual/assigned station (optional), and the station's currently irrigated field is tracked separately. Temporary assignment history is not included in v1 unless the workflow requires it.
 4. **Telemetry shape — CONFIRMED:** normalized sensor/value model, one row per measurement. This is a larger app/API change than preserving the legacy wide readings table.
-5. **Irrigation scheduling:** Which legacy behaviours are genuinely required in v1: recurring schedules, pause/resume, templates, auto-restart, cooldown, stop-at? Avoid carrying forward undocumented state just because it exists.
+5. **Irrigation scheduling — AUDIT REQUIRED:** preserve the existing irrigation logic and capabilities. Inspect the current app, database functions and cron jobs to establish the actual behaviour for recurring schedules, pause/resume, templates, auto-restart, cooldown, stop-at, conflict handling, manual start/stop and history. Reconcile documentation and code before deciding whether anything is obsolete. Do not silently drop existing behaviour.
 6. **Hardware control:** Keep device identity and future command lifecycle in the design, but do not enable real control until device authentication, acknowledgements and local fail-safe behaviour are designed.
 
 ## 14. Implementation sequence after approval
 
-1. Resolve the decisions in section 13.
-2. Produce an ER diagram and final table/constraint definitions.
-3. Write ordered migrations for a clean development Supabase project.
-4. Add RLS and tenant-isolation tests before app integration.
-5. Add synthetic seed data for at least two farms and users.
-6. Reconcile app API/context/screens and simulator payloads with the approved schema.
-7. Add retention/maintenance jobs only after their policies and Supabase constraints are verified.
+1. Audit the existing irrigation workflow end-to-end, including app code, RPCs, cron jobs and state transitions; document the behaviours that must be preserved.
+2. Resolve the remaining decisions in section 13 and map every retained irrigation behaviour to the target model.
+3. Produce an ER diagram and final table/constraint definitions.
+4. Write ordered migrations for a clean development Supabase project.
+5. Add RLS and tenant-isolation tests, including multiple members with different roles, before app integration.
+6. Add synthetic seed data for at least two farms and multiple users per farm.
+7. Reconcile app API/context/screens and simulator payloads with the approved schema without regressing irrigation behaviour.
+8. Add retention/maintenance jobs only after their policies and Supabase constraints are verified.
 
 **No live database has been modified.**
