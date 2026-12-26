@@ -2,17 +2,6 @@
 -- and other active members of the same farm.
 begin;
 
-insert into storage.buckets (id, name, public, allowed_mime_types)
-values (
-  'farm-avatars',
-  'Farm avatars',
-  false,
-  array['image/jpeg', 'image/png', 'image/webp']::text[]
-)
-on conflict (id) do update
-set public = false,
-    allowed_mime_types = excluded.allowed_mime_types;
-
 alter table storage.objects enable row level security;
 
 create policy farm_avatars_select_same_farm
