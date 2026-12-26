@@ -1,6 +1,6 @@
 begin;
 
-select plan(21);
+select plan(20);
 
 -- The helper is deliberately callable by authenticated clients for RLS
 -- policies, but it derives identity from auth.uid() and accepts no user ID.
