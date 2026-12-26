@@ -114,7 +114,7 @@ erDiagram
 
 | Entity | Responsibility | Important relationship / rule |
 |---|---|---|
-| `irrigation_schedules` | Planned operation | Farm, field and station must agree; lifecycle is independent from event state |
+| `irrigation_schedules` | Planned operation | Farm, field and station must agree; lifecycle is independent from event state; stores the per-session power-loss auto-restart choice |
 | `irrigation_events` | One actual irrigation attempt/run | A schedule may have multiple events because pause/resume creates a new run; manual runs may have no schedule |
 | `device_commands` | Durable request to start/stop or perform another approved action | Idempotency key, version, expiry, actor, delivery/ack/completion/failure timestamps |
 | `device_plans` | Versioned plan delivered to a controller for offline use | Device-specific, versioned and time-bounded |
@@ -193,7 +193,7 @@ These are the decisions that affect the final table structure:
 
 1. **Station/device cardinality — working direction agreed:** one primary Pi controller per station, with optional additional subordinate devices/modules for inexpensive future flexibility. No multi-controller irrigation coordination in v1.
 2. **Sensor attachment — working direction agreed:** sensors belong to a device. A sensor can be connected directly to the Pi or to an ESP32/other module that reports to the Pi. No standalone station-level sensor entity is needed.
-3. **Auto-restart policy:** should the setting live on the station, schedule, or both with explicit precedence? My recommendation is a station default with an optional per-schedule override.
+3. **Auto-restart policy — CONFIRMED:** the user chooses separately when manually starting irrigation or creating a schedule whether that particular session may automatically restart after a power-loss interruption. No station-level default or inheritance. Manual pause is distinct and never triggers automatic restart.
 4. **Alert acknowledgement:** should one member's acknowledgement acknowledge the alert for the entire farm, or should each member have an individual acknowledgement?
 5. **Schedule templates and recurrence:** are these important for v1, or can we first preserve one-time schedules and add templates/recurrence after their existing workflow is verified?
 6. **Field/station assignment history:** do we need to know which station was assigned to a field historically, or is only the current usual assignment sufficient for v1?
