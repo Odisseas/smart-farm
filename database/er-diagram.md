@@ -73,6 +73,11 @@ erDiagram
     FARMS ||--o{ ALERTS : owns
     ALERTS ||--o{ ALERT_ACKNOWLEDGEMENTS : "has per-member acknowledgements"
     AUTH_USERS ||--o{ ALERT_ACKNOWLEDGEMENTS : acknowledges
+    FARMS ||--o{ NOTIFICATIONS : scopes
+    AUTH_USERS ||--o{ NOTIFICATIONS : receives
+    ALERTS o|--o{ NOTIFICATIONS : "may trigger"
+    NOTIFICATIONS ||--o{ NOTIFICATION_DELIVERIES : "has channel attempts"
+    AUTH_USERS ||--o| USER_NOTIFICATION_PREFERENCES : configures
     PUMP_STATIONS o|--o{ ALERTS : concerns
     DEVICES o|--o{ ALERTS : concerns
     FIELDS o|--o{ ALERTS : concerns
@@ -97,7 +102,7 @@ erDiagram
 | `profiles` | App-facing user profile | One-to-one with `auth.users`; identity remains with Supabase Auth |
 | `farms` | Tenant / agricultural operation | Created by a user, but creator is not automatically the authorization mechanism |
 | `farm_members` | User membership and role within a farm | Unique `(farm_id, user_id)`; many-to-many users ↔ farms |
-| `user_preferences` | Personal UI and notification preferences | One row per user; never use for farm-wide safety configuration |
+| `user_preferences` | Personal UI/display preferences | One row per user; notification controls live separately in `user_notification_preferences` |\n| `user_notification_preferences` | Personal notification opt-in/out and quiet-mode settings | One row per user; never controls another member's eligibility or farm-wide alert visibility |
 
 ### Farm structure and equipment
 
