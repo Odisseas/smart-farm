@@ -123,6 +123,17 @@ select ok((select received_at >= reported_at
   'server receipt time is recorded separately from sensor-reported time');
 
 select throws_ok(
+  $update public.station_power_state
+    set mains_status = 'unavailable',
+        source_sensor_id = null,
+        reported_at = null,
+        mains_stable_since = null
+    where station_id = '77000000-0000-0000-0000-000000000001'$,
+  '23514', null,
+  'unavailable mains state cannot be asserted without sensor evidence'
+);
+
+select throws_ok(
   $$update public.station_power_state
     set mains_status = 'available',
         source_sensor_id = '97000000-0000-0000-0000-000000000002',
