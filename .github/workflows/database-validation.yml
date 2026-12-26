@@ -48,5 +48,9 @@ jobs:
             psql -v ON_ERROR_STOP=1 -f "$migration"
           done
 
-      - name: Run structural and privilege tests
-        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/001_identity_tenancy.test.sql
+      - name: Run structural and functional tests
+        run: |
+          for test_file in supabase/tests/*.test.sql; do
+            echo "Running $test_file"
+            psql -v ON_ERROR_STOP=1 -f "$test_file"
+          done
