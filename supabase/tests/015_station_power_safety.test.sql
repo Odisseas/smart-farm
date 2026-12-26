@@ -215,6 +215,17 @@ select is((select previous_settings->>'maximum_runtime_seconds'
   where idempotency_key = 'a7000000-0000-0000-0000-000000000003'),
   '3600', 'safety history retains the previous profile snapshot');
 
+select is((public.set_station_safety_settings(
+    '77000000-0000-0000-0000-000000000001',
+    5400, 180, 60, 120, 'Confirm safety profile unchanged',
+    'a7000000-0000-0000-0000-000000000004'
+  )->>'status'),
+  'no_change', 'unchanged safety values are reported accurately');
+
+select is((select count(*)::integer from public.station_safety_settings_history
+  where station_id = '77000000-0000-0000-0000-000000000001'),
+  3, 'no-change submissions are also retained for idempotent audit');
+
 select throws_ok(
   $$update public.station_safety_settings_history
     set reason = 'rewritten' where idempotency_key = 'a7000000-0000-0000-0000-000000000001'$$,
@@ -224,7 +235,7 @@ select throws_ok(
 
 select is((select count(*)::integer from public.station_power_state
   where farm_id = '37000000-0000-0000-0000-000000000001'),
-  2, 'farm members can read only their own station power states');
+  2, 'station power projection remains one row per station');
 
 select * from finish();
 rollback;
