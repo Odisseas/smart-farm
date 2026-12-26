@@ -439,7 +439,7 @@ create table public.device_plans (
   constraint device_plans_version_positive
     check (version > 0),
   constraint device_plans_status_valid
-    check (status in ('building', 'published', 'abandoned')),
+    check (status in ('building', 'published')),
   constraint device_plans_validity
     check (expires_at > valid_from),
   constraint device_plans_creator_valid
@@ -729,9 +729,14 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if tg_op = 'DELETE'
-     or old.status <> 'building'
-     or new.status not in ('published', 'abandoned')
+  if tg_op = 'DELETE' then
+    raise exception using
+      errcode = '23514',
+      message = 'device_plan_is_immutable_after_publication';
+  end if;
+
+  if old.status <> 'building'
+     or new.status <> 'published'
      or new.id is distinct from old.id
      or new.farm_id is distinct from old.farm_id
      or new.station_id is distinct from old.station_id
@@ -758,6 +763,39 @@ revoke all on function public.guard_device_plan_publish_only()
 create trigger device_plans_publish_only
 before update or delete on public.device_plans
 for each row execute function public.guard_device_plan_publish_only();
+
+create function public.assert_device_plan_published_at_commit()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_status text;
+begin
+  select p.status into v_status
+  from public.device_plans p
+  where p.id = new.id
+    and p.farm_id = new.farm_id
+    and p.station_id = new.station_id;
+
+  if not found or v_status <> 'published' then
+    raise exception using
+      errcode = '23514',
+      message = 'device_plan_must_be_published_before_commit';
+  end if;
+
+  return null;
+end;
+$$;
+
+revoke all on function public.assert_device_plan_published_at_commit()
+  from public, anon, authenticated, service_role;
+
+create constraint trigger device_plans_publish_before_commit
+after insert on public.device_plans
+deferrable initially deferred
+for each row execute function public.assert_device_plan_published_at_commit();
 
 create function public.guard_immutable_device_plan_item()
 returns trigger
