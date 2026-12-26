@@ -27,6 +27,7 @@ erDiagram
     AUTH_USERS ||--|| PROFILES : "has profile"
     AUTH_USERS ||--o{ FARM_MEMBERS : "joins"
     FARMS ||--o{ FARM_MEMBERS : "has members"
+    FARM_MEMBERS ||--|{ FARM_MEMBER_ROLES : "holds role assignments"
     AUTH_USERS ||--o{ FARMS : "creates"
     AUTH_USERS ||--o| USER_PREFERENCES : "has preferences"
 
@@ -101,8 +102,11 @@ erDiagram
 |---|---|---|
 | `profiles` | App-facing user profile | One-to-one with `auth.users`; identity remains with Supabase Auth |
 | `farms` | Tenant / agricultural operation | Created by a user, but creator is not automatically the authorization mechanism |
-| `farm_members` | User membership and role within a farm | Unique `(farm_id, user_id)`; many-to-many users ↔ farms |
+| `farm_members` | Membership lifecycle within a farm | User/farm relationship; membership history and effective dates are retained |
+| `farm_member_roles` | Additive role assignments within one membership | One or more roles per membership; retain effective dates and assignment actor; supports Owner + Manager |
 | `user_preferences` | Personal UI/display preferences | One row per user; notification controls live separately in `user_notification_preferences` |\n| `user_notification_preferences` | Personal notification opt-in/out and quiet-mode settings | One row per user; never controls another member's eligibility or farm-wide alert visibility |
+
+Role assignments are separate from membership identity. The conceptual `farm_member_roles` relation supports multiple simultaneous responsibilities (for example Owner + Manager) and preserves role-change history. Exact keys, rejoining/membership-episode representation and temporal constraints remain for schema review.
 
 ### Farm structure and equipment
 
