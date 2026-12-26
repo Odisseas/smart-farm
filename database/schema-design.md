@@ -82,11 +82,11 @@ Membership and authorization boundary between users and farms.
 |---|---|---:|---|
 | `farm_id` | uuid FK | no | Farm |
 | `user_id` | uuid FK | no | Auth user |
-| `role` | text | no | Initially `owner`; reserve `admin`, `operator`, `viewer` for later |
+| role assignments | relation | one or more | A member may hold multiple roles (for example Owner + Manager); role changes retain effective dates and actor attribution |
 | `created_at` | timestamptz | no | Membership creation |
 | `created_by` | uuid FK | yes | Inviting/creating user, if applicable |
 
-Constraints: primary key or unique constraint on `(farm_id, user_id)`; role CHECK constraint. Initially enforce at most one owner per farm with a partial unique index. Farm creation and initial owner membership must happen atomically through a reviewed database function or trusted server operation.
+Membership identity and role assignment must be modelled separately or through an equivalent structure that supports additive roles and preserves membership/role history. Do not store one mutually exclusive `role` value on the membership if it prevents Owner + Manager. Enforce at least one active Owner per farm; the exact relational constraints and safe atomic ownership-transfer operation remain to be designed. Farm creation and initial Owner assignment must happen atomically through a reviewed database function or trusted server operation.
 
 Multiple membership is a core v1 requirement, not merely a future capability: owners, managers, agronomists and field workers must be able to access the same farm's live operational information. The initial UI may keep farm administration simple, but it must support more than one authenticated member per farm. Define role-based permissions before enabling sensitive actions; read visibility and real-time updates must be available to every authorized member. Invitation and membership-management UX can be phased, but the data model and access policies must support it from day one.
 
@@ -541,3 +541,6 @@ Role eligibility is additive: Operators receive operational notifications by def
 Suppressing a notification does not resolve or hide the underlying alert from members authorized to view it. An alert remains available in the farm's alert history/active-alert view even when a particular member receives no notification. A suppressed notification must not be recorded as delivered, read or acknowledged. Keep notification eligibility, preference-based suppression, channel delivery, notification reading, alert acknowledgement and incident resolution as distinct states.
 
 Do not generate notifications for every raw sensor measurement. Generate them from validated alert/rule occurrences, with persistence thresholds, deduplication and rate limiting to avoid floods. Preserve recipient identity and delivery history when membership later ends; ending membership revokes farm access but does not rewrite historical notification/audit attribution.
+
+
+**Role model correction:** an earlier draft of this section described a single `role` column and listed a preliminary set of role values. That is superseded by the confirmed additive role model in section 12.7 and [ADR-0002](../docs/decisions/0002-multi-farm-membership-and-roles.md). Do not implement the earlier single-role proposal.
