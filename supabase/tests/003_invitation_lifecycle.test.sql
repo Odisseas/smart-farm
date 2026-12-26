@@ -1,6 +1,6 @@
 begin;
 
-select plan(27);
+select plan(29);
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('90000000-0000-0000-0000-000000000001', 'invite-owner@example.test', pg_catalog.now()),
@@ -167,6 +167,25 @@ select ok(exists (
     and event_type = 'declined'
     and recipient_user_id = '90000000-0000-0000-0000-000000000001'
 ), 'Decline creates an outbox event for the inviter');
+
+-- The database rejects terminal metadata while an invitation is still pending.
+select throws_ok(
+  pg_catalog.format(
+    'update public.farm_invitations set expired_at = pg_catalog.now() where id = %L::uuid',
+    :'expired_invitation_id'
+  ),
+  '23514', null,
+  'Pending invitation cannot carry an expiry timestamp'
+);
+select throws_ok(
+  pg_catalog.format(
+    'update public.farm_invitations set accepted_by = %L::uuid where id = %L::uuid',
+    '90000000-0000-0000-0000-000000000003',
+    :'expired_invitation_id'
+  ),
+  '23514', null,
+  'Pending invitation cannot carry terminal actor attribution'
+);
 
 -- Expiry is a quiet terminal transition: no notification is generated.
 set local role service_role;
