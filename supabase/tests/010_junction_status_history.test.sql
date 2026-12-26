@@ -8,8 +8,8 @@ select has_table('public', 'station_field_junctions',
 select has_table('public', 'junction_status_history',
   'junction status history exists');
 select has_index('public', 'station_field_junctions',
-  'station_field_junctions_station_field_uidx',
-  'one retained catalogue record exists per farm/station/field pair');
+  'station_field_junctions_one_active_per_station_field_uidx',
+  'only one active catalogue generation exists per farm/station/field pair');
 select has_index('public', 'station_field_junctions',
   'station_field_junctions_one_active_on_per_station_uidx',
   'only one active junction per station can be reported ON');
@@ -435,6 +435,39 @@ select throws_ok(
   'retired junction status is immutable even to a privileged database writer'
 );
 
+-- A replacement physical connection is a new active generation; the retired row remains historical.
+select lives_ok(
+  $insert into junction_test_ids values (
+    'south_replacement', public.create_station_field_junction(
+      '33000000-0000-0000-0000-000000000001',
+      '63000000-0000-0000-0000-000000000001',
+      '53000000-0000-0000-0000-000000000002',
+      'Replacement physical junction'
+    )
+  )$,
+  'a retired physical junction can be replaced by a new catalogue generation'
+);
+select is((
+  select count(*)::integer
+  from public.station_field_junctions
+  where farm_id = '33000000-0000-0000-0000-000000000001'
+    and station_id = '63000000-0000-0000-0000-000000000001'
+    and field_id = '53000000-0000-0000-0000-000000000002'
+    and retired_at is null
+), 1, 'only one active generation remains for the replaced physical pair');
+select is((
+  select j.reported_status
+  from public.station_field_junctions j
+  join junction_test_ids i on i.junction_id = j.id
+  where i.label = 'south_replacement'
+), 'unknown', 'replacement junction starts with an unknown reported indicator');
+select is((
+  select count(*)::integer
+  from public.junction_status_history h
+  join junction_test_ids i on i.junction_id = h.junction_id
+  where i.label = 'south_replacement'
+), 1, 'replacement generation receives its own initial history row');
+
 -- Once the old ON junction is retired, another active junction may be ON.
 select lives_ok(
   $$select public.set_station_field_junction_status(
@@ -447,16 +480,16 @@ select lives_ok(
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub',
   '13000000-0000-0000-0000-000000000003', true);
-select is((select count(*)::integer from public.station_field_junctions), 3,
+select is((select count(*)::integer from public.station_field_junctions), 4,
   'Operator sees only junctions in the active farm');
-select is((select count(*)::integer from public.junction_status_history), 8,
+select is((select count(*)::integer from public.junction_status_history), 10,
   'Operator sees junction history in the active farm only');
 
 select pg_catalog.set_config('request.jwt.claim.sub',
   '13000000-0000-0000-0000-000000000004', true);
-select is((select count(*)::integer from public.station_field_junctions), 3,
+select is((select count(*)::integer from public.station_field_junctions), 4,
   'Viewer can read junction catalogue');
-select is((select count(*)::integer from public.junction_status_history), 8,
+select is((select count(*)::integer from public.junction_status_history), 10,
   'Viewer can read junction history');
 
 select pg_catalog.set_config('request.jwt.claim.sub',
