@@ -191,15 +191,31 @@ select lives_ok(
   'Manager can create a second field junction at the same station'
 );
 select lives_ok(
-  $$insert into junction_test_ids values (
+  $insert into junction_test_ids values (
     'orchard', public.create_station_field_junction(
       '33000000-0000-0000-0000-000000000001',
       '63000000-0000-0000-0000-000000000001',
       '53000000-0000-0000-0000-000000000003'
     )
-  )$$,
+  )$,
   'a station can have a junction for another field'
 );
+
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '23000000-0000-0000-0000-000000000001', true);
+select lives_ok(
+  $insert into junction_test_ids values (
+    'other_farm', public.create_station_field_junction(
+      '33000000-0000-0000-0000-000000000002',
+      '63000000-0000-0000-0000-000000000003',
+      '53000000-0000-0000-0000-000000000004'
+    )
+  )$,
+  'a separate farm can maintain its own junction catalogue'
+);
+
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '13000000-0000-0000-0000-000000000002', true);
 select is(
   (select j.reported_status from public.station_field_junctions j
    join junction_test_ids i on i.junction_id = j.id where i.label = 'north'),
@@ -445,10 +461,10 @@ select is((select count(*)::integer from public.junction_status_history), 8,
 
 select pg_catalog.set_config('request.jwt.claim.sub',
   '23000000-0000-0000-0000-000000000001', true);
-select is((select count(*)::integer from public.station_field_junctions), 0,
-  'another farm cannot read this farm junctions');
-select is((select count(*)::integer from public.junction_status_history), 0,
-  'another farm cannot read this farm junction history');
+select is((select count(*)::integer from public.station_field_junctions), 1,
+  'another farm sees only its own junction catalogue');
+select is((select count(*)::integer from public.junction_status_history), 1,
+  'another farm sees only its own junction history');
 
 select throws_ok(
   $$insert into public.station_field_junctions
