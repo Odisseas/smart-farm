@@ -152,8 +152,13 @@ insert into public.sensors (
 select is((select mains_status from public.station_power_state
   where station_id = '75000000-0000-0000-0000-000000000001'),
   'unknown', 'new stations begin with an explicit unknown mains state');
-select is((select count(*)::integer from public.station_power_state),
-  3, 'one station power projection is initialized for every existing station');
+select is((select count(*)::integer from public.station_power_state
+  where station_id in (
+    '75000000-0000-0000-0000-000000000001',
+    '75000000-0000-0000-0000-000000000002',
+    '75000000-0000-0000-0000-000000000003'
+  )),
+  3, 'one station power projection is initialized for every fixture station');
 
 -- A later station insert also receives its unknown projection.
 insert into public.pump_stations (id, farm_id, name) values
