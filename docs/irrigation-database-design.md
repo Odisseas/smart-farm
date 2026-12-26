@@ -1,8 +1,8 @@
 # Smart Farm — irrigation database implementation design
 
-**Status:** Implementation design for the accepted irrigation behaviour; migrations are not yet applied to any hosted database.  
-**Branch:** `feature/irrigation-domain`  
-**Base:** `development` merge commit `2375df7cc36504e834115e893aa7b4dee96750b3`  
+**Status:** Migrations 011–014 are merged into `development` through PR #7 (merge commit `b4a0cc334d1ce798d8ce2794068dad888369b1b7`); clean-database CI passed 512/512 assertions across fourteen suites on exact PR head `227eaea473b44b3b2f9403b63634d96a0ae6b681` (run `52021925123`). These migrations are not applied to any hosted database.  
+**Branch:** `development`  
+**Base:** `development` merge commit `b4a0cc334d1ce798d8ce2794068dad888369b1b7`  
 **Governing behaviour:** [Irrigation state machine](irrigation-state-machine.md), [scheduling and field-routing specification](irrigation-scheduling-specification.md), [ADR-0010](decisions/0010-station-scheduling-and-manual-field-routing.md).
 
 This document resolves the database structure and migration order. It does not choose a device protocol, hardware safety circuit, scheduler hosting mechanism, or physical actuation policy beyond the accepted specifications.
@@ -12,7 +12,7 @@ This document resolves the database structure and migration order. It does not c
 1. A schedule is intended work, not evidence that a pump ran.
 2. A station operation is one continuous pump run. A pause followed by resume creates a new operation.
 3. A field-irrigation segment is one field's actual interval inside an operation. A real-time field switch closes one segment and opens another without ending the operation when the pump never stopped.
-4. A routing acknowledgement is a human acknowledgement tied to the exact schedule version or real-time operation context. A junction's reported ON/OFF indicator is not an acknowledgement or physical proof.
+4. A routing acknowledgement is a human acknowledgement tied to the exact schedule version or real-time operation context and exact physical junction generation. The destination indicator snapshot must be ON; a field-switch acknowledgement also snapshots the previous junction OFF. These user-maintained indicators and acknowledgements are not physical proof.
 5. A command is a request. Delivery, acknowledgement, controller-reported state and independent physical feedback remain distinct.
 6. Farm membership and permissions authorize human actions. A device is a separate identity and can act only for its registered station.
 7. Cloud coordination and station-local execution are separate. A valid cached plan may continue offline only within its explicit expiry, stop deadline and safety limits.
@@ -63,23 +63,38 @@ Commands and plans are not general human-readable tables. Human clients receive 
 - For a field switch, also bind the exact previous junction generation and capture its reported OFF status/update timestamp. The acknowledgement remains a user attestation, never physical proof.
 - Validate junction state and retirement under the station lock so a concurrent status change or retirement cannot make an acknowledgement stale while it is being recorded.
 
-### Migration 015 — transactional human operations and scheduler claims
+### Migration 015 — station power state and safety-profile administration
 
-After all required tables exist, add narrow authenticated RPCs and trusted worker operations for:
+- Add `station_power_state` as a separate station-level projection for incoming mains availability. It is sourced from a dedicated mains-monitoring sensor; unknown is the safe initial state.
+- Keep the three facts separate: `device_state` reports controller connectivity/health, `station_power_state` reports incoming mains availability, and `actuator_state` reports desired/controller-reported pump-relay state.
+- Never infer mains availability from controller connectivity or relay state, or infer relay actuation from a command.
+- Add append-only `station_safety_settings_history` and an Owner/Manager `farm.safety.manage` RPC for setting a complete safety profile. Do not invent runtime, cooldown, power-stability or telemetry-freshness defaults.
+
+### Migration 016 — schedule lifecycle RPCs and scheduler claims
+
+Add narrow authenticated RPCs and trusted scheduler operations for:
 
 - create/edit/cancel/resolve schedules and schedule conflicts;
-- create/acknowledge a due schedule claim;
-- manual start, stop, pause, resume and real-time field switch;
-- extension and displaced-schedule resolution;
-- power-loss interruption and eligible recovery;
-- command creation/supersession and operation reconciliation;
-- configure station safety profiles with immutable change history.
+- acknowledge a scheduled occurrence against its exact current schedule version and junction snapshot;
+- claim due schedules, hold those missing routing acknowledgement or failing current assignment/power/safety checks, and release expired claims safely;
+- explicit Start-now, Reschedule and Cancel resolution for held schedules.
 
-The RPCs derive human identity from `auth.uid()`; they never accept a caller-supplied actor ID. Worker/device operations use their own verified identity boundary. Every action validates again after taking locks and commits state, history, acknowledgement and idempotency outcome atomically.
+Schedule mutations lock farm, station and schedule in a consistent order, revalidate field assignment at the scheduled instant, enforce station timeline conflicts and write schedule version/history/idempotency outcome atomically. A stored acknowledgement is rechecked against the current junction generation/status before execution.
 
-### Migration 016 — trusted device and plan boundary
+### Migration 017 — station operation lifecycle RPCs
 
-Add narrowly scoped server-only functions for publishing/fetching station plans, claiming commands, recording device delivery/acknowledgement/results and reconciling controller evidence. Do not expose service-role credentials or direct table writes to devices. Device authentication and transport remain an explicit later implementation decision.
+Add authenticated RPCs for manual start, stop, pause, resume, real-time field switch, extension and displaced-schedule resolution, plus trusted power-loss interruption/recovery.
+
+- A manual start creates the starting operation, routing acknowledgement and start command atomically; the actual field segment is created only after controller start evidence.
+- A field switch creates the exact junction acknowledgement and closes/opens field segments atomically without ending the station operation when the pump remains running.
+- A manual pause never qualifies for automatic restart. Power-loss recovery follows the affected operation's per-session setting and creates a new continuation operation.
+- Stop commands are requests; operation completion requires controller evidence. Unknown/stale power or telemetry state fails closed.
+
+The RPCs derive human identity from `auth.uid()`; they never accept a caller-supplied actor ID. Every action validates again after taking locks and commits state, history, acknowledgement, command and idempotency outcome atomically.
+
+### Migration 018 — trusted device and plan boundary
+
+Add narrowly scoped server-only functions for publishing/fetching station plans, claiming commands, recording device delivery/acknowledgement/results, updating station mains state and reconciling controller evidence. Do not expose service-role credentials or direct table writes to devices. Device authentication and transport remain an explicit later implementation decision.
 
 Do not expose a generic service-role write endpoint.
 
