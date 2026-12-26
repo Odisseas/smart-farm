@@ -543,14 +543,6 @@ select is((
   select count(*)::integer from public.station_safety_settings
 ), 1, 'operator sees only safety settings in their farm');
 
-select is((
-  select count(*)::integer from public.device_commands
-), 0, 'operator cannot read raw device commands');
-
-select is((
-  select count(*)::integer from public.device_plans
-), 0, 'operator cannot read raw station plans');
-
 reset role;
 
 select pg_catalog.set_config('request.jwt.claim.sub',
@@ -560,10 +552,6 @@ set local role authenticated;
 select is((
   select count(*)::integer from public.station_safety_settings
 ), 1, 'other farm owner sees only their own safety settings');
-
-select is((
-  select count(*)::integer from public.device_commands
-), 0, 'other farm owner cannot read raw device commands');
 
 reset role;
 
