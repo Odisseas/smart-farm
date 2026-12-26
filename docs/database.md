@@ -10,7 +10,7 @@ All primary keys are UUID generated via `gen_random_uuid()`.
 
 ## `pump_stations`
 Physical irrigation installation (πομόνα). One station serves multiple fields,
-irrigating one field at a time. The ESP32 + Notecard lives here.
+irrigating one field at a time. The legacy documentation assumed an ESP32 + Notecard at the station. This is a historical design assumption, not a statement about hardware currently purchased, installed or selected. The current working target is a primary Raspberry Pi controller per station; exact hardware and communication interfaces remain open. See [ADR-0003](decisions/0003-station-local-control.md).
 
 | Column | Type | Nullable | Notes |
 |---|---|---|---|
@@ -233,9 +233,9 @@ Manual entry for every fertilization event. Captures both agronomic and financia
 
 ## Key concepts
 
-- **Pump station (πομόνα)** — the physical hub: pump, power grid, ESP32, hose reel (καρούλι) and water gun. One station serves many fields.
+- **Pump station (πομόνα)** — the physical hub for the pump, power supply, hose reel (καρούλι) and water gun. The ESP32/Notecard wording in this legacy guide is historical only; it is not the selected or installed hardware.
 - **active_field_id** — set when irrigation starts, cleared to null when it stops. Tracks where the hose reel is currently pointed.
-- **Sensor readings belong to the station** — because the ESP32 is at the station, not in the field. field_id on a reading means "this station was irrigating this field when the reading was taken."
+- **Legacy sensor readings were station-oriented** — the old schema associates readings with a station and optionally the field being irrigated. The target model instead gives sensors and devices explicit identities; see the proposed schema.
 - **One field at a time** — a station can only irrigate one field at a time. Equipment is moved manually between fields.
 
 ---
@@ -246,3 +246,5 @@ Manual entry for every fertilization event. Captures both agronomic and financia
 - snapshots table is future-proofed, not yet in use
 - All timestamps are timestamptz (timezone aware)
 - Greek land unit: stremma (1 stremma = 1000m², ~0.1 hectares)
+
+For current architectural direction, see [ADR-0003 — station-local control](decisions/0003-station-local-control.md).
