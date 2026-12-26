@@ -438,7 +438,7 @@ select throws_ok(
     ) values (
       '34000000-0000-0000-0000-000000000002',
       '84000000-0000-0000-0000-000000000006',
-      '94000000-0000-0000-0000-000000000001',
+      '94000000-0000-0000-0000-000000000009',
       '74000000-0000-0000-0000-000000000003',
       '64000000-0000-0000-0000-000000000003',
       'scheduled_start', true, false,
@@ -531,8 +531,7 @@ select is((
 reset role;
 
 select * from finish();
-rollback;  'an acknowledgement cannot reference another farm schedule version'
-);
+rollback;
 
 select throws_ok(
   $$update public.irrigation_schedule_versions
