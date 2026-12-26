@@ -259,6 +259,23 @@ select throws_ok(
   '23P01', null,
   'starting schedules also reserve their station window'
 );
+select throws_ok(
+  $$insert into public.irrigation_schedules (
+      farm_id, station_id, field_id, scheduled_at,
+      planned_duration_seconds, remaining_duration_seconds,
+      auto_restart_after_power_loss, status, created_by, updated_by
+    ) values (
+      '34000000-0000-0000-0000-000000000001',
+      '74000000-0000-0000-0000-000000000001',
+      '64000000-0000-0000-0000-000000000002',
+      '2030-01-01 08:30:00+00', 600, 600, false, 'cancelling',
+      '14000000-0000-0000-0000-000000000001',
+      '14000000-0000-0000-0000-000000000001'
+    )$$,
+  '23P01', null,
+  'a schedule being cancelled still reserves its station until stop confirmation'
+);
+
 
 select throws_ok(
   $$insert into public.irrigation_schedules (
