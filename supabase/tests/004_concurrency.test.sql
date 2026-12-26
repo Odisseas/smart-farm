@@ -420,15 +420,23 @@ select is((
 ), 1, 'The replacement operation completes exactly once');
 
 select ok((
-  select old_invite.status in ('accepted', 'revoked')
-     and new_invite.status = 'pending'
-     and old_invite.replaced_by_invitation_id = new_invite.id
+  select
+    (old_invite.status = 'accepted'
+      and old_invite.replaced_by_invitation_id is null
+      and new_invite.status = 'pending')
+    or
+    (old_invite.status = 'revoked'
+      and old_invite.revocation_reason = 'replaced'
+      and old_invite.replaced_by_invitation_id = new_invite.id
+      and new_invite.status = 'pending')
   from public.farm_invitations old_invite
   join public.test_invitation_race_cases c on c.invitation_id = old_invite.id
   join public.farm_invitations new_invite
-    on new_invite.id = old_invite.replaced_by_invitation_id
+    on new_invite.farm_id = old_invite.farm_id
+   and new_invite.email_normalized = old_invite.email_normalized
+   and new_invite.id <> old_invite.id
   where c.race_name = 'accept_vs_replace'
-), 'Acceptance versus replacement preserves a valid original and linked pending replacement');
+), 'Acceptance versus replacement preserves the correct accepted-or-replaced outcome');
 
 select is((
   select count(*)::integer from public.farm_members
