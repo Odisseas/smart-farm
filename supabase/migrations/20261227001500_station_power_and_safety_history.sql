@@ -30,9 +30,13 @@ create table public.station_power_state (
     ),
   constraint station_power_state_stability_consistency
     check (
-      (mains_status = 'available' and mains_stable_since is not null
-        and received_at is not null and mains_stable_since <= received_at)
-      or (mains_status in ('unavailable', 'unknown') and mains_stable_since is null)
+      (mains_status = 'available' and source_sensor_id is not null
+        and reported_at is not null and received_at is not null
+        and mains_stable_since is not null and mains_stable_since <= received_at)
+      or (mains_status = 'unavailable' and source_sensor_id is not null
+        and reported_at is not null and received_at is not null
+        and mains_stable_since is null)
+      or (mains_status = 'unknown' and mains_stable_since is null)
     ),
   constraint station_power_state_measurement_pair
     check (
