@@ -1,6 +1,6 @@
 begin;
 
-select plan(21);
+select plan(22);
 
 -- Synthetic identities: three members in one farm and one isolated member.
 insert into auth.users (id, email, email_confirmed_at) values
@@ -65,15 +65,14 @@ select lives_ok(
   'insert into storage.objects (bucket_id, name) values (''farm-avatars'', ''10000000-0000-0000-0000-000000000002/new-avatar.png'')',
   'Operator can upload their own avatar'
 );
-select is((
-  with deleted as (
-    delete from storage.objects
-    where bucket_id = 'farm-avatars'
-      and name = '10000000-0000-0000-0000-000000000001/avatar.png'
-    returning id
-  )
-  select count(*)::integer from deleted
-), 0, 'Operator cannot delete another member avatar');
+select lives_ok(
+  'delete from storage.objects where bucket_id = ''farm-avatars'' and name = ''10000000-0000-0000-0000-000000000001/avatar.png''',
+  'Operator cannot delete another member avatar'
+);
+select is((select count(*)::integer from storage.objects
+  where bucket_id = 'farm-avatars'
+    and name = '10000000-0000-0000-0000-000000000001/avatar.png'), 1,
+  'Another member avatar remains after the attempted delete');
 select lives_ok(
   'delete from storage.objects where bucket_id = ''farm-avatars'' and name = ''10000000-0000-0000-0000-000000000002/new-avatar.png''',
   'Operator can delete their own avatar'
