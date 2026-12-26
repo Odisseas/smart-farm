@@ -1,6 +1,6 @@
 begin;
 
-select plan(14);
+select plan(16);
 
 -- Synthetic identities: three members in one farm and one isolated member.
 insert into auth.users (id, email, email_confirmed_at) values
@@ -110,6 +110,25 @@ select ok(public.has_farm_role(
 
 select is((select count(*)::integer from public.farm_members), 3,
   'Ownership transfer preserves membership history and active membership rows');
+
+-- Farm creation is a single transaction that establishes its first Owner.
+select pg_catalog.set_config('request.jwt.claim.sub', '20000000-0000-0000-0000-000000000001', true);
+select lives_ok(
+  $select public.create_farm('Atomic Test Farm', 'Europe/Athens', 'GR')$,
+  'Authenticated user can create a farm through the atomic RPC'
+);
+select ok(exists (
+  select 1
+  from public.farms f
+  join public.farm_members fm on fm.farm_id = f.id
+  join public.farm_member_roles fmr on fmr.farm_member_id = fm.id
+  where f.name = 'Atomic Test Farm'
+    and f.created_by = '20000000-0000-0000-0000-000000000001'
+    and fm.user_id = '20000000-0000-0000-0000-000000000001'
+    and fm.ended_at is null
+    and fmr.role = 'owner'
+    and fmr.revoked_at is null
+), 'Farm creation establishes the creator membership and Owner role');
 
 select * from finish();
 rollback;
