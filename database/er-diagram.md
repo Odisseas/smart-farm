@@ -250,3 +250,33 @@ This is not a substitute for `irrigation_events`: assignment history records whi
 ### 9.4 Schedule templates and recurrence
 
 Preserve reusable schedule templates and existing recurrence functionality in v1 where supported by the legacy app. Keep one-time schedules. Inspect the legacy implementation to identify real recurrence behaviour; do not design a more elaborate recurrence engine without evidence of need.
+
+## 10. Additional confirmed decisions: roles, lifecycle and platform administration
+
+This section supersedes any earlier open questions above where they conflict.
+
+### 10.1 Farm roles and ownership
+
+The v1 roles are Owner, Manager, Operator and Viewer, assigned per farm membership. Owner has full farm control and can transfer ownership; Manager administers farm configuration and membership but cannot transfer ownership; Operator can monitor and operate irrigation but cannot administer/delete fields, stations or devices; Viewer has read-only access. Enforce these permissions in RLS and trusted operations, not only in the UI.
+
+A farm must always have at least one Owner. Transfer to an existing member must be atomic. Owners and Managers can invite by email with a proposed role; acceptance requires authentication and explicit action. Invitations expire and can be revoked, and pending invitations grant no access.
+
+### 10.2 Membership departure and account lifecycle
+
+Leaving a farm ends access immediately but preserves the effective-dated membership history, role and original attribution of all authored operational/audit records. The user account remains available and can belong to other farms. Account closure defaults to deactivation. Transfer all farm ownership before deactivation. Permanent account deletion is separate and subject to privacy/legal-erasure requirements; historical identity treatment must comply with those requirements.
+
+### 10.3 Farm lifecycle
+
+Farm closure defaults to archiving, retaining data for authorized read-only access. Permanent deletion is a separate delayed and explicitly confirmed process, with export opportunity and a cancellable recovery period. Before archival/deletion, safely stop or reconcile active irrigation, pending commands and locally cached/offline plans. Account and farm lifecycles are independent; no cascading deletion may affect unrelated farms or erase the other entity's records.
+
+### 10.4 Platform administration and retention
+
+Platform administration is a separate security domain, not a fifth farm role. Platform administrators are not automatically farm members. The platform layer provides cross-farm operational/resource metrics (including database/table/index usage, storage growth, connectivity, synchronization, jobs and backups) without routine access to sensitive farm content.
+
+Platform administrators may initiate centrally governed, tenant-scoped maintenance, but cannot arbitrarily erase operational history. Retention policies are centrally defined and category-specific. Raw sensor readings may be aggregated and later purged according to policy; irrigation events, membership history and audit records receive protected long-term retention by default. Diagnostic and temporary synchronization data have separate policies. Cleanup must be previewable, idempotent, tenant-scoped and fully audited. Exact retention periods and aggregation intervals remain open.
+
+A narrowly scoped break-glass support path may be designed separately: temporary, justified and fully audited access. Normal platform administration does not grant unrestricted farm-data browsing. Protect platform accounts with strong authentication and separate credentials. The exact platform identity implementation remains for security design.
+
+### 10.5 ER modelling follow-up
+
+The logical ERD must be extended with explicit platform identity/role and maintenance-policy/execution entities when the security and retention design is detailed. These must remain separate from farm membership and farm-scoped roles. Farm lifecycle state and account deactivation state also need explicit constrained fields/timestamps. Do not finalize migrations until the exact authorization boundary, deletion workflow, retention periods and legal-erasure handling are reviewed.
