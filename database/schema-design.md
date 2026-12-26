@@ -726,12 +726,14 @@ No further product-policy decision is required to begin the operational schema i
 
 The legacy app/database access audit and conceptual ER review have been completed. The remaining work is:
 
-1. Finish reviewing this column-level schema in logical groups: farm structure/assignments; devices/telemetry; irrigation; alerts/notifications/audit.
-2. Resolve technical details that affect integrity: assignment overlap rules, schedule exclusion/locking, operation/segment lifecycle constraints, idempotency keys and device-plan versioning.
-3. Translate the approved access-control matrix into explicit table/column grants, RLS policies, permission helpers and narrow RPC/service boundaries. The remaining device credential format and transport stay open until hardware capabilities are known.
-4. Write ordered migrations on `feature/operational-schema-foundation`, based on the merged identity foundation. Do not apply operational migrations to the hosted project until clean-database tests and review pass.
-5. Apply migrations to the development Supabase project and test constraints, RLS, RPCs and realtime behaviour with synthetic users/farms.
-6. Adapt the app API/context/screens to the approved schema incrementally. Do not retain legacy compatibility tables merely to avoid refactoring.
-7. Add retention/maintenance jobs only after their policies and Supabase operational constraints are verified.
+1. Build the hardware catalogue (`devices`, `sensors`, `actuators`) with tenant-aware keys, constrained controller hierarchy and read-only human access.
+2. Build normalized sensor readings and device/actuator current-state projections with server-assigned receipt timestamps, idempotent ingestion and append-only history.
+3. Implement station/field junction catalogue and status history, followed by its explicit-confirmation transactional RPC.
+4. Resolve and implement irrigation schedules, station operations, field segments, routing acknowledgements, device commands and versioned offline plans in separate reviewed migrations.
+5. Implement alerts, acknowledgements, notifications, delivery tracking and audit history.
+6. Apply the access-control matrix through explicit grants, RLS, permission checks and narrow trusted RPC/Edge Function boundaries. Keep device authentication separate from human Supabase Auth.
+7. Test each migration on a clean disposable database, then review and apply to the hosted development project only after explicit approval.
+8. Adapt the Expo app incrementally to the validated schema and trusted APIs; do not retain legacy compatibility tables merely to avoid refactoring.
+9. Add retention/maintenance jobs only after policies and Supabase operational constraints are verified.
 
-**Current state:** documentation/design only. The identity migrations already exist in the separate PR #3 and have been applied to the development Supabase project. No operational migrations or database changes have been made.
+**Current state:** migrations 001–007 are merged into `development`. Migrations 001–004 are confirmed applied to the hosted development project; migrations 005–007 are merged but not yet applied there. Migration 007 passed clean-database CI as part of 187/187 assertions across seven suites. No operational migration has been applied to the hosted project.
