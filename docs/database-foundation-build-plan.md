@@ -105,7 +105,7 @@ Do not combine all domains into one migration. Each migration should be small en
 - [ ] Complete review of the column-level schema in domain groups: farm structure/assignments; hardware/telemetry; irrigation; alerts/notifications/audit.
 - [ ] Resolve remaining technical details: temporal assignment constraints, station timeline locking, command/routing-acknowledgement references, device-plan versioning and controller reconciliation.
 - [ ] Review RLS and trusted-operation boundaries, including separate station-device authentication.
-- [ ] Keep PR #3 separate and merge it into `development) only after its review is complete. Base the operational-schema feature branch on the resulting updated `development` branch.
+- [ ] Keep PR #3 separate and merge it into `development` only after its review is complete. Base the operational-schema feature branch on the resulting updated `development` branch.
 - [ ] Write small ordered operational migrations, beginning with farm structure and assignment history.
 - [ ] Add pgTAP tests for constraints, tenant isolation, role permissions, transactional invariants and concurrency before applying operational migrations to the hosted development project.
 - [ ] Adapt the Expo app incrementally only after the operational schema and trusted APIs are validated.
