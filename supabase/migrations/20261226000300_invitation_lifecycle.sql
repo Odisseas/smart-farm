@@ -11,11 +11,13 @@ create extension if not exists pgcrypto with schema extensions;
 create table public.farm_invitation_events (
   id uuid primary key default gen_random_uuid(),
   farm_id uuid not null references public.farms(id) on delete restrict,
-  invitation_id uuid not null references public.farm_invitations(id) on delete restrict,
+  invitation_id uuid not null,
   event_type text not null,
   recipient_user_id uuid not null,
   created_at timestamptz not null default pg_catalog.now(),
   processed_at timestamptz,
+  constraint farm_invitation_events_same_farm foreign key (invitation_id, farm_id)
+    references public.farm_invitations(id, farm_id) on delete restrict,
   constraint farm_invitation_events_type check (
     event_type in ('accepted', 'declined')
   ),
