@@ -119,7 +119,7 @@ Recovery is an explicit user action: Start now, Reschedule or Cancel. Start now 
 
 ### Real-time start and field switch
 
-For a manual start, record the acknowledgement in the same transaction that creates the starting operation and its initial field segment.
+For a manual start, record the acknowledgement in the same transaction that creates the starting operation and start command. Create the initial field segment only when the controller provides start evidence; a queued command must not be represented as an actual irrigation interval.
 
 For a hot-swap, record the acknowledgement in the same transaction that closes the prior segment and opens the destination segment. Require both operator confirmations. If the installation cannot safely hot-swap, the operator must stop and create a separate operation.
 
