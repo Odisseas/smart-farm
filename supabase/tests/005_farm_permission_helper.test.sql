@@ -322,11 +322,11 @@ select pg_catalog.set_config(
   'request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', true
 );
 select lives_ok(
-  $select public.change_farm_member_role(
+  $test$select public.change_farm_member_role(
     '30000000-0000-0000-0000-000000000001',
     '40000000-0000-0000-0000-000000000005',
     'operator', false, 'permission helper test'
-  )$,
+  )$test$,
   'Owner can revoke only the Operator role from an Owner + Operator member'
 );
 
