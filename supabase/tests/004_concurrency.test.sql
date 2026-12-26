@@ -109,24 +109,29 @@ select extensions.dblink_send_query(
 );
 select * from extensions.dblink_get_result('owner_race_a') as result(outcome text);
 select * from extensions.dblink_get_result('owner_race_b') as result(outcome text);
+-- dblink requires one additional empty result fetch to release each connection.
+select * from extensions.dblink_get_result('owner_race_a') as result(outcome text);
+select * from extensions.dblink_get_result('owner_race_b') as result(outcome text);
 
 -- Concurrent replacement of the same farm/email invitation must leave one
 -- pending invitation and a linked revoked predecessor.
 select extensions.dblink_send_query(
   'owner_race_a',
-  'select public.test_concurrent_invitation(''a0000000-0000-0000-0000-000000000001'', ''a1000000-0000-0000-0000-000000000001'', ''race-invitee@example.test'')'
+  'select public.test_concurrent_invitation((select fm.user_id from public.farm_members fm join public.farm_member_roles fmr on fmr.farm_member_id = fm.id where fm.farm_id = ''a1000000-0000-0000-0000-000000000001'' and fm.ended_at is null and fmr.role = ''owner'' and fmr.revoked_at is null limit 1), ''a1000000-0000-0000-0000-000000000001'', ''race-invitee@example.test'')'
 );
 select extensions.dblink_send_query(
   'owner_race_b',
-  'select public.test_concurrent_invitation(''a0000000-0000-0000-0000-000000000001'', ''a1000000-0000-0000-0000-000000000001'', ''race-invitee@example.test'')'
+  'select public.test_concurrent_invitation((select fm.user_id from public.farm_members fm join public.farm_member_roles fmr on fmr.farm_member_id = fm.id where fm.farm_id = ''a1000000-0000-0000-0000-000000000001'' and fm.ended_at is null and fmr.role = ''owner'' and fmr.revoked_at is null limit 1), ''a1000000-0000-0000-0000-000000000001'', ''race-invitee@example.test'')'
 );
+select * from extensions.dblink_get_result('owner_race_a') as result(invitation_id uuid);
+select * from extensions.dblink_get_result('owner_race_b') as result(invitation_id uuid);
 select * from extensions.dblink_get_result('owner_race_a') as result(invitation_id uuid);
 select * from extensions.dblink_get_result('owner_race_b') as result(invitation_id uuid);
 
 select extensions.dblink_disconnect('owner_race_a');
 select extensions.dblink_disconnect('owner_race_b');
 
-select plan(6);
+select plan(7);
 
 select is((
   select count(*)::integer
@@ -149,6 +154,9 @@ select is((
     and fmr.role = 'owner'
     and fmr.revoked_at is null
 ), 1, 'Concurrent changes cannot remove the farm last Owner');
+
+select is((select count(*)::integer from public.test_concurrent_invitation_results), 2,
+  'Both concurrent invitation requests completed');
 
 select is((
   select count(*)::integer
