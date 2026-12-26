@@ -182,9 +182,10 @@ Where a proposed replacement would stop a current irrigation, show an explicit c
 
 The previously discussed choices of immediate stop versus continuing the current run until a later scheduled boundary must be interpreted together with the no-future-hot-swap rule:
 - An immediate stop is a deliberate, explicitly confirmed stop action. Record the initiating user and reason; notify relevant members after the stop is actually confirmed.
-- A current run may continue to its own planned completion only if the new schedule is placed at a non-overlapping time and the station stops before the new scheduled start. The new field's schedule is a separate start, not an automatic hot-swap.
-- Do not schedule an automatic continuous-pump transition from the current field to another field in the future.
-- If the requested interval still overlaps, offer rescheduling or cancellation rather than saving an overlap.
+- The user may explicitly choose **continue the current irrigation until the new schedule's start time**. In that case, record a deliberate stop deadline for the current station operation at that boundary. The pump must stop before the new scheduled operation starts. The new field's schedule is a separate pump start, not a continuous-pump hot-swap. This is the deferred-stop choice, not permission to keep pumping through a field transition.
+- The user may instead choose an immediate stop, with explicit confirmation.
+- Do not schedule an automatic continuous-pump transition from the current field to another field in the future. At the boundary, the old pump operation stops; the new schedule independently checks its routing acknowledgement and safety conditions before starting. If the new schedule is held or fails checks, the pump remains stopped.
+- If neither explicit stop choice is acceptable, offer rescheduling or cancellation rather than saving an overlapping station timeline.
 
 For a new schedule that would replace/stop a running irrigation immediately, the confirmation must clearly say that the current irrigation will stop now. Cancel must leave the current irrigation and existing schedules unchanged.
 
