@@ -1,6 +1,6 @@
 begin;
 
-select plan(36);
+select plan(37);
 
 select has_table('public', 'profiles', 'profiles table exists');
 select has_table('public', 'farms', 'farms table exists');
@@ -47,6 +47,15 @@ select ok(
    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'public' and c.relname = 'farm_invitation_events'),
   'invitation outbox has RLS enabled'
+);
+select ok(
+  exists (
+    select 1 from storage.buckets
+    where id = 'farm-avatars'
+      and public = false
+      and allowed_mime_types @> array['image/jpeg', 'image/png', 'image/webp']::text[]
+  ),
+  'farm avatar bucket is private and restricted to supported image MIME types'
 );
 select ok(
   (select c.relrowsecurity from pg_catalog.pg_class c
