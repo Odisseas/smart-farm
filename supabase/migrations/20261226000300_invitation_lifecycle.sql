@@ -1,7 +1,6 @@
 -- Invitation lifecycle, verified-email acceptance and notification outbox.
--- Email provider delivery is intentionally outside PostgreSQL; raw tokens are
--- returned only to the authorized inviter and must be handed to a trusted
--- server-side delivery function, never logged or stored by the mobile app.
+-- Email provider delivery is outside PostgreSQL. Raw tokens are returned only
+-- to the trusted service_role caller and must never reach the mobile app.
 
 begin;
 
@@ -30,9 +29,13 @@ create index farm_invitation_events_pending_idx
 
 alter table public.farm_invitation_events enable row level security;
 
--- No client grants or policies: this is a server-side notification outbox.
+revoke all on public.farm_invitation_events from anon, authenticated;
+grant select, update (processed_at) on public.farm_invitation_events to service_role;
+
+-- No client policies: this is a server-side notification outbox.
 
 create or replace function public.create_farm_invitation(
+  p_actor_id uuid,
   p_farm_id uuid,
   p_email text,
   p_roles text[]
@@ -47,7 +50,8 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_actor uuid := auth.uid();
+  -- Called only by a trusted server after it validates the caller's JWT.
+  v_actor uuid := p_actor_id;
   v_email text := pg_catalog.lower(pg_catalog.btrim(p_email));
   v_roles text[];
   v_token text;
@@ -57,11 +61,17 @@ declare
   v_expires_at timestamptz;
   v_archived_at timestamptz;
   v_existing_user_id uuid;
+  v_actor_can_invite boolean;
+  v_actor_is_owner boolean;
+  v_existing_is_member boolean;
 begin
   if v_actor is null then
     raise exception 'Authentication required' using errcode = '28000';
   end if;
-  if v_email is null or v_email = '' or pg_catalog.strpos(v_email, '@') <= 1 then
+  if v_email is null or v_email = ''
+     or pg_catalog.strpos(v_email, '@') <= 1
+     or pg_catalog.strpos(v_email, ' ') > 0
+     or pg_catalog.strpos(pg_catalog.split_part(v_email, '@', 2), '.') = 0 then
     raise exception 'A valid email address is required' using errcode = '22023';
   end if;
   if p_roles is null or pg_catalog.cardinality(p_roles) = 0 then
@@ -69,7 +79,8 @@ begin
   end if;
   if exists (
     select 1 from pg_catalog.unnest(p_roles) as role_item(role_name)
-    where role_name not in ('owner', 'manager', 'operator', 'viewer')
+    where role_name is null
+       or role_name not in ('owner', 'manager', 'operator', 'viewer')
   ) then
     raise exception 'Invitation contains an unknown role' using errcode = '22023';
   end if;
@@ -90,11 +101,33 @@ begin
   if v_archived_at is not null then
     raise exception 'Archived farms cannot invite members' using errcode = '55000';
   end if;
-  if not public.has_farm_role(p_farm_id, array['owner', 'manager']::text[]) then
+  select exists (
+    select 1
+    from public.farm_members fm
+    join public.farm_member_roles fmr on fmr.farm_member_id = fm.id
+    where fm.farm_id = p_farm_id
+      and fm.user_id = v_actor
+      and fm.ended_at is null
+      and fmr.revoked_at is null
+      and fmr.role in ('owner', 'manager')
+  ) into v_actor_can_invite;
+
+  if not v_actor_can_invite then
     raise exception 'Only Owners and Managers can invite members' using errcode = '42501';
   end if;
-  if 'owner' = any(v_roles)
-     and not public.has_farm_role(p_farm_id, array['owner']::text[]) then
+
+  select exists (
+    select 1
+    from public.farm_members fm
+    join public.farm_member_roles fmr on fmr.farm_member_id = fm.id
+    where fm.farm_id = p_farm_id
+      and fm.user_id = v_actor
+      and fm.ended_at is null
+      and fmr.revoked_at is null
+      and fmr.role = 'owner'
+  ) into v_actor_is_owner;
+
+  if 'owner' = any(v_roles) and not v_actor_is_owner then
     raise exception 'Managers cannot invite an Owner' using errcode = '42501';
   end if;
 
@@ -104,12 +137,14 @@ begin
   where pg_catalog.lower(pg_catalog.btrim(u.email)) = v_email
   limit 1;
 
-  if v_existing_user_id is not null and exists (
+  select exists (
     select 1 from public.farm_members fm
     where fm.farm_id = p_farm_id
       and fm.user_id = v_existing_user_id
       and fm.ended_at is null
-  ) then
+  ) into v_existing_is_member;
+
+  if v_existing_user_id is not null and v_existing_is_member then
     raise exception 'This user is already an active farm member; change their roles instead' using errcode = '23505';
   end if;
 
@@ -248,7 +283,7 @@ returns table (
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_actor uuid := auth.uid();
   v_email text;
@@ -297,7 +332,86 @@ begin
   group by fi.id, fi.farm_id, f.name, p.full_name
   order by fi.created_at desc;
 end;
-$;
+$$;
+
+create or replace function public.get_farm_invitation_history(p_farm_id uuid)
+returns table (
+  invitation_id uuid,
+  email_normalized text,
+  proposed_roles text[],
+  invitation_status text,
+  invited_by uuid,
+  invitation_created_at timestamptz,
+  invitation_expires_at timestamptz,
+  accepted_at timestamptz,
+  accepted_by uuid,
+  declined_at timestamptz,
+  declined_by uuid,
+  revoked_at timestamptz,
+  revoked_by uuid,
+  revocation_reason text,
+  expired_at timestamptz,
+  replaced_by_invitation_id uuid
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+begin
+  if v_actor is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+
+  perform 1
+  from public.farms f
+  where f.id = p_farm_id
+  for update;
+
+  if not found then
+    raise exception 'Farm not found' using errcode = 'P0002';
+  end if;
+  if not public.has_farm_role(p_farm_id, array['owner', 'manager']::text[]) then
+    raise exception 'Only Owners and Managers can view invitation history' using errcode = '42501';
+  end if;
+
+  update public.farm_invitations fi
+  set status = 'expired',
+      expired_at = pg_catalog.now()
+  where fi.farm_id = p_farm_id
+    and fi.status = 'pending'
+    and fi.expires_at <= pg_catalog.now();
+
+  return query
+  select fi.id,
+         fi.email_normalized,
+         coalesce(
+           pg_catalog.array_agg(fir.role order by fir.role)
+             filter (where fir.role is not null),
+           array[]::text[]
+         ),
+         fi.status,
+         fi.invited_by,
+         fi.created_at,
+         fi.expires_at,
+         fi.accepted_at,
+         fi.accepted_by,
+         fi.declined_at,
+         fi.declined_by,
+         fi.revoked_at,
+         fi.revoked_by,
+         fi.revocation_reason,
+         fi.expired_at,
+         fi.replaced_by_invitation_id
+  from public.farm_invitations fi
+  left join public.farm_invitation_roles fir
+    on fir.invitation_id = fi.id
+  where fi.farm_id = p_farm_id
+  group by fi.id
+  order by fi.created_at desc;
+end;
+$$;
 
 create or replace function public.respond_to_farm_invitation(
   p_invitation_id uuid,
@@ -324,7 +438,7 @@ begin
   if v_actor is null then
     raise exception 'Authentication required' using errcode = '28000';
   end if;
-  if p_action not in ('accept', 'decline') then
+  if p_action is null or p_action not in ('accept', 'decline') then
     raise exception 'Action must be accept or decline' using errcode = '22023';
   end if;
 
@@ -534,15 +648,17 @@ begin
 end;
 $$;
 
-revoke all on function public.create_farm_invitation(uuid, text, text[]) from public, anon;
+revoke all on function public.create_farm_invitation(uuid, uuid, text, text[]) from public, anon, authenticated;
 revoke all on function public.get_my_pending_farm_invitations() from public, anon;
 revoke all on function public.get_my_farm_invitation_history() from public, anon;
+revoke all on function public.get_farm_invitation_history(uuid) from public, anon;
 revoke all on function public.respond_to_farm_invitation(uuid, text, text) from public, anon;
 revoke all on function public.revoke_farm_invitation(uuid, text) from public, anon;
 
-grant execute on function public.create_farm_invitation(uuid, text, text[]) to authenticated;
+grant execute on function public.create_farm_invitation(uuid, uuid, text, text[]) to service_role;
 grant execute on function public.get_my_pending_farm_invitations() to authenticated;
 grant execute on function public.get_my_farm_invitation_history() to authenticated;
+grant execute on function public.get_farm_invitation_history(uuid) to authenticated;
 grant execute on function public.respond_to_farm_invitation(uuid, text, text) to authenticated;
 grant execute on function public.revoke_farm_invitation(uuid, text) to authenticated;
 

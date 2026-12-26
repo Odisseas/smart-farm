@@ -26,8 +26,11 @@ begin
     raise exception 'Authentication required' using errcode = '28000';
   end if;
 
-  if p_role not in ('owner', 'manager', 'operator', 'viewer') then
+  if p_role is null or p_role not in ('owner', 'manager', 'operator', 'viewer') then
     raise exception 'Unknown farm role' using errcode = '22023';
+  end if;
+  if p_grant is null then
+    raise exception 'Grant/revoke action is required' using errcode = '22023';
   end if;
 
   select f.archived_at

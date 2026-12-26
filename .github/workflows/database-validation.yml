@@ -1,0 +1,64 @@
+name: Database migration validation
+
+on:
+  pull_request:
+    branches:
+      - development
+    paths:
+      - "supabase/**"
+      - ".github/workflows/database-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migration-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: supabase/postgres:15.8.1.085
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: smart_farm_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin -d smart_farm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: supabase_admin
+      PGPASSWORD: postgres
+      PGDATABASE: smart_farm_test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Bootstrap isolated Auth compatibility fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap.sql
+
+      - name: Apply migrations to a clean database
+        run: |
+          for migration in supabase/migrations/*.sql; do
+            echo "Applying $migration"
+            psql -v ON_ERROR_STOP=1 -f "$migration"
+          done
+
+      - name: Run structural and functional tests
+        run: |
+          for test_file in supabase/tests/*.test.sql; do
+            echo "Running $test_file"
+            output=$(psql -v ON_ERROR_STOP=1 -f "$test_file" 2>&1) || {
+              printf '%s\n' "$output"
+              exit 1
+            }
+            printf '%s\n' "$output"
+            if printf '%s\n' "$output" | grep -Eq '^[[:space:]]*not ok [0-9]+'; then
+              echo "::error::pgTAP assertions failed in $test_file"
+              exit 1
+            fi
+          done
