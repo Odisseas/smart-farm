@@ -228,6 +228,77 @@ begin
 end;
 $$;
 
+create or replace function public.get_my_farm_invitation_history()
+returns table (
+  invitation_id uuid,
+  farm_id uuid,
+  farm_name text,
+  inviter_name text,
+  proposed_roles text[],
+  invitation_status text,
+  invitation_created_at timestamptz,
+  invitation_expires_at timestamptz,
+  accepted_at timestamptz,
+  declined_at timestamptz,
+  revoked_at timestamptz,
+  expired_at timestamptz,
+  revoked_by uuid,
+  declined_by uuid
+)
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_actor uuid := auth.uid();
+  v_email text;
+begin
+  if v_actor is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+
+  select pg_catalog.lower(pg_catalog.btrim(u.email))
+    into v_email
+  from auth.users u
+  where u.id = v_actor
+    and u.email_confirmed_at is not null;
+
+  if v_email is null then
+    raise exception 'A verified Auth email is required' using errcode = '42501';
+  end if;
+
+  update public.farm_invitations fi
+  set status = 'expired',
+      expired_at = pg_catalog.now()
+  where fi.email_normalized = v_email
+    and fi.status = 'pending'
+    and fi.expires_at <= pg_catalog.now();
+
+  return query
+  select fi.id,
+         fi.farm_id,
+         f.name,
+         p.full_name,
+         coalesce(pg_catalog.array_agg(fir.role order by fir.role) filter (where fir.role is not null), array[]::text[]),
+         fi.status,
+         fi.created_at,
+         fi.expires_at,
+         fi.accepted_at,
+         fi.declined_at,
+         fi.revoked_at,
+         fi.expired_at,
+         fi.revoked_by,
+         fi.declined_by
+  from public.farm_invitations fi
+  join public.farms f on f.id = fi.farm_id
+  left join public.profiles p on p.user_id = fi.invited_by
+  left join public.farm_invitation_roles fir on fir.invitation_id = fi.id
+  where fi.email_normalized = v_email
+  group by fi.id, fi.farm_id, f.name, p.full_name
+  order by fi.created_at desc;
+end;
+$;
+
 create or replace function public.respond_to_farm_invitation(
   p_invitation_id uuid,
   p_action text,
@@ -465,11 +536,13 @@ $$;
 
 revoke all on function public.create_farm_invitation(uuid, text, text[]) from public, anon;
 revoke all on function public.get_my_pending_farm_invitations() from public, anon;
+revoke all on function public.get_my_farm_invitation_history() from public, anon;
 revoke all on function public.respond_to_farm_invitation(uuid, text, text) from public, anon;
 revoke all on function public.revoke_farm_invitation(uuid, text) from public, anon;
 
 grant execute on function public.create_farm_invitation(uuid, text, text[]) to authenticated;
 grant execute on function public.get_my_pending_farm_invitations() to authenticated;
+grant execute on function public.get_my_farm_invitation_history() to authenticated;
 grant execute on function public.respond_to_farm_invitation(uuid, text, text) to authenticated;
 grant execute on function public.revoke_farm_invitation(uuid, text) to authenticated;
 
