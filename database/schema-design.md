@@ -1,6 +1,6 @@
 # Smart Farm — proposed database schema (v1)
 
-**Status:** Design draft — four core modelling decisions confirmed; irrigation workflow audit and remaining items require review before SQL migrations  
+**Status:** Design draft — core farm/field/telemetry decisions and initial irrigation failure policies confirmed; reconcile with `docs/irrigation-state-machine.md` before ER approval or SQL migrations  
 **Target branch:** `development`  
 **Deployment model:** One shared production Supabase project initially, plus a separate development project. The schema must not prevent a farm from being moved to a dedicated database/project later.
 
@@ -244,6 +244,26 @@ Prevent more than one active irrigation event per station with a partial unique 
 
 When real hardware is introduced, commands should have an explicit lifecycle: queued, delivered, acknowledged, completed, failed/expired. Include farm, device/station, command type, safe parameters, requested_by, timestamps, expiry and idempotency key. Only trusted server-side services create commands; devices authenticate independently and acknowledge execution. This is not a substitute for hardware safety interlocks or local fail-safe logic.
 
+### 7.4 State-machine requirements to carry into the schema
+
+The approved behaviour draft is `docs/irrigation-state-machine.md`. The table sketches above are not yet sufficient to implement it. The final model must account for the following:
+
+- **Schedule lifecycle:** pending, starting, running, paused, completed, cancelled and failed, with validated transitions. A schedule is a plan; it is not proof of physical pump state.
+- **Event lifecycle:** starting, running, interrupted, completed and failed. Each resumed run creates a new event linked to the same schedule; interrupted event history is never overwritten.
+- **Station/actuator state:** distinguish desired state, last reported physical state, connectivity and telemetry freshness. Do not treat a database relay boolean as physical confirmation.
+- **Commands:** persist idempotent start/stop commands, command versions, expiry, delivery/acknowledgement/completion/failure and the requesting member or trusted device. A queued command is not an executed command.
+- **Offline execution:** model controller-delivered schedule instructions (or a versioned device plan) with validity/expiry, local stop deadline, maximum runtime and cancellation/version information. The controller must be able to enforce safe stop conditions without cloud connectivity.
+- **Offline event reconciliation:** accept device-originated event records with device timestamps and server receipt timestamps; deduplicate by stable event/command identifiers and reconcile before issuing new commands after reconnect.
+- **Power loss:** record interruption reason, preserve remaining duration (including uncertainty if the controller could not persist its last state) and create a farm-scoped alert.
+- **Optional auto-restart:** retain as an explicit policy, but its configuration scope and precedence (station vs schedule) remain unresolved. It must resume only remaining duration after power stability, telemetry and safety checks.
+- **Unknown/stale telemetry:** represent unknown/stale explicitly. Do not treat missing power telemetry as permission to start.
+- **Concurrency:** enforce one active event per station and atomic schedule claiming. Client-side conflict checks are advisory; the database/controller is authoritative.
+- **Auditability:** state transitions, user actions, device actions and reconciliation decisions need attributable audit records.
+
+Likely schema additions or refinements include a durable command table, a device-local plan/delivery representation, an event/telemetry ingestion idempotency key, explicit actuator/connectivity status, and a farm-scoped alert occurrence table. We should not create every proposed table automatically: the ER model should choose the smallest normalized design that supports these requirements.
+
+**Important:** these are requirements, not a final table definition. Hardware protocol, acknowledgement timeouts, offline plan expiry and auto-restart configuration precedence remain open.
+
 ## 8. Agriculture records and media
 
 ### 8.1 `fertilization_log`
@@ -340,7 +360,9 @@ These questions affect schema shape and should be settled explicitly:
 3. **Station assignment — CONFIRMED:** one station can serve multiple fields; each field has one usual/assigned station (optional), and the station's currently irrigated field is tracked separately. Temporary assignment history is not included in v1 unless the workflow requires it.
 4. **Telemetry shape — CONFIRMED:** normalized sensor/value model, one row per measurement. This is a larger app/API change than preserving the legacy wide readings table.
 5. **Irrigation scheduling — AUDIT REQUIRED:** preserve the existing irrigation logic and capabilities. Inspect the current app, database functions and cron jobs to establish the actual behaviour for recurring schedules, pause/resume, templates, auto-restart, cooldown, stop-at, conflict handling, manual start/stop and history. Reconcile documentation and code before deciding whether anything is obsolete. Do not silently drop existing behaviour.
-6. **Hardware control:** Keep device identity and future command lifecycle in the design, but do not enable real control until device authentication, acknowledgements and local fail-safe behaviour are designed.
+6. **Hardware control:** Keep device identity and future command lifecycle in the design, but do not enable real control until device authentication, acknowledgements and local fail-safe behaviour are designed. **Offline operation:** station controllers should execute only previously authorized, locally stored plans with local stop limits, record activity durably and reconcile idempotently after reconnect. The exact controller capability must be validated before hardware activation.
+7. **Power loss:** pause, preserve remaining duration and alert farm members. **Automatic restart:** optional, after explicit safety checks; configuration scope remains open.
+8. **Communication loss:** distinguish loss of cloud connectivity from loss of station power. The station should continue a valid local plan where safely supported; cloud state must be marked unknown/offline until reconciled.
 
 ## 14. Implementation sequence after approval
 
