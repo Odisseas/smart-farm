@@ -1,6 +1,6 @@
 # Smart Farm — proposed database schema (v1)
 
-**Status:** Design draft — review required before SQL migrations  
+**Status:** Design draft — three core modelling decisions confirmed; remaining items require review before SQL migrations  
 **Target branch:** `development`  
 **Deployment model:** One shared production Supabase project initially, plus a separate development project. The schema must not prevent a farm from being moved to a dedicated database/project later.
 
@@ -126,7 +126,7 @@ A parcel/field belonging to one farm.
 | `created_at`, `updated_at` | timestamptz | no | Audit timestamps |
 | `archived_at` | timestamptz | yes | Soft archive |
 
-Use `numeric` rather than float for area entered by a person. The `station_id` relationship is optional; a field can exist before equipment is assigned.
+Use `numeric` rather than float for area entered by a person. **Decision confirmed:** store only the current crop on the field for v1; defer season-by-season crop history to a later feature. The `station_id` relationship is optional; a field can exist before equipment is assigned. One station commonly serves multiple fields; a field has at most one usual/assigned station in v1. A station may temporarily have no assigned field, and its currently irrigated field is tracked separately in `pump_stations.active_field_id`.
 
 ### 5.2 `pump_stations`
 
@@ -149,7 +149,7 @@ A physical pumping/irrigation installation that can serve multiple fields, but c
 
 Use a composite FK `(farm_id, active_field_id) -> fields(farm_id, id)` so a station cannot point to another farm's field. The reverse field-to-station relationship must use the same composite-key pattern. If circular FK creation is awkward, create one constraint in a later migration.
 
-The active-field value is operational state. It must be updated transactionally with the irrigation event and command lifecycle, not independently by unrelated client calls.
+The active-field value is operational state, distinct from a field's usual station assignment. It must reference a field belonging to the same farm and be updated transactionally with the irrigation event and command lifecycle, not independently by unrelated client calls.
 
 ### 5.3 `devices` (hardware identity; schema now, activation later)
 
@@ -177,7 +177,7 @@ A sensor's measurement type and unit must be validated. Avoid hard-coding every 
 
 ### 6.1 `sensor_readings`
 
-Use an append-only, long-form time-series table rather than adding a new column every time a new sensor is introduced.
+Use an append-only, long-form time-series table rather than adding a new column every time a new sensor is introduced. **Decision confirmed:** one row per sensor measurement (normalized model).
 
 | Column | Type | Null | Purpose |
 |---|---|---:|---|
@@ -336,9 +336,9 @@ This is a conceptual mapping, not a data migration script. Existing synthetic re
 These questions affect schema shape and should be settled explicitly:
 
 1. **Farm/account cardinality:** The proposed model permits one user to own multiple farms and multiple users to belong to one farm. Is that acceptable for v1, even if the UI initially creates one farm per new account?
-2. **Field crop history:** Is `fields.crop_type` the current crop only, or do we need season-by-season crop history from the beginning? Recommendation: current crop only in v1; add crop seasons when the workflow is defined.
-3. **Station assignment:** Can a field have one usual station, while a station can serve many fields? The current app/docs suggest yes. Confirm whether temporary assignment history is needed.
-4. **Telemetry shape:** The proposed normalized sensor/value model supports different sensor types and rates. It is a larger app/API change than preserving the legacy wide readings table. Confirm this direction.
+2. **Field crop history — CONFIRMED:** `fields.crop_type` stores the current crop only in v1; add crop seasons when the workflow is defined.
+3. **Station assignment — CONFIRMED:** one station can serve multiple fields; each field has one usual/assigned station (optional), and the station's currently irrigated field is tracked separately. Temporary assignment history is not included in v1 unless the workflow requires it.
+4. **Telemetry shape — CONFIRMED:** normalized sensor/value model, one row per measurement. This is a larger app/API change than preserving the legacy wide readings table.
 5. **Irrigation scheduling:** Which legacy behaviours are genuinely required in v1: recurring schedules, pause/resume, templates, auto-restart, cooldown, stop-at? Avoid carrying forward undocumented state just because it exists.
 6. **Hardware control:** Keep device identity and future command lifecycle in the design, but do not enable real control until device authentication, acknowledgements and local fail-safe behaviour are designed.
 
