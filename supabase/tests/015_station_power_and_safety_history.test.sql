@@ -169,7 +169,7 @@ insert into public.sensor_readings (
   ('35000000-0000-0000-0000-000000000001', '95000000-0000-0000-0000-000000000001',
    'a5000000-0000-0000-0000-000000000001', '2026-12-27 10:00:00+00', 1, 'valid'),
   ('35000000-0000-0000-0000-000000000001', '95000000-0000-0000-0000-000000000001',
-   'a5000000-0000-0000-0000-0000000000002', '2026-12-27 10:01:00+00', 0, 'valid'),
+   'a5000000-0000-0000-0000-000000000002', '2026-12-27 10:01:00+00', 0, 'valid'),
   ('35000000-0000-0000-0000-000000000001', '95000000-0000-0000-0000-000000000002',
    'a5000000-0000-0000-0000-000000000003', '2026-12-27 10:02:00+00', 1, 'valid'),
   ('35000000-0000-0000-0000-000000000002', '95000000-0000-0000-0000-000000000003',
@@ -200,13 +200,13 @@ select is((select sensor_id from public.station_power_state
 
 select lives_ok($$update public.station_power_state
   set mains_status = 'unavailable',
-      source_reading_id = 'a5000000-0000-0000-0000-0000000000002',
+      source_reading_id = 'a5000000-0000-0000-0000-000000000002',
       reported_at = (select recorded_at from public.sensor_readings
         where sensor_id = '95000000-0000-0000-0000-000000000001'
-          and source_reading_id = 'a5000000-0000-0000-0000-0000000000002'),
+          and source_reading_id = 'a5000000-0000-0000-0000-000000000002'),
       received_at = (select received_at from public.sensor_readings
         where sensor_id = '95000000-0000-0000-0000-000000000001'
-          and source_reading_id = 'a5000000-0000-0000-0000-0000000000002')
+          and source_reading_id = 'a5000000-0000-0000-0000-000000000002')
   where station_id = '75000000-0000-0000-0000-000000000001'$$,
   'a valid mains-absent reading can update station power state');
 select is((select mains_status from public.station_power_state
