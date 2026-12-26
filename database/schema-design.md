@@ -153,25 +153,33 @@ The active-field value is operational state, distinct from a field's usual stati
 
 ### 5.3 `devices` (hardware identity; schema now, activation later)
 
-A device is a physical controller/gateway installed at a station. It is not the farmer's Supabase Auth user.
+A device is a physical controller or subordinate module, not the farmer's Supabase Auth user. The working architecture is one primary Raspberry Pi per pump station. That Pi is the station's local operational authority and cloud synchronization gateway. It collects measurements, coordinates attached modules, executes locally cached irrigation plans, buffers readings/events during outages and reconciles them with the cloud after connectivity returns.
 
 Suggested columns:
 - `id` UUID PK, `farm_id` UUID, `station_id` UUID.
+- `parent_device_id` UUID nullable, referencing another device in the same farm/station for subordinate modules.
+- `device_role` text, such as `station_controller`, `sensor_node`, `weather_node` or `communications_module`.
 - `device_type` text, `name` text, `serial_number` text.
 - `enabled` boolean, `firmware_version` text.
 - `last_seen_at` timestamptz, `created_at`, `updated_at`, `retired_at`.
 
-Constraints: unique device identity/serial where appropriate; composite FK to a station in the same farm. Device credentials/secrets must not be stored in plaintext or exposed to client roles. The eventual device ingestion endpoint should authenticate devices independently and validate that each device can write only to its own farm/station. No ESP32/Raspberry Pi hardware is assumed to exist today.
+For the working v1 operating model, each station has one designated primary `station_controller` (the Pi). Additional ESP32 or other modules may be associated with that Pi as subordinate devices; the schema should allow this inexpensive flexibility without implementing multi-controller coordination. A module normally reports to its parent Pi, and the Pi forwards validated data/commands to the cloud. Direct-to-cloud devices may be supported later as explicit exceptions, not assumed as the default. Enforce one primary controller per station with a partial unique constraint when the final schema is frozen. Use composite tenant-aware FKs for both station and parent-device relationships. Device credentials/secrets must not be stored in plaintext or exposed to client roles. No hardware is assumed to exist today.
 
 ### 5.4 `sensors` (sensor catalogue; activate with hardware integration)
 
-A sensor represents a measurement source attached to a device/station or field.
+A sensor represents a measurement source attached to a device. It may be physically integrated into the Pi or connected to a subordinate ESP32/other module.
 
 Suggested columns:
-- `id`, `farm_id`, `device_id` (nullable only if a supported non-device source exists), `station_id`, optional `field_id`.
-- `code` (stable local identifier), `measurement_type` (temperature, humidity, soil_moisture, wind_speed, rainfall, water_pressure, etc.), `unit`, `placement`, `enabled`, calibration metadata, timestamps.
+- `id`, `farm_id`, `device_id` (required), optional `field_id` for physical placement.
+- `code` (stable local identifier), `measurement_type` (temperature, humidity, soil_moisture, wind_speed, rainfall, water_pressure, mains_power_present, battery_voltage/charge, etc.), `unit`, `placement`, `enabled`, calibration metadata, timestamps.
 
-A sensor's measurement type and unit must be validated. Avoid hard-coding every possible sensor as a new column. Keep sensor metadata separate from readings.
+The owning device's station relationship supplies station context; do not duplicate `station_id` on every sensor unless a demonstrated query requirement justifies it. A sensor's measurement type and unit must be validated. Avoid hard-coding every possible sensor as a new column. Keep sensor metadata separate from readings. A sensor moved between fields must not rewrite the meaning of historical readings; add placement history if that becomes a requirement.
+
+### 5.5 `actuators` (physical outputs; schema now, activation later)
+
+An actuator represents a controllable physical output, such as the mains relay that switches the underground irrigation pump. It belongs to a device and station. Suggested fields include `id`, `farm_id`, `device_id`, `station_id`, `actuator_type`, `code`, `name`, `enabled`, and timestamps. The Pi may control a relay directly or through an attached module; commands should target a specific actuator while retaining the originating/receiving device identity.
+
+The relay is not itself the mains-power sensor. Model relay desired/commanded state and last reported physical state separately from incoming mains availability. A dedicated mains-presence sensor (connected to the Pi or a subordinate monitoring module) detects whether incoming power exists even when irrigation is not running. UPS/battery telemetry should also be represented as sensor readings or validated device health metrics. Do not infer mains availability from relay state, Pi connectivity, or a stale heartbeat.
 
 ## 6. Monitoring and telemetry
 
@@ -242,7 +250,7 @@ Prevent more than one active irrigation event per station with a partial unique 
 
 ### 7.3 `device_commands` (future hardware control)
 
-When real hardware is introduced, commands should have an explicit lifecycle: queued, delivered, acknowledged, completed, failed/expired. Include farm, device/station, command type, safe parameters, requested_by, timestamps, expiry and idempotency key. Only trusted server-side services create commands; devices authenticate independently and acknowledge execution. This is not a substitute for hardware safety interlocks or local fail-safe logic.
+Commands should target a specific actuator where applicable, while being delivered through its owning device (normally the station Pi). The Pi is the station's local execution authority; the cloud does not directly assume control of every sensor/module. When real hardware is introduced, commands should have an explicit lifecycle: queued, delivered, acknowledged, completed, failed/expired. Include farm, device/station, command type, safe parameters, requested_by, timestamps, expiry and idempotency key. Only trusted server-side services create commands; devices authenticate independently and acknowledge execution. This is not a substitute for hardware safety interlocks or local fail-safe logic.
 
 ### 7.4 State-machine requirements to carry into the schema
 
