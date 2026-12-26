@@ -1,6 +1,6 @@
 begin;
 
-select plan(40);
+select plan(46);
 
 -- Structural contract.
 select has_table('public', 'fields', 'fields table exists');
@@ -178,9 +178,9 @@ select throws_ok(
 select throws_ok(
   $$insert into public.field_station_assignments
     (farm_id, field_id, station_id, assignment_type, starts_at, created_by)
-    values ('30000000-0000-0000-0000-000000000001',
-      '50000000-0000-0000-0000-000000000001',
-      '60000000-0000-0000-0000-000000000003',
+    values ('30000000-0000-0000-0000-000000000002',
+      '50000000-0000-0000-0000-000000000003',
+      '60000000-0000-0000-0000-000000000001',
       'temporary', '2026-03-01 00:00+00',
       '10000000-0000-0000-0000-000000000001')$$,
   '23503', null,
@@ -190,9 +190,9 @@ select throws_ok(
 select throws_ok(
   $$insert into public.field_station_assignments
     (farm_id, field_id, station_id, assignment_type, starts_at, ends_at, created_by)
-    values ('30000000-0000-0000-0000-000000000001',
-      '50000000-0000-0000-0000-000000000001',
-      '60000000-0000-0000-0000-000000000001',
+    values ('30000000-0000-0000-0000-000000000002',
+      '50000000-0000-0000-0000-000000000003',
+      '60000000-0000-0000-0000-000000000003',
       'temporary', '2026-03-01 00:00+00', '2026-03-02 00:00+00',
       '10000000-0000-0000-0000-000000000001')$$,
   '23514', null,
@@ -202,15 +202,61 @@ select throws_ok(
 select throws_ok(
   $$insert into public.field_station_assignments
     (farm_id, field_id, station_id, assignment_type, starts_at, ends_at, created_by, ended_by)
-    values ('30000000-0000-0000-0000-000000000001',
-      '50000000-0000-0000-0000-000000000001',
-      '60000000-0000-0000-0000-000000000001',
+    values ('30000000-0000-0000-0000-000000000002',
+      '50000000-0000-0000-0000-000000000003',
+      '60000000-0000-0000-0000-000000000003',
       'temporary', '2026-03-02 00:00+00', '2026-03-01 00:00+00',
       '10000000-0000-0000-0000-000000000001',
       '10000000-0000-0000-0000-000000000001')$$,
   '23514', null,
   'assignment end must be later than start'
 );
+
+select throws_ok(
+  $insert into public.fields (farm_id, name)
+    values ('30000000-0000-0000-0000-000000000001', '   ')$,
+  '23514', null,
+  'field names cannot be blank or whitespace'
+);
+
+select throws_ok(
+  $insert into public.fields (farm_id, name, area_stremma)
+    values ('30000000-0000-0000-0000-000000000001', 'Invalid Area', 0)$,
+  '23514', null,
+  'field area must be positive when supplied'
+);
+
+select throws_ok(
+  $insert into public.fields (farm_id, name)
+    values ('30000000-0000-0000-0000-000000000001', 'north field')$,
+  '23505', null,
+  'active field names are unique regardless of case and surrounding spaces'
+);
+
+select throws_ok(
+  $insert into public.pump_stations (farm_id, name, latitude)
+    values ('30000000-0000-0000-0000-000000000001', 'Invalid Coordinates', 40.6)$,
+  '23514', null,
+  'station latitude and longitude must be supplied together'
+);
+
+select throws_ok(
+  $insert into public.pump_stations (farm_id, name, latitude, longitude)
+    values ('30000000-0000-0000-0000-000000000001', 'Out of Range', 91, 22)$,
+  '23514', null,
+  'station coordinates must be within geographic ranges'
+);
+
+select ok(exists (
+  select 1
+  from public.field_station_assignments usual
+  join public.field_station_assignments temporary
+    on temporary.field_id = usual.field_id
+   and temporary.assignment_type = 'temporary'
+   and usual.assignment_type = 'usual'
+   and temporary.starts_at >= usual.starts_at
+  where usual.field_id = '50000000-0000-0000-0000-000000000001'
+), 'a temporary assignment may overlap the usual assignment it overrides');
 
 -- Tenant isolation and read access are evaluated through the real RLS policies.
 set local role authenticated;
