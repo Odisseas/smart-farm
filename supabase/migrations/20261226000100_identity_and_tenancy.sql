@@ -73,7 +73,7 @@ create table public.farms (
   created_at timestamptz not null default pg_catalog.now(),
   updated_at timestamptz not null default pg_catalog.now(),
   archived_at timestamptz,
-  archived_by uuid,
+  archived_by uuid references auth.users(id) on delete restrict,
   archive_reason text,
   constraint farms_name_length check (
     char_length(pg_catalog.btrim(name)) between 1 and 120
@@ -82,8 +82,13 @@ create table public.farms (
     country_code is null or country_code ~ '^[A-Z]{2}$'
   ),
   constraint farms_archive_attribution check (
-    (archived_at is null and archived_by is null)
-    or archived_at is not null
+    (archived_at is null and archived_by is null and archive_reason is null)
+    or (
+      archived_at is not null
+      and archived_by is not null
+      and archive_reason is not null
+      and pg_catalog.btrim(archive_reason) <> ''
+    )
   ),
   constraint farms_id_unique_for_tenant_fk unique (id)
 );
@@ -98,15 +103,15 @@ create table public.farm_invitations (
   email_normalized text not null,
   token_hash text not null unique,
   status text not null default 'pending',
-  invited_by uuid not null,
+  invited_by uuid not null references auth.users(id) on delete restrict,
   created_at timestamptz not null default pg_catalog.now(),
   expires_at timestamptz not null,
   accepted_at timestamptz,
-  accepted_by uuid,
+  accepted_by uuid references auth.users(id) on delete restrict,
   declined_at timestamptz,
-  declined_by uuid,
+  declined_by uuid references auth.users(id) on delete restrict,
   revoked_at timestamptz,
-  revoked_by uuid,
+  revoked_by uuid references auth.users(id) on delete restrict,
   revocation_reason text,
   expired_at timestamptz,
   replaced_by_invitation_id uuid,
@@ -122,7 +127,7 @@ create table public.farm_invitations (
   constraint farm_invitations_terminal_attribution check (
     (status <> 'accepted' or (accepted_at is not null and accepted_by is not null))
     and (status <> 'declined' or (declined_at is not null and declined_by is not null))
-    and (status <> 'revoked' or revoked_at is not null)
+    and (status <> 'revoked' or (revoked_at is not null and revoked_by is not null and revocation_reason is not null))
     and (status <> 'expired' or expired_at is not null)
   ),
   constraint farm_invitations_no_multiple_terminal_timestamps check (
@@ -167,13 +172,13 @@ create table public.farm_members (
   user_id uuid not null references auth.users(id) on delete restrict,
   joined_at timestamptz not null default pg_catalog.now(),
   joined_via_invitation_id uuid,
-  created_by uuid,
+  created_by uuid not null references auth.users(id) on delete restrict,
   ended_at timestamptz,
-  ended_by uuid,
+  ended_by uuid references auth.users(id) on delete restrict,
   end_reason text,
   constraint farm_members_end_attribution check (
     (ended_at is null and ended_by is null and end_reason is null)
-    or (ended_at is not null and end_reason is not null)
+    or (ended_at is not null and ended_by is not null and end_reason is not null)
   ),
   constraint farm_members_id_farm_unique unique (id, farm_id),
   constraint farm_members_invitation_same_farm foreign key (joined_via_invitation_id, farm_id)
@@ -196,16 +201,16 @@ create table public.farm_member_roles (
   farm_member_id uuid not null references public.farm_members(id) on delete restrict,
   role text not null,
   assigned_at timestamptz not null default pg_catalog.now(),
-  assigned_by uuid,
+  assigned_by uuid not null references auth.users(id) on delete restrict,
   revoked_at timestamptz,
-  revoked_by uuid,
+  revoked_by uuid references auth.users(id) on delete restrict,
   revoke_reason text,
   constraint farm_member_roles_role check (
     role in ('owner', 'manager', 'operator', 'viewer')
   ),
   constraint farm_member_roles_revocation_attribution check (
     (revoked_at is null and revoked_by is null and revoke_reason is null)
-    or (revoked_at is not null and revoke_reason is not null)
+    or (revoked_at is not null and revoked_by is not null and revoke_reason is not null)
   )
 );
 
@@ -222,7 +227,7 @@ create table public.farm_ownership_transfers (
   farm_id uuid not null references public.farms(id) on delete restrict,
   from_membership_id uuid not null,
   to_membership_id uuid not null,
-  transferred_by uuid not null,
+  transferred_by uuid not null references auth.users(id) on delete restrict,
   transferred_at timestamptz not null default pg_catalog.now(),
   constraint farm_ownership_transfers_from_same_farm foreign key (from_membership_id, farm_id)
     references public.farm_members(id, farm_id) on delete restrict,
