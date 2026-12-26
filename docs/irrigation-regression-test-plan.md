@@ -444,3 +444,102 @@ Use one record per execution. Keep evidence concise and reproducible.
 - [Implementation inventory](implementation-inventory.md)
 
 **Current execution status:** no test cases in this document have been executed or passed. This is the agreed target test specification to implement as automated and hardware-in-loop coverage.
+
+
+## 11. Scheduling, manual routing and field-segment acceptance tests
+
+These tests extend the catalogue above and are required before the rebuilt scheduling workflow is accepted. They are target scenarios; none are claimed as executed.
+
+### M. Station timeline and pre-save conflict UX
+
+| ID | Priority | Scenario | Expected result |
+|---|---|---|---|
+| IRR-TIME-001 | P0 | Create overlapping schedules for two different fields on the same station | Conflict is detected station-wide; overlapping executable schedules cannot be committed. |
+| IRR-TIME-002 | P0 | Create schedules on two different stations for overlapping times | Allowed unless a separately modelled shared-resource constraint applies. |
+| IRR-TIME-003 | P0 | First schedule ends exactly when second begins | Accepted as back-to-back using half-open intervals; no false overlap. |
+| IRR-TIME-004 | P0 | Two users concurrently create overlapping schedules on one station | Authoritative transaction/lock allows at most one compatible plan; no race-created overlap. |
+| IRR-TIME-005 | P1 | User opens a conflict dialog but cancels | No schedule, stop command, event, notification or other mutation is created. |
+| IRR-TIME-006 | P1 | Conflict is detected while creating a schedule | Dialog is shown only to the initiating user before persistence; no farm-wide notification is sent for the uncommitted attempt. |
+| IRR-TIME-007 | P0 | Existing active irrigation overlaps requested schedule | No silent stop and no overlapping schedule insertion; explicit resolution is required before save. |
+| IRR-TIME-008 | P0 | User explicitly chooses immediate stop as part of replacement | Current irrigation is identified and explicit confirmation obtained; actor/reason audited; other relevant members notified only after stop is confirmed. |
+| IRR-TIME-009 | P1 | New schedule begins after current run's planned end | It can be saved if all station constraints pass; target-field routing reminder/acknowledgement is still required. |
+| IRR-TIME-010 | P0 | User attempts to create a future continuous-pump field hot-swap | Rejected/not offered; future field changes must be separate pump operations. |
+
+### N. Manual junction indicator and acknowledgement
+
+| ID | Priority | Scenario | Expected result |
+|---|---|---|---|
+| IRR-ROUTE-001 | P1 | Mark Field A junction ON for Station 1 | Confirmation warns all other Station 1 junction indicators will be marked OFF; no physical valve command is sent. |
+| IRR-ROUTE-002 | P1 | Confirm Field B junction ON | Field B becomes reported ON and all other station junction indicators become reported OFF atomically; actor/time recorded. |
+| IRR-ROUTE-003 | P1 | Cancel the indicator confirmation | No indicator changes. |
+| IRR-ROUTE-004 | P0 | Reported indicator says target field ON but physical junction is actually elsewhere | App still displays routing reminder; indicator is never treated as proof or telemetry. |
+| IRR-ROUTE-005 | P1 | Indicator is unknown/off when user starts now | Reminder shown; explicit acknowledgement required; no hard block solely due to lack of hardware verification. |
+| IRR-ROUTE-006 | P1 | User prepares junction indicator well before schedule | Advance indicator selection is allowed; no arbitrary time-proximity expiry is imposed. |
+| IRR-ROUTE-007 | P0 | Schedule target/station/occurrence materially changes after acknowledgement | Previous acknowledgement is invalidated; fresh acknowledgement required. |
+| IRR-ROUTE-008 | P0 | Scheduled occurrence becomes due without routing acknowledgement | Schedule enters held state; no start command; relevant Operators/Managers notified subject to preferences. |
+| IRR-ROUTE-009 | P0 | Indicator is changed after schedule has entered held | Held schedule remains held; indicator change alone does not release/start it. |
+| IRR-ROUTE-010 | P1 | User acknowledges a routing reminder | Actor, timestamp, station, target field and operation/schedule occurrence are recorded separately from indicator status. |
+
+### O. Real-time hot-swap and field-segment history
+
+| ID | Priority | Scenario | Expected result |
+|---|---|---|---|
+| IRR-SWAP-001 | P0 | Operator hot-swaps Field A to Field B while pump remains running | Previous field segment ends and new segment begins at transition; parent station operation remains continuous. |
+| IRR-SWAP-002 | P0 | Inspect history after hot-swap | History shows two field segments, their own times/actors/schedule associations, and one continuous pump operation. |
+| IRR-SWAP-003 | P0 | Hot-swap dialog is opened but operator cancels | No field segment transition or active-field mutation. |
+| IRR-SWAP-004 | P0 | Destination junction acknowledgement missing | Do not record the destination segment as started; current segment/operation remains unchanged. |
+| IRR-SWAP-005 | P0 | Operator reports destination path open before previous path closed | Record ordered acknowledgements; app does not claim sensor verification. |
+| IRR-SWAP-006 | P0 | Installation cannot safely maintain a flow path during hot-swap | Hot-swap is not permitted for that installation; stop pump and use a separate operation. |
+| IRR-SWAP-007 | P1 | Pump actually stops during a field change | Close parent station operation; do not falsely record continuous operation. |
+| IRR-SWAP-008 | P0 | Two operators attempt concurrent field switches | Transaction/version control permits one valid transition; no overlapping field segments. |
+| IRR-SWAP-009 | P1 | Hot-swap occurs during an ad-hoc operation | Both segments retain the correct ad-hoc/session provenance and actor history. |
+| IRR-SWAP-010 | P1 | Hot-swap occurs during a schedule-associated operation | Each segment references the schedule/session that authorized it; original segment association is not overwritten. |
+
+### P. Held schedule recovery and scheduled execution
+
+| ID | Priority | Scenario | Expected result |
+|---|---|---|---|
+| IRR-HELD-001 | P0 | Held schedule is resolved with Start now | Authorized user sees routing reminder and explicitly acknowledges; start uses correct remaining/intended duration; no automatic catch-up. |
+| IRR-HELD-002 | P0 | Held schedule is rescheduled | New time is selected explicitly; all station conflicts are rechecked; new occurrence requires routing acknowledgement. |
+| IRR-HELD-003 | P0 | Held schedule is cancelled | Schedule is cancelled; unrelated current irrigation is unchanged. |
+| IRR-HELD-004 | P0 | No one responds to held schedule | It remains held; no automatic start when station becomes idle or indicator changes. |
+| IRR-HELD-005 | P1 | Held schedule notification is suppressed for one member | Shared held state remains visible; other eligible members' preferences/delivery are unaffected. |
+| IRR-HELD-006 | P0 | Scheduled start has acknowledgement but target indicator is OFF/unknown | Reminder still shown and acknowledgement is checked; indicator is not treated as proof. |
+
+### Q. Normal completion, extension and upcoming schedule
+
+| ID | Priority | Scenario | Expected result |
+|---|---|---|---|
+| IRR-EXT-001 | P0 | Current irrigation completes with no next operation | Pump stops; station operation and field segment close; actual data is committed and realtime views converge. |
+| IRR-EXT-002 | P0 | Next schedule exists but is held or fails routing/safety checks | Current operation ends normally; next pump start does not occur. |
+| IRR-EXT-003 | P1 | Authorized user stops irrigation early | Actual stop and field segment end recorded; planned duration preserved separately; app views update. |
+| IRR-EXT-004 | P0 | User extends current irrigation without schedule conflict | Validate station/field/routing and safety conditions; update intended stop only through trusted operation and audit actor/reason. |
+| IRR-EXT-005 | P0 | Extension would conflict with upcoming schedule; user keeps upcoming schedule | Extension is not applied; upcoming schedule remains unchanged. |
+| IRR-EXT-006 | P0 | Extension would conflict; user prioritizes current irrigation | Current run is extended only after explicit choice; user must choose a new upcoming-schedule time. |
+| IRR-EXT-007 | P0 | User prioritizes current irrigation but cancels new time selection | No displacement is committed; prior schedule and current operation remain consistent. |
+| IRR-EXT-008 | P0 | Proposed replacement time conflicts with a third schedule | Rejected/reworked; all schedules are revalidated, not just the first conflict. |
+| IRR-EXT-009 | P1 | User requests field change while extending | Real-time hot-swap rules apply; no future hot-swap is created. |
+
+### R. Outcome notifications and audit
+
+| ID | Priority | Scenario | Expected result |
+|---|---|---|---|
+| IRR-AUD-001 | P1 | User cancels pre-save conflict dialog | No notification is sent to other members. |
+| IRR-AUD-002 | P0 | Stop is requested but controller has not confirmed it | Do not notify that irrigation has stopped; show pending/uncertain outcome. |
+| IRR-AUD-003 | P1 | Explicit replacement stop is confirmed | Notify eligible relevant members with actor, station, field, reason and actual stop time. |
+| IRR-AUD-004 | P0 | Field hot-swap is recorded | Preserve source/destination fields, operator acknowledgements, actor and transition timestamp. |
+| IRR-AUD-005 | P0 | Junction indicator is changed | Preserve actor/time and reported-state nature; never record hardware verification. |
+
+## 12. Related specifications
+
+- [Irrigation scheduling and field-routing specification](irrigation-scheduling-specification.md)
+- [ADR-0010 — Station scheduling, manual field routing and irrigation segments](decisions/0010-station-scheduling-and-manual-field-routing.md)
+- [Legacy irrigation workflow audit](irrigation-workflow-audit.md)
+- [Irrigation state machine](irrigation-state-machine.md)
+- [Database audit](database-audit.md)
+- [Proposed schema design](../database/schema-design.md)
+- [Logical ER diagram](../database/er-diagram.md)
+- [Architecture decision records](decisions/README.md)
+- [Implementation inventory](implementation-inventory.md)
+
+**Current execution status:** no test cases in this document have been executed or passed. This is the target acceptance specification to implement as automated and hardware-in-loop coverage.
