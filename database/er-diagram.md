@@ -71,6 +71,8 @@ erDiagram
     DEVICES ||--o| DEVICE_STATE : "has current state"
 
     FARMS ||--o{ ALERTS : owns
+    ALERTS ||--o{ ALERT_ACKNOWLEDGEMENTS : "has per-member acknowledgements"
+    AUTH_USERS ||--o{ ALERT_ACKNOWLEDGEMENTS : acknowledges
     PUMP_STATIONS o|--o{ ALERTS : concerns
     DEVICES o|--o{ ALERTS : concerns
     FIELDS o|--o{ ALERTS : concerns
@@ -124,7 +126,8 @@ erDiagram
 
 | Entity | Responsibility | Important relationship / rule |
 |---|---|---|
-| `alerts` | Farm-scoped alert occurrence | Power loss, offline device, stale telemetry, unconfirmed stop, etc.; acknowledgement/resolution tracked |
+| `alerts` | Farm-scoped alert occurrence | Shared incident record for power loss, offline device, stale telemetry, unconfirmed stop, etc.; incident resolution is separate from individual acknowledgement |
+| `alert_acknowledgements` | Per-member acknowledgement of a shared alert | Unique `(alert_id, user_id)`; records who acknowledged and when; one member's acknowledgement never marks it acknowledged for others |
 | `audit_log` | Attributable history of important user/device/system actions | Actor can be a user, device or system; keep farm scope |
 | `fertilization_log` | Application history for a field | Farm-owned; user attribution optional for device/imported records |
 
@@ -179,7 +182,7 @@ These are not included in the core diagram because their v1 scope is not yet con
 | `irrigation_schedule_templates` | Legacy schema had template fields, but actual app workflow needs a final review | Are templates user-facing and reusable? Who owns them: farm or member? |
 | `irrigation_recurrence_rules` | Legacy rows show `repeat = none`; full recurrence behaviour not yet proven | Which recurrence patterns and exceptions are required? |
 | `alert_rules` | Alert occurrences are required, but configurable thresholds need a separate design | Which rules are user-configurable and which are safety defaults? |
-| `alert_recipients` / delivery records | Farm members should see shared alerts; external push/email delivery is a separate concern | In-app visibility vs per-user delivery/acknowledgement |
+| `alert_delivery_records` | External push/email delivery is a separate concern | Delivery attempts/status per member and channel can be added when notifications are implemented |
 | `sensor_reading_aggregates` | Premature before sample rates and retention are known | Aggregation intervals and raw-data retention |
 | `snapshots` | Camera workflow is not part of current v1 scope | Capture sources, retention and storage |
 | `crop_seasons` | User confirmed current crop only for v1 | Season history and rotation workflow |
@@ -194,7 +197,7 @@ These are the decisions that affect the final table structure:
 1. **Station/device cardinality — working direction agreed:** one primary Pi controller per station, with optional additional subordinate devices/modules for inexpensive future flexibility. No multi-controller irrigation coordination in v1.
 2. **Sensor attachment — working direction agreed:** sensors belong to a device. A sensor can be connected directly to the Pi or to an ESP32/other module that reports to the Pi. No standalone station-level sensor entity is needed.
 3. **Auto-restart policy — CONFIRMED:** the user chooses separately when manually starting irrigation or creating a schedule whether that particular session may automatically restart after a power-loss interruption. No station-level default or inheritance. Manual pause is distinct and never triggers automatic restart.
-4. **Alert acknowledgement:** should one member's acknowledgement acknowledge the alert for the entire farm, or should each member have an individual acknowledgement?
+4. **Alert acknowledgement — CONFIRMED:** alerts are shared farm-wide incidents, but acknowledgement is per member. Store acknowledgements separately (e.g. `alert_acknowledgements` with one row per alert/member). Resolving the underlying incident is a separate action/state from acknowledging it.
 5. **Schedule templates and recurrence:** are these important for v1, or can we first preserve one-time schedules and add templates/recurrence after their existing workflow is verified?
 6. **Field/station assignment history:** do we need to know which station was assigned to a field historically, or is only the current usual assignment sufficient for v1?
 
