@@ -93,7 +93,7 @@ Do not combine all domains into one migration. Each migration should be small en
 ### Completed
 
 - [x] Identity/tenancy migration series (four migrations) implemented in PR #3.
-- [x] 104 pgTAP assertions passed in CI across the identity migration series.
+- [x] 141 pgTAP assertions passed in clean-database CI across six suites, covering identity, membership, invitations, concurrency, the canonical permission helper and permission-policy alignment.
 - [x] All four identity migrations applied to the hosted development/testing Supabase project; local and remote migration histories match.
 - [x] Private `farm-avatars` Storage bucket and its policies provisioned and verified.
 - [x] Legacy app database-access audit completed.
@@ -104,17 +104,18 @@ Do not combine all domains into one migration. Each migration should be small en
 - [x] Canonical farm permission keys and exact role-to-permission mapping defined, including Owner-without-Operator and Manager-to-Operator inheritance.
 - [x] Reviewed identity migration function grants; raw invitation-token creation is restricted to a service_role-only database operation, pending the trusted JWT-verifying delivery Edge Function.
 - [x] Implemented `public.has_farm_permission(p_farm_id, p_permission)` with the canonical 19 permission keys and additive role mapping in migration 005 on PR #3's validation branch.
-- [x] Added 24 pgTAP assertions for the helper contract, grants, role mappings and denial cases; latest CI passed all 128 assertions across five suites.
+- [x] Added migration 006 to align identity-table RLS policies and authenticated membership/invitation RPCs with canonical permission keys, retaining explicit Owner-only protections.
+- [x] Added 37 pgTAP assertions across migrations 005 and 006; latest clean-database CI passed all 141 assertions across six suites.
+- [x] Reconciled PR #3's validation branch with current `development`, preserving newer schema/design documentation and leaving the PR open as draft.
 
 ### Next
 
-- [ ] Reconcile PR #3's validation branch with the current `development` branch, review the complete diff, and merge only after review.
-- [ ] Implement and test the trusted invitation-delivery Edge Function. It must validate the caller's JWT, derive the actor from the verified identity, invoke the service-role-only token operation, and deliver the raw token without returning it to the app.
-- [ ] Convert the access-control matrix into operational table grants, RLS policies and trusted RPC/Edge Function contracts. Use `has_farm_permission()` for farm permissions where appropriate; retain explicit Owner-only checks for ownership-sensitive operations.
-- [ ] Resolve remaining technical details: temporal assignment constraints, station timeline locking, command/routing-acknowledgement references, device-plan versioning, device credential/provisioning design and controller reconciliation.
-- [ ] Convert the reviewed RLS/trusted-operation boundaries into table grants, policies, RPCs and Edge Function contracts; keep device authentication separate from human Supabase Auth.
-- [ ] Keep PR #3 separate and merge it into `development` only after its review is complete. Base the operational-schema feature branch on the resulting updated `development` branch.
-- [ ] Write small ordered operational migrations, beginning with farm structure and assignment history.
+- [ ] Review PR #3 and merge it into `development` only after the review is complete. Do not merge automatically; keep the PR draft until it is ready.
+- [ ] Implement and test the trusted invitation-delivery Edge Function. It must validate the caller's JWT, derive the actor from the verified identity, invoke the service-role-only token operation, and deliver the raw token without returning it to the app. Email-provider selection is still deferred.
+- [ ] Create a new operational-schema feature branch from the updated `development` after PR #3 is merged.
+- [ ] Write small ordered operational migrations, beginning with fields, pump stations and effective-dated field/station assignment history.
+- [ ] Apply the access-control matrix to each operational domain through explicit grants, RLS policies and trusted RPC/Edge Function contracts. Keep device authentication separate from human Supabase Auth.
+- [ ] Resolve and encode remaining implementation details as their domains are built: assignment timeline locking, junction status history, command/routing-acknowledgement references, device-plan versioning, device credential/provisioning design and controller reconciliation.
 - [ ] Add pgTAP tests for constraints, tenant isolation, role permissions, transactional invariants and concurrency before applying operational migrations to the hosted development project.
 - [ ] Adapt the Expo app incrementally only after the operational schema and trusted APIs are validated.
 
