@@ -416,6 +416,7 @@ create table public.device_plans (
   station_id uuid not null,
   controller_device_id uuid not null,
   version bigint not null,
+  status text not null default 'building',
   valid_from timestamptz not null,
   expires_at timestamptz not null,
   supersedes_plan_id uuid,
@@ -437,6 +438,8 @@ create table public.device_plans (
     references public.device_plans(id, farm_id, station_id) on delete restrict,
   constraint device_plans_version_positive
     check (version > 0),
+  constraint device_plans_status_valid
+    check (status in ('building', 'published', 'abandoned')),
   constraint device_plans_validity
     check (expires_at > valid_from),
   constraint device_plans_creator_valid
@@ -476,6 +479,7 @@ begin
   from public.device_plans p
   where p.farm_id = new.farm_id
     and p.station_id = new.station_id
+    and p.status = 'published'
   order by p.version desc
   limit 1;
 
@@ -502,6 +506,10 @@ revoke all on function public.validate_device_plan_version()
 create trigger device_plans_validate_version
 before insert on public.device_plans
 for each row execute function public.validate_device_plan_version();
+
+create unique index device_plans_one_building_per_station_uidx
+  on public.device_plans (farm_id, station_id)
+  where status = 'building';
 
 create unique index device_plans_one_successor_uidx
   on public.device_plans (supersedes_plan_id)
@@ -580,6 +588,7 @@ declare
   v_plan_valid_from timestamptz;
   v_plan_expires_at timestamptz;
   v_plan_station_id uuid;
+  v_plan_status text;
   v_schedule_status text;
   v_schedule_version integer;
   v_version_station_id uuid;
@@ -592,8 +601,8 @@ declare
   v_power_stable integer;
   v_telemetry_age integer;
 begin
-  select p.valid_from, p.expires_at, p.station_id
-    into v_plan_valid_from, v_plan_expires_at, v_plan_station_id
+  select p.valid_from, p.expires_at, p.station_id, p.status
+    into v_plan_valid_from, v_plan_expires_at, v_plan_station_id, v_plan_status
   from public.device_plans p
   where p.id = new.device_plan_id
     and p.farm_id = new.farm_id
@@ -630,6 +639,7 @@ begin
 
   if not found
      or v_plan_station_id is distinct from new.station_id
+     or v_plan_status <> 'building'
      or v_schedule_status <> 'pending'
      or v_schedule_version is null
      or v_version_station_id is distinct from new.station_id
@@ -713,7 +723,43 @@ create trigger device_plans_validate_controller
 before insert on public.device_plans
 for each row execute function public.validate_device_plan_controller();
 
-create function public.guard_immutable_device_plan()
+create function public.guard_device_plan_publish_only()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE'
+     or old.status <> 'building'
+     or new.status not in ('published', 'abandoned')
+     or new.id is distinct from old.id
+     or new.farm_id is distinct from old.farm_id
+     or new.station_id is distinct from old.station_id
+     or new.controller_device_id is distinct from old.controller_device_id
+     or new.version is distinct from old.version
+     or new.valid_from is distinct from old.valid_from
+     or new.expires_at is distinct from old.expires_at
+     or new.supersedes_plan_id is distinct from old.supersedes_plan_id
+     or new.created_by_source is distinct from old.created_by_source
+     or new.created_by_user_id is distinct from old.created_by_user_id
+     or new.created_at is distinct from old.created_at then
+    raise exception using
+      errcode = '23514',
+      message = 'device_plan_is_immutable_after_publication';
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke all on function public.guard_device_plan_publish_only()
+  from public, anon, authenticated, service_role;
+
+create trigger device_plans_publish_only
+before update or delete on public.device_plans
+for each row execute function public.guard_device_plan_publish_only();
+
+create function public.guard_immutable_device_plan_item()
 returns trigger
 language plpgsql
 set search_path = ''
@@ -721,21 +767,16 @@ as $$
 begin
   raise exception using
     errcode = '23514',
-    message = 'device_plan_is_immutable';
+    message = 'device_plan_item_is_immutable';
 end;
 $$;
 
-revoke all on function public.guard_immutable_device_plan()
+revoke all on function public.guard_immutable_device_plan_item()
   from public, anon, authenticated, service_role;
-
-create trigger device_plans_immutable
-before update or delete on public.device_plans
-for each row execute function public.guard_immutable_device_plan();
 
 create trigger device_plan_items_immutable
 before update or delete on public.device_plan_items
-for each row execute function public.guard_immutable_device_plan();
-
+for each row execute function public.guard_immutable_device_plan_item();
 alter table public.station_safety_settings enable row level security;
 alter table public.device_commands enable row level security;
 alter table public.device_command_events enable row level security;
