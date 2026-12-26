@@ -9,7 +9,7 @@
 The following decisions are confirmed:
 
 1. **Power loss:** pause the irrigation operation, preserve its remaining duration and alert farm members.
-2. **Automatic restart:** optional. It must be an explicit setting, not an unconditional behaviour.
+2. **Automatic restart:** chosen per irrigation session when a user starts irrigation or creates a schedule. It is not a station-wide default. Power-loss recovery follows the setting attached to the affected session.
 3. **Station communication loss:** the station should continue from locally stored instructions where it can do so safely, then report its activity when communication returns.
 
 These are product requirements. They do not imply that hardware currently exists or that the present app can already perform these actions.
@@ -28,7 +28,8 @@ A cloud timeout alone is not proof of power loss. Likewise, a missing power read
 
 Keep these concepts distinct in the data model:
 
-- **Schedule:** the user's intended irrigation plan, including target field, station, planned start, requested duration and optional restart policy.
+- **Schedule:** the user's intended irrigation plan, including target field, station, planned start, requested duration and the session's explicit automatic-restart choice.
+- **Ad-hoc irrigation session:** a manually started run also carries its own explicit automatic-restart choice, even when it is not linked to a future schedule.
 - **Irrigation event:** one actual attempt/session of irrigation. A pause followed by a resume creates a new event linked to the same schedule, preserving an auditable history.
 - **Station state:** the latest known operational state of the station and its active field.
 - **Device command:** a requested action sent to a controller, with delivery and acknowledgement state. A command being queued is not proof that it was executed.
@@ -131,9 +132,9 @@ Only one authoritative scheduling processor should exist. The legacy cron job an
 - Set the schedule to paused and make the pause visible to farm members.
 
 **Resume:**
-- Require the schedule still to be valid and not cancelled/expired.
+- Require the schedule/session still to be valid and not cancelled/expired.
 - Recheck station availability, power, cooldown and safety interlocks.
-- If auto-restart is enabled for this interruption type, follow section 6.7; otherwise require an authorized manual resume.
+- A deliberate manual pause is not a power-loss interruption. It must not trigger the power-restoration auto-restart policy; resuming after a manual pause requires an authorized user action.
 - Create a new event linked to the original schedule; do not reopen the previous event.
 - Set the new local stop deadline from the remaining duration.
 
@@ -152,9 +153,11 @@ If power status becomes unknown or stale rather than explicitly false, raise a t
 
 ### 6.7 Optional automatic restart after power restoration
 
-Automatic restart is optional and must be explicitly configured. It is not a universal default.
+Automatic restart is a per-session choice, not a station preference. When a user manually starts irrigation or creates a schedule, the start/scheduling flow must ask whether that particular session may automatically restart after a power-loss interruption. Store that choice with the resulting irrigation session/schedule so recovery uses the policy that was in force for the affected operation. Do not silently inherit a station-level default.
 
-When enabled for the relevant station/schedule and the interruption is eligible:
+This policy applies only to eligible power-loss interruptions. A deliberate manual pause is a different action and must never be automatically resumed by this power-restoration policy.
+
+When enabled for the affected session and the interruption is eligible:
 
 1. Confirm power has returned and remained stable for a configured validation period.
 2. Confirm the controller is healthy and required telemetry is fresh.
@@ -167,7 +170,7 @@ When enabled for the relevant station/schedule and the interruption is eligible:
 
 If any check fails, leave the schedule paused and alert members; do not repeatedly retry in a tight loop.
 
-**Configuration scope remains to be decided:** the setting could be station-level, schedule-level, or both with a clearly defined override precedence. The legacy database had both station/device and schedule auto-restart fields, but the old implementation was inconsistent. The new design must choose one unambiguous source of truth.
+**Configuration scope — CONFIRMED:** the user chooses auto-restart separately for each manually started irrigation session or scheduled irrigation. There is no station-level default or inheritance. For a scheduled operation, the choice is stored with that schedule; for an ad-hoc manual run, it is stored with that run/session. The legacy database had station/device and schedule auto-restart fields, but the new model must not preserve ambiguous competing sources of truth.
 
 ### 6.8 Communication loss: local operation
 
@@ -233,10 +236,11 @@ Communication loss is not itself proof that irrigation stopped.
 |---|---|---|---|
 | Manual start accepted and confirmed | unchanged for ad-hoc run; running for scheduled run | new event running | optional operational notification |
 | Normal timed stop | completed when duration fulfilled | completed | normally none |
-| Manual pause with time remaining | paused | current event interrupted | notify farm members |
+| Manual pause with time remaining | paused; requires deliberate user resume | current event interrupted: manual_pause | notify farm members |
 | Power loss | paused with remaining duration | interrupted: power_loss | required farm alert |
-| Power restored, auto-restart off | remains paused | no new event | recovery/status notification |
-| Power restored, auto-restart on and checks pass | starting then running | new event running | required restart notification |
+| Power restored, session auto-restart off | remains paused | no new event | recovery/status notification |
+| Power restored, session auto-restart on and checks pass | starting then running | new event running | required restart notification |
+| Manual pause | remains paused until an authorized user resumes | no automatic new event | pause notification |
 | Power restored, checks fail | remains paused | no new event | required fault alert |
 | Communication lost, valid local plan | schedule may continue locally | controller records actual run | required offline alert |
 | Communication lost, no safe local plan | pending/paused/failed per expiry policy; never falsely running | no confirmed new event | required offline/safety alert |
