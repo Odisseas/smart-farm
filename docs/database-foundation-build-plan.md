@@ -1,7 +1,7 @@
 # Smart Farm — database foundation build plan
 
-- **Status:** Identity/tenancy migrations implemented and applied to the development project; operational schema is in design review
-- **Target branch:** `development` for the current documentation review; operational migrations will use a feature branch after PR #3 is merged
+- **Status:** Identity/tenancy foundation merged into `development`; operational schema implementation is starting on a dedicated feature branch
+- **Target branch:** `feature/operational-schema-foundation`, based on the merged PR #3 commit on `development`; changes will be reviewed through a PR back to `development`
 - **Database target:** Supabase development/testing project `czrzabklbaqtivgjkyno`
 - **Production:** Separate project later; this project is not production.
 - **Scope:** Establish the tenant/identity foundation, then build farm structure, telemetry, irrigation and notifications in ordered migrations.
@@ -92,9 +92,9 @@ Do not combine all domains into one migration. Each migration should be small en
 
 ### Completed
 
-- [x] Identity/tenancy migration series (four migrations) implemented in PR #3.
+- [x] Identity/tenancy foundation (migrations 001–006) implemented and merged through PR #3.
 - [x] 141 pgTAP assertions passed in clean-database CI across six suites, covering identity, membership, invitations, concurrency, the canonical permission helper and permission-policy alignment.
-- [x] All four identity migrations applied to the hosted development/testing Supabase project; local and remote migration histories match.
+- [x] Migrations 001–004 applied to the hosted development/testing Supabase project; their files match the verified applied versions. Migrations 005–006 are merged but have not yet been applied to the hosted project.
 - [x] Private `farm-avatars` Storage bucket and its policies provisioned and verified.
 - [x] Legacy app database-access audit completed.
 - [x] Logical ER model reconciled with confirmed v1 scope.
@@ -106,13 +106,12 @@ Do not combine all domains into one migration. Each migration should be small en
 - [x] Implemented `public.has_farm_permission(p_farm_id, p_permission)` with the canonical 19 permission keys and additive role mapping in migration 005 on PR #3's validation branch.
 - [x] Added migration 006 to align identity-table RLS policies and authenticated membership/invitation RPCs with canonical permission keys, retaining explicit Owner-only protections.
 - [x] Added 37 pgTAP assertions across migrations 005 and 006; latest clean-database CI passed all 141 assertions across six suites.
-- [x] Reconciled PR #3's validation branch with current `development`, preserving newer schema/design documentation and leaving the PR open as draft.
+- [x] PR #3 reviewed and merged into `development` at merge commit `3d523c833af62cca549825e34c6d2daf95d5a6e8`.
 
 ### Next
 
-- [ ] Review PR #3 and merge it into `development` only after the review is complete. Do not merge automatically; keep the PR draft until it is ready.
 - [ ] Implement and test the trusted invitation-delivery Edge Function. It must validate the caller's JWT, derive the actor from the verified identity, invoke the service-role-only token operation, and deliver the raw token without returning it to the app. Email-provider selection is still deferred.
-- [ ] Create a new operational-schema feature branch from the updated `development` after PR #3 is merged.
+- [x] Create `feature/operational-schema-foundation` from the merged `development` commit before beginning operational SQL.
 - [ ] Write small ordered operational migrations, beginning with fields, pump stations and effective-dated field/station assignment history.
 - [ ] Apply the access-control matrix to each operational domain through explicit grants, RLS policies and trusted RPC/Edge Function contracts. Keep device authentication separate from human Supabase Auth.
 - [ ] Resolve and encode remaining implementation details as their domains are built: assignment timeline locking, junction status history, command/routing-acknowledgement references, device-plan versioning, device credential/provisioning design and controller reconciliation.
