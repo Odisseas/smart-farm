@@ -37,6 +37,11 @@ The initial target is the dedicated Supabase development/testing project:
    - Owner-only upload/update/delete
    - Read access for the owner and active members of the same farm
 
+5. `20261226000500_farm_permission_helper.sql`
+   - Canonical additive permission mapping across active farm roles
+   - Explicit Manager-to-Operator inheritance; Owner remains distinct
+   - Authenticated-only helper for consistent RLS/RPC authorization
+
 ## Important deployment rule
 
 Do not apply these migrations to the hosted testing project until the SQL has been reviewed and the tests have been run against a clean Supabase-compatible database. Do not apply them to production.
@@ -47,6 +52,7 @@ The pgTAP suite now covers:
 - `002_membership_authorization.test.sql`: Auth profile creation, cross-farm isolation, same-farm profile/avatar visibility, roster privacy, Manager inheritance, Owner boundaries, last-Owner protection, ownership transfer and farm creation.
 - `003_invitation_lifecycle.test.sql`: verified-email binding, token validation, multi-role acceptance, decline, quiet expiry, replacement, revocation and inviter outbox events.
 - `004_concurrency.test.sql`: two-session races for last-Owner protection and same-email invitation replacement.
+- `005_farm_permission_helper.test.sql`: complete permission-key matrix for Owner, Manager, Operator, Viewer and additive role combinations, plus revocation, membership termination, unknown keys and function grants.
 
 The CI workflow runs these against a clean Supabase Postgres image with minimal Auth/Storage compatibility fixtures. This exercises PostgreSQL migrations, RLS and RPC behavior; it is not a full Auth/Storage service integration test.
 
