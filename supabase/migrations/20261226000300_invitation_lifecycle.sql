@@ -297,7 +297,7 @@ begin
   group by fi.id, fi.farm_id, f.name, p.full_name
   order by fi.created_at desc;
 end;
-$;
+$$;
 
 create or replace function public.respond_to_farm_invitation(
   p_invitation_id uuid,
