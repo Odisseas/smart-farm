@@ -1,5 +1,6 @@
 name: Database migration validation
 
+# Run the full clean-database migration chain for every database-affecting PR.
 on:
   push:
     branches:
