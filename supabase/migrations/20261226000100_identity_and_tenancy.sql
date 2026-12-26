@@ -124,14 +124,47 @@ create table public.farm_invitations (
     status in ('pending', 'accepted', 'declined', 'revoked', 'expired')
   ),
   constraint farm_invitations_expiry_after_creation check (expires_at > created_at),
-  constraint farm_invitations_terminal_attribution check (
-    (status <> 'accepted' or (accepted_at is not null and accepted_by is not null))
-    and (status <> 'declined' or (declined_at is not null and declined_by is not null))
-    and (status <> 'revoked' or (revoked_at is not null and revoked_by is not null and revocation_reason is not null))
-    and (status <> 'expired' or expired_at is not null)
-  ),
-  constraint farm_invitations_no_multiple_terminal_timestamps check (
-    num_nonnulls(accepted_at, declined_at, revoked_at, expired_at) <= 1
+  constraint farm_invitations_status_terminal_consistency check (
+    (
+      status = 'pending'
+      and accepted_at is null and accepted_by is null
+      and declined_at is null and declined_by is null
+      and revoked_at is null and revoked_by is null and revocation_reason is null
+      and expired_at is null
+      and replaced_by_invitation_id is null
+    )
+    or (
+      status = 'accepted'
+      and accepted_at is not null and accepted_by is not null
+      and declined_at is null and declined_by is null
+      and revoked_at is null and revoked_by is null and revocation_reason is null
+      and expired_at is null
+      and replaced_by_invitation_id is null
+    )
+    or (
+      status = 'declined'
+      and accepted_at is null and accepted_by is null
+      and declined_at is not null and declined_by is not null
+      and revoked_at is null and revoked_by is null and revocation_reason is null
+      and expired_at is null
+      and replaced_by_invitation_id is null
+    )
+    or (
+      status = 'revoked'
+      and accepted_at is null and accepted_by is null
+      and declined_at is null and declined_by is null
+      and revoked_at is not null and revoked_by is not null
+      and revocation_reason is not null and pg_catalog.btrim(revocation_reason) <> ''
+      and expired_at is null
+    )
+    or (
+      status = 'expired'
+      and accepted_at is null and accepted_by is null
+      and declined_at is null and declined_by is null
+      and revoked_at is null and revoked_by is null and revocation_reason is null
+      and expired_at is not null
+      and replaced_by_invitation_id is null
+    )
   ),
   constraint farm_invitations_id_farm_unique unique (id, farm_id),
   constraint farm_invitations_replacement_same_farm foreign key (replaced_by_invitation_id, farm_id)
