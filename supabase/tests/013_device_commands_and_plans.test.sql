@@ -246,20 +246,22 @@ update public.device_plans
 set status = 'published'
 where id = 'b7000000-0000-0000-0000-000000000001';
 
-select lives_ok(
-  $$insert into public.device_plans (
-      id, farm_id, station_id, controller_device_id, version,
-      valid_from, expires_at, supersedes_plan_id, created_by_source
-    ) values (
-      'b7000000-0000-0000-0000-000000000002',
-      '36000000-0000-0000-0000-000000000001',
-      '76000000-0000-0000-0000-000000000001',
-      '86000000-0000-0000-0000-000000000001',
-      2, '2029-01-01 00:00:00+00', '2030-03-01 10:00:00+00',
-      'b7000000-0000-0000-0000-000000000001', 'scheduler'
-    )$$,
-  'a new station plan version explicitly supersedes the latest published plan'
+insert into public.device_plans (
+  id, farm_id, station_id, controller_device_id, version,
+  valid_from, expires_at, supersedes_plan_id, created_by_source
+) values (
+  'b7000000-0000-0000-0000-000000000002',
+  '36000000-0000-0000-0000-000000000001',
+  '76000000-0000-0000-0000-000000000001',
+  '86000000-0000-0000-0000-000000000001',
+  2, '2029-01-01 00:00:00+00', '2030-03-01 10:00:00+00',
+  'b7000000-0000-0000-0000-000000000001', 'scheduler'
 );
+
+select ok(exists (
+  select 1 from public.device_plans
+  where id = 'b7000000-0000-0000-0000-000000000002'
+), 'a new station plan version explicitly supersedes the latest published plan');
 
 select throws_ok(
   $$insert into public.device_plans (
