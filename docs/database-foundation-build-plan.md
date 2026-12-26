@@ -1,7 +1,7 @@
 # Smart Farm — database foundation build plan
 
-- **Status:** Identity/tenancy and farm-structure foundations merged into `development`; hardware and telemetry schema implementation is underway
-- **Target branch:** `feature/hardware-telemetry-foundation`, based on the merged PR #4 commit on `development`; changes will be reviewed through a PR back to `development`
+- **Status:** Migrations 001–009 are merged into `development`; junction status/history is the next schema stage
+- **Target branch:** Create the next feature branch from the latest `development` after the PR #5 merge validation completes
 - **Database target:** Supabase development/testing project `czrzabklbaqtivgjkyno`
 - **Production:** Separate project later; this project is not production.
 - **Scope:** Establish the tenant/identity foundation, then build farm structure, telemetry, irrigation and notifications in ordered migrations.
@@ -81,10 +81,11 @@ Deferral does not mean deletion of a confirmed requirement. Add these later thro
 
 1. **Identity and tenancy:** profiles/Auth trigger, farms, memberships, additive roles, invitations, authorization helpers, RLS and membership/invitation RPCs.
 2. **Farm structure:** fields, pump stations, field/station assignment history, tenant-aware foreign keys and administration permissions.
-3. **Hardware and telemetry:** devices, sensors, actuators, sensor readings, controller status and device identity/ingestion boundary.
-4. **Irrigation domain:** schedules, station operations, field segments, routing indicators/acknowledgements, commands, event/audit history and transactional conflict enforcement.
-5. **Alerts and notifications:** shared alerts, independent acknowledgements, inbox, personal preferences and delivery tracking.
-6. **Hardening:** tenant-isolation, role-matrix, concurrency, lifecycle, RPC privilege and regression tests; indexes and query-plan review.
+3. **Hardware and telemetry:** devices, sensors, actuators, sensor readings and current device/controller state. (Migrations 008–009, merged.)
+4. **Junction status/history:** station/field junction catalogue, user-reported status, append-only transition history, retirement and explicit-confirmation transactional status changes.
+5. **Irrigation domain:** schedules, station operations, field segments, per-occurrence routing acknowledgements, commands, event/audit history and transactional conflict enforcement.
+6. **Alerts and notifications:** shared alerts, independent acknowledgements, inbox, personal preferences and delivery tracking.
+7. **Hardening:** tenant-isolation, role-matrix, concurrency, lifecycle, RPC privilege and regression tests; indexes and query-plan review.
 
 Do not combine all domains into one migration. Each migration should be small enough to review and should not introduce app integration until its tests pass.
 
@@ -93,36 +94,24 @@ Do not combine all domains into one migration. Each migration should be small en
 ### Completed
 
 - [x] Identity/tenancy foundation (migrations 001–006) implemented and merged through PR #3.
-- [x] 141 pgTAP assertions passed for migrations 001–006 across six suites; after migration 007, clean-database CI passed 187/187 assertions across seven suites.
-- [x] Migrations 001–004 applied to the hosted development/testing Supabase project; their files match the verified applied versions. Migrations 005–006 are merged but have not yet been applied to the hosted project.
-- [x] Private `farm-avatars` Storage bucket and its policies provisioned and verified.
-- [x] Legacy app database-access audit completed.
-- [x] Logical ER model reconciled with confirmed v1 scope.
-- [x] Column-level schema draft aligned with the ER model, including irrigation operations, commands/offline plans, alerts, notifications and audit.
-- [x] Human-user, trusted-backend and station-device security boundaries documented.
-- [x] Table-level access-control matrix documented, including additive role permissions, direct-write limits, trusted RPC/service boundaries and device isolation.
-- [x] Canonical farm permission keys and exact role-to-permission mapping defined, including Owner-without-Operator and Manager-to-Operator inheritance.
-- [x] Reviewed identity migration function grants; raw invitation-token creation is restricted to a service_role-only database operation, pending the trusted JWT-verifying delivery Edge Function.
-- [x] Implemented `public.has_farm_permission(p_farm_id, p_permission)` with the canonical 19 permission keys and additive role mapping in migration 005 on PR #3's validation branch.
-- [x] Added migration 006 to align identity-table RLS policies and authenticated membership/invitation RPCs with canonical permission keys, retaining explicit Owner-only protections.
-- [x] Added 37 pgTAP assertions across migrations 005 and 006; latest clean-database CI passed all 141 assertions across six suites.
-- [x] PR #3 reviewed and merged into `development` at merge commit `3d523c833af62cca549825e34c6d2daf95d5a6e8`.
-- [x] Farm-structure migration 007 and its 46-test suite merged through PR #4 at merge commit `77246c09ee1a3c0fc2ceaa1f840ffb9c0134f3a1`; full clean-database CI passed 187/187 assertions on PR head `c3ddb6ecb45db3051caba4dfb858ccf4f9458832`.
+- [x] Farm-structure migration 007 and its 46-test suite merged through PR #4 at merge commit `77246c09ee1a3c0fc2ceaa1f840ffb9c0134f3a1`.
+- [x] Hardware catalogue migration 008 merged through PR #5: tenant-scoped devices, sensors and actuators, controller hierarchy constraints and read-only human access. Its 44 pgTAP assertions passed.
+- [x] Telemetry/state migration 009 merged through PR #5: normalized idempotent append-only sensor readings, server receipt timestamps and trusted-service-only state writes. Its 54 pgTAP assertions passed.
+- [x] PR #5 merged into `development` at merge commit `243d4cc54768561ed92cd53b23f6972568b41d1b`.
+- [x] Clean-database CI passed 285/285 assertions across nine suites on PR #5 code head `026f9a23784d39389c84cc2dca6012942cb79262` (run `52014419846`); the documentation-only validation on PR head `f35f921cf38428d3080e097acce2c1611d4202c3` also passed (run `52014596120`).
+- [x] Hosted development project status checked: migrations 001–004 are confirmed applied; migrations 005–009 remain unapplied. No migrations were applied as part of PR #5.
 
 ### Next
 
-- [ ] Implement and test the trusted invitation-delivery Edge Function before enabling invitation email delivery. It must validate the caller's JWT, derive the actor from the verified identity, invoke the service-role-only token operation, and deliver the raw token without returning it to the app. This work is deferred until the user selects an email provider; operational schema work can proceed independently.
-- [x] Create `feature/operational-schema-foundation` from the merged identity foundation; PR #4 is merged.
-- [x] Create `feature/hardware-telemetry-foundation` from development after PR #4 merged.
-- [x] Implement tenant-scoped fields, pump stations and effective-dated field/station assignment history in migration 007; authenticated access is read-only pending trusted write RPCs.
-- [x] Implement hardware catalogue in migration 008: devices, sensors and actuators with tenant-safe relationships, controller hierarchy constraints, read-only human access and no direct client/service-role catalogue writes. Its 44 pgTAP assertions passed.
-- [x] Implement normalized telemetry and current-state projections in migration 009: idempotent append-only sensor readings, server receipt timestamps and trusted-service-only state writes. Its 54 pgTAP assertions passed.
-- [x] PR #5 clean-database CI passed 285/285 assertions across nine suites on exact head `026f9a23784d39389c84cc2dca6012942cb79262` (run `52014419846`). PR #5 remains draft pending review.
-- [ ] Apply the access-control matrix to each operational domain through explicit grants, RLS policies and trusted RPC/Edge Function contracts. Keep device authentication separate from human Supabase Auth.
-- [ ] Resolve and encode remaining implementation details as their domains are built: assignment timeline locking, junction status history, command/routing-acknowledgement references, device-plan versioning, device credential/provisioning design and controller reconciliation.
-- [ ] Add pgTAP tests for hardware catalogue constraints, tenant isolation, role permissions and device hierarchy before considering hosted deployment.
-- [ ] Add pgTAP tests for telemetry idempotency, append-only guarantees, tenant isolation and trusted-ingestion boundaries.
+- [ ] Implement station/field junction catalogue and status history in the next migration: one catalogue row per farm/station/field physical connection; user-reported `on`/`off`/`unknown`; explicit retirement; append-only history including initial state and batch-linked automatic OFF transitions.
+- [ ] Implement the trusted junction status mutation as one transaction. Lock the station row, derive the actor from `auth.uid()`, validate permission and active records, require explicit confirmation before setting other ON indicators OFF, and append every transition to history. Prevent concurrent ON states.
+- [ ] Add pgTAP coverage for tenant isolation, role permissions, direct-write denial, initial/history attribution, retirement, explicit confirmation, station-level concurrency and append-only history.
+- [ ] Keep routing acknowledgements separate from the persistent junction indicator; do not allow the indicator alone to authorize irrigation.
+- [ ] After junction status/history, implement irrigation schedules, station operations, field segments, per-occurrence routing acknowledgements, device commands and versioned offline plans in separate reviewed migrations.
+- [ ] Apply the access-control matrix to each operational domain through explicit grants, RLS policies and narrow trusted RPC/Edge Function contracts. Keep device authentication separate from human Supabase Auth.
 - [ ] Adapt the Expo app incrementally only after the operational schema and trusted APIs are validated.
+- [ ] Apply migrations 005 onward to the hosted development project only after clean-database tests, review and explicit approval.
+- [ ] Implement and test the trusted invitation-delivery Edge Function before enabling invitation email delivery. This remains deferred until an email provider is selected.
 
 ## 6. Source-of-truth documents
 
