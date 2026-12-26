@@ -129,7 +129,7 @@ Never create a future scheduled field-switch segment. Every future scheduled fie
 
 ### `station_operations`
 
-The operation records the continuous pump lifecycle, not an individual field. Include farm/station, optional schedule and exact schedule version, source, requesting user, per-session auto-restart choice, requested/remaining duration, start/stop timestamps, stop deadline, terminal/interruption reason, controller identity/evidence and idempotency key.
+The operation records the continuous pump lifecycle, not an individual field. Include farm/station, optional schedule and exact schedule version, optional `resumed_from_operation_id`, source, requesting user, per-session auto-restart choice, requested/remaining duration, start/stop timestamps, stop deadline, terminal/interruption reason, controller identity/evidence and idempotency key. Resume/recovery operations form a one-child continuation chain, preserve the previous operation's remaining duration and inherit its per-session restart choice; automatic recovery is rejected after a manual pause.
 
 The operation status set is:
 
@@ -142,7 +142,7 @@ A pause or confirmed power interruption closes the current operation as `interru
 
 ### `field_irrigation_segments`
 
-Each segment references one operation, station and same-farm field. It records the actual interval, start/end reason, actor/source and routing acknowledgement. A partial unique index allows at most one open segment per station. Closing one segment and opening the next is one transaction.
+Each segment references one operation, station and same-farm field. It records the actual interval, start/end reason, actor/source and routing acknowledgement. A hot-swap acknowledgement must identify the exact previous field segment, and the next segment begins at that segment's end boundary. A partial unique index allows at most one open segment per station. Closing one segment and opening the next is one transaction.
 
 The operation carries the optional schedule association; do not duplicate it on each segment. Segment timestamps describe actual reported intervals, not planned schedule intervals.
 
