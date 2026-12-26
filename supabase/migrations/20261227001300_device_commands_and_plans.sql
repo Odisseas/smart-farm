@@ -159,7 +159,7 @@ begin
       message = 'device_command_station_not_found';
   end if;
 
-  select pg_catalog.coalesce(pg_catalog.max(c.sequence_no), 0)
+  select coalesce(pg_catalog.max(c.sequence_no), 0)
     into v_max_sequence
   from public.device_commands c
   where c.farm_id = new.farm_id
@@ -471,11 +471,13 @@ begin
       message = 'device_plan_station_not_found';
   end if;
 
-  select pg_catalog.max(p.version), pg_catalog.max(p.id)
+  select p.version, p.id
     into v_latest_version, v_latest_plan_id
   from public.device_plans p
   where p.farm_id = new.farm_id
-    and p.station_id = new.station_id;
+    and p.station_id = new.station_id
+  order by p.version desc
+  limit 1;
 
   if v_latest_version is null then
     if new.version <> 1 or new.supersedes_plan_id is not null then
@@ -597,11 +599,18 @@ begin
     and p.farm_id = new.farm_id
     and p.station_id = new.station_id;
 
+  perform 1
+  from public.pump_stations ps
+  where ps.id = new.station_id
+    and ps.farm_id = new.farm_id
+  for update;
+
   select s.status, s.version
     into v_schedule_status, v_schedule_version
   from public.irrigation_schedules s
   where s.id = new.schedule_id
-    and s.farm_id = new.farm_id;
+    and s.farm_id = new.farm_id
+  for update;
 
   select v.station_id, v.field_id, v.scheduled_at,
          v.planned_duration_seconds, v.auto_restart_after_power_loss
