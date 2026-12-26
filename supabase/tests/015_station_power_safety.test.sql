@@ -116,7 +116,7 @@ where station_id = '77000000-0000-0000-0000-000000000001';
 select is((select mains_status from public.station_power_state
   where station_id = '77000000-0000-0000-0000-000000000001'),
   'available', 'mains state is recorded independently from controller health and relay state');
-select ok((select received_at >= reported_at - interval '1 minute'
+select ok((select received_at >= reported_at
   from public.station_power_state where station_id = '77000000-0000-0000-0000-000000000001'),
   'server receipt time is recorded separately from sensor-reported time');
 
