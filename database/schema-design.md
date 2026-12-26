@@ -224,9 +224,9 @@ Readings are append-only for normal application roles. Use server-side ingestion
 
 Hourly/daily aggregates can preserve useful trends after raw readings expire. Decide exact buckets and metrics after sensor types and expected sample rates are known. Aggregates must be reproducible and carry a clear time-bucket definition/timezone policy.
 
-### 6.3 `device_status` (derived/current state)
+### 6.3 `device_state` and `actuator_state` (derived/current state)
 
-Do not retain the legacy one-row-per-station design unchanged. Current status should be associated with a device and updated from authenticated device heartbeats/telemetry. Some status can be derived from `devices.last_seen_at`; actuator state should be modelled separately from connectivity. Final columns depend on the command/actuator model and must be agreed before migration.
+Do not retain the legacy one-row-per-station `device_status` design. Use one current `device_state` record per device for connectivity/health (last heartbeat, reported firmware, health summary and freshness), and one current `actuator_state` record per actuator for desired/commanded state and last controller-reported state. Keep mains availability as a separate sensor measurement. A stale heartbeat means unknown/offline, not healthy. Current-state rows are projections of authenticated device reports and trusted command processing; they are not user-editable settings. Preserve important transitions in operational/audit history.
 
 ### 6.4 Alerts and farm-configurable rules
 
@@ -279,8 +279,8 @@ Use composite FKs for farm/field and farm/station consistency. Add checks for po
 
 The original single field-specific irrigation-event shape is insufficient for the accepted real-time hot-swap behaviour. The target model must distinguish:
 
-- A **station operation**: one continuous pump run at one station, whether manual or scheduled. Candidate logical entity: station_operations. It records actual pump start/stop, actor/source, controller evidence, status and stop reason. Store the effective `auto_restart_after_power_loss` choice on the operation as an immutable session snapshot; manual pause remains non-restartable regardless of this setting.
-- A **field-irrigation segment**: one field's actual irrigation interval within a station operation. Candidate logical entity: field_irrigation_segments. It records farm, station, field, parent operation, optional schedule/session association, actual start/end, actor/source and field-switch reason.
+- A **station operation**: one continuous pump run at one station, whether manual or scheduled. Candidate logical entity: station_operations. It records actual pump start/stop, actor/source, controller evidence, status and stop reason. Store the effective `auto_restart_after_power_loss` choice on the operation as an immutable session snapshot; manual pause remains non-restartable regardless of this setting. A scheduled operation references its schedule; a manual operation has no schedule reference.
+- A **field-irrigation segment**: one field's actual irrigation interval within a station operation. Candidate logical entity: field_irrigation_segments. It records farm, station, field, parent operation, actual start/end, actor/source and field-switch reason. The station is constrained to match the parent operation. The schedule association belongs on the parent operation, not redundantly on each segment.
 
 A real-time hot-swap closes the previous field segment and opens the destination segment at the transition time. If the pump remains running, the parent station operation remains open. If the pump actually stops, the parent operation closes. A station operation may contain multiple sequential field segments but never overlapping active field segments.
 
