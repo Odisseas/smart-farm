@@ -1,6 +1,12 @@
 name: Database migration validation
 
 on:
+  push:
+    branches:
+      - development
+    paths:
+      - "supabase/**"
+      - ".github/workflows/database-validation.yml"
   pull_request:
     branches:
       - development
