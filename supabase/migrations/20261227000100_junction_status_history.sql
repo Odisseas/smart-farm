@@ -296,14 +296,14 @@ begin
       and j.retired_at is null
       and j.reported_status = 'on';
 
-    if pg_catalog.coalesce(pg_catalog.cardinality(v_other_ids), 0) > 0
+    if coalesce(pg_catalog.cardinality(v_other_ids), 0) > 0
        and p_confirm_other_junctions_off is not true then
       raise exception using
         errcode = 'P0001',
         message = 'confirmation_required_other_junctions_will_be_marked_off';
     end if;
 
-    if pg_catalog.coalesce(pg_catalog.cardinality(v_other_ids), 0) > 0 then
+    if coalesce(pg_catalog.cardinality(v_other_ids), 0) > 0 then
       with changed as (
         update public.station_field_junctions j
         set reported_status = 'off',
