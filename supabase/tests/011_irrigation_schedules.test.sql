@@ -164,6 +164,7 @@ insert into public.fields (id, farm_id, name) values
 insert into public.pump_stations (id, farm_id, name) values
   ('74000000-0000-0000-0000-000000000001', '34000000-0000-0000-0000-000000000001', 'Station One'),
   ('74000000-0000-0000-0000-000000000002', '34000000-0000-0000-0000-000000000001', 'Station Two'),
+  ('74000000-0000-0000-0000-000000000004', '34000000-0000-0000-0000-000000000001', 'Station Three'),
   ('74000000-0000-0000-0000-000000000003', '34000000-0000-0000-0000-000000000002', 'Other Farm Station');
 
 -- Pending schedules on the same station are back-to-back, not overlapping.
@@ -233,7 +234,7 @@ select lives_ok(
       auto_restart_after_power_loss, status, created_by, updated_by
     ) values (
       '34000000-0000-0000-0000-000000000001',
-      '74000000-0000-0000-0000-000000000002',
+      '74000000-0000-0000-0000-000000000004',
       '64000000-0000-0000-0000-000000000002',
       '2030-01-01 08:30:00+00', 600, 600, false, 'pending',
       '14000000-0000-0000-0000-000000000001',
@@ -371,18 +372,26 @@ insert into public.irrigation_schedule_history (
    '24000000-0000-0000-0000-000000000001', 'initial schedule');
 
 insert into public.routing_acknowledgements (
-  id, farm_id, schedule_id, schedule_version_id, acknowledged_by, note
+  id, farm_id, schedule_id, schedule_version_id, station_id, target_field_id,
+  acknowledgement_type, destination_path_confirmed_open,
+  previous_path_confirmed_closed, acknowledged_by, note
 ) values
   ('a4000000-0000-0000-0000-000000000001',
    '34000000-0000-0000-0000-000000000001',
    '84000000-0000-0000-0000-000000000001',
    '94000000-0000-0000-0000-000000000001',
+   '74000000-0000-0000-0000-000000000001',
+   '64000000-0000-0000-0000-000000000001',
+   'scheduled_start', true, false,
    '14000000-0000-0000-0000-000000000002',
    'operator accepted responsibility for scheduled routing'),
   ('a4000000-0000-0000-0000-000000000002',
    '34000000-0000-0000-0000-000000000002',
    '84000000-0000-0000-0000-000000000006',
    '94000000-0000-0000-0000-000000000003',
+   '74000000-0000-0000-0000-000000000003',
+   '64000000-0000-0000-0000-000000000003',
+   'scheduled_start', true, false,
    '24000000-0000-0000-0000-000000000001',
    'other farm routing acknowledgement');
 
