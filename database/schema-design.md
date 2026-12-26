@@ -248,13 +248,13 @@ Suggested columns:
 - `device_role` text, such as `station_controller`, `sensor_node`, `weather_node` or `communications_module`.
 - `device_type` text, `name` text, `serial_number` text.
 - `enabled` boolean, `firmware_version` text.
-- `last_seen_at` timestamptz, `created_at`, `updated_at`, `retired_at`.
+- `created_at`, `updated_at`, `retired_at`. Connectivity freshness is stored only in `device_state.last_received_at`, which is server-assigned; it is not duplicated as a mutable device-inventory field.
 
 For the working v1 operating model, each station has one designated primary `station_controller` (the Pi). Additional ESP32 or other modules may be associated with that Pi as subordinate devices; the schema allows this without implementing multi-controller coordination. A module normally reports to its parent Pi, and the Pi forwards validated data/commands to the cloud. Direct-to-cloud devices are not part of the assumed v1 topology.
 
 **Integrity rules:**
 - Every device belongs to exactly one farm and one station. Use composite tenant-aware foreign keys and expose the required composite unique keys on parent records.
-- A subordinate device's `parent_device_id` must reference a device in the same farm and station; the parent must be the station's primary controller. Enforce the parent relationship through a trusted registration/update operation or a database constraint/trigger, and prevent self-parenting and cycles.
+- A subordinate device's `parent_device_id` must reference a non-retired `station_controller` in the same farm and station. Primary controllers cannot themselves have a parent, which prevents cycles; the database trigger validates the parent role and prevents demoting/retiring a controller while it still has active subordinate devices.
 - Enforce at most one non-retired `station_controller` per station with a partial unique index. A station cannot be activated for hardware operation until it has a designated primary controller.
 - Device role/type values must be constrained. Retiring a device must not delete its sensor readings, commands, plans or operational history.
 - Device credentials/secrets must be stored securely outside ordinary device metadata and never exposed to mobile client roles. No hardware is assumed to exist today.
@@ -275,7 +275,7 @@ The optional `field_id` describes physical placement, not ownership or assignmen
 
 An actuator represents a controllable physical output, such as the mains relay that switches the underground irrigation pump. It belongs to a device and station. Suggested fields include `id`, `farm_id`, `device_id`, `station_id`, `actuator_type`, `code`, `name`, `enabled`, and timestamps. The Pi may control a relay directly or through an attached module; commands should target a specific actuator while retaining the originating/receiving device identity.
 
-The relay is not itself the mains-power sensor. Every actuator belongs to one device and the same farm/station as that device; enforce this with a composite tenant-aware FK. Its stable code is unique within the device. Model desired/commanded state and last controller-reported state separately from incoming mains availability. A dedicated mains-presence sensor (connected to the Pi or a subordinate monitoring module) detects whether incoming power exists even when irrigation is not running. UPS/battery telemetry should also be represented as sensor readings or validated device health metrics. Do not infer mains availability from relay state, Pi connectivity, or a stale heartbeat.
+The relay is not itself the mains-power sensor. Every actuator belongs to one device and the same farm/station as that device; enforce this with a composite tenant-aware FK. Its stable code is unique within the device. Model desired/commanded state and last controller-reported state separately from incoming mains availability. The actuator's `last_command_id` will receive its FK when the device-command table is introduced, avoiding a forward dependency in the hardware/telemetry migrations. A dedicated mains-presence sensor (connected to the Pi or a subordinate monitoring module) detects whether incoming power exists even when irrigation is not running. UPS/battery telemetry should also be represented as sensor readings or validated device health metrics. Do not infer mains availability from relay state, Pi connectivity, or a stale heartbeat.
 
 ## 6. Monitoring and telemetry
 
