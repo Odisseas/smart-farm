@@ -466,7 +466,7 @@ insert into public.station_operations (
 );
 
 select throws_ok(
-  $insert into public.device_commands (
+  $$insert into public.device_commands (
       farm_id, station_id, device_id, actuator_id, operation_id,
       command_type, sequence_no, idempotency_key, status, source,
       requested_by_user_id, payload, requested_at, expires_at
