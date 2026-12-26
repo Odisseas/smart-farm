@@ -123,23 +123,23 @@ select ok((select received_at >= reported_at
   'server receipt time is recorded separately from sensor-reported time');
 
 select throws_ok(
-  $update public.station_power_state
+  $$update public.station_power_state
     set mains_status = 'available',
         source_sensor_id = '97000000-0000-0000-0000-000000000002',
         reported_at = pg_catalog.now(),
         mains_stable_since = pg_catalog.now()
-    where station_id = '77000000-0000-0000-0000-000000000001'$,
+    where station_id = '77000000-0000-0000-0000-000000000001'$$,
   '23514', 'station_power_state_requires_active_mains_monitor_sensor',
   'mains state cannot be sourced from a sensor on another station'
 );
 
 select throws_ok(
-  $update public.station_power_state
+  $$update public.station_power_state
     set mains_status = 'available',
         source_sensor_id = '97000000-0000-0000-0000-000000000003',
         reported_at = pg_catalog.now(),
         mains_stable_since = pg_catalog.now()
-    where station_id = '77000000-0000-0000-0000-000000000001'$,
+    where station_id = '77000000-0000-0000-0000-000000000001'$$,
   '23514', 'station_power_state_requires_active_mains_monitor_sensor',
   'mains state cannot be sourced from an unrelated sensor on the same station'
 );
