@@ -287,9 +287,9 @@ The detailed implementation contract is in [irrigation database design](../docs/
 - `irrigation_schedules`: one-time schedule lifecycle, current status, remaining duration, claim/hold/cancel metadata and current plan projection.
 - `irrigation_schedule_versions`: immutable snapshots of station, field, scheduled start, requested duration and per-schedule power-restoration auto-restart choice. Every material edit/recovery creates a new version.
 - `irrigation_schedule_history`: append-only state/action history with actor/source, reason and timestamp.
-- `routing_acknowledgements`: acknowledgement tied to the exact schedule version or real-time operation context. A stale version's acknowledgement cannot authorize a changed schedule.
+- `routing_acknowledgements`: acknowledgement tied to the exact schedule version or real-time operation context and exact destination junction generation. Field-switch acknowledgements also snapshot the previous junction generation and its reported OFF status/update time. A stale schedule version or changed junction snapshot cannot authorize execution.
 
-Use half-open station intervals `[start, end)`. Different fields on one station still conflict; different stations may overlap. Enforce executable schedule overlap in PostgreSQL and revalidate against active station operations inside a locked trusted transaction. Pending/starting/running schedules reserve their window; held/paused schedules require explicit recovery and a new feasibility check. One-time schedules only in v1.
+Use half-open station intervals `[start, end)`. Different fields on one station still conflict; different stations may overlap. Enforce executable schedule overlap in PostgreSQL and revalidate against active station operations inside a locked trusted transaction. Pending/starting/running/cancelling schedules reserve their window; held/paused schedules require explicit recovery and a new feasibility check. One-time schedules only in v1.
 
 #### Station operations and field segments
 
@@ -302,7 +302,8 @@ A real-time hot-swap closes one field segment and opens another without ending t
 #### Commands and station-local plans
 
 - `station_safety_settings`: explicit per-station maximum runtime, cooldown, power-stability and telemetry-freshness limits. No defaults are invented; an incomplete profile blocks executable plans.
-- `station_safety_settings`: explicit per-station maximum runtime, cooldown, power-stability and telemetry-freshness limits. No defaults are invented; an incomplete profile blocks executable plans.
+- `station_safety_settings_history`: append-only before/after profile snapshots, actor, reason and idempotency key. Only the Owner/Manager safety RPC may create history rows.
+- `station_power_state`: one station-level incoming-mains projection sourced from a dedicated mains sensor, with separate device-reported and server-received timestamps. Its initial state is `unknown`; it is not inferred from `device_state` controller health or `actuator_state` pump-relay state.
 - `device_commands`: ordered, idempotent, expiring and supersedable requests addressed to the station's registered primary controller and pump actuator.
 - `device_plans` and `device_plan_items`: immutable, versioned snapshots of authorized station work with validity and hard local stop/runtime limits.
 
