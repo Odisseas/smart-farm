@@ -248,13 +248,13 @@ Suggested columns:
 - `device_role` text, such as `station_controller`, `sensor_node`, `weather_node` or `communications_module`.
 - `device_type` text, `name` text, `serial_number` text.
 - `enabled` boolean, `firmware_version` text.
-- `last_seen_at` timestamptz, `created_at`, `updated_at`, `retired_at`.
+- `created_at`, `updated_at`, `retired_at`. Connectivity freshness is stored only in `device_state.last_received_at`, which is server-assigned; it is not duplicated as a mutable device-inventory field.
 
 For the working v1 operating model, each station has one designated primary `station_controller` (the Pi). Additional ESP32 or other modules may be associated with that Pi as subordinate devices; the schema allows this without implementing multi-controller coordination. A module normally reports to its parent Pi, and the Pi forwards validated data/commands to the cloud. Direct-to-cloud devices are not part of the assumed v1 topology.
 
 **Integrity rules:**
 - Every device belongs to exactly one farm and one station. Use composite tenant-aware foreign keys and expose the required composite unique keys on parent records.
-- A subordinate device's `parent_device_id` must reference a device in the same farm and station; the parent must be the station's primary controller. Enforce the parent relationship through a trusted registration/update operation or a database constraint/trigger, and prevent self-parenting and cycles.
+- A subordinate device's `parent_device_id` must reference a non-retired `station_controller` in the same farm and station. Primary controllers cannot themselves have a parent, which prevents cycles; the database trigger validates the parent role and prevents demoting/retiring a controller while it still has active subordinate devices.
 - Enforce at most one non-retired `station_controller` per station with a partial unique index. A station cannot be activated for hardware operation until it has a designated primary controller.
 - Device role/type values must be constrained. Retiring a device must not delete its sensor readings, commands, plans or operational history.
 - Device credentials/secrets must be stored securely outside ordinary device metadata and never exposed to mobile client roles. No hardware is assumed to exist today.
@@ -275,7 +275,7 @@ The optional `field_id` describes physical placement, not ownership or assignmen
 
 An actuator represents a controllable physical output, such as the mains relay that switches the underground irrigation pump. It belongs to a device and station. Suggested fields include `id`, `farm_id`, `device_id`, `station_id`, `actuator_type`, `code`, `name`, `enabled`, and timestamps. The Pi may control a relay directly or through an attached module; commands should target a specific actuator while retaining the originating/receiving device identity.
 
-The relay is not itself the mains-power sensor. Every actuator belongs to one device and the same farm/station as that device; enforce this with a composite tenant-aware FK. Its stable code is unique within the device. Model desired/commanded state and last controller-reported state separately from incoming mains availability. A dedicated mains-presence sensor (connected to the Pi or a subordinate monitoring module) detects whether incoming power exists even when irrigation is not running. UPS/battery telemetry should also be represented as sensor readings or validated device health metrics. Do not infer mains availability from relay state, Pi connectivity, or a stale heartbeat.
+The relay is not itself the mains-power sensor. Every actuator belongs to one device and the same farm/station as that device; enforce this with a composite tenant-aware FK. Its stable code is unique within the device. Model desired/commanded state and last controller-reported state separately from incoming mains availability. The actuator's `last_command_id` will receive its FK when the device-command table is introduced, avoiding a forward dependency in the hardware/telemetry migrations. A dedicated mains-presence sensor (connected to the Pi or a subordinate monitoring module) detects whether incoming power exists even when irrigation is not running. UPS/battery telemetry should also be represented as sensor readings or validated device health metrics. Do not infer mains availability from relay state, Pi connectivity, or a stale heartbeat.
 
 ## 6. Monitoring and telemetry
 
@@ -726,12 +726,14 @@ No further product-policy decision is required to begin the operational schema i
 
 The legacy app/database access audit and conceptual ER review have been completed. The remaining work is:
 
-1. Finish reviewing this column-level schema in logical groups: farm structure/assignments; devices/telemetry; irrigation; alerts/notifications/audit.
-2. Resolve technical details that affect integrity: assignment overlap rules, schedule exclusion/locking, operation/segment lifecycle constraints, idempotency keys and device-plan versioning.
-3. Translate the approved access-control matrix into explicit table/column grants, RLS policies, permission helpers and narrow RPC/service boundaries. The remaining device credential format and transport stay open until hardware capabilities are known.
-4. Write ordered migrations on `feature/operational-schema-foundation`, based on the merged identity foundation. Do not apply operational migrations to the hosted project until clean-database tests and review pass.
-5. Apply migrations to the development Supabase project and test constraints, RLS, RPCs and realtime behaviour with synthetic users/farms.
-6. Adapt the app API/context/screens to the approved schema incrementally. Do not retain legacy compatibility tables merely to avoid refactoring.
-7. Add retention/maintenance jobs only after their policies and Supabase operational constraints are verified.
+1. Build the hardware catalogue (`devices`, `sensors`, `actuators`) with tenant-aware keys, constrained controller hierarchy and read-only human access.
+2. Build normalized sensor readings and device/actuator current-state projections with server-assigned receipt timestamps, idempotent ingestion and append-only history.
+3. Implement station/field junction catalogue and status history, followed by its explicit-confirmation transactional RPC.
+4. Resolve and implement irrigation schedules, station operations, field segments, routing acknowledgements, device commands and versioned offline plans in separate reviewed migrations.
+5. Implement alerts, acknowledgements, notifications, delivery tracking and audit history.
+6. Apply the access-control matrix through explicit grants, RLS, permission checks and narrow trusted RPC/Edge Function boundaries. Keep device authentication separate from human Supabase Auth.
+7. Test each migration on a clean disposable database, then review and apply to the hosted development project only after explicit approval.
+8. Adapt the Expo app incrementally to the validated schema and trusted APIs; do not retain legacy compatibility tables merely to avoid refactoring.
+9. Add retention/maintenance jobs only after policies and Supabase operational constraints are verified.
 
-**Current state:** documentation/design only. The identity migrations already exist in the separate PR #3 and have been applied to the development Supabase project. No operational migrations or database changes have been made.
+**Current state:** migrations 001–007 are merged into `development`; migrations 008–009 are proposed in draft PR #5. Migrations 001–004 are confirmed applied to the hosted development project; migrations 005–007 are merged but not yet applied there. Clean-database CI passed 285/285 assertions across nine suites on PR #5 head `026f9a23784d39389c84cc2dca6012942cb79262`, including migrations 008–009. No operational migration has been applied to the hosted project.
