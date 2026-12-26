@@ -22,7 +22,7 @@ A farm is operated by more than one person. Owners, managers, operators and view
 - Owner/Manager can invite by email with a proposed role. The invitee must authenticate and explicitly accept; pending invitations grant no farm access.
 - Leaving/removing membership revokes access but preserves membership history and authored operational records with original attribution.
 
-The agreed permission summary is: Owner has all farm permissions and ownership; Manager manages farm configuration/membership and operates irrigation but cannot transfer ownership; Operator monitors and operates irrigation but cannot administer farm assets; Viewer is read-only.
+The agreed permission summary is: Owner has ownership and farm-administration authority; routine irrigation-operation permissions require an additional Operator or Manager role. Manager inherits Operator permissions and manages farm configuration and non-Owner membership but cannot transfer ownership. Operator monitors and operates irrigation and has full schedule control, but cannot administer farm assets. Viewer is read-only.
 
 ## Alternatives considered
 
