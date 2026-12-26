@@ -1,13 +1,13 @@
 # Smart Farm — identity and farm foundation design
 
-- **Status:** Proposed for review; not executable SQL
+- **Status:** Accepted design baseline; implementation in progress
 - **Date:** 2026-12-26
-- **Target branch:** `foundation/identity-design`
+- **Target branch:** `database/foundation-build`
 - **Related:** [ADR-0001](decisions/0001-multi-tenant-platform.md), [ADR-0002](decisions/0002-multi-farm-membership-and-roles.md), [ADR-0007](decisions/0007-platform-administration.md), [database schema draft](../database/schema-design.md), [architecture](architecture.md)
 
 This document turns the accepted identity and tenancy decisions into a concrete first-pass relational and security design. It is intentionally a design proposal: names, constraints and RPC boundaries must be reviewed before SQL migrations are written.
 
-It does not define the complete permission matrix, platform-admin identity, invitation email provider, or account-erasure workflow. It does not create or alter any Supabase objects.
+This document defines the accepted identity/tenancy baseline for the first migration series. Platform-admin identity, external email delivery implementation and permanent account-erasure workflow remain deferred; they do not block the core identity schema.
 
 ---
 
@@ -50,9 +50,9 @@ Keep this table deliberately small. Do not copy email, password, provider tokens
 
 **Creation:** an Auth-user insert trigger creates the profile row. The trigger function must be narrowly scoped, use a fixed safe search path and not trust a client-supplied user ID. Profile creation should not depend on the app remembering to make a second insert after signup.
 
-**Access:** a user can read and edit their own profile. Other authenticated users may see only the limited profile fields needed to identify people who share a farm with them. Do not expose email addresses through a broad profile query.
+**Access and visibility (agreed):** a user can read and edit their own profile. All active members of the same farm may see one another's `full_name` and avatar, so collaborators can be identified in the app. This limited shared-farm visibility does not extend to email addresses, authentication/account details or other private profile data. Users who do not share an active farm must not gain profile visibility through this policy.
 
-Avatar bucket/policies are a separate Storage task. The default should be private access, not a public bucket.
+Avatar bucket/policies are a separate Storage task. The default should be private access, not a public bucket, with authorized same-farm members granted only the access needed to display the avatar.
 
 ### 2.2 `farms`
 
@@ -136,32 +136,41 @@ An invitation is a pending offer to join a specific farm. It is not a membership
 | `id` | uuid | Primary key |
 | `farm_id` | uuid | Required FK to `farms` |
 | `email_normalized` | text | Trimmed, case-normalized destination email |
-| `token_hash` | text | Hash of a cryptographically random, single-use invitation token |\n| `status` | constrained text or enum | `pending`, `accepted`, `revoked` or `expired` |
+| `token_hash` | text | Hash of a cryptographically random, single-use invitation token |
+| `status` | constrained text or enum | `pending`, `accepted`, `declined`, `revoked` or `expired` |
 | `invited_by` | uuid | Active member who issued it |
 | `created_at` | timestamptz | Creation time |
 | `expires_at` | timestamptz | Required expiry |
+| `expired_at` | timestamptz | When an overdue pending invitation is transitioned to `expired` |
 | `accepted_at` | timestamptz | Null until explicit acceptance |
 | `accepted_by` | uuid | Auth user who accepted |
 | `revoked_at` | timestamptz | Null unless revoked |
 | `revoked_by` | uuid | Actor who revoked it |
-| `revocation_reason` | text | Optional reason |
+| `revocation_reason` | text | Optional reason, including `replaced` |
+| `replaced_by_invitation_id` | uuid | Optional self-reference to the replacement invitation; preserves the replacement chain |
 
-A related `farm_invitation_roles` table stores one or more proposed roles for the invitee. This supports an invitation that grants Owner + Manager without reverting to a single-role model.
+**Agreed: an invitation may propose multiple roles.** A related `farm_invitation_roles` table stores the complete set of proposed roles for the invitee. For example, an Owner may invite someone as Owner + Manager, or an Operator + Viewer combination if that combination is intentionally selected. The accepted invitation creates all proposed active role assignments together in the same transaction; it must not partially apply the set. Role permissions remain additive. A Manager may not include Owner in any proposed role set.
 
 Proposed invitation rules:
 
 - Only an active Owner or Manager may issue invitations.
 - A Manager may invite Manager, Operator and Viewer, but may not grant Owner. Granting or transferring ownership remains an Owner-authorized action.
-- An invitation is bound to the normalized email address it was sent to.
-- The invitee must authenticate, have a verified email matching the invitation address, and explicitly accept.
-- Acceptance validates the token, expiry, revocation state, authenticated identity and email match in one transaction. It creates the membership and role assignments and marks the invitation accepted atomically.
+- An invitation is bound to the normalized email address it was sent to and is not transferable. Forwarding the email or secure link does not let another person accept it.
+- The invitee must authenticate to the account whose verified Auth email matches the invitation's normalized email address, and explicitly accept. Signing in to a different account is not sufficient, even if the person controls both accounts; acceptance is rejected until they switch to the matching account or obtain a new invitation for the intended account.
+- Acceptance validates the token, expiry, revocation state, authenticated account identity and verified email match in one transaction. It creates the membership and all proposed role assignments and marks the invitation accepted atomically. The inviter receives an in-app notification that the invitation was accepted, subject to the inviter's own notification preferences; this notification is recipient-specific and must not be forced through an opted-out category or channel. The acceptance transaction writes a durable outbox event for the notification subsystem; notification delivery must not affect or roll back the successful acceptance transaction. Once accepted, those roles are ordinary active `farm_member_roles` assignments governed by the same permission and audit rules as every other role assignment; invitations do not create a separate or continuing permission mechanism. All later role changes use the member-management role grant/revocation workflow.
 - A pending invitation never appears as farm membership and never satisfies an RLS membership check.
-- Revocation prevents later acceptance.
+- Revocation or decline prevents later acceptance. Declining is available only to the intended invitee while the invitation is pending, unexpired and unrevoked; it records `declined_at` and `declined_by`, creates no membership/access, and notifies the inviter in-app. Declined invitations remain history and do not block a later fresh invitation for the same farm/email.
 - Expired invitations cannot be accepted. The acceptance function must compare `expires_at` with the current database time and mark an overdue pending invitation as `expired`; invitation creation must do the same for any older pending invitation for that farm/email before enforcing uniqueness. A background cleanup job is not required for correctness.
 - A partial unique constraint on `(farm_id, email_normalized)` where `status = 'pending'` prevents duplicate pending invitations. Expired/revoked/accepted invitations remain as history.
-- An invitation to a user who is already an active member should use the role-management workflow rather than create a duplicate membership invitation.
+- Invitations to users who are already active members of that farm are rejected; changes to their roles must use the existing member/role-management workflow. This avoids duplicate membership paths and ambiguous invitation state.
 
-The exact expiry duration and email-delivery mechanism remain open. The token must be generated by a trusted server/Edge Function, stored only as a hash, delivered through a trusted email provider, and never exposed in logs. The mobile app must not call an admin Auth API or hold a service-role key.
+**Agreed expiry and replacement policy:** invitations expire seven days after creation, using the database timestamp as the source of truth. When a new invitation is issued for the same farm and normalized email, any existing pending invitation is automatically revoked—even when the proposed roles are unchanged—and the new invitation receives a fresh token and seven-day expiry. The old token becomes unusable immediately. The old row remains as history with `revoked_at`, `revoked_by`, `revocation_reason = 'replaced'` and `replaced_by_invitation_id` pointing to the new invitation. The replacement is one transaction: revoke the old row, insert the new pending invitation, then link the old row to the new invitation before commit. Invitations for different farms are independent. Expiry is a quiet terminal transition: do not send an automatic notification to the inviter or invitee when an invitation expires. The inviter can see the `expired` status in invitation history; the expired invitation is removed from the active inbox.
+
+**Agreed invitation delivery experience:** send an email invitation and also show the pending invitation in the invitee's in-app invitation inbox. The email contains a secure acceptance link; the in-app item provides a corresponding route to review and accept after sign-in. Neither receiving the email nor seeing the in-app invitation grants farm access. The invitee must authenticate with the verified matching email and explicitly accept through the trusted acceptance workflow. Revocation or expiry invalidates both routes immediately.
+
+The invitee's active in-app inbox shows all pending invitations across every farm associated with the signed-in account, not just the currently selected farm. A separate verified-email-bound history function exposes terminal invitation status and relevant timestamps/actor attribution to the intended invitee without exposing token hashes. Each item shows the farm name, inviter, complete proposed role set, invitation creation date and expiry date. The inbox must not expose invitation tokens or grant access merely by displaying an invitation. Accepted, declined, expired and revoked invitations leave the active inbox; they remain available in invitation history with their terminal status and relevant timestamps/actor attribution, subject to the invitation's authorized visibility rules. The invitee can explicitly accept or decline a pending invitation from its review screen, subject to the same verified-email and expiry checks.
+
+The email-delivery mechanism/provider and retry/visibility behaviour remain open. The token must be generated by a trusted server/Edge Function, stored only as a hash, delivered through a trusted email provider, and never exposed in logs. The mobile app must not call an admin Auth API or hold a service-role key.
 
 ---
 
@@ -219,19 +228,19 @@ One transaction must:
 3. Enforce the role-grant rule (Manager cannot grant Owner).
 4. Normalize and validate the email.
 5. Reject an invitation if the destination user is already an active member.
-6. Revoke/replace or explicitly reject an existing pending invitation according to the final UX decision.
-7. Store proposed role assignments and a token hash, with an expiry.
+6. Revoke any existing pending invitation for the same farm and normalized email with reason `replaced`, then create a fresh invitation with a new token and seven-day expiry. This applies even when the proposed roles are unchanged.
+7. Store the complete proposed role set and a token hash, with an expiry. Validate the inviter's authority against every role in the set; reject the whole invitation if any proposed role is unauthorized.
 8. Record the inviter.
 
 Email delivery happens after the database transaction through a trusted server-side workflow. A delivery failure must be visible/retryable and must not silently create an accepted membership.
 
 ### 4.3 Accept an invitation
 
-One transaction must validate all invitation conditions and then create membership + role assignments + acceptance attribution. It must lock the invitation row to prevent concurrent acceptance/replay. It must compare the authenticated, verified Auth email with the invitation's normalized email.
+One transaction must validate all invitation conditions and then create membership + every proposed role assignment + acceptance attribution. The proposed role set is applied atomically: either every role is assigned or none is. Once created, assignments are normal time-bounded membership roles, not invitation-specific permissions. Future grants and revocations go through the standard member-management workflow and retain its actor attribution and history. It must lock the invitation row to prevent concurrent acceptance/replay. It must compare the currently authenticated user's verified Auth email with the invitation's normalized email. Do not accept through another account merely because the same person controls both accounts; reject and require account switching or a newly issued invitation addressed to the intended account.
 
 ### 4.4 Revoke an invitation
 
-Only an authorized Owner or Manager may revoke a pending invitation, subject to the same rule that a Manager cannot manipulate an invitation granting Owner. Revocation and actor attribution are recorded. An accepted or already revoked invitation cannot be revoked as though it were still pending.
+An authorized active Owner or Manager may revoke any pending invitation at any time before acceptance. A Manager may not revoke an invitation whose proposed role set includes Owner; only an Owner may do so. Revocation takes effect immediately and invalidates both the email acceptance link and the in-app invitation route. Record the revoking actor, timestamp and reason, and preserve the invitation and its proposed roles as history. An accepted, expired or already revoked invitation cannot be revoked as though it were still pending.
 
 ### 4.5 Change membership roles
 
@@ -239,7 +248,8 @@ A role grant/revocation function must verify the caller's authority for the spec
 
 Suggested baseline:
 - Owner can grant/revoke farm roles, subject to the last-Owner invariant.
-- Manager can manage non-Owner roles but cannot grant, revoke or transfer Owner.
+- Manager can manage non-Owner roles and can remove non-Owner members (including Operators and Viewers), but cannot grant, revoke or transfer Owner or remove an Owner.
+- Only an Owner can change or remove another Owner.
 - Operator and Viewer cannot manage membership or roles.
 
 The exact action-by-action permission matrix remains an open review item.
@@ -263,17 +273,36 @@ Ownership transfer is an Owner-only atomic operation targeting an existing activ
 
 Within one transaction it must lock the farm row, validate both memberships, assign Owner to the recipient, and apply the agreed outgoing-owner behaviour. It must never pass through a committed state with no Owner.
 
-**Proposed default for review:** transfer removes the initiating Owner role after the recipient's Owner assignment succeeds; if the outgoing person should remain a co-owner, that should be an explicit separate choice rather than an accidental side effect. Multiple Owners are allowed, so a transfer does not require the recipient to be the only Owner.
+**Agreed default:** ownership transfer is a replacement. After the recipient's Owner assignment succeeds, the initiating Owner automatically loses the Owner role in the same transaction. If the previous Owner should remain a co-owner, that must be handled through a separate explicit Owner role assignment; it is not an implicit transfer outcome. Multiple Owners are allowed, so a transfer does not require the recipient to be the only Owner.
 
 All transfer actions record the initiating actor, recipient, timestamp and outcome.
 
 ---
 
-## 5. Authorization and RLS model
+## 5. Agreed permission model
+
+Permissions are additive across active roles. A user holding multiple roles receives the union of their permissions; an Owner who is also an Operator can perform all operational actions as well as Owner actions. Owner status by itself does not silently grant routine Operator permissions.
+
+Agreed so far:
+
+- **Owner:** full farm authority for ownership and administration. Routine operational permissions are available when the Owner is also assigned Operator (or Manager, which inherits Operator permissions).
+- **Manager:** inherits Operator permissions and can manage non-Owner members. A Manager cannot grant, revoke or transfer Owner.
+- **Operator:** can perform day-to-day irrigation operations and has full control over irrigation schedules: create, view, edit, enable/disable, cancel and delete them, including schedules created by other members. Operators can view fields and stations but cannot create, edit, reassign or delete them, or change field details such as crop and irrigation notes. They can view device and sensor readings, connectivity and health status, but cannot administer devices or sensors.
+- **Viewer:** read-only access to farm operational information and history, including field/station information and device/sensor readings, connectivity and health status.
+
+Field and station administration—including editing field details and changing field-to-station assignments—is restricted to Owners and Managers. Device and sensor administration—including adding, configuring, replacing, reassigning and removing devices or sensors—is likewise restricted to Owners and Managers. Farm-level settings and configuration are also restricted to Owners and Managers; Operators may use the resulting operational configuration but cannot change it. Safety-related configuration—including operating limits, maximum runtime and power-loss recovery policies—is likewise restricted to Owners and Managers. Operators may carry out permitted irrigation actions under those settings, but no role can override safety interlocks or bypass mandatory operational safeguards. Operators and Viewers have visibility into readings and health, not hardware configuration or lifecycle controls. Notification preferences are strictly individual: each user alone controls their own notification categories, channels, critical-notification opt-in, quiet hours and Do Not Disturb settings. Owners and Managers cannot view or change another member's private notification preferences, and one member's settings never alter another member's notification eligibility or delivery. Shared farm alerts remain visible to all authorized members regardless of notification preferences; preference-based suppression affects only that individual's notifications, not the shared alert or another member's notifications. If an Operator needs broader decision-making authority, the farm should explicitly assign them the Manager role rather than expanding Operator permissions ad hoc.
+
+Schedule deletion/cancellation must not erase completed or in-progress operational history, audit records, or attribution. Where a schedule has already produced operations, preserve the schedule record as historical data (for example, mark it cancelled/deleted with actor and timestamp) rather than physically deleting referenced history. Safety interlocks, routing acknowledgements and other operational safeguards apply regardless of role and cannot be bypassed by administrative authority.
+
+The permission boundaries above are the accepted v1 baseline. Any additional permission not explicitly covered remains denied until a later decision expands it.
+
+---
+
+## 6. Authorization and RLS model
 
 RLS is the enforcement boundary, not a convenience filter. Every farm-owned table introduced later must use the same membership model and tenant-aware foreign keys.
 
-### 5.1 Authorization helpers
+### 6.1 Authorization helpers
 
 Create narrowly scoped helper functions for concepts such as:
 
@@ -293,49 +322,68 @@ For any `SECURITY DEFINER` function:
 - Do not expose privileged function outputs or use the function as a general-purpose data bypass.
 - Keep the function's owner and table privileges deliberate and documented.
 
-### 5.2 Initial RLS policy intent
+### 6.2 Initial RLS policy intent
 
 | Table | Read policy | Client writes |
 |---|---|---|
-| `profiles` | Own profile; limited profiles of people sharing a farm with the caller | Own permitted profile fields only |
+| `profiles` | Own profile; `full_name` and avatar for all active members who share a farm with the caller | Own permitted profile fields only |
 | `farms` | Active farm members | No direct insert/delete; updates through authorized RPC |
-| `farm_members` | Active members of the farm may read membership/history needed by the product | No direct insert/update/delete |
-| `farm_member_roles` | Active members may read role assignments/history needed by the product | No direct insert/update/delete |
+| `farm_members` | Only active Owners and Managers of the farm may read membership records and membership history | No direct insert/update/delete |
+| `farm_member_roles` | Only active Owners and Managers of the farm may read role assignments and role history | No direct insert/update/delete |
 | `farm_invitations` | Owner/Manager may inspect invitations for their farm; invitee uses a narrowly scoped acceptance/lookup function | No direct insert/update/delete |
 | `farm_invitation_roles` | Same visibility as parent invitation | No direct insert/update/delete |
 
-Use column-level grants as well as RLS so a profile owner cannot change identity/privilege columns. The final policy may narrow visibility of historical membership/role data to Managers/Owners if the product review calls for it. Never solve that question by exposing email addresses or unrestricted profile data.
+Use column-level grants as well as RLS so a profile owner cannot change identity/privilege columns. Operators and Viewers must not be able to inspect membership rosters, membership history or role assignments; those are management information and are visible only to active Owners and Managers. This restriction does not prevent the app from showing the limited identity/display fields needed to identify collaborators in operational contexts. All active farm members may see shared-farm members' `full_name` and avatar; email addresses and account details remain private.
 
-### 5.3 Realtime
+### 6.3 Operational identity attribution
+
+Operational records must preserve who initiated an irrigation and expose that attribution to authorized farm members in the app. The identity must be resolved from the trusted user/profile relationship, never from a client-supplied display name.
+
+- **Manual start:** record the authenticated user who requested the start as the initiating user.
+- **Scheduled start:** preserve the user who created the schedule as the schedule's initiating/owning attribution, and carry that user ID onto each resulting station operation (or equivalent run record). Schedule creation attribution must be immutable; later edits are separately attributed and must not silently rewrite who originally established the schedule.
+- Record the start source separately (for example, `manual` or `scheduled`). For scheduled starts, also record the system/controller execution actor or mechanism separately where relevant; do not pretend the schedule creator physically issued a live command at the scheduled time.
+- The in-app operational summary should show **“Irrigation initiated by [full name]”** for both manual and scheduled irrigation, using the limited same-farm profile visibility above. If the initiating account/profile is unavailable, show a safe fallback such as “Former member” rather than losing or fabricating attribution.
+- Keep this distinct from who later stops, pauses, resumes, edits or otherwise acts on the operation. Each such action needs its own actor and timestamp in the operational event/audit history.
+
+This is an operational-schema requirement and is not implemented by the identity-only migrations in this document.
+
+### 6.4 Realtime
 
 Realtime publication is not authorization. Any future subscription to farm membership or farm-owned tables must still be protected by RLS and scoped by farm. Do not broadcast invitation tokens or private email data through Realtime.
 
-### 5.4 Platform administrators
+### 6.5 Platform administrators
 
 Platform administration remains a separate security domain under ADR-0007. Do not add a `platform_admin` farm role, automatically add platform staff to farms, or grant routine tenant-content access through these policies. The platform identity/MFA/break-glass design is out of scope here.
 
 ---
 
-## 6. Farm lifecycle
+## 7. Farm lifecycle
 
 - Farm creation and initial Owner assignment are atomic.
 - A farm always has at least one active Owner.
-- Archiving is a soft lifecycle transition. It preserves membership and history and makes the farm read-only.
-- Archiving must eventually prevent new operational commands/schedules and safely reconcile active or offline station plans. That cross-domain guard cannot be fully implemented until the operational schema exists.
-- Restoring an archived farm should be an explicit Owner-authorized action and must not blindly revive expired schedules or stale device plans.
-- Permanent farm deletion is not part of v1 foundation work. It requires explicit confirmation, export opportunity, delay/recovery, handling of offline controllers, and a reviewed retention/legal process.
-- Account deactivation is independent of farm lifecycle. Deactivating an account must not cascade-delete farms or erase actor attribution.
-- Permanent account erasure is a separate privacy workflow and must reconcile legal erasure requirements with protected audit/operational history.
+- Archiving is a soft lifecycle transition that may be initiated only by an active Owner or Manager. It preserves membership and history and makes the farm read-only.
+- Before an archive can complete, the system must safely handle active irrigation, pending commands and offline/cached controller plans. It must not strand an active pump operation, leave a delayed command able to start irrigation after archival, or assume an offline controller has received the archive state. The archive workflow must obtain the required station acknowledgements or apply a separately designed safe fallback; if safety cannot be established, archival must remain pending or be rejected with a clear status rather than silently proceeding.
+- Restoring an archived farm is Owner-only and must not blindly revive expired schedules, pending commands or stale device plans. Restoration must explicitly revalidate operational state before any new operation can run.
+- Permanent farm deletion is Owner-only and is not part of v1 foundation work. It requires explicit confirmation, export opportunity, delay/recovery, safe handling of offline controllers and operational records, and a reviewed retention/legal process. Managers cannot permanently delete a farm.
+- Account deactivation is initiated by the account holder; a Manager cannot deactivate another member's account. Managers may remove non-Owner members from their farm, which ends that farm membership but does not deactivate the person's platform account.
+- Before an account holder can deactivate their account, any ownership responsibility that would leave a farm without an active Owner must be resolved. If they are the last active Owner of any farm, they must first transfer ownership or appoint another Owner. This check must cover every farm where they hold Owner status, not just the currently selected farm.
+- Account deactivation must not cascade-delete farms or erase actor attribution. Its effects on active memberships and sessions must be handled explicitly and transactionally so access is revoked safely while historical membership, role and operational records remain attributable.
+- Permanent account deletion is never immediate. It must begin as an explicit deletion request and pass through a defined waiting/review period before irreversible processing. The request, cancellation window, review/approval responsibilities, exact waiting duration and status visibility must be designed before implementation. During the waiting period, the account's access/deactivation state must be explicit and must not compromise farm ownership or operational safety.
+- The eventual erasure workflow must reconcile applicable legal erasure requirements with protected audit/operational history; retain only what is lawfully required and anonymize or erase other personal data where appropriate. Permanent deletion must not be a cascade side effect of deactivation or farm membership removal.
 
 ---
 
-## 7. Required database tests before app integration
+## 8. Required database tests before app integration
 
 The first migrations are not ready until automated SQL tests cover at least:
 
 ### Identity and creation
 - Auth signup creates exactly one profile.
 - Profile creation is safe if the trigger is retried or a profile already exists.
+- A user can read and change their own notification preferences, but cannot read or change another user's preferences.
+- Owners and Managers cannot override another member's notification categories, channels, critical-notification opt-in, quiet hours or Do Not Disturb settings.
+- Changing one member's preferences does not change another member's notification eligibility or delivery; suppressed notifications are not treated as delivered or acknowledged.
+- Shared farm alerts remain visible to all authorized members regardless of their individual notification preferences.
 - A user can create multiple farms.
 - Farm creation either creates farm + membership + Owner role together or creates none.
 
@@ -345,8 +393,15 @@ The first migrations are not ready until automated SQL tests cover at least:
 - A second active membership for the same user/farm is rejected.
 - Ending and later rejoining creates a new membership period.
 - Role changes preserve prior assignment rows and actor attribution.
-- Manager inherits Operator permissions but cannot transfer/grant Owner.
+- Manager inherits Operator permissions and can invite, change roles for, and remove non-Owner members, but cannot grant, revoke, transfer or remove Owner.
+- Only an Owner can change or remove another Owner.
 - Operator and Viewer cannot manage membership.
+- Only Owners and Managers can add, configure, replace, reassign or remove devices and sensors.
+- Operators and Viewers can read device/sensor readings, connectivity and health status but cannot change hardware configuration or lifecycle state.
+- Operators cannot administer fields or stations; Owners and Managers can.
+- Only Owners and Managers can change farm-level settings or configuration; Operators cannot modify those settings.
+- Only Owners and Managers can change safety-related configuration such as operating limits, maximum runtime and power-loss recovery policies.
+- No role, including Owner or Manager, can override safety interlocks or bypass mandatory operational safeguards.
 
 ### Owner invariant and concurrency
 - Removing/demoting/leaving the last Owner is rejected.
@@ -354,46 +409,82 @@ The first migrations are not ready until automated SQL tests cover at least:
 - Concurrent ownership transfer/removal operations cannot leave a farm ownerless.
 - Membership revocation takes effect immediately for subsequent RLS checks.
 
+### Farm lifecycle
+- Only Owners and Managers can initiate farm archival.
+- Archiving preserves memberships and history and leaves the farm read-only.
+- Archival cannot complete while active irrigation, pending commands or offline controller plans remain unsafe or unreconciled.
+- A command queued before archival cannot unexpectedly start irrigation after the farm is archived.
+- Only an Owner can restore an archived farm.
+- Restoration does not revive expired schedules, pending commands or stale device plans without explicit revalidation.
+- Only an Owner can initiate permanent farm deletion; Managers cannot.
+- Permanent deletion is blocked until its confirmation, export, delay/recovery, offline-controller and retention safeguards are satisfied.
+
+### Account lifecycle
+- A user can initiate deactivation of their own account; a Manager cannot deactivate another user's account.
+- A Manager removing a member ends only that farm membership and does not deactivate the person's account or affect memberships in other farms.
+- Account deactivation is blocked if it would leave any farm without an active Owner.
+- A last Owner must transfer ownership or appoint another Owner before deactivation.
+- Deactivation revokes access safely without deleting farms, membership/role history or operational actor attribution.
+- Permanent account deletion cannot execute immediately after a request; it must respect the defined waiting/review period and allow cancellation before irreversible processing.
+- The deletion workflow preserves or lawfully anonymizes historical records according to the reviewed retention/erasure policy; it must not blindly cascade-delete operational history.
+
 ### Invitations
 - Pending invitations grant no farm access.
 - Only Owner/Manager can issue invitations.
-- Manager cannot issue an Owner invitation.
-- Acceptance requires a valid, unexpired, unrevoked token and authenticated verified matching email.
+- Manager cannot issue an invitation whose proposed role set includes Owner.
+- An invitation may contain multiple proposed roles; on acceptance, the complete role set is applied atomically or none of it is applied.
+- Acceptance requires a valid, unexpired, unrevoked token and an authenticated account whose verified Auth email matches the invitation's normalized address. Forwarding the email/link does not transfer the invitation: another person with a different verified email cannot accept it. A different signed-in account is rejected; the invitee must switch accounts or request a new invitation for the intended account.
 - An invitation cannot be accepted twice or concurrently by two accounts.
 - Revoked/expired invitations cannot be accepted.
-- Invitation delivery failure does not create membership.
+- Automatic expiry produces no notification; the inviter can see the expired status in invitation history, and the invitation is removed from the active inbox.
+- An active Owner or Manager can revoke a pending invitation at any time before acceptance. Manager cannot revoke an invitation whose proposed roles include Owner.
+- Revocation immediately invalidates both email and in-app acceptance routes and preserves the revoking actor, timestamp and reason.
+- Invitation delivery failure does not create membership; the failed delivery is visible and retryable without creating a second active invitation or token unexpectedly.
+- The invitee can discover all pending invitations across their account's farms through the in-app invitation inbox, as well as through email. Each inbox item shows farm name, inviter, proposed roles, invitation date and expiry.
+- Accepted, declined, expired and revoked invitations are absent from the active inbox but remain available in invitation history with terminal status and attribution.
+- The invitee can decline a pending invitation only when authenticated to the account with the matching verified email; decline creates no membership or access and records actor/time.
+- Declining an invitation notifies the inviter in-app; any future email notification is optional and must respect the inviter's own notification preferences.
+- Accepting an invitation notifies the inviter in-app, subject to the inviter's own notification preferences. Notification delivery is independent of the atomic acceptance transaction and cannot undo a successful acceptance.
+- Merely receiving or viewing an invitation through either channel grants no farm access; explicit authenticated acceptance is required.
+- Revoking or expiring an invitation prevents acceptance through both the email link and in-app inbox.
 - Duplicate pending invitations for the same farm/email are handled deterministically.
+- Declined invitations do not block a later fresh invitation for the same farm/email.
+- Concurrent accept, decline and revoke attempts are serialized so only one valid terminal transition succeeds.
+- An invitation targeting an email already belonging to an active member of that farm is rejected and does not create an invitation; role changes use member management.
 
 ### Tenant isolation and direct access
 - A member of Farm A cannot read or mutate Farm B data.
 - A pending invitee cannot read farm data before acceptance.
+- An invitation cannot be accepted by a different signed-in account, even if the human invitee controls both accounts; verified Auth email must match the invitation address.
+- Forwarding an invitation email or acceptance link does not transfer the invitation; a different person's account cannot accept it.
 - Authenticated users cannot bypass RPCs with direct membership/role/invitation DML.
 - A user who leaves or is removed immediately loses farm access.
+- Operators and Viewers cannot read membership rosters, membership history or role assignments; active Owners and Managers can.
 - A former member's historical actor attribution remains intact.
-- A profile query cannot expose other users' email addresses.
+- A profile query cannot expose other users' email addresses or account details.
+- Active members of the same farm can read one another's `full_name` and avatar, but users without a shared active farm cannot.
+- Manual irrigation attribution identifies the authenticated user who requested the start.
+- Scheduled irrigation attribution identifies the schedule creator, even when execution is automatic/offline; the execution source and later operational actors remain separately recorded.
+- The in-app irrigation summary can resolve the initiating user's name without exposing email or unrestricted profile data.
 
 Run these tests against a clean disposable Supabase database before deploying migrations to the new project.
 
 ---
 
-## 8. Decisions still requiring review
+## 9. Deferred implementation details
 
-These are intentionally not silently settled by this design:
+These items remain intentionally deferred and do not block the identity/tenancy schema:
 
-1. **Outgoing owner on transfer:** proposed default is that the initiating Owner loses the Owner role after the recipient is promoted; should the transfer UI offer an explicit retain-as-co-owner option?
-2. **Invitation expiry:** choose a duration and whether a replacement invitation automatically revokes the previous pending invitation.
-3. **Invitation delivery:** choose the trusted Edge Function/email provider and retry/visibility behaviour. No provider is selected here.
-4. **Existing-member invitations:** proposed rule is to reject them and use role management instead.
-5. **Historical membership visibility:** whether every current member may inspect full membership/role history or only Owners/Managers.
-6. **Profile visibility:** exact display fields visible to other members; email should remain private by default.
-7. **Permission matrix:** exact permissions for farm settings, member removal, safety settings, archive/restore and other individual actions.
-8. **Account lifecycle:** deactivation, recovery, Auth-user deletion and legally required erasure workflow.
-9. **Platform administration:** separate identity, MFA, break-glass and maintenance authorization under ADR-0007.
-10. **Invitation notification UX:** how invitations appear in the app inbox in addition to email, without granting access before acceptance.
+1. **Invitation delivery implementation:** choose the trusted email provider/Edge Function and define delivery retry and failure visibility. The user-facing model remains email plus in-app inbox, secure acceptance link, and explicit authenticated acceptance before access.
+2. **Account lifecycle:** exact permanent-deletion waiting/review duration, review/approval responsibilities, cancellation UX, Auth-user deletion and legally required erasure workflow. Self-service deactivation, last-Owner safeguards and no-immediate-permanent-deletion policy are agreed.
+3. **Platform administration:** separate identity, MFA, break-glass and maintenance authorization under ADR-0007.
+
+The permission baseline in section 5 is accepted. Unlisted permissions remain denied until explicitly decided.
+
 
 ---
 
-## 9. Proposed migration sequence after review
+## 10. Migration sequence
 
 Do not combine all of this into one large migration. The likely sequence is:
 
@@ -406,4 +497,4 @@ Do not combine all of this into one large migration. The likely sequence is:
 
 The actual migration split may change after the SQL review. Each migration must be deterministic, checked into `supabase/migrations/`, tested on a clean database and applied to the new hosted project only after validation.
 
-**Current status:** this is a design proposal only. No SQL, Supabase project settings, app environment variables or application code have been changed.
+**Current status:** this is the accepted identity/tenancy design baseline. SQL migrations are being added on `database/foundation-build`; they must pass clean-database and RLS tests before being applied to the hosted development/testing project. No Expo environment variables or application code are changed by this document.

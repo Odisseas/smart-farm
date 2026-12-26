@@ -1,6 +1,6 @@
 # Smart Farm — proposed database schema (v1)
 
-**Status:** Design draft — core farm/field/telemetry decisions and initial irrigation failure policies confirmed; reconcile with `docs/irrigation-state-machine.md` before ER approval or SQL migrations  
+**Status:** Working schema reference — implementation scope and v1 deferrals are governed by `docs/database-foundation-build-plan.md`; this document is not directly executable SQL  
 **Target branch:** `development`  
 **Deployment model:** One shared production Supabase project initially, plus a separate development project. The schema must not prevent a farm from being moved to a dedicated database/project later.
 
@@ -365,7 +365,7 @@ These questions affect schema shape and should be settled explicitly:
 
 1. **Farm/account cardinality — CONFIRMED:** support multiple users per farm and allow one user to belong to multiple farms from day one. Farm membership scopes access; role-based permissions distinguish viewing live farm activity from performing sensitive operations. The initial UI can remain simple, but a farm must never be locked to a single user.
 2. **Field crop history — CONFIRMED:** `fields.crop_type` stores the current crop only in v1; add crop seasons when the workflow is defined.
-3. **Station assignment — CONFIRMED:** one station can serve multiple fields; each field has one usual/assigned station (optional), and the station's currently irrigated field is tracked separately. Temporary assignment history is not included in v1 unless the workflow requires it.
+3. **Station assignment — CONFIRMED:** one station can serve multiple fields; each field has one usual/assigned station (optional), and the station's currently irrigated field is tracked separately. Field/station assignment history is required in v1, including usual and temporary assignment periods; see ADR-0009.
 4. **Telemetry shape — CONFIRMED:** normalized sensor/value model, one row per measurement. This is a larger app/API change than preserving the legacy wide readings table.
 5. **Irrigation scheduling — AUDIT REQUIRED:** preserve the existing irrigation logic and capabilities. Inspect the current app, database functions and cron jobs to establish the actual behaviour for recurring schedules, pause/resume, templates, auto-restart, cooldown, stop-at, conflict handling, manual start/stop and history. Reconcile documentation and code before deciding whether anything is obsolete. Do not silently drop existing behaviour.
 6. **Hardware control:** Keep device identity and future command lifecycle in the design, but do not enable real control until device authentication, acknowledgements and local fail-safe behaviour are designed. **Offline operation:** station controllers should execute only previously authorized, locally stored plans with local stop limits, record activity durably and reconcile idempotently after reconnect. The exact controller capability must be validated before hardware activation.
@@ -431,7 +431,7 @@ This history is distinct from `irrigation_events`: assignment history records wh
 
 ### 15.6 Schedule templates and recurrence
 
-Preserve reusable schedule templates and existing recurrence functionality in v1 where the legacy application genuinely supports them. One-time schedules remain supported. Do not invent a more elaborate recurrence engine without a demonstrated requirement; inspect the legacy implementation to establish the actual supported patterns before finalizing the schema.
+The initial v1 database models one-time schedules. Reusable templates and recurrence are deferred: the inspected current UI creates one-time schedules and the historical backup contained no recurring or template schedules. They may be added later through a reviewed migration if a demonstrated requirement emerges.
 
 ## 12. Confirmed membership, lifecycle and platform-administration decisions
 

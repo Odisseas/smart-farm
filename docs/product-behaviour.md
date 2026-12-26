@@ -64,7 +64,7 @@ Smart Farm must preserve the useful existing irrigation capabilities while repla
 The preservation baseline includes:
 - manual irrigation start and stop;
 - scheduled irrigation;
-- schedule templates and recurrence where supported by the legacy workflow;
+- one-time scheduled irrigation in the initial database build; reusable templates and recurrence are deferred because the inspected current UI creates one-time schedules and the historical backup contained no recurring or template schedules;
 - schedule conflict handling, including merge, postpone, replace and cancel choices where applicable;
 - pause and resume;
 - remaining-duration tracking;
