@@ -420,7 +420,7 @@ select throws_ok(
 );
 
 select throws_ok(
-  $insert into public.routing_acknowledgements (
+  $$insert into public.routing_acknowledgements (
       farm_id, operation_id, station_id, target_field_id, previous_field_id,
       junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
       previous_junction_id, previous_junction_reported_status_at_ack,
