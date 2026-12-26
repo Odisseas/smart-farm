@@ -223,6 +223,7 @@ declare
   v_previous_settings jsonb;
   v_new_settings jsonb;
   v_history_id uuid;
+  v_result_status text := 'updated';
   v_existing public.station_safety_settings%rowtype;
 begin
   if v_actor_id is null then
@@ -305,6 +306,12 @@ begin
       'power_stable_seconds', v_existing.power_stable_seconds,
       'telemetry_max_age_seconds', v_existing.telemetry_max_age_seconds
     );
+    if v_existing.maximum_runtime_seconds = p_maximum_runtime_seconds
+       and v_existing.cooldown_seconds = p_cooldown_seconds
+       and v_existing.power_stable_seconds = p_power_stable_seconds
+       and v_existing.telemetry_max_age_seconds = p_telemetry_max_age_seconds then
+      v_result_status := 'no_change';
+    end if;
     update public.station_safety_settings
     set maximum_runtime_seconds = p_maximum_runtime_seconds,
         cooldown_seconds = p_cooldown_seconds,
@@ -339,7 +346,7 @@ begin
   ) returning id into v_history_id;
 
   return pg_catalog.jsonb_build_object(
-    'status', 'updated',
+    'status', v_result_status,
     'history_id', v_history_id,
     'settings', v_new_settings
   );
