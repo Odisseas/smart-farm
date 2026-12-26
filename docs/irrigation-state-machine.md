@@ -339,3 +339,23 @@ The legacy workflow and SQL findings are recorded in [irrigation-workflow-audit.
 - Do not remove templates/recurrence without a separate product decision; their v1 status remains to be confirmed.
 
 **No application code, SQL migration or live database has been changed. This document specifies intended behaviour only.**
+
+
+## 13. Scheduling, routing and field-segment specification
+
+The detailed accepted rules for station-level schedule conflicts, manual junction indicators, routing acknowledgements, real-time hot-swapping, no future hot-swapping, held schedules, recovery, extensions and field-segment history are maintained in [irrigation-scheduling-specification.md](irrigation-scheduling-specification.md) and [ADR-0010](decisions/0010-station-scheduling-and-manual-field-routing.md).
+
+The following invariants supplement the state machine above:
+
+1. One continuous pump operation may contain multiple sequential field-irrigation segments.
+2. A field hot-swap closes the previous segment and opens the destination segment; it does not stop/restart the parent station operation unless the pump actually stops.
+3. Manual field junctions are not controlled or verified by Smart Farm. A reported ON indicator is not proof of physical routing.
+4. The routing reminder is always shown for starts, schedules and hot-swaps, regardless of the indicator. Record explicit acknowledgement separately from the indicator.
+5. Hot-swapping is real-time only. Future schedules are separate pump operations and never automatically redirect a continuously running pump to another field.
+6. Station schedule conflicts are checked across all fields served by that station and rejected transactionally before overlapping active schedules can be committed.
+7. A scheduled occurrence without routing acknowledgement is held and cannot start or catch up automatically. Recovery requires an authorized Start now, Reschedule or Cancel decision.
+8. Pre-save conflict dialogs are private to the initiating user. Notifications about actual stops/starts/holds follow the existing recipient and personal-preference rules.
+9. An extension that conflicts with an upcoming schedule requires an explicit choice; prioritizing the current run requires the operator to choose a new time for the displaced schedule.
+10. A command or database update is not proof of physical pump actuation. Controller outcomes must be reconciled before the app reports confirmed physical state.
+
+No database migration or controller implementation is implied by these requirements.
