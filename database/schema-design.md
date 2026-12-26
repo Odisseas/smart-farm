@@ -98,58 +98,142 @@ Personal interface preferences, not farm-owned operational data.
 - Sensor visibility toggles, dashboard preferences, schedule display window and weather preference.
 - `created_at`, `updated_at`.
 
-Notification controls belong in the dedicated `user_notification_preferences` entity described in section 12.8, so channel/category opt-ins, quiet hours and Do Not Disturb have an explicit schema and lifecycle. Preferences that affect farm-wide device behaviour or safety must live in farm/device configuration, not in an individual user's preferences. Existing legacy preference fields need review and classification before migration.
+Notification controls belong in the dedicated `user_notification_preferences` table described in section 6.5, so channel/category opt-ins, quiet hours and Do Not Disturb have an explicit schema and lifecycle. Preferences that affect farm-wide device behaviour or safety must live in farm/device configuration, not in an individual user's preferences. Existing legacy preference fields need review and classification before migration.
 
 ## 5. Farm structure and equipment
 
 ### 5.1 `fields`
 
-A parcel/field belonging to one farm.
+A parcel belonging to one farm. Current crop only in v1.
 
 | Column | Type | Null | Purpose |
 |---|---|---:|---|
 | `id` | uuid PK | no | Field identifier |
-| `farm_id` | uuid FK | no | Owning farm |
-| `name` | text | no | Field name |
+| `farm_id` | uuid | no | Tenant |
+| `name` | text | no | Farm-unique display name |
 | `area_stremma` | numeric | yes | Area in Greek stremmata |
-| `crop_type` | text | yes | Current/planned crop |
-| `seed_variety` | text | yes | Variety |
-| `irrigation_type` | text | yes | Controlled value, initially water_gun / sprinkler / drip / other |
-| `station_id` | uuid FK | yes | Usual/assigned pump station, if any |
-| `image_path` | text | yes | Storage path |
-| `owner_name` | text | yes | Optional landowner details |
+| `crop_type` | text | yes | Current crop |
+| `seed_variety` | text | yes | Current variety |
+| `irrigation_type` | text/enum | yes | Controlled value: water_gun / sprinkler / drip / other |
+| `image_path` | text | yes | Storage object path |
+| `owner_name` | text | yes | Optional landowner detail |
 | `is_rented` | boolean | no | Whether rented; default false |
 | `renter_name` | text | yes | Optional renter |
 | `tax_declaration_ref` | text | yes | Optional declaration reference |
-| `agrotiko_code` | text | yes | Optional Greek parcel identifier, retained as a future integration field |
+| `agrotiko_code` | text | yes | Optional future integration identifier |
 | `notes` | text | yes | Notes |
 | `created_at`, `updated_at` | timestamptz | no | Audit timestamps |
 | `archived_at` | timestamptz | yes | Soft archive |
 
-Use `numeric` rather than float for area entered by a person. **Decision confirmed:** store only the current crop on the field for v1; defer season-by-season crop history to a later feature. The `station_id` relationship is optional; a field can exist before equipment is assigned. One station commonly serves multiple fields; a field has at most one usual/assigned station in v1. A station may temporarily have no assigned field, and its currently irrigated field is tracked separately in `pump_stations.active_field_id`.
+A field may exist without any station assignment. Assignment is optional configuration, not a prerequisite for registering a field. A field has no writable `station_id`; its usual and temporary station assignments are represented only by `field_station_assignments`. Current crop-season history is deferred.
+
+**Integrity and naming rules:**
+- Add `unique (id, farm_id)` to support composite tenant-aware foreign keys.
+- Active field names are unique within a farm, using a unique index on `(farm_id, lower(btrim(name))) where archived_at is null`. Archived names do not block reuse.
+- Names must be non-empty after trimming; normalize whitespace consistently in the trusted write operation.
+- `area_stremma`, when supplied, must be greater than zero.
+- Use soft archiving. Do not cascade-delete operational or historical records when a field is archived.
+
+### 5.1.1 `field_station_assignments`
+
+Authoritative, effective-dated assignment history. Each row links one field to one station within the same farm.
+
+| Column | Type | Null | Purpose |
+|---|---|---:|---|
+| `id` | uuid PK | no | Assignment period |
+| `farm_id` | uuid | no | Tenant |
+| `field_id` | uuid | no | Assigned field |
+| `station_id` | uuid | no | Assigned station |
+| `assignment_type` | text/enum | no | `usual` or `temporary` |
+| `starts_at` | timestamptz | no | Effective start |
+| `ends_at` | timestamptz | yes | Null while open-ended |
+| `created_by` | uuid | yes | Authenticated actor; null only for an explicitly defined trusted system action |
+| `ended_by` | uuid | yes | Actor who ended the period; null while open |
+| `reason` | text | yes | Optional explanation |
+| `created_at` | timestamptz | no | Record creation time |
+
+**Tenant and temporal integrity:**
+- Fields and stations each have `unique (id, farm_id)`; assignment rows use composite foreign keys `(field_id, farm_id)` and `(station_id, farm_id)`. A cross-farm assignment is therefore impossible.
+- Require `ends_at is null or ends_at > starts_at`. An open period has no end attribution; a closed period must have both `ended_by` and an end timestamp. If trusted system actions can end an assignment, preserve that attribution explicitly in the audit log rather than silently leaving the actor unknown.
+- For a given `field_id` and `assignment_type`, effective periods must never overlap. Usual and temporary periods are checked independently, so a temporary period may intentionally overlap a usual period.
+- Enforce non-overlap in PostgreSQL with a GiST exclusion constraint over `field_id`, `assignment_type`, and the half-open effective range `tstzrange(starts_at, ends_at, '[)')`. Enable the `btree_gist` extension in a reviewed migration before creating this constraint. Half-open ranges permit one assignment to end at exactly the instant the next begins. If extension availability is not confirmed in the target project, use a locked trusted RPC that locks the parent field row and validates overlap; do not rely on client-side checks.
+- Composite unique keys on parent records and all foreign keys must preserve farm scope. Add indexes for assignment lookup by `(farm_id, field_id, assignment_type)` and `(farm_id, station_id)`.
+
+**Effective assignment policy:**
+- A field may have no usual assignment, no temporary assignment, or both. It may have at most one effective usual and one effective temporary period at any instant.
+- The effective station is the current temporary assignment when one exists; otherwise it is the current usual assignment. If neither exists, the field is unassigned and cannot be irrigated.
+- A station may be assigned to multiple fields. A field has at most one effective station at a time.
+- Irrigation is permitted only when the operating station matches the field's effective assignment at the operation's start. To use another station, an authorized user must first create an explicit temporary assignment; an irrigation event must never implicitly create or infer one.
+- Future-dated assignment periods are allowed, but their non-overlap must be enforced across the full effective timeline, not merely by a partial unique index on `ends_at is null`.
+
+**Mutation and history policy:**
+- Assignment creation, replacement, early ending and any related validation occur in one trusted transaction. The operation locks the field row (and relevant station rows in a consistent order), validates farm membership/permissions, checks temporal overlap and active irrigation dependencies, then writes the history rows.
+- A replacement closes the prior period and creates the new period atomically. Never update `station_id` or overwrite an old assignment row to represent a change.
+- Do not change an assignment in a way that invalidates an open irrigation segment or scheduled operation without an explicit, separately defined resolution flow. The assignment API must reject such a change or invoke that approved flow; it must not silently interrupt irrigation.
+- Preserve the initiating actor, reason, timestamp and before/after assignment identifiers in the audit log. `created_by` and `ended_by` are useful direct attribution fields, not substitutes for the immutable audit record.
+
+Actual irrigation segments record what was irrigated, independently of assignment history.
+
+### 5.1.2 `station_field_junctions` and `junction_status_history`
+
+These tables describe the physical manual water-network connection between a station and a field. They are independent of `field_station_assignments`: a physical junction may exist even when the field is not currently assigned to that station, and creating an assignment must not automatically create or change a junction record.
+
+`station_field_junctions` is a catalogue of actual station/field junctions. Create a row only when that physical connection exists; absence of a row means no configured connection is recorded.
+
+| Column | Type | Null | Purpose |
+|---|---|---:|---|
+| `id` | uuid PK | no | Junction record |
+| `farm_id` | uuid | no | Tenant |
+| `station_id` | uuid | no | Pump station |
+| `field_id` | uuid | no | Physically connected field |
+| `reported_status` | text/enum | no | `on`, `off` or `unknown`; user-maintained indicator only |
+| `created_at`, `updated_at` | timestamptz | no | Record timestamps |
+| `created_by`, `updated_by` | uuid | no | Attributing users |
+
+Rules:
+- Enforce one catalogue row per `(farm_id, station_id, field_id)`, with composite tenant-aware foreign keys to both station and field. Also expose `unique (id, farm_id)` for the history FK.
+- A junction record represents a known physical connection. Do not create one just because an assignment exists. A connection that is physically removed should be retired/archived rather than deleting its history; a retired junction cannot be selected for routing acknowledgement.
+- New junctions begin as `unknown` unless a user explicitly records a reported state. Never default to ON or OFF.
+- At most one non-retired junction per station may have `reported_status = 'on'`. Enforce this with a partial unique index.
+- Changing a junction to ON requires an explicit user confirmation if another junction at that station is currently reported ON. The confirmation operation must atomically set the selected junction ON, set the other currently-ON junctions at that station OFF, and append a history row for every changed record. Do not silently change other statuses.
+- Status changes are performed through a trusted transaction, not direct client table updates. The transaction locks the station row, verifies farm membership/permission and junction state, applies the confirmed changes, and writes history. The station lock serializes concurrent attempts to mark different junctions ON.
+- The indicator is not sensor telemetry and does not prove the physical junction position. It must never by itself authorize an irrigation start or replace a routing acknowledgement.
+
+`junction_status_history` is append-only and records each actual indicator transition.
+
+| Column | Type | Null | Purpose |
+|---|---|---:|---|
+| `id` | uuid PK | no | History entry |
+| `farm_id` | uuid | no | Tenant |
+| `junction_id` | uuid | no | Junction changed |
+| `previous_status` | text/enum | yes | Null only for initial state |
+| `new_status` | text/enum | no | Resulting reported state |
+| `changed_by` | uuid FK | no | Authenticated user who initiated the change |
+| `changed_at` | timestamptz | no | Server timestamp |
+| `reason` | text | yes | Optional explanation |
+| `change_batch_id` | uuid | no | Groups changes from one confirmed action, including other junctions set OFF |
+
+Use a composite FK `(junction_id, farm_id)` to the junction catalogue. Deny update/delete to application roles. History must include automatic OFF transitions caused by a confirmed ON action, with the same `change_batch_id` and initiating actor. Initial state creation should also be recorded (previous status null).
 
 ### 5.2 `pump_stations`
 
-A physical pumping/irrigation installation that can serve multiple fields, but can irrigate only one field at a time under the current operating model.
+A physical pumping installation and constrained pump resource.
 
 | Column | Type | Null | Purpose |
 |---|---|---:|---|
 | `id` | uuid PK | no | Station identifier |
-| `farm_id` | uuid FK | no | Owning farm |
+| `farm_id` | uuid | no | Tenant |
 | `name` | text | no | Station name |
 | `location_notes` | text | yes | Human-readable location |
-| `latitude`, `longitude` | numeric | yes | Optional coordinates; validate ranges and protect precise location data |
+| `latitude`, `longitude` | numeric | yes | Optional coordinates; validate ranges |
 | `power_source` | text | yes | Grid / generator / solar / other |
 | `pump_model` | text | yes | Pump details |
 | `reel_model` | text | yes | Hose-reel details |
-| `active_field_id` | uuid FK | yes | Current irrigation target, if active |
 | `notes` | text | yes | Notes |
 | `created_at`, `updated_at` | timestamptz | no | Audit timestamps |
 | `archived_at` | timestamptz | yes | Soft archive |
 
-Use a composite FK `(farm_id, active_field_id) -> fields(farm_id, id)` so a station cannot point to another farm's field. The reverse field-to-station relationship must use the same composite-key pattern. If circular FK creation is awkward, create one constraint in a later migration.
-
-The active-field value is operational state, distinct from a field's usual station assignment. It must reference a field belonging to the same farm and be updated transactionally with the irrigation event and command lifecycle, not independently by unrelated client calls.
+Do not store `active_field_id`. The current irrigated field is derived from the station's single open `field_irrigation_segments` row, joined through its open `station_operations` row. Enforce at most one open station operation per station and at most one open field segment per station. A cached current-state projection may be introduced only as a measured optimization with atomic maintenance and reconciliation. Station/field assignment is represented by `field_station_assignments`; the station/field junction catalogue is separately represented by `station_field_junctions`.
 
 ### 5.3 `devices` (hardware identity; schema now, activation later)
 
@@ -163,7 +247,14 @@ Suggested columns:
 - `enabled` boolean, `firmware_version` text.
 - `last_seen_at` timestamptz, `created_at`, `updated_at`, `retired_at`.
 
-For the working v1 operating model, each station has one designated primary `station_controller` (the Pi). Additional ESP32 or other modules may be associated with that Pi as subordinate devices; the schema should allow this inexpensive flexibility without implementing multi-controller coordination. A module normally reports to its parent Pi, and the Pi forwards validated data/commands to the cloud. Direct-to-cloud devices may be supported later as explicit exceptions, not assumed as the default. Enforce one primary controller per station with a partial unique constraint when the final schema is frozen. Use composite tenant-aware FKs for both station and parent-device relationships. Device credentials/secrets must not be stored in plaintext or exposed to client roles. No hardware is assumed to exist today.
+For the working v1 operating model, each station has one designated primary `station_controller` (the Pi). Additional ESP32 or other modules may be associated with that Pi as subordinate devices; the schema allows this without implementing multi-controller coordination. A module normally reports to its parent Pi, and the Pi forwards validated data/commands to the cloud. Direct-to-cloud devices are not part of the assumed v1 topology.
+
+**Integrity rules:**
+- Every device belongs to exactly one farm and one station. Use composite tenant-aware foreign keys and expose the required composite unique keys on parent records.
+- A subordinate device's `parent_device_id` must reference a device in the same farm and station; the parent must be the station's primary controller. Enforce the parent relationship through a trusted registration/update operation or a database constraint/trigger, and prevent self-parenting and cycles.
+- Enforce at most one non-retired `station_controller` per station with a partial unique index. A station cannot be activated for hardware operation until it has a designated primary controller.
+- Device role/type values must be constrained. Retiring a device must not delete its sensor readings, commands, plans or operational history.
+- Device credentials/secrets must be stored securely outside ordinary device metadata and never exposed to mobile client roles. No hardware is assumed to exist today.
 
 ### 5.4 `sensors` (sensor catalogue; activate with hardware integration)
 
@@ -173,137 +264,375 @@ Suggested columns:
 - `id`, `farm_id`, `device_id` (required), optional `field_id` for physical placement.
 - `code` (stable local identifier), `measurement_type` (temperature, humidity, soil_moisture, wind_speed, rainfall, water_pressure, mains_power_present, battery_voltage/charge, etc.), `unit`, `placement`, `enabled`, calibration metadata, timestamps.
 
-The owning device's station relationship supplies station context; do not duplicate `station_id` on every sensor unless a demonstrated query requirement justifies it. A sensor's measurement type and unit must be validated. Avoid hard-coding every possible sensor as a new column. Keep sensor metadata separate from readings. A sensor moved between fields must not rewrite the meaning of historical readings; add placement history if that becomes a requirement.
+The owning device's station relationship supplies station context; do not duplicate `station_id` on every sensor. Use composite tenant-aware FKs for the device and optional field. A sensor's stable code is unique within its device. A sensor's measurement type and unit must be validated as a compatible pair by trusted registration/ingestion logic. Avoid hard-coding every possible sensor as a new column. Keep sensor metadata separate from readings.
+
+The optional `field_id` describes physical placement, not ownership or assignment. It may refer to a field that is not currently assigned to the device's station. Changing this value must not reinterpret old readings. If field-mounted sensors are expected to move between fields in normal v1 use, add effective-dated sensor placement history before implementation; otherwise treat placement as installation metadata and defer movement history until required.
 
 ### 5.5 `actuators` (physical outputs; schema now, activation later)
 
 An actuator represents a controllable physical output, such as the mains relay that switches the underground irrigation pump. It belongs to a device and station. Suggested fields include `id`, `farm_id`, `device_id`, `station_id`, `actuator_type`, `code`, `name`, `enabled`, and timestamps. The Pi may control a relay directly or through an attached module; commands should target a specific actuator while retaining the originating/receiving device identity.
 
-The relay is not itself the mains-power sensor. Model relay desired/commanded state and last reported physical state separately from incoming mains availability. A dedicated mains-presence sensor (connected to the Pi or a subordinate monitoring module) detects whether incoming power exists even when irrigation is not running. UPS/battery telemetry should also be represented as sensor readings or validated device health metrics. Do not infer mains availability from relay state, Pi connectivity, or a stale heartbeat.
+The relay is not itself the mains-power sensor. Every actuator belongs to one device and the same farm/station as that device; enforce this with a composite tenant-aware FK. Its stable code is unique within the device. Model desired/commanded state and last controller-reported state separately from incoming mains availability. A dedicated mains-presence sensor (connected to the Pi or a subordinate monitoring module) detects whether incoming power exists even when irrigation is not running. UPS/battery telemetry should also be represented as sensor readings or validated device health metrics. Do not infer mains availability from relay state, Pi connectivity, or a stale heartbeat.
 
 ## 6. Monitoring and telemetry
 
 ### 6.1 `sensor_readings`
 
-Use an append-only, long-form time-series table rather than adding a new column every time a new sensor is introduced. **Decision confirmed:** one row per sensor measurement (normalized model).
+Use an append-only, long-form time-series table: one row per sensor measurement. This is the normalized v1 model.
 
 | Column | Type | Null | Purpose |
 |---|---|---:|---|
-| `id` | uuid PK (or generated identity) | no | Reading identifier |
+| `id` | uuid PK | no | Server-side reading identifier |
 | `farm_id` | uuid | no | Tenant partition/filter key |
 | `sensor_id` | uuid | no | Sensor that produced the measurement |
+| `source_reading_id` | uuid | no | Stable device-generated ID for retry-safe ingestion |
 | `recorded_at` | timestamptz | no | Device measurement time |
-| `received_at` | timestamptz | no | Server ingestion time, default now() |
+| `received_at` | timestamptz | no | Trusted server ingestion time |
 | `value` | double precision | no | Numeric measurement |
-| `quality` | text | yes | Optional quality/validity marker |
+| `quality` | text/enum | no | Validity/quality classification |
 | `metadata` | jsonb | yes | Small, bounded supplementary metadata only |
 
-Composite FK `(farm_id, sensor_id) -> sensors(farm_id, id)`. Do not duplicate station/field IDs in every reading unless a measured query pattern justifies a denormalized snapshot; the sensor's placement and the irrigation event provide the relationships. If historical placement must be preserved, model placement history explicitly rather than silently changing old readings' meaning.
+**Integrity and ingestion rules:**
+- Composite FK `(farm_id, sensor_id) -> sensors(farm_id, id)`. Enforce `unique (sensor_id, source_reading_id)` so a device retrying a buffered reading cannot create duplicates. The device-generated ID is an idempotency key, not an authorization credential.
+- `received_at` is assigned by the trusted ingestion service/database and cannot be supplied or backdated by the device. `recorded_at` is device time and is not trusted as server time.
+- Validate the sensor is enabled and belongs to an authenticated, registered device. The device may submit readings only for sensors registered to that device; never trust a client-supplied farm, device or sensor relationship without checking it.
+- Validate the measurement type, unit and numeric range against the sensor catalogue and supported measurement definition. Reject malformed or impossible values; retain a bounded quality classification for valid-but-suspect readings such as out-of-calibration or stale device clock. Do not silently clamp values.
+- Reject non-finite numeric values. Define per-measurement bounds and unit compatibility in trusted ingestion configuration, not arbitrary client-supplied metadata.
+- Limit payload size, batch size and ingestion rate. Bound `metadata` keys/size and do not accept secrets or arbitrary nested payloads.
+- Out-of-order readings are expected after offline buffering. Preserve both timestamps and accept valid late readings within a documented retention/ingestion window. Do not reorder or rewrite historical readings to make them appear current.
+- Readings are append-only for normal application roles. Corrections, if ever needed, must be represented by a separate correction/quality record or trusted administrative process, not silent edits.
+- Index `(farm_id, sensor_id, recorded_at DESC)` for sensor history and the idempotency key for duplicate detection. Consider time partitioning only when actual volume justifies it and the chosen Supabase/PostgreSQL environment supports the operational workflow.
+- Raw readings do not themselves create user notifications. Validated rules evaluate them and create deduplicated alert occurrences under section 6.4.
 
-Readings are append-only for normal application roles. Use server-side ingestion with validation, rate limits and idempotency. Plan indexes around `(farm_id, sensor_id, recorded_at DESC)`. Consider time partitioning only when actual volume justifies it and the chosen Supabase/PostgreSQL environment supports the operational workflow.
+### 6.2 `sensor_reading_aggregates` (deferred)
 
-### 6.2 `sensor_reading_aggregates` (later, not necessarily v1)
+Hourly/daily aggregates may preserve useful trends after raw readings expire. Exact buckets, metrics and retention policy are deferred until sensor types and expected sample rates are known. Aggregates must be reproducible and carry a clear bucket definition; store bucket boundaries in UTC and apply the farm timezone only for presentation unless a specific local-calendar aggregate is deliberately defined.
 
-Hourly/daily aggregates can preserve useful trends after raw readings expire. Decide exact buckets and metrics after sensor types and expected sample rates are known. Aggregates must be reproducible and carry a clear time-bucket definition/timezone policy.
+### 6.3 `device_state` and `actuator_state` (derived/current state)
 
-### 6.3 `device_status` (derived/current state)
+These are current-state projections, not user-editable settings and not substitutes for append-only readings, commands or operational history. Update them only through trusted ingestion and command-processing paths. Application clients have read access according to farm membership but no direct write access.
 
-Do not retain the legacy one-row-per-station design unchanged. Current status should be associated with a device and updated from authenticated device heartbeats/telemetry. Some status can be derived from `devices.last_seen_at`; actuator state should be modelled separately from connectivity. Final columns depend on the command/actuator model and must be agreed before migration.
+#### `device_state`
 
-### 6.4 Alerts
+One current row per registered device.
 
-Distinguish between:
-- alert rules/configuration (thresholds and enablement), and
-- alert occurrences (a shared farm-scoped incident observed at a specific time, with its own open/resolved lifecycle); and
-- per-member alert acknowledgements, stored separately from the incident so each authorized member can independently mark it as seen.
+| Column | Type | Null | Purpose |
+|---|---|---:|---|
+| `farm_id` | uuid | no | Tenant |
+| `device_id` | uuid | no | Device; unique per row |
+| `reported_health` | text/enum | no | Controller-reported `healthy`, `degraded`, `fault` or `unknown` |
+| `reported_at` | timestamptz | yes | Device-reported time of health snapshot |
+| `last_received_at` | timestamptz | no | Server time of last authenticated communication |
+| `reported_firmware_version` | text | yes | Latest reported firmware |
+| `health_summary` | jsonb | yes | Bounded, validated diagnostic summary |
+| `updated_at` | timestamptz | no | Server projection update time |
 
-Personal notification preferences belong to `user_preferences`; farm/device safety thresholds should be farm- or station-scoped. Alert acknowledgement is per member, not global: one member acknowledging an alert must not mark it acknowledged for other members. Model this as a separate alert/member relation (for example `alert_acknowledgements`) with an acknowledgement timestamp. The shared alert's resolution state remains independent of each member's acknowledgement.
+Enforce one row per `(farm_id, device_id)` and a composite FK to `devices(farm_id, id)`. A missing state row means no report has yet been received. Connectivity freshness is calculated from server-maintained `last_received_at` and a defined heartbeat policy; do not trust a device-supplied online/offline flag. The UI may distinguish online, stale and offline using configured freshness thresholds, but a stale/missing heartbeat means communication is unknown or lost, not that mains power is absent or that the device is healthy. Device-reported health (healthy/degraded/fault) is a separate dimension from connectivity.
+
+The server receipt timestamp is authoritative for last contact. Device `reported_at` is diagnostic only and may be wrong because of clock drift. Do not update `last_received_at` from an unauthenticated message. Battery voltage/charge, mains presence and other measured health values belong in validated sensor readings, not duplicated as arbitrary health-summary fields. Preserve meaningful health/fault transitions through alert occurrences and relevant audit/operational records; do not store every heartbeat as a separate event.
+
+#### `actuator_state`
+
+One current row per registered actuator.
+
+| Column | Type | Null | Purpose |
+|---|---|---:|---|
+| `farm_id` | uuid | no | Tenant |
+| `actuator_id` | uuid | no | Actuator; unique per row |
+| `desired_state` | text/enum | no | Latest trusted requested target, e.g. `on` / `off` |
+| `last_command_id` | uuid | yes | Command that set the current desired state |
+| `reported_state` | text/enum | no | Controller-reported output state: `on`, `off`, `unknown` or `fault` |
+| `evidence_type` | text/enum | no | `none`, `controller_output` or `independent_feedback` |
+| `reported_at` | timestamptz | yes | Device-reported feedback time |
+| `received_at` | timestamptz | yes | Server receipt time for this feedback |
+| `updated_at` | timestamptz | no | Server projection update time |
+
+Enforce one row per `(farm_id, actuator_id)` and composite tenant-aware FKs to the actuator and, where used, the referenced command. The desired state changes only when a trusted command is issued. The reported state changes only when authenticated controller feedback is received. A command being queued, delivered, received or acknowledged must never by itself change the reported state to ON or OFF.
+
+`controller_output` means the controller reports its output/relay state; it is not independent proof that the relay contacts physically changed or that the pump is running. `independent_feedback` is allowed only when a separate feedback source actually measures the relevant physical state (for example an auxiliary contact or suitable electrical/current feedback). Sensor evidence of water pressure/flow is a separate measurement and must not be conflated with relay state. If no feedback has been received, use `unknown`, not the desired state.
+
+A stale feedback timestamp makes the reported state stale/unknown for current-operation decisions; preserve the last value and its timestamp for diagnostics, but never present it as fresh confirmation. Mains availability remains a separate measurement. Pi connectivity, mains presence, relay desired state and relay reported state must never be inferred from one another.
+
+#### Evidence and station-operation lifecycle
+
+- A command record proves that the system requested an action. Delivery/acknowledgement proves only the corresponding protocol stage.
+- Authenticated controller feedback proves what the controller reports about its output. It does not automatically prove water flow or successful irrigation.
+- Independent electrical or hydraulic feedback may provide stronger evidence, but only when the relevant sensor/feedback hardware exists, is configured and reports fresh valid data.
+- Station operations and field segments must retain their source/evidence references and actual event timestamps. Do not create a successful running operation merely because a cloud command was inserted.
+- Where the installed hardware cannot independently confirm pump operation, expose that limitation honestly in status and history. The system can report that the controller says the relay is ON, while separately showing whether water pressure/flow evidence is available.
+- On reconnect, buffered readings and controller events are ingested idempotently and in their original event-time order where possible. Server receipt time remains distinct. Conflicting or duplicate reports must not overwrite newer state without checking device identity, sequence/version and event ordering.
+
+### 6.4 Alerts and farm-configurable rules
+
+V1 includes shared farm alert incidents and a bounded set of farm-configurable rules. Rule types and supported parameters are defined by the system; farms configure thresholds, enablement and optional station/sensor scope. Do not build an arbitrary user-defined rule engine.
+
+**`alert_rules`** suggested columns:
+- `id`, `farm_id`, bounded `rule_type`/code, `enabled`, typed threshold/configuration columns for supported rule types, optional `station_id` and/or `sensor_id`.
+- Optional persistence/debounce and cooldown values with safe bounds; created/updated actor and timestamps.
+- Tenant-aware FKs. If both station and sensor are specified, enforce that the sensor belongs to that station. Define a uniqueness rule for each farm + rule type + scope so the same scoped rule is not accidentally duplicated.
+
+Initial rule types should cover the conditions already represented by the app (power availability, water pressure, wind and rain) plus essential device/irrigation faults such as controller offline, command outcome uncertain and irrigation interruption. Thresholds belong to the farm rule, not personal UI preferences. Use typed columns for known values/units; bounded JSON only for genuinely variable options. Raw readings are not themselves alerts.
+
+**`alerts`** is a shared incident/occurrence visible to all currently authorized farm members:
+- `id`, `farm_id`, category, severity, status (open/resolved), source/rule reference, optional station/device/field references.
+- Stable `deduplication_key`, `opened_at`, `last_occurred_at`, optional `resolved_at`, `resolved_by`, resolution reason, occurrence count and bounded details/last-value snapshot.
+- Unique partial index on `(farm_id, deduplication_key)` where status is open, so repeated measurements update/deduplicate the same active incident rather than flooding the alert list. Once resolved, a later recurrence creates a new incident record.
+- Rule evaluation and incident create/update/resolve happen through trusted server-side processing. Deduplication, debounce and rate limits must be applied before notifications are generated.
+
+**`alert_acknowledgements`** is individual:
+- `farm_id`, `alert_id`, `user_id`, server `acknowledged_at`; unique `(alert_id, user_id)`.
+- Composite tenant FK to the alert and FK to the user. RLS/trusted operations verify active farm membership when acknowledging.
+- One member's acknowledgement never changes another member's state and never resolves the shared incident. Incident resolution is a separate authorized action with actor/reason/time.
+
+The shared alert remains visible to authorized members regardless of their notification preferences. Each member can acknowledge independently. Acknowledgements and incident resolution are separate lifecycles.
+
+### 6.5 Notifications and personal notification preferences
+
+Keep recipient-specific notifications separate from shared alerts.
+
+**`notifications`** is one recipient's inbox item:
+- `id`, nullable `farm_id` for account-level items, `recipient_user_id`, optional `alert_id`, bounded notification type/category, concise payload/reference, recipient-selection reason, `created_at`, `read_at`, optional expiry.
+- Farm-scoped items must reference a farm and recipient who was eligible at creation. Account-level items have no farm/alert reference. Store only the information needed to render the item; do not copy sensitive operational records into arbitrary payload JSON.
+- An inbox item is not the shared alert, an external delivery receipt or an alert acknowledgement.
+
+**`notification_deliveries`** tracks one channel's delivery state:
+- `id`, `notification_id`, channel, state (queued, sending, delivered, failed, suppressed, expired), attempt count, next-attempt timestamp, provider reference, idempotency key, last error and delivery timestamps.
+- Unique `(notification_id, channel)` when the row represents the current aggregate delivery state. Keep retry count/last attempt here; introduce a separate attempt-history table only if provider audit requirements later justify it.
+- A suppressed notification is not delivered. Delivery is not a read receipt or alert acknowledgement.
+
+**`user_notification_preferences`** is per user, never per farm member or shared alert:
+- User ID, category/channel opt-in/out, quiet-hours start/end and timezone, Do Not Disturb state/window, and timestamps.
+- Quiet mode suppresses configured external interruptions but does not hide an otherwise eligible in-app inbox item. Explicit category opt-out may suppress that category's notification for the user, but never hides the shared farm alert itself.
+- Critical notifications do not bypass explicit opt-outs or quiet hours.
+
+Recipient eligibility is additive and follows the role policy: Operators receive operational notifications; Managers inherit Operator eligibility plus relevant management notifications; Owners receive ownership-specific critical/administrative notifications and routine operational notifications only if also Managers; Viewers receive individually targeted/relevant notifications rather than the general operational stream. Eligibility is evaluated at notification creation and recorded for audit.
+
+Notification recipient selection, preference suppression, inbox visibility, external delivery, reading, alert acknowledgement and incident resolution are separate states. The notification pipeline must record suppression rather than pretending a message was delivered.
+
+Do not build an email or push provider integration into the schema foundation beyond storing delivery state/provider references. Provider implementation, retry/backoff policy and exact templates can follow later.
+
+### 6.6 Audit history
+
+`audit_log` records important user, device and trusted-system actions:
+- `id`, optional `farm_id`, actor type and actor reference, action, target type/reference.
+- Event occurrence timestamp and trusted server receipt/creation timestamp.
+- Reason and bounded structured metadata, including relevant before/after values and outcome where appropriate.
+
+Preserve actor attribution when membership ends. Device/system actor identities must be established by trusted services, never supplied by an app client. Keep secrets, raw invitation tokens, credentials and unrestricted payloads out of audit metadata.
+
+Audit writes occur only through trusted database operations/services. Authenticated clients cannot fabricate device/system actors or rewrite/delete audit history. Exact partitioning and retention are deferred until real event volume is known.
 
 ## 7. Irrigation operations
 
 ### 7.1 `irrigation_schedules`
 
-A planned irrigation operation belongs to one farm, one field and one station. **Preservation requirement:** retain the existing app's irrigation capabilities and user-visible behaviour during the database reconstruction. Before changing the schema or implementation, audit the current scheduling, pause/resume, recurrence, auto-restart, cooldown, stop-at, conflict handling, manual start/stop and history flows. Map each existing behaviour to the new model; do not remove or simplify a feature merely because its current implementation is awkward. Any proposed behaviour change must be explicit and agreed.
+A schedule is one planned occurrence, not evidence that irrigation physically happened. V1 supports one-time schedules only.
 
 Suggested columns:
-- `id`, `farm_id`, `field_id`, `station_id`.
-- `scheduled_at` timestamptz; `duration_seconds` integer.
-- `status` with a constrained lifecycle (draft, pending, held, starting, running, paused, completed, cancelled, failed). A due schedule missing its required routing acknowledgement enters held and cannot start automatically.
-- `repeat_rule` / recurrence definition only if recurrence is genuinely needed in v1; do not rely on free-form text.
-- `is_enabled`, `paused_at`, `remaining_seconds` only if pause/resume is a supported product feature.
-- `created_by`, `created_at`, `updated_at`, optional `notes`.
+- Identity/tenant: `id`, `farm_id`, `field_id`, `station_id`.
+- Plan: `scheduled_at`, `planned_duration_seconds` (the planned value is never overwritten by actual elapsed time), mutable trusted `remaining_seconds` initialized to the planned duration.
+- Lifecycle: constrained `status` (pending, held, starting, running, paused, cancelling, completed, cancelled, failed), `held_at`, `paused_at`, `completed_at`, `cancelled_at`, `failed_at`, and bounded reason/code fields where useful.
+- `schedule_version` integer/bigint incremented for every material plan change, including station, field, planned time or duration. Routing acknowledgements and device-plan items bind to this version.
+- `auto_restart_after_power_loss` boolean, explicitly selected at creation and copied as an immutable snapshot to each actual station operation.
+- `created_by`, `created_at`, `updated_at`, optional notes and audit references.
 
-Use composite FKs for farm/field and farm/station consistency. Add checks for positive durations and valid state transitions. Templates should be separate from executable schedules if they have materially different lifecycle/ownership; do not overload a schedule row with unrelated template fields.
+Keep original planned duration separate from remaining duration. A pause/resume never overwrites the original request. A held schedule that has not run retains its full remaining duration; if any duration was actually delivered before interruption, Start now uses only the reconciled remainder. Remaining duration is changed only by trusted operations/device reconciliation, never by client updates.
 
-### 7.2 Station operations and field-irrigation segments
+Use composite tenant-aware FKs for farm/field and farm/station consistency. Validate positive planned duration and non-negative remaining duration. No recurrence/template columns in v1. Do not add a redundant `is_enabled` flag: lifecycle status is authoritative.
 
-The original single field-specific irrigation-event shape is insufficient for the accepted real-time hot-swap behaviour. The target model must distinguish:
+**Station-level schedule serialization and overlap enforcement:**
+- Every trusted schedule create/edit/replace/postpone/reschedule/recovery operation first locks the relevant `pump_stations` row with `SELECT ... FOR UPDATE`. For operations involving multiple stations, lock station IDs in deterministic sorted order to avoid deadlocks.
+- While holding the lock, revalidate membership/permission, effective field assignment, station/field eligibility, requested interval, every relevant schedule on that station, and any active station operation/committed stop deadline. Only then apply the complete mutation in one transaction.
+- Use half-open intervals `[scheduled_at, scheduled_at + planned_duration)`; exact back-to-back boundaries are allowed.
+- The authoritative overlap check considers executable future `pending` schedules. A `held` schedule is no longer an automatic reservation; its explicit Start now recovery must be checked as an immediate operation against current station state and upcoming schedules. A `paused` schedule likewise does not reserve its old time slot; explicit resume must be revalidated.
+- A due schedule is atomically claimed by the single authoritative scheduler while holding the station lock. It leaves `pending` as `starting` or `held`; concurrent workers cannot claim it twice.
+- Consider a partial GiST exclusion constraint over a generated `tstzrange` for `pending` schedule windows as defence in depth, using `btree_gist`. The station-row lock and trusted transaction remain the documented authoritative workflow. Confirm extension availability and migration cost before adopting the exclusion constraint; do not make a client-side preflight authoritative.
+- The active operation has its own independent station-level uniqueness constraint. A schedule row never reserves a pump after it becomes held/paused/completed/cancelled/failed.
 
-- A **station operation**: one continuous pump run at one station, whether manual or scheduled. Candidate logical entity: station_operations. It records actual pump start/stop, actor/source, controller evidence, status and stop reason.
-- A **field-irrigation segment**: one field's actual irrigation interval within a station operation. Candidate logical entity: field_irrigation_segments. It records farm, station, field, parent operation, optional schedule/session association, actual start/end, actor/source and field-switch reason.
+Conflict resolution remains explicit and transactional:
+- Current operation conflict: stop immediately only after explicit confirmation, or record an explicit stop deadline at the new schedule boundary and ensure the new operation starts only after the old stop is confirmed; otherwise cancel/reschedule. Never silently interrupt or hot-swap.
+- Existing pending schedule conflict: merge only genuinely compatible same-field plans; postpone by choosing and revalidating a new time; replace only by explicitly superseding the identified conflicting schedule(s); or cancel without mutation.
+- Prioritizing an extended current run requires the operator to choose a new time for each displaced schedule; never auto-shift.
+- Every change records actor, reason, before/after values and outcome.
 
-A real-time hot-swap closes the previous field segment and opens the destination segment at the transition time. If the pump remains running, the parent station operation remains open. If the pump actually stops, the parent operation closes. A station operation may contain multiple sequential field segments but never overlapping active field segments.
+### 7.2 `station_operations` and `field_irrigation_segments`
 
-Pause/resume creates a distinct station operation/run where the pump actually stopped and later restarted; retain the same schedule association and do not overwrite prior operation/segment history. Do not represent a hot-swap as a pump stop/start.
+The model separates one continuous pump run from the field intervals served during it.
 
-Prevent more than one active station operation per station with a partial unique index or equivalent transactional constraint. Start/stop and field-segment transitions must be atomic and concurrency-safe. Never treat a database boolean as confirmation that a physical relay changed state.
+**`station_operations`** is the parent record for one continuous pump run. Suggested columns:
+- `id`, `farm_id`, `station_id`, nullable `schedule_id` (the schedule association belongs here only).
+- `status`: starting, running, stop_pending, interrupted, completed, failed, state_uncertain; use a constrained lifecycle. `stop_pending` and `state_uncertain` remain active for station-uniqueness purposes until controller reconciliation confirms the pump stopped. `failed` is terminal only when the operation is confirmed not to be running.
+- `trigger_source`: manual, scheduled, automatic_power_recovery, local_controller or another bounded system value.
+- `started_by` nullable authenticated member; device-originated actor/device reference where applicable.
+- Immutable `auto_restart_after_power_loss` session snapshot; manual pause remains ineligible regardless of this value.
+- Requested/planned duration snapshot, actual start/stop timestamps, stop/interruption reason, controller evidence references and relevant command IDs.
+- An idempotency/source-event identifier for controller reconciliation.
 
-### 7.3 `device_commands` (future hardware control)
+A scheduled operation references its schedule; an ad-hoc manual operation has no schedule reference. A pause followed by a real pump restart creates a new station operation linked to the same schedule. Never reopen or overwrite an interrupted operation. Preserve the originally requested duration; represent an explicitly authorized extension as a separately audited change to the operation's current authorized stop deadline/duration, not by rewriting actual elapsed time.
 
-Commands should target a specific actuator where applicable, while being delivered through its owning device (normally the station Pi). The Pi is the station's local execution authority; the cloud does not directly assume control of every sensor/module. When real hardware is introduced, commands should have an explicit lifecycle: queued, delivered, acknowledged, completed, failed/expired. Include farm, device/station, command type, safe parameters, requested_by, timestamps, expiry and idempotency key. Only trusted server-side services create commands; devices authenticate independently and acknowledge execution. This is not a substitute for hardware safety interlocks or local fail-safe logic.
+**`field_irrigation_segments`** records one target field's actual interval within a station operation. Suggested columns:
+- `id`, `farm_id`, `station_id`, `station_operation_id`, `field_id`.
+- `started_at`, nullable `ended_at`, start/end reason, actor/source and routing-acknowledgement reference.
+- Composite FKs ensure farm/station consistency with the parent operation and farm/field consistency with the field.
 
-### 7.4 State-machine requirements to carry into the schema
+A hot-swap closes the old segment and opens the destination segment at the transition time without closing the parent operation if the pump remains running. Segments within one operation must not overlap. A segment's station must match its parent operation. Do not duplicate `schedule_id` on segments.
 
-The approved behaviour draft is `docs/irrigation-state-machine.md`. The table sketches above are not yet sufficient to implement it. The final model must account for the following:
+Enforce with partial unique indexes over operations that have not been confirmed stopped (including starting, running, stop_pending and state_uncertain):
+- At most one open station operation per `(farm_id, station_id)`.
+- At most one open field segment per `(farm_id, station_id)`.
+- At most one open field segment per parent `station_operation_id`.
 
-- **Schedule lifecycle:** pending, held, starting, running, paused, completed, cancelled and failed, with validated transitions. Held means the scheduled occurrence became due without required routing acknowledgement; it requires explicit Start now, Reschedule or Cancel and never auto-catches-up. A schedule is a plan; it is not proof of physical pump state.
-- **Operation/segment lifecycle:** station operations represent continuous pump runs; field-irrigation segments represent field-specific intervals within those runs. Hot-swap closes/opens segments without closing the station operation if the pump remains on. Each actual resumed pump run is a new operation linked to the same schedule; history is never overwritten.
-- **Station/actuator state:** distinguish desired state, last reported physical state, connectivity and telemetry freshness. Do not treat a database relay boolean as physical confirmation.
-- **Commands:** persist idempotent start/stop commands, command versions, expiry, delivery/acknowledgement/completion/failure and the requesting member or trusted device. A queued command is not an executed command.
-- **Offline execution:** model controller-delivered schedule instructions (or a versioned device plan) with validity/expiry, local stop deadline, maximum runtime and cancellation/version information. The controller must be able to enforce safe stop conditions without cloud connectivity.
-- **Offline event reconciliation:** accept device-originated event records with device timestamps and server receipt timestamps; deduplicate by stable event/command identifiers and reconcile before issuing new commands after reconnect.
-- **Power loss:** record interruption reason, preserve remaining duration (including uncertainty if the controller could not persist its last state) and create a farm-scoped alert.
-- **Optional auto-restart:** the user chooses per irrigation session when starting manually or creating a schedule. There is no station-level default. Following power loss, restart only the remaining duration after power stability, fresh telemetry and safety checks. A deliberate manual pause never triggers automatic restart.
-- **Unknown/stale telemetry:** represent unknown/stale explicitly. Do not treat missing power telemetry as permission to start.
-- **Concurrency:** enforce one active station operation per station, one active field segment per station, station-level non-overlapping schedules across all served fields, and atomic schedule claiming. Client-side conflict checks are advisory; the database/controller is authoritative.
-- **Auditability:** state transitions, user actions, device actions and reconciliation decisions need attributable audit records.
+Use trusted transactional operations for start, stop, pause, resume and hot-swap. They lock the station row, validate effective field assignment, role, routing acknowledgement, station/device safety and schedule conflicts, then persist the intent/history/command atomically. A row marked `starting` or a queued command is not proof of physical actuation. Advance to `running` only from authenticated controller evidence under the agreed confirmation policy. A failed or uncertain stop remains `stop_pending` or `state_uncertain` and raises an alert; do not falsely close the physical operation or free the station for another start.
 
-Likely schema additions or refinements include a durable command table, a device-local plan/delivery representation, an event/telemetry ingestion idempotency key, explicit actuator/connectivity status, and a farm-scoped alert occurrence table. We should not create every proposed table automatically: the ER model should choose the smallest normalized design that supports these requirements.
+### 7.3 `routing_acknowledgements`
 
-**Important:** these are requirements, not a final table definition. Hardware protocol, acknowledgement timeouts and offline plan expiry remain open; per-session auto-restart scope is confirmed.
+A routing acknowledgement is a distinct, attributable record; it is never inferred from the junction indicator. It binds the operator's explicit confirmation to the exact intended action.
+
+Suggested columns:
+- `id`, `farm_id`, `station_id`, `field_id`, `acknowledged_by`, server `acknowledged_at`.
+- Exactly one context reference: `schedule_id` plus the acknowledged `schedule_version` for an advance scheduled occurrence, or `station_operation_id` for a real-time start/hot-swap.
+- `purpose`: scheduled_occurrence, immediate_start, held_recovery or hot_swap.
+- For a hot-swap, `previous_field_id` plus explicit booleans/timestamps for operator confirmation that the destination path is open and the previous path is closed. For a start with no previous field, only destination-open confirmation applies.
+- Optional bounded reason/metadata and audit reference.
+
+Use tenant-aware composite FKs and checks that enforce exactly one context and valid purpose/context combinations. A scheduled acknowledgement is valid only for the same schedule version, station and target field; material schedule edits increment the version and require a new acknowledgement. A held-recovery acknowledgement is tied to the new starting station operation, not treated as an advance acknowledgement for the old scheduled occurrence. A hot-swap acknowledgement binds to the parent operation and destination field; both hydraulic confirmations are required before the segment transition is recorded. Multiple acknowledgements may exist for the same schedule/operation to preserve history; trusted operations select the exact valid acknowledgement, never a client-supplied arbitrary ID.
+
+The reminder is always shown, even if the junction indicator is ON. Acknowledgement may be completed well in advance for a scheduled occurrence. The indicator can change independently and never creates, edits or invalidates an acknowledgement by itself.
+
+### 7.4 `device_commands` (hardware activation later)
+
+Commands are durable requests, not physical state. They target a specific actuator where applicable and are delivered through the station's primary controller device.
+
+Suggested columns:
+- `id`, `farm_id`, `station_id`, `device_id`, nullable `actuator_id`, optional `station_operation_id` and `schedule_id`.
+- Bounded `command_type` and validated `parameters` JSON; do not accept arbitrary executable payloads.
+- Monotonic per-station `command_sequence`, stable `idempotency_key`, `status` (queued, delivered, acknowledged, completed, failed, expired, cancelled).
+- `requested_by` member for user actions or authenticated device/service actor reference for system actions.
+- `created_at`, `delivered_at`, `acknowledged_at`, `completed_at`, `expires_at`, bounded error/result fields and device evidence references.
+
+Unique constraints enforce idempotency and command sequence. Only trusted backend operations create commands; app roles cannot insert/update them directly. Devices authenticate independently and may only read/acknowledge commands addressed to their registered identity. A command acknowledgement is not necessarily proof of physical output; reported actuator state remains separate.
+
+A stop command must supersede/ invalidate queued older start or restart commands for the same station. The controller must reject stale sequence numbers and expired commands, so reconnecting cannot execute an obsolete start after a newer stop/cancellation. Command delivery/acknowledgement timeouts and retry limits remain technical configuration decisions.
+
+### 7.5 `device_plans` and `device_plan_items` (offline execution)
+
+A device plan is a versioned, immutable snapshot of the instructions a station controller is authorized to execute while offline. Do not make the Pi depend on mutable schedule rows remaining reachable.
+
+**`device_plans`** suggested columns:
+- `id`, `farm_id`, `station_id`, primary controller `device_id`, monotonically increasing `plan_version`.
+- `status`: published, superseded, revoked or expired; created/published/revoked timestamps.
+- `valid_from`, `valid_until`, bounded configuration/version reference, canonical payload hash and trusted publisher/service actor.
+- Unique `(device_id, plan_version)`; immutable once published. New instructions create a new version rather than editing a published plan.
+
+**`device_plan_items`** are immutable instruction snapshots:
+- `id`, `farm_id`, `device_plan_id`, `schedule_id`, `schedule_version`, station/field identifiers.
+- Scheduled start, planned duration, auto-restart choice, hard local stop deadline, maximum runtime, local safety/configuration version and stable idempotency key.
+- Enough signed/validated data for the controller to identify the instruction, reject expired/superseded/cancelled work and record the actual local execution. Never include secrets or broad service credentials.
+
+Publishing a replacement/revocation must communicate a newer version or explicit tombstone. The controller persists the highest accepted version and refuses stale plans/items. A cached plan may execute offline only while its validity window and local safety limits remain satisfied. Local stop deadline and maximum runtime are enforced by the controller, not the cloud. Offline activity is buffered with stable IDs and reconciled idempotently after reconnect before new cloud commands are issued.
+
+Do not add a separate plan-delivery table unless actual delivery history, partial item acknowledgement or multi-device distribution requires it; initial publication/acknowledgement evidence can be represented on plan/device state. Revisit when the controller protocol is selected.
+
+### 7.6 State-machine and reconciliation requirements
+
+- **Schedule lifecycle:** pending, held, starting, running, paused, cancelling, completed, cancelled and failed. A running schedule enters cancelling until the stop outcome is reconciled. Held requires explicit Start now, Reschedule or Cancel and never auto-catches-up.
+- **Station operation/segment lifecycle:** operations represent continuous pump runs; segments represent actual field intervals. Hot-swap changes segments only; actual pump stop/resume creates a new operation.
+- **Concurrency:** station-row lock serializes every trusted schedule/operation/routing mutation; partial unique indexes protect active operations/segments. Schedule interval checks use half-open ranges. The client may preflight for UX but is never authoritative.
+- **State evidence:** desired command state, controller-reported actuator state, mains availability, device health/connectivity and field-routing acknowledgement remain separate. No command or database update proves water flow.
+- **Offline execution:** immutable versioned plan snapshots include expiry, local stop deadline, maximum runtime and cancellation/version information.
+- **Reconciliation:** device-originated events retain device timestamps and trusted server receipt timestamps; stable IDs make ingestion idempotent. Reconcile actual controller state before dispatching new commands after reconnect.
+- **Power loss:** record interruption reason, preserve remaining duration (including uncertainty if not persisted) and create a farm-scoped alert.
+- **Auto-restart:** selected per schedule/manual session and copied to each operation. Restart only eligible power-loss interruptions, for remaining duration after stability, fresh telemetry and safety checks. Manual pause never auto-restarts.
+- **Unknown/stale telemetry:** never treat missing/stale power or device state as safe permission to start.
+- **Auditability:** every user/device transition and reconciliation decision is attributed and recorded.
+
+Hardware protocol, acknowledgement timeouts, offline-plan validity, local clock tolerance and retention remain implementation details to resolve before hardware activation. No hardware-specific protocol or board is selected by this schema.
 
 ## 8. Agriculture records and media
 
-### 8.1 `fertilization_log`
+### 8.1 Fertilization logging — deferred
 
-Farm-scoped record linked to a field. Use UUID PK consistently. Store applied time, product name/type, quantity, unit, method, applied_by, cost as `numeric`, invoice reference and notes. Validate positive quantity and non-negative cost. Consider a separate product catalogue only if users need reusable products/inventory.
+Do not create a `fertilization_log` table or related product catalogue in the v1 operational migrations. The legacy table is historical evidence only; it is not sufficient reason to include the feature in the foundation. Revisit it after the core farm, telemetry and irrigation workflows are working and the fertilization workflow is defined.
+
+
 
 ### 8.2 `snapshots` (defer until camera workflow exists)
 
 Farm-scoped media metadata linked to a field and optionally a station/device. Store object path, capture time, trigger and metadata. Store image bytes in Supabase Storage or another object store, not in PostgreSQL. The legacy table lacks the documented `field_id`; the new design must explicitly include it if retained.
 
-## 9. RLS and database security
+## 9. Security boundaries, RLS and trusted operations
 
-RLS is the security boundary for all farm-owned tables.
+The table-level access contract, role-to-permission matrix and required security tests are specified in [`docs/database-access-control-matrix.md`](../docs/database-access-control-matrix.md). That document is the implementation companion to this section; keep both aligned when a security decision changes.
 
-### Membership helper
+Security is divided between three identities. They are not interchangeable:
 
-Use a small, carefully reviewed helper such as `is_farm_member(target_farm_id uuid)` that checks `farm_members` for `auth.uid()`. If implemented as SECURITY DEFINER to avoid policy recursion, it must:
-- have a fixed, safe `search_path`;
-- schema-qualify referenced objects;
-- expose only the minimum required result;
-- have EXECUTE revoked from `PUBLIC` and granted only to intended roles;
-- avoid accepting arbitrary user IDs from the client.
+1. **Human users:** authenticated by Supabase Auth. Their authority comes from `auth.uid()`, current farm membership, active additive roles and the requested action.
+2. **Trusted backend services:** Edge Functions and narrowly scoped database functions perform actions requiring server secrets, external providers, device authentication or service-only access. A backend must verify the caller's user JWT and derive the actor ID from its verified claims; never trust an actor ID supplied by the mobile request.
+3. **Station devices:** independently authenticated registered hardware. A device identity is not a human account and has no general farm-member privileges. Its authority is limited to its registered device/station and the specific ingestion/command operations it needs.
 
-Policies should use the authenticated user's identity and the row's `farm_id`. Separate read, insert, update and delete policies where appropriate. Membership alone should not automatically imply permission to control pumps; write permissions for operational actions need role/permission checks and server-side validation.
+The Expo app may contain the Supabase project URL and publishable/anon key; those are not secrets. It must never contain a service-role key, database password, invitation signing secret, email-provider credential or station-device credential shared across devices.
 
-Additional rules:
-- No broad `USING (true)` policies on tenant-owned tables.
-- No client access to device secrets or service-role credentials.
-- No SECURITY DEFINER RPC callable by anon unless explicitly justified.
-- Functions that start/stop irrigation must validate membership, role, farm consistency, schedule state and concurrency.
-- Storage object paths must include farm ownership and have matching storage policies.
-- Test both positive and negative access using at least two separate authenticated users.
+### 9.1 Human-user access
+
+- Supabase Auth is the only human identity source. The client sends its normal user access token; RLS evaluates `auth.uid()`.
+- All farm-owned tables enable RLS. Reads are scoped to active membership in the row's farm, with narrower rules for member rosters, invitations, notification inboxes, audit history and private media.
+- Membership alone does not grant operational write authority. Use a central permission helper or explicit action checks that correctly implement the additive role policy: Manager inherits Operator permissions; Owner has administration/ownership permissions but does not silently inherit routine Operator permissions unless also Manager; Operator operates permitted irrigation; Viewer is read-only.
+- The existing `has_farm_role(farm_id, roles)` helper checks exact assigned roles. Do not assume it automatically implements Manager inheritance. Operational functions/policies must use an explicit permission mapping (for example `has_farm_permission(farm_id, permission)`) or include Manager in the relevant Operator permission checks.
+- Direct client writes should be limited to low-risk, self-owned data where RLS and column grants are sufficient (for example the user's own profile fields, own UI preferences and own notification read state/alert acknowledgement). Farm configuration, membership/role changes, assignments, schedules, irrigation operations, commands, alert-rule changes, junction state and device registration must go through trusted transactional operations.
+- Client-side validation is for UX only. Every trusted operation revalidates the caller, active membership, effective role/permission, farm archival state, tenant-consistent references, current resource state and concurrency inside the transaction.
+- Human-facing transactional database functions may be callable by `authenticated` when they derive the actor exclusively from `auth.uid()` and enforce all authorization internally. They must not accept a caller-selected actor ID as authority.
+
+### 9.2 Trusted database functions and Edge Functions
+
+Use a narrow boundary rather than routing every simple query through a server:
+
+- **Authenticated SQL RPC:** suitable for atomic, database-local actions initiated by a signed-in user, such as farm creation, membership administration, schedule conflict resolution and irrigation intent. The function derives the actor with `auth.uid()`, applies permission checks, locks the required rows and writes audit/history records in the same transaction.
+- **Edge Function:** required when an operation needs a server-only secret, external provider, device credential verification, webhook, or controlled service-role access. Examples include invitation email delivery, station device ingestion/command exchange and external notification delivery.
+- An Edge Function handling a human request verifies the Supabase JWT (including issuer/audience/expiry and signature using the supported Supabase verification path), derives the user ID from verified claims, then invokes a narrow backend operation. It must not trust a body field such as `actor_id`, `farm_id` or `role` without independently verifying the user's authority over it.
+- Service-role credentials exist only in server-side secret storage. Keep their use short, explicit and limited to the required operation. Do not create a generic Edge Function that accepts arbitrary table names, SQL or unrestricted service-role requests.
+- Database functions using `SECURITY DEFINER` must use an empty/fixed safe `search_path`, schema-qualify referenced objects, validate all arguments, and have EXECUTE revoked from `PUBLIC` and `anon`. Grant only the intended role. Review function ownership and table grants as well as RLS; SECURITY DEFINER bypasses ordinary caller RLS where the owner has sufficient rights.
+- Service-only outboxes, delivery records, device credentials and audit writes have no authenticated client grants or policies. Service-role access is not a substitute for application-level authorization.
+
+**Invitation token correction required:** the currently reviewed `20261226000300_invitation_lifecycle.sql` defines `create_farm_invitation()` as returning the raw `acceptance_token` and grants EXECUTE to `authenticated`. This contradicts the accepted security decision that raw invitation tokens are generated/returned only to a trusted server-side delivery function and never to the mobile app. The migration is already applied to the development project, so do not edit the applied migration in place. Add a corrective follow-up migration before enabling real invitations: replace the function boundary so only `service_role` can invoke token creation, pass an actor ID only after an Edge Function has verified the caller's JWT, and keep the raw token within that server-side delivery flow. Revoke authenticated execution and verify no alternate token-returning path exists. The existing authenticated `respond_to_farm_invitation()` can remain user-facing because it derives the invitee from `auth.uid()`, verifies the account's confirmed email and checks the supplied invitation token against the stored hash.
+
+### 9.3 Station-device identity and access
+
+- Every station controller and subordinate device has a unique registered device identity associated with one farm and station. A station has at most one active primary controller in v1.
+- Device identity and credential lifecycle are separate from `auth.users` and farm membership. Never create a shared farm-wide device password or use the public Supabase anon key as device authentication.
+- Provisioning, credential rotation, revocation and station reassignment are trusted administration workflows. A device cannot register itself, change its station/farm, create another device or grant itself capabilities.
+- Device credentials must be unique per device, revocable and replaceable without changing human accounts. The exact credential format (for example a per-device asymmetric key or a per-device secret with signed requests) remains hardware/protocol work; choose it only after the controller transport and secure storage capability are known. Do not store plaintext device secrets in ordinary application tables or return them in normal device reads.
+- Device requests are authenticated at a narrow server boundary. Derive the device ID from the verified credential, not an untrusted request-body ID. Bind every request to the registered device/station, enforce timestamp/nonce or monotonic sequence anti-replay, rate limits and payload bounds, and reject revoked, stale or mismatched devices.
+- Devices may submit authenticated readings/events and retrieve only commands/plans addressed to their identity. They cannot query arbitrary farm tables, member profiles, invitations, notification inboxes or other devices.
+- Device-originated data is untrusted input until validated: check registered sensor/actuator ownership, measurement type/unit, finite/range limits, event identity, sequence and timestamp tolerance. Preserve device event time separately from trusted server receipt time.
+- A device command acknowledgement is protocol evidence, not proof of physical actuation. Controller-reported state and independent physical feedback remain separate.
+
+### 9.4 RLS and grants by data class
+
+- **Farm structure/configuration:** active farm members may read permitted records; Owner/Manager administration writes occur through trusted operations. Operators cannot change farm configuration; Viewers cannot mutate it.
+- **Operational data:** authorized farm members may read schedules, station operations, field segments and relevant telemetry. Operators and Managers may perform permitted irrigation actions; Owner-only users do not gain routine Operator authority unless also Manager. Every operation enforces routing and safety rules regardless of role.
+- **Shared alerts:** active farm members may read shared incidents. Each member may create only their own acknowledgement. Acknowledgement does not resolve an incident. Alert-rule configuration is Owner/Manager administration; alert evaluation, deduplication and system incident writes are trusted.
+- **Notifications:** inbox reads and read-state changes are recipient-only. Preferences are self-owned. Delivery state/provider references are service-only.
+- **Audit:** immutable and service-written. Authorized farm roles may read the relevant farm history; clients cannot insert fabricated actors or update/delete history.
+- **Profiles:** users may edit only their own permitted profile fields. Shared-farm profile visibility exposes only the approved display name/avatar fields, never Auth email or credentials.
+- **Storage:** private object paths are tenant-scoped and policies enforce the intended uploader/reader relationship. Signed URLs are bearer access until expiry; use short lifetimes where membership revocation must take effect quickly.
+
+### 9.5 Required security tests
+
+Test with at least two human users across two farms and distinct roles, plus separately authenticated device identities. Include positive and negative cases:
+- cross-farm reads/writes and guessed UUIDs;
+- ended membership, archived farm and role revocation during attempted actions;
+- Manager's inherited Operator permissions and Owner-without-Manager restrictions;
+- Viewer attempting every mutation path, including RPCs and Realtime;
+- direct table writes bypassing intended RPC workflows;
+- SECURITY DEFINER execution by anon/authenticated/service_role and function search-path safety;
+- service-only outboxes, device credentials, command queues and delivery records;
+- invitation token never returned to a mobile caller or exposed in logs;
+- device A attempting to read/acknowledge device B's commands, replay an old request, or submit another station's sensor/event;
+- credential rotation/revocation, stale telemetry and command expiry;
+- private avatar read/write across same-farm and different-farm members;
+- notification recipient isolation and independent alert acknowledgements.
+
+RLS is necessary but not sufficient: verify SQL grants, function EXECUTE privileges, SECURITY DEFINER ownership, Edge Function JWT verification, secret handling and device authentication as separate layers.
 
 ## 10. Retention, quotas and operational housekeeping
 
@@ -322,246 +651,84 @@ Retention durations and quotas are product decisions; do not invent them in the 
 
 ## 11. Tenant-aware integrity and indexes
 
-Every child relationship between tenant-owned tables should include `farm_id` in the FK. Examples:
-- `fields(farm_id, station_id) -> pump_stations(farm_id, id)`
-- `pump_stations(farm_id, active_field_id) -> fields(farm_id, id)`
+Every relationship between farm-owned records must be tenant-consistent. Parent tables should expose `UNIQUE (farm_id, id)`; child tables should use composite foreign keys such as:
+
+- `field_station_assignments(farm_id, field_id) -> fields(farm_id, id)`
+- `field_station_assignments(farm_id, station_id) -> pump_stations(farm_id, id)`
+- `devices(farm_id, station_id) -> pump_stations(farm_id, id)`
 - `sensors(farm_id, device_id) -> devices(farm_id, id)`
 - `sensor_readings(farm_id, sensor_id) -> sensors(farm_id, id)`
-- `irrigation_events(farm_id, field_id) -> fields(farm_id, id)`
-- `irrigation_events(farm_id, station_id) -> pump_stations(farm_id, id)`
-- `irrigation_events(farm_id, schedule_id) -> irrigation_schedules(farm_id, id)`
+- `station_operations(farm_id, station_id) -> pump_stations(farm_id, id)`
+- `field_irrigation_segments(farm_id, station_operation_id) -> station_operations(farm_id, id)`
+- `field_irrigation_segments(farm_id, field_id) -> fields(farm_id, id)`
+- `irrigation_schedules(farm_id, field_id) -> fields(farm_id, id)`
+- `irrigation_schedules(farm_id, station_id) -> pump_stations(farm_id, id)`
+- `routing_acknowledgements(farm_id, station_id/field_id)` and its optional schedule/operation context references;
+- `device_commands(farm_id, station_id/device_id/actuator_id)` and `device_plans`/`device_plan_items`;
+- `alerts`, `alert_acknowledgements`, `notifications` and their delivery records.
 
-Candidate indexes (confirm against actual query patterns):
-- `farm_members(user_id, farm_id)` and unique `(farm_id, user_id)`.
-- `fields(farm_id, archived_at)`.
-- `pump_stations(farm_id, archived_at)`.
-- `sensor_readings(farm_id, sensor_id, recorded_at DESC)`.
-- `irrigation_schedules(farm_id, status, scheduled_at)`.
-- `irrigation_events(farm_id, station_id, started_at DESC)`.
-- `fertilization_log(farm_id, field_id, applied_at DESC)`.
+Candidate indexes, to be validated against actual access patterns:
+- active membership lookup by `(user_id, farm_id)` and the existing identity migration's active-membership uniqueness;
+- fields/stations by `(farm_id, archived_at)`;
+- assignment history by `(farm_id, field_id, starts_at DESC)` and `(farm_id, station_id, starts_at DESC)`, plus partial unique indexes for current usual and temporary assignments;
+- sensor readings by `(farm_id, sensor_id, recorded_at DESC)`;
+- pending schedule windows by `(farm_id, station_id, scheduled_at)`; optional partial GiST exclusion index on the generated half-open schedule range for pending rows if `btree_gist` is available and validated;
+- one-open-operation partial unique index on `(farm_id, station_id)` for starting/running/stop_pending/state_uncertain;
+- one-open-field-segment partial unique index on `(farm_id, station_id)`, plus parent-operation lookup;
+- routing acknowledgements by schedule/version and operation/field context;
+- device command queue by `(device_id, status, created_at)`, unique station command sequence and idempotency key;
+- device plans by unique `(device_id, plan_version)` and plan-item lookup by `(device_plan_id, scheduled_at)`;
+- open alert deduplication by unique partial `(farm_id, deduplication_key)` where status is open; alert inbox/history by `(farm_id, opened_at DESC)`; acknowledgement by unique `(alert_id, user_id)`;
+- notification inbox by `(recipient_user_id, created_at DESC)`, delivery retry by `(status, next_attempt_at)`, and user preferences by `user_id`.
 
-PostgreSQL does not automatically create indexes on the referencing side of foreign keys. Add indexes deliberately.
+PostgreSQL does not automatically index referencing FK columns. Add indexes deliberately. Do not create speculative indexes for deferred fertilization, snapshots, aggregates or analytics.
 
 ## 12. Legacy-to-new mapping
 
-| Legacy table | Proposed destination | Notes |
+| Legacy table | V1 destination | Notes |
 |---|---|---|
-| `profiles` | `profiles` | Simplify to auth user ID as PK |
-| `user_preferences` | `user_preferences` | Classify personal vs farm-wide settings |
-| `fields` | `fields` | Add mandatory farm ownership; preserve useful agricultural fields |
-| `pump_stations` | `pump_stations` | Add farm ownership; enforce active-field consistency |
-| `device_status` | `devices` + current device/actuator state | Rework after hardware/status model is agreed |
-| `sensor_readings` | `sensors` + `sensor_readings` | Convert wide measurement columns to sensor/value records |
-| `irrigation_schedules` | `irrigation_schedules` | Consolidate lifecycle and recurrence model |
-| `irrigation_events` | `irrigation_events` | Add farm ownership and safe lifecycle |
-| `fertilization_log` | `fertilization_log` | Add farm ownership; use UUID and numeric values |
-| `snapshots` | deferred `snapshots` | Include field relationship if implemented |
+| `profiles` | `profiles` | Profile keyed by Auth user ID; private avatar path |
+| `user_preferences` | `user_preferences` | UI/display preferences only; classify old fields |
+| `fields` | `fields` + `field_station_assignments` | Remove direct station pointer; preserve current crop and useful parcel fields |
+| `pump_stations` | `pump_stations` | Remove writable active-field pointer; derive active target from open segment |
+| `device_status` | `devices`, `device_state`, `actuator_state` | Separate connectivity/health from relay state |
+| `sensor_readings` | `sensors` + `sensor_readings` | Normalize to one measurement per row |
+| `irrigation_schedules` | `irrigation_schedules` | One-time schedules; recurrence deferred |
+| `irrigation_events` | `station_operations` + `field_irrigation_segments` | Preserve actual pump runtime and field-specific intervals |
+| `fertilization_log` | Deferred | Not part of v1 foundation |
+| `snapshots` | Deferred | No camera workflow in v1 |
 
 This is a conceptual mapping, not a data migration script. Existing synthetic records should not be migrated until their intended use is decided.
 
 ## 13. Decisions required before writing migrations
 
-These questions affect schema shape and should be settled explicitly:
-
-1. **Farm/account cardinality — CONFIRMED:** support multiple users per farm and allow one user to belong to multiple farms from day one. Farm membership scopes access; role-based permissions distinguish viewing live farm activity from performing sensitive operations. The initial UI can remain simple, but a farm must never be locked to a single user.
-2. **Field crop history — CONFIRMED:** `fields.crop_type` stores the current crop only in v1; add crop seasons when the workflow is defined.
-3. **Station assignment — CONFIRMED:** one station can serve multiple fields; each field has one usual/assigned station (optional), and the station's currently irrigated field is tracked separately. Field/station assignment history is required in v1, including usual and temporary assignment periods; see ADR-0009.
-4. **Telemetry shape — CONFIRMED:** normalized sensor/value model, one row per measurement. This is a larger app/API change than preserving the legacy wide readings table.
-5. **Irrigation scheduling — AUDIT REQUIRED:** preserve the existing irrigation logic and capabilities. Inspect the current app, database functions and cron jobs to establish the actual behaviour for recurring schedules, pause/resume, templates, auto-restart, cooldown, stop-at, conflict handling, manual start/stop and history. Reconcile documentation and code before deciding whether anything is obsolete. Do not silently drop existing behaviour.
-6. **Hardware control:** Keep device identity and future command lifecycle in the design, but do not enable real control until device authentication, acknowledgements and local fail-safe behaviour are designed. **Offline operation:** station controllers should execute only previously authorized, locally stored plans with local stop limits, record activity durably and reconcile idempotently after reconnect. The exact controller capability must be validated before hardware activation.
-7. **Power loss:** pause, preserve remaining duration and alert farm members. **Automatic restart — CONFIRMED:** the user chooses per irrigation session when manually starting or scheduling whether that session may restart after power restoration. No station-level default. A deliberate manual pause is separate and never automatically resumes under the power-loss policy.
-8. **Communication loss:** distinguish loss of cloud connectivity from loss of station power. The station should continue a valid local plan where safely supported; cloud state must be marked unknown/offline until reconciled.
-
-## 14. Implementation sequence after approval
-
-1. Audit the existing irrigation workflow end-to-end, including app code, RPCs, cron jobs and state transitions; document the behaviours that must be preserved.
-2. Resolve the remaining decisions in section 13 and map every retained irrigation behaviour to the target model.
-3. Produce an ER diagram and final table/constraint definitions.
-4. Write ordered migrations for a clean development Supabase project.
-5. Add RLS and tenant-isolation tests, including multiple members with different roles, before app integration.
-6. Add synthetic seed data for at least two farms and multiple users per farm.
-7. Reconcile app API/context/screens and simulator payloads with the approved schema without regressing irrigation behaviour.
-8. Add retention/maintenance jobs only after their policies and Supabase constraints are verified.
-
-**No live database has been modified.**
-
-
-## 15. Confirmed decisions added during ER review
-
-This section records decisions confirmed after the initial draft. Where an earlier section or open question conflicts with this addendum, this section is authoritative and the earlier wording must be reconciled before migrations.
-
-### 15.1 Farm roles, permissions and invitations
-
-- The v1 roles are **Owner, Manager, Operator and Viewer**, assigned per farm. One user may have different roles on different farms.
-- **Owner:** full control, including ownership transfer, farm settings and membership.
-- **Manager:** manage farm configuration, fields, stations, devices, schedules and membership/invitations, but cannot transfer ownership.
-- **Operator:** monitor and operate irrigation (start, stop, pause and resume) but cannot administer or delete farm assets.
-- **Viewer:** read-only access to farm data, history, alerts and status.
-- Enforce permissions in RLS and trusted database/server operations, not only in the app UI. All authorized members receive shared real-time visibility.
-- A farm must always have at least one Owner. Ownership transfer is to an existing member and must be atomic.
-- Owners and Managers may invite by email with a proposed farm role. Acceptance requires authentication and explicit action. Pending invitations confer no access; invitations expire and can be revoked.
-
-### 15.2 Membership departure and historical attribution
-
-- Membership is a historical relationship, not a disposable join row. Preserve each membership period, its role, effective start/end dates and relevant actor/audit details.
-- Leaving or being removed immediately ends access to that farm but does not delete the user's Smart Farm account.
-- Preserve all authored irrigation events, commands, audit entries and other operational history with original user attribution. Do not cascade-delete or replace the actor with an anonymous identity because membership ended.
-- A user may continue belonging to other farms. Role changes must also be historically auditable.
-- The final membership model must support multiple membership periods for the same user/farm pair while allowing only one active period at a time.
-
-### 15.3 Field/station assignment history
-
-Add a `field_station_assignments` relation with farm, field, station, assignment type (usual or temporary), effective start/end timestamps and the actor who made the change. Enforce tenant-consistent references. Changes to the current assignment must close the prior period and create the new period transactionally.
-
-This history is distinct from `irrigation_events`: assignment history records which station was assigned; irrigation events record which station actually irrigated which field and when. Actual event history is authoritative for what physically happened.
-
-### 15.4 Account lifecycle
-
-- Normal account closure means **deactivation**, not permanent deletion. Deactivation blocks sign-in/access while preserving identity and historical attribution.
-- Before deactivation, ownership of every farm owned by that account must be transferred.
-- Permanent account deletion is a separate, carefully controlled process subject to applicable privacy and legal-erasure requirements. Any required erasure/pseudonymization must be deliberately designed; it must not casually delete unrelated farm records or corrupt historical operational facts.
-
-### 15.5 Farm lifecycle
-
-- Normal farm closure means **archiving**. An archived farm is read-only for authorized members and retains its data.
-- Permanent farm deletion is a separate, delayed and explicitly confirmed process. Provide a data-export opportunity, a cancellation/recovery period and an audit trail.
-- Before archiving/deleting, safely stop or reconcile active irrigation, pending commands and locally cached/offline controller plans. Cloud deletion must never leave a controller executing stale instructions.
-- Account and farm lifecycles are independent. Neither may cascade-delete the other, and actions must not affect a user's other farms.
-- Permanent deletion must be tenant-scoped and define treatment of backups, telemetry, audit records and legally required retention before implementation.
-
-### 15.6 Schedule templates and recurrence
-
-The initial v1 database models one-time schedules. Reusable templates and recurrence are deferred: the inspected current UI creates one-time schedules and the historical backup contained no recurring or template schedules. They may be added later through a reviewed migration if a demonstrated requirement emerges.
-
-## 12. Confirmed membership, lifecycle and platform-administration decisions
-
-### 12.1 Farm roles and ownership
-
-The v1 farm roles are **Owner, Manager, Operator and Viewer**, assigned per membership (a user may have different roles on different farms).
-
-- Owner: full farm control, including ownership transfer, membership and farm settings.
-- Manager: manage farm configuration, fields, stations, devices, schedules and membership, but cannot transfer ownership.
-- Operator: view farm information and perform authorized irrigation operations (start, stop, pause, resume); cannot administer or delete farm assets.
-- Viewer: read-only access to permitted farm information; cannot change configuration or issue operational commands.
-
-Permissions must be enforced by RLS and trusted server/database operations, not only by hiding UI controls. Authorized members receive shared real-time visibility. Alert acknowledgement remains individual per member.
-
-A farm must always have at least one Owner. Ownership transfer is an atomic operation to an existing member; concurrent changes must not leave a farm ownerless.
-
-### 12.2 Invitations and membership departure
-
-Owners and Managers may invite a person by email with a proposed farm role. The invitee must authenticate and explicitly accept. Pending invitations confer no access; they expire and can be revoked.
-
-Leaving or being removed from a farm ends that membership period and revokes access immediately. It does not delete the user's Smart Farm account or erase their contribution history. Preserve membership periods, roles, effective dates, and authored irrigation events, commands and audit records with their original actor attribution. Do not cascade-delete or anonymize operational history merely because membership ends. A user may remain active on other farms.
-
-### 12.3 Independent account and farm lifecycles
-
-- Account closure defaults to **deactivation**, not permanent deletion. Deactivation blocks sign-in/access but preserves identity and historical attribution. Transfer all farm ownership before deactivation.
-- Permanent account deletion is a separate, carefully controlled process subject to applicable privacy and legal-erasure requirements. Define how affected historical attribution is handled; do not promise indefinite retention of personal data where erasure is legally required.
-- Farm closure defaults to **archiving**. Archived farms retain their data and are read-only for authorized users.
-- Permanent farm deletion is a separate, delayed, explicitly confirmed process. Provide an export opportunity and a cancellable recovery period before purge.
-- Before archiving/deleting a farm, safely stop or reconcile active irrigation, pending commands and locally cached/offline controller plans. Never leave a controller executing stale instructions because cloud records disappeared.
-- Account and farm lifecycles are independent. Neither may cascade-delete the other's data or affect unrelated farms.
-- Permanent deletion must have explicit tenant-scoped rules for telemetry, backups, audit records and legally required retention.
-
-### 12.4 Platform administration (separate security domain)
-
-Smart Farm requires a platform-administration subsystem distinct from farm membership and farm roles. A platform administrator is not automatically a member of any farm, and platform administration is not a fifth farm role.
-
-The platform administration layer should provide:
-- Cross-farm operational and resource metrics (farm counts, database/table/index usage, storage growth, device connectivity, synchronization health, background-job failures and backup status).
-- Aggregate/resource visibility without routine access to sensitive farm content, personal details or raw operational records.
-- Central, platform-managed retention policies with safe defaults; farmers should not need to operate database maintenance.
-- Controlled, tenant-scoped maintenance actions, including previewing eligible data, affected date ranges and estimated storage recovery before execution.
-- Audited maintenance execution, with retries designed to be idempotent.
-- Strong protection for platform identities (MFA and separate credentials).
-
-Routine platform administration must not permit arbitrary browsing of farm-sensitive data or arbitrary deletion of operational history. A separate break-glass support path may provide narrowly scoped, time-limited, justified and fully audited access when necessary.
-
-Use distinct platform identity/authorization records or claims; never infer platform privileges from a farm role or a client-supplied flag. Exact implementation (separate auth identity versus protected platform-role mapping) remains to be selected during security design.
-
-### 12.5 Data retention and cleanup
-
-Retention is centrally defined and platform-managed, with different policies by data category rather than one blanket deletion rule. Proposed direction:
-- Raw sensor readings: retain for a configurable period; aggregate useful trends before purging eligible raw data where appropriate.
-- Sensor aggregates: retain longer to preserve historical trends and statistics.
-- Irrigation events and actual operational history: long-term retention by default.
-- Membership history and audit records: protected retention; never remove as a side effect of membership departure.
-- Device diagnostic logs and temporary synchronization data: category-specific retention and cleanup after successful reconciliation.
-- Schedules, commands and device plans: retain the history needed for accountability and offline reconciliation; expire obsolete executable plans safely.
-
-Before raw readings are purged, ensure required aggregates have been generated and validated. Cleanup must be tenant-scoped, previewable, auditable and safe to retry. Exact retention periods, aggregation intervals, backup expiry and legal holds remain open decisions; do not invent fixed durations at schema stage.
-
-### 12.6 Sensor-data retention and historical export
-
-**Direction confirmed:** use category-specific retention rather than a single retention period.
-
-- Raw sensor readings are retained for a configurable period. Where useful, generate and validate hourly/daily aggregates before eligible raw readings are purged.
-- Aggregates should be retained substantially longer so farmers can still inspect historical trends after raw data expires.
-- Actual irrigation events and other important operational history receive long-term retention by default.
-- Membership history and audit records are protected from routine cleanup.
-- Device diagnostic logs and temporary synchronization data have separate retention rules.
-- Exact durations, aggregation intervals, backup expiry and legal holds remain to be decided after expected sampling rates, storage growth and operational needs are understood.
-
-Historical sensor-data export is a useful future capability, but it is **not a v1 priority**. Defer the user-facing export workflow until the platform has accumulated meaningful real-world history and the core monitoring/irrigation functionality is established. Keep the data model and retention pipeline compatible with a future export; do not build export infrastructure prematurely.
-
-
-### 12.7 Role composition and notification eligibility (CONFIRMED)
-
-Farm roles describe responsibility as well as authority. **Manager is an Operator with elevated privileges**, not a separate non-operational role. A Manager therefore inherits all Operator permissions and operational notification eligibility, then gains the additional farm-management permissions and relevant management notifications. The Manager cannot transfer ownership.
-
-Owner is a distinct ownership/administrative role, not an automatic operational role. An Owner who is not also a Manager does not receive routine operational notifications merely because they own the farm; they receive critical and administrative notifications specifically relevant to ownership. An Owner who is also assigned the Manager role receives Manager/Operator notifications as well. Viewer is read-only and receives only notifications explicitly relevant or addressed to that member, not the general operational stream by default.
-
-Notification eligibility is therefore additive across the roles held by a member:
-- **Operator:** operational notifications by default.
-- **Manager:** all Operator operational notifications, plus relevant management/administrative notifications.
-- **Owner:** ownership-specific critical and administrative notifications; no routine operational notifications unless also a Manager.
-- **Viewer:** individually targeted/relevant notifications only.
-
-Keep the shared farm alert/incident separate from recipient eligibility and delivery. A shared alert may be visible to authorized members without every member being a notification recipient. Per-member acknowledgement remains independent, and push/email delivery attempts and outcomes belong in a separate delivery record. Personal targeting may address a particular member regardless of role. Notification delivery must never be treated as alert acknowledgement or incident resolution.
-
-**Schema implication:** the membership model must represent the combination of Owner and Manager for a person who holds both responsibilities. Do not force this into a single mutually exclusive role value; review a normalized membership-role assignment or equivalent representation before freezing the schema and RLS policies.
-
-
-### 12.8 Notification structure and personal controls (CONFIRMED)
-
-Notifications are recipient-specific and separate from shared farm alerts. Use the following logical building blocks:
-
-- `alerts`: the farm-scoped incident, with category, severity, source, occurrence/resolution lifecycle and a stable deduplication key. It remains visible to every member authorized to view farm alerts, regardless of notification preferences.
-- `alert_acknowledgements`: one acknowledgement per alert/member, with its own timestamp and actor. Acknowledgement remains independent of notification delivery and incident resolution.
-- `notifications`: an individual inbox/notification item addressed to one user. It may reference an alert, but can also represent non-alert events such as an invitation or ownership change. Store the recipient, farm/context, notification type, creation/read timestamps and the reason the recipient was selected (for example `operator_operational`, `manager_administrative`, `owner_critical` or `explicit_target`).
-- `notification_deliveries`: per-notification, per-channel delivery state and attempts (for example in-app, push and later email), including retry/idempotency data and provider references where relevant. A delivery attempt is not an acknowledgement.
-- `user_notification_preferences`: per-user category and channel opt-in/out, quiet hours and Do Not Disturb settings. These are personal settings and must never alter another member's preferences or the underlying farm alert.
-
-Role eligibility is additive: Operators receive operational notifications by default; Managers inherit Operator notifications and also receive relevant management notifications; Owners receive ownership-specific notifications, and receive operational notifications only when they also hold Manager; Viewers receive individually targeted/relevant notifications rather than the general operational stream. Explicit personal targeting may add a recipient regardless of their default role eligibility.
-
-**Critical notifications are user-controllable.** Do not force them through quiet hours or override a user's explicit opt-out. Each member independently chooses whether to receive critical notifications and through which enabled channels. A member may enable Do Not Disturb or opt out of critical notifications without affecting other members—for example, a sleeping Manager can silence their own notifications while on-duty Operators continue receiving theirs.
-
-Silent/quiet mode suppresses that user's configured external delivery channels but does not suppress an otherwise eligible in-app inbox item. A separate explicit category opt-out may suppress that user's notification in the opted-out category. Neither setting resolves or hides the underlying alert from members authorized to view it. A suppressed external delivery must not be recorded as delivered; no suppressed notification is marked read or acknowledged. Keep notification eligibility, preference-based suppression, channel delivery, notification reading, alert acknowledgement and incident resolution as distinct states.
-
-Do not generate notifications for every raw sensor measurement. Generate them from validated alert/rule occurrences, with persistence thresholds, deduplication and rate limiting to avoid floods. Preserve recipient identity and delivery history when membership later ends; ending membership revokes farm access but does not rewrite historical notification/audit attribution.
-
-
-**Role model correction:** an earlier draft of this section described a single `role` column and listed a preliminary set of role values. That is superseded by the confirmed additive role model in section 12.7 and [ADR-0002](../docs/decisions/0002-multi-farm-membership-and-roles.md). Do not implement the earlier single-role proposal.
-
-
-## 12.9 Scheduling, manual routing and field-segment model (CONFIRMED PRODUCT REQUIREMENTS)
-
-See [the irrigation scheduling and field-routing specification](../docs/irrigation-scheduling-specification.md) and [ADR-0010](../docs/decisions/0010-station-scheduling-and-manual-field-routing.md). The following are logical requirements for the eventual schema; they do not authorize migrations and table names remain subject to normalization review.
-
-The existing draft's single field-specific irrigation event is not sufficient for real-time hot-swapping. Model two levels:
-
-- **Station operation** (candidate logical entity: station_operations): one continuous pump operation at one station, with actual pump start/stop, actor/source, controller evidence and overall outcome.
-- **Field-irrigation segment** (candidate logical entity: field_irrigation_segments): one field's interval within a station operation. Each segment has station, field, parent operation, actual start/end, actor/source, stop/start reason and optional schedule/session association. A field hot-swap closes one segment and opens another without closing the parent operation when the pump remains running.
-
-Also represent:
-- **Station/field junction configuration** (candidate station_field_junctions): which fields are served by a station and the latest mutually exclusive user-reported indicator state (ON/OFF/unknown). This is not hardware telemetry.
-- **Junction status history:** actor, timestamp, previous/new reported state and reason. Marking one junction ON requires a confirmed app action that marks the other junction indicators for that station OFF.
-- **Routing acknowledgements:** explicit acknowledgement of the manual junction reminder, tied to the station, target field and relevant schedule occurrence or real-time operation. Store actor/time separately from the reported indicator. Never infer acknowledgement from indicator state.
-- **Held schedule lifecycle:** add a distinct held/intervention-required state for a due scheduled occurrence without routing acknowledgement. It cannot start automatically; recovery is an explicit Start now, Reschedule or Cancel action.
-- **Schedule conflict enforcement:** station-level interval exclusion across all fields served by that station, with exact back-to-back intervals allowed. Enforce transactionally, including concurrent schedule creation/editing.
-- **Audit:** field switches, segment boundaries, junction indicator changes, routing acknowledgements, held-schedule recovery, immediate stops and extension-driven reschedules must retain actor, timestamp, reason and outcome.
-
-Manual junctions are physically operated outside the app. No junction actuator or sensor is implied. A reported ON state is never proof of physical routing. Scheduled starts require an explicit acknowledgement for the relevant occurrence even when the indicator says ON. Future schedules are separate pump operations and must not encode a future continuous-pump hot-swap.
-
-The final model must preserve the difference between planned schedule duration, station pump runtime and each field's actual irrigation interval. Do not overload one event row to represent all three.
+The following product-level scope decisions are settled:
+
+1. **Tenant model:** multiple users per farm and multiple farms per user from day one.
+2. **Roles:** additive Owner, Manager, Operator and Viewer assignments; Manager inherits Operator permissions; Owner remains distinct unless also Manager.
+3. **Field crop history:** current crop only in v1; crop-season history deferred.
+4. **Station assignments:** effective-dated `field_station_assignments` is authoritative. A temporary assignment overrides the usual assignment while active; ending it returns to the current usual assignment. No direct writable field/station or station/active-field pointers.
+5. **Telemetry:** normalized sensor/value model, one row per measurement; device time and server receipt time both retained.
+6. **Hardware:** one primary Pi controller per station; subordinate modules allowed; multi-controller coordination deferred. Real control is not enabled until device authentication, commands, acknowledgements and local fail-safe behaviour are implemented.
+7. **Irrigation:** one-time schedules only. Station-level conflicts, explicit routing acknowledgements, held-schedule recovery, station operations and field segments are required. No future hot-swap. Manual pause never auto-restarts. Auto-restart is a per-session choice after power loss.
+8. **Alerts:** shared farm alerts and individual acknowledgements are required. V1 supports a bounded set of system-defined rule types with farm-configurable thresholds and enablement. Personal notification preferences are separate.
+9. **Notifications:** recipient-specific inbox items, per-channel delivery records and per-user preferences are separate from shared alerts.
+10. **History/security:** tenant-aware composite FKs, RLS, audit attribution, idempotent trusted operations and category-specific retention.
+11. **Fertilization:** deferred until the core foundation is working. Do not create its table in v1.
+12. **Other deferrals:** crop-season history, recurring schedules/templates, camera snapshots, historical sensor export, aggregates/advanced analytics and multi-controller coordination.
+
+No further product-policy decision is required to begin the detailed schema review. Remaining choices are technical design questions: exact column names/types, status enums, exclusion/locking strategy, RPC boundaries, RLS expressions, indexes and retention implementation. Do not begin migrations until those are reviewed.
+
+## 14. Implementation sequence
+
+The legacy app/database access audit and conceptual ER review have been completed. The remaining work is:
+
+1. Finish reviewing this column-level schema in logical groups: farm structure/assignments; devices/telemetry; irrigation; alerts/notifications/audit.
+2. Resolve technical details that affect integrity: assignment overlap rules, schedule exclusion/locking, operation/segment lifecycle constraints, idempotency keys and device-plan versioning.
+3. Translate the approved access-control matrix into explicit table/column grants, RLS policies, permission helpers and narrow RPC/service boundaries. The remaining device credential format and transport stay open until hardware capabilities are known.
+4. Write ordered migrations on a feature branch based on the identity foundation after PR #3 is merged into `development`. Do not build the operational migration branch on an unmerged identity branch.
+5. Apply migrations to the development Supabase project and test constraints, RLS, RPCs and realtime behaviour with synthetic users/farms.
+6. Adapt the app API/context/screens to the approved schema incrementally. Do not retain legacy compatibility tables merely to avoid refactoring.
+7. Add retention/maintenance jobs only after their policies and Supabase operational constraints are verified.
+
+**Current state:** documentation/design only. The identity migrations already exist in the separate PR #3 and have been applied to the development Supabase project. No operational migrations or database changes have been made.

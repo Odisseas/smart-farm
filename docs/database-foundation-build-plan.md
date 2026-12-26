@@ -1,7 +1,7 @@
 # Smart Farm — database foundation build plan
 
-- **Status:** Initial identity migration series drafted; SQL validation and functional tests pending
-- **Target branch:** `database/foundation-build`
+- **Status:** Identity/tenancy migrations implemented and applied to the development project; operational schema is in design review
+- **Target branch:** `development` for the current documentation review; operational migrations will use a feature branch after PR #3 is merged
 - **Database target:** Supabase development/testing project `czrzabklbaqtivgjkyno`
 - **Production:** Separate project later; this project is not production.
 - **Scope:** Establish the tenant/identity foundation, then build farm structure, telemetry, irrigation and notifications in ordered migrations.
@@ -47,7 +47,7 @@ This document is the implementation checklist for the first database build. Acce
 
 ### Farm and irrigation behaviour
 
-- One field has at most one usual/assigned station (nullable); a station can serve many fields. Assignment history is retained, including usual/temporary assignment type.
+- `field_station_assignments` is authoritative. A field may have at most one active usual assignment and one active temporary assignment; an active temporary assignment overrides the usual assignment, and ending it restores the still-current usual assignment. A station can serve many fields. Assignment changes are effective-dated and retained transactionally. Do not duplicate the relationship in writable `fields.station_id` or `pump_stations.active_field_id` columns.
 - Station operation and field-irrigation segment are separate records. A continuous pump operation can contain sequential field segments.
 - Station schedule conflicts are evaluated across all fields served by that station. Exact back-to-back schedules are allowed; different stations may overlap.
 - Manual junction indicators are user-reported, not sensor-verified. Required routing acknowledgements are separate records; a stored indicator never substitutes for acknowledgement.
@@ -69,6 +69,7 @@ Deferred from the first implementation:
 - Reusable schedule templates and recurring schedules. The inspected current UI creates one-time schedules; the historical backup contained 127 schedules, all with `repeat = 'none'` and none marked as templates. The old schema fields are not evidence of an actively used feature. The initial schema will model one-time schedules cleanly and can add recurrence later without weakening the model.
 - Permanent account/farm deletion workflows and exact waiting/review periods. Deactivation and archival safeguards remain design requirements, but irreversible deletion is not part of the first migrations.
 - Platform-administrator identity, MFA and break-glass implementation. Platform administration remains a separate security domain, never a fifth farm role.
+- Fertilization logging and related product catalogue; defer until the core farm, telemetry and irrigation foundation is working.
 - Email provider, delivery retry/backoff and external push-provider implementation.
 - Exact telemetry retention periods, partitioning thresholds and aggregation intervals.
 - Final hardware protocol, Raspberry Pi implementation and physical safety validation.
@@ -87,15 +88,35 @@ Deferral does not mean deletion of a confirmed requirement. Add these later thro
 
 Do not combine all domains into one migration. Each migration should be small enough to review and should not introduce app integration until its tests pass.
 
-## 5. Immediate implementation order
+## 5. Current implementation order
 
-- [ ] Reconcile the latest identity design and invitation-decline addendum into the canonical branch.
-- [ ] Correct the outdated role summary in ADR-0002 and the recurrence/template wording in product/schema docs.
-- [ ] Add the first identity/tenancy migration.
-- [ ] Add pgTAP coverage for profile creation, farm creation, RLS visibility, membership/role history and owner invariants.
-- [ ] Run migrations and tests against a clean local/disposable Supabase-compatible database.
-- [ ] Only after successful tests, apply the reviewed migrations to the hosted development/testing project.
-- [ ] Keep Expo and simulator pointed away from the new project until the required schema and API compatibility work is complete.
+### Completed
+
+- [x] Identity/tenancy migration series (four migrations) implemented in PR #3.
+- [x] 104 pgTAP assertions passed in CI across the identity migration series.
+- [x] All four identity migrations applied to the hosted development/testing Supabase project; local and remote migration histories match.
+- [x] Private `farm-avatars` Storage bucket and its policies provisioned and verified.
+- [x] Legacy app database-access audit completed.
+- [x] Logical ER model reconciled with confirmed v1 scope.
+- [x] Column-level schema draft aligned with the ER model, including irrigation operations, commands/offline plans, alerts, notifications and audit; no operational migrations created yet.
+- [x] Human-user, trusted-backend and station-device security boundaries documented.
+- [x] Table-level access-control matrix documented, including additive role permissions, direct-write limits, trusted RPC/service boundaries and device isolation.
+- [x] Canonical farm permission keys and exact role-to-permission mapping defined, including Owner-without-Operator and Manager-to-Operator inheritance.
+- [x] Reviewed identity migration function grants; raw invitation-token creation is restricted to a service_role-only database operation, pending the trusted JWT-verifying delivery Edge Function.
+- [x] Implemented `public.has_farm_permission(p_farm_id, p_permission)` with the canonical 19 permission keys and additive role mapping in migration 005 on PR #3's validation branch.
+- [x] Added 24 pgTAP assertions for the helper contract, grants, role mappings and denial cases; latest CI passed all 128 assertions across five suites.
+
+### Next
+
+- [ ] Reconcile PR #3's validation branch with the current `development` branch, review the complete diff, and merge only after review.
+- [ ] Implement and test the trusted invitation-delivery Edge Function. It must validate the caller's JWT, derive the actor from the verified identity, invoke the service-role-only token operation, and deliver the raw token without returning it to the app.
+- [ ] Convert the access-control matrix into operational table grants, RLS policies and trusted RPC/Edge Function contracts. Use `has_farm_permission()` for farm permissions where appropriate; retain explicit Owner-only checks for ownership-sensitive operations.
+- [ ] Resolve remaining technical details: temporal assignment constraints, station timeline locking, command/routing-acknowledgement references, device-plan versioning, device credential/provisioning design and controller reconciliation.
+- [ ] Convert the reviewed RLS/trusted-operation boundaries into table grants, policies, RPCs and Edge Function contracts; keep device authentication separate from human Supabase Auth.
+- [ ] Keep PR #3 separate and merge it into `development` only after its review is complete. Base the operational-schema feature branch on the resulting updated `development` branch.
+- [ ] Write small ordered operational migrations, beginning with farm structure and assignment history.
+- [ ] Add pgTAP tests for constraints, tenant isolation, role permissions, transactional invariants and concurrency before applying operational migrations to the hosted development project.
+- [ ] Adapt the Expo app incrementally only after the operational schema and trusted APIs are validated.
 
 ## 6. Source-of-truth documents
 
@@ -105,6 +126,7 @@ Do not combine all domains into one migration. Each migration should be small en
 - [Irrigation scheduling and field-routing specification](irrigation-scheduling-specification.md)
 - [Notifications](notifications.md)
 - [Database schema draft](../database/schema-design.md)
+- [Database access-control matrix](database-access-control-matrix.md)
 - [Legacy workflow audit](irrigation-workflow-audit.md)
 
 The build plan controls implementation order and deferrals. The detailed specifications control product behaviour. If they conflict, stop and reconcile the documents before encoding the conflict in SQL.
