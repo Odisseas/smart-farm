@@ -1,7 +1,6 @@
 -- Invitation lifecycle, verified-email acceptance and notification outbox.
--- Email provider delivery is intentionally outside PostgreSQL; raw tokens are
--- returned only to the authorized inviter and must be handed to a trusted
--- server-side delivery function, never logged or stored by the mobile app.
+-- Email provider delivery is outside PostgreSQL. Raw tokens are returned only
+-- to the trusted service_role caller and must never reach the mobile app.
 
 begin;
 
