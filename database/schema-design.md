@@ -263,14 +263,14 @@ The approved behaviour draft is `docs/irrigation-state-machine.md`. The table sk
 - **Offline execution:** model controller-delivered schedule instructions (or a versioned device plan) with validity/expiry, local stop deadline, maximum runtime and cancellation/version information. The controller must be able to enforce safe stop conditions without cloud connectivity.
 - **Offline event reconciliation:** accept device-originated event records with device timestamps and server receipt timestamps; deduplicate by stable event/command identifiers and reconcile before issuing new commands after reconnect.
 - **Power loss:** record interruption reason, preserve remaining duration (including uncertainty if the controller could not persist its last state) and create a farm-scoped alert.
-- **Optional auto-restart:** retain as an explicit policy, but its configuration scope and precedence (station vs schedule) remain unresolved. It must resume only remaining duration after power stability, telemetry and safety checks.
+- **Optional auto-restart:** the user chooses per irrigation session when starting manually or creating a schedule. There is no station-level default. Following power loss, restart only the remaining duration after power stability, fresh telemetry and safety checks. A deliberate manual pause never triggers automatic restart.
 - **Unknown/stale telemetry:** represent unknown/stale explicitly. Do not treat missing power telemetry as permission to start.
 - **Concurrency:** enforce one active event per station and atomic schedule claiming. Client-side conflict checks are advisory; the database/controller is authoritative.
 - **Auditability:** state transitions, user actions, device actions and reconciliation decisions need attributable audit records.
 
 Likely schema additions or refinements include a durable command table, a device-local plan/delivery representation, an event/telemetry ingestion idempotency key, explicit actuator/connectivity status, and a farm-scoped alert occurrence table. We should not create every proposed table automatically: the ER model should choose the smallest normalized design that supports these requirements.
 
-**Important:** these are requirements, not a final table definition. Hardware protocol, acknowledgement timeouts, offline plan expiry and auto-restart configuration precedence remain open.
+**Important:** these are requirements, not a final table definition. Hardware protocol, acknowledgement timeouts and offline plan expiry remain open; per-session auto-restart scope is confirmed.
 
 ## 8. Agriculture records and media
 
