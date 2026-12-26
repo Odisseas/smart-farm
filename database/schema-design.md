@@ -364,33 +364,63 @@ A stale feedback timestamp makes the reported state stale/unknown for current-op
 
 ### 6.4 Alerts and farm-configurable rules
 
-V1 includes alert rules and shared alert occurrences. Rule definitions are system-supported types; each farm may configure the supported thresholds, enablement and applicable station/sensor scope. This preserves the existing threshold controls while moving them out of personal UI preferences and into farm-owned configuration.
+V1 includes shared farm alert incidents and a bounded set of farm-configurable rules. Rule types and supported parameters are defined by the system; farms configure thresholds, enablement and optional station/sensor scope. Do not build an arbitrary user-defined rule engine.
 
-- `alert_rules`: `id`, `farm_id`, rule type/code, enabled, threshold/configuration fields, optional station/sensor scope, persistence/debounce settings, created/updated actor and timestamps. Prefer typed columns for known rule parameters; use bounded JSON only for genuinely variable rule-specific options.
-- `alerts`: `id`, `farm_id`, category, severity, source/rule reference, optional station/device/field references, deduplication key, occurrence details, opened/resolved timestamps and resolution actor/reason.
-- `alert_acknowledgements`: `farm_id`, `alert_id`, `user_id`, acknowledged timestamp; unique per alert/member.
-- Personal notification preferences remain in `user_notification_preferences`, not `user_preferences` and not `alert_rules`.
+**`alert_rules`** suggested columns:
+- `id`, `farm_id`, bounded `rule_type`/code, `enabled`, typed threshold/configuration columns for supported rule types, optional `station_id` and/or `sensor_id`.
+- Optional persistence/debounce and cooldown values with safe bounds; created/updated actor and timestamps.
+- Tenant-aware FKs. If both station and sensor are specified, enforce that the sensor belongs to that station. Define a uniqueness rule for each farm + rule type + scope so the same scoped rule is not accidentally duplicated.
 
-A rule evaluation creates or updates a shared incident only after its validation/persistence and deduplication conditions are met. Do not generate notifications for every raw sensor measurement. Alert visibility, each member's acknowledgement, incident resolution and notification delivery are separate lifecycles. Initial v1 rule types should be limited to the conditions already represented by the app (for example power availability, water pressure, wind and rain) plus essential controller/irrigation faults; do not invent an open-ended rule builder now.
+Initial rule types should cover the conditions already represented by the app (power availability, water pressure, wind and rain) plus essential device/irrigation faults such as controller offline, command outcome uncertain and irrigation interruption. Thresholds belong to the farm rule, not personal UI preferences. Use typed columns for known values/units; bounded JSON only for genuinely variable options. Raw readings are not themselves alerts.
+
+**`alerts`** is a shared incident/occurrence visible to all currently authorized farm members:
+- `id`, `farm_id`, category, severity, status (open/resolved), source/rule reference, optional station/device/field references.
+- Stable `deduplication_key`, `opened_at`, `last_occurred_at`, optional `resolved_at`, `resolved_by`, resolution reason, occurrence count and bounded details/last-value snapshot.
+- Unique partial index on `(farm_id, deduplication_key)` where status is open, so repeated measurements update/deduplicate the same active incident rather than flooding the alert list. Once resolved, a later recurrence creates a new incident record.
+- Rule evaluation and incident create/update/resolve happen through trusted server-side processing. Deduplication, debounce and rate limits must be applied before notifications are generated.
+
+**`alert_acknowledgements`** is individual:
+- `farm_id`, `alert_id`, `user_id`, server `acknowledged_at`; unique `(alert_id, user_id)`.
+- Composite tenant FK to the alert and FK to the user. RLS/trusted operations verify active farm membership when acknowledging.
+- One member's acknowledgement never changes another member's state and never resolves the shared incident. Incident resolution is a separate authorized action with actor/reason/time.
+
+The shared alert remains visible to authorized members regardless of their notification preferences. Each member can acknowledge independently. Acknowledgements and incident resolution are separate lifecycles.
 
 ### 6.5 Notifications and personal notification preferences
 
-Keep recipient-specific notifications separate from shared farm alerts.
+Keep recipient-specific notifications separate from shared alerts.
 
-- `notifications`: `id`, `farm_id` nullable for account-level items, `recipient_user_id`, optional `alert_id`, notification type/category, concise payload/reference, recipient-selection reason, `created_at`, `read_at`, and optional expiry. A notification is one user's inbox item; it is not the shared alert itself.
-- `notification_deliveries`: `id`, `notification_id`, channel, state, attempt count, next-attempt timestamp, provider reference, idempotency key, last error and delivery timestamps. Keep one record per notification/channel (or per explicitly modelled delivery attempt if retry history requires it). A delivery is not a read receipt or alert acknowledgement.
-- `user_notification_preferences`: `user_id`, category/channel preferences, quiet-hours start/end and timezone, Do Not Disturb state/window, and timestamps. Preferences are per user, never per farm member or shared alert.
-- Quiet mode suppresses configured external interruptions but does not hide an otherwise eligible in-app inbox item. Explicit category opt-out may suppress that category for that user. Critical notifications do not bypass explicit opt-outs or quiet hours.
-- Role eligibility is additive: Operators receive operational notifications; Managers inherit Operator eligibility plus relevant management notifications; Owners receive ownership-specific critical/administrative notifications and routine operational notifications only if also Managers; Viewers receive individually targeted/relevant notifications rather than the general operational stream.
-- Notification recipient selection, preference suppression, inbox visibility, external delivery, reading, alert acknowledgement and incident resolution are separate states. A notification must not be marked delivered if it was suppressed.
+**`notifications`** is one recipient's inbox item:
+- `id`, nullable `farm_id` for account-level items, `recipient_user_id`, optional `alert_id`, bounded notification type/category, concise payload/reference, recipient-selection reason, `created_at`, `read_at`, optional expiry.
+- Farm-scoped items must reference a farm and recipient who was eligible at creation. Account-level items have no farm/alert reference. Store only the information needed to render the item; do not copy sensitive operational records into arbitrary payload JSON.
+- An inbox item is not the shared alert, an external delivery receipt or an alert acknowledgement.
 
-Do not build an email or push provider integration into the schema foundation beyond storing delivery state/provider references; provider implementation and retry/backoff policy can follow later.
+**`notification_deliveries`** tracks one channel's delivery state:
+- `id`, `notification_id`, channel, state (queued, sending, delivered, failed, suppressed, expired), attempt count, next-attempt timestamp, provider reference, idempotency key, last error and delivery timestamps.
+- Unique `(notification_id, channel)` when the row represents the current aggregate delivery state. Keep retry count/last attempt here; introduce a separate attempt-history table only if provider audit requirements later justify it.
+- A suppressed notification is not delivered. Delivery is not a read receipt or alert acknowledgement.
+
+**`user_notification_preferences`** is per user, never per farm member or shared alert:
+- User ID, category/channel opt-in/out, quiet-hours start/end and timezone, Do Not Disturb state/window, and timestamps.
+- Quiet mode suppresses configured external interruptions but does not hide an otherwise eligible in-app inbox item. Explicit category opt-out may suppress that category's notification for the user, but never hides the shared farm alert itself.
+- Critical notifications do not bypass explicit opt-outs or quiet hours.
+
+Recipient eligibility is additive and follows the role policy: Operators receive operational notifications; Managers inherit Operator eligibility plus relevant management notifications; Owners receive ownership-specific critical/administrative notifications and routine operational notifications only if also Managers; Viewers receive individually targeted/relevant notifications rather than the general operational stream. Eligibility is evaluated at notification creation and recorded for audit.
+
+Notification recipient selection, preference suppression, inbox visibility, external delivery, reading, alert acknowledgement and incident resolution are separate states. The notification pipeline must record suppression rather than pretending a message was delivered.
+
+Do not build an email or push provider integration into the schema foundation beyond storing delivery state/provider references. Provider implementation, retry/backoff policy and exact templates can follow later.
 
 ### 6.6 Audit history
 
-`audit_log` records important user, device and trusted-system actions with `id`, optional `farm_id`, actor type and actor reference, action, target type/reference, occurrence timestamp, server receipt/creation timestamp, reason and bounded structured metadata. Preserve actor attribution when membership ends. Do not rely on mutable operational rows alone as the only record of who requested a sensitive transition.
+`audit_log` records important user, device and trusted-system actions:
+- `id`, optional `farm_id`, actor type and actor reference, action, target type/reference.
+- Event occurrence timestamp and trusted server receipt/creation timestamp.
+- Reason and bounded structured metadata, including relevant before/after values and outcome where appropriate.
 
-Keep audit writes behind trusted database operations/services. Authenticated clients must not be able to fabricate device/system actors or rewrite audit history. Exact partitioning and retention are deferred until real event volume is known.
+Preserve actor attribution when membership ends. Device/system actor identities must be established by trusted services, never supplied by an app client. Keep secrets, raw invitation tokens, credentials and unrestricted payloads out of audit metadata.
+
+Audit writes occur only through trusted database operations/services. Authenticated clients cannot fabricate device/system actors or rewrite/delete audit history. Exact partitioning and retention are deferred until real event volume is known.
 
 ## 7. Irrigation operations
 
