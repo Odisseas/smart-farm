@@ -120,7 +120,7 @@ from public.create_farm_invitation(
   'inbox-accept@example.test',
   array['operator']::text[]
 )
-\\gset inbox_
+\gset inbox_
 reset role;
 
 set local role authenticated;
