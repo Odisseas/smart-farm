@@ -99,7 +99,7 @@ Do not combine all domains into one migration. Each migration should be small en
 - [x] Telemetry/state migration 009 merged through PR #5: normalized idempotent append-only sensor readings, server receipt timestamps and trusted-service-only state writes. Its 54 pgTAP assertions passed.
 - [x] PR #5 merged into `development` at merge commit `243d4cc54768561ed92cd53b23f6972568b41d1b`.
 - [x] Clean-database CI passed 285/285 assertions across nine suites on PR #5 code head `026f9a23784d39389c84cc2dca6012942cb79262` (run `52014419846`); the documentation-only validation on PR head `f35f921cf38428d3080e097acce2c1611d4202c3` also passed (run `52014596120`).
-- [x] Hosted development project status checked: migrations 001–004 are confirmed applied; migrations 005–009 remain unapplied. No migrations were applied as part of PR #5.
+- [x] Hosted development project status checked: migrations 001–004 are confirmed applied; migrations 005–010 remain unapplied. No migrations were applied as part of PR #5.
 
 ### Next
 
