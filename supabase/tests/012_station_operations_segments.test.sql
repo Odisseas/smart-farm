@@ -420,7 +420,7 @@ select throws_ok(
 );
 
 select throws_ok(
-  $insert into public.routing_acknowledgements (
+  $$insert into public.routing_acknowledgements (
       farm_id, operation_id, station_id, target_field_id, previous_field_id,
       junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
       previous_junction_id, previous_junction_reported_status_at_ack,
@@ -440,13 +440,13 @@ select throws_ok(
       'd6000000-0000-0000-0000-000000000005',
       'field_switch', true, true,
       '15000000-0000-0000-0000-000000000002'
-    )$,
+    )$$,
   '23514', 'routing_ack_previous_junction_snapshot_stale',
   'a field-switch acknowledgement rejects stale previous-junction evidence'
 );
 
 select throws_ok(
-  $insert into public.routing_acknowledgements (
+  $$insert into public.routing_acknowledgements (
       farm_id, operation_id, station_id, target_field_id, previous_field_id,
       junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
       previous_junction_id, previous_junction_reported_status_at_ack,
