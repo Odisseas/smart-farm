@@ -93,7 +93,7 @@ The model must support:
 - a convenient silent/Do Not Disturb mode;
 - clear defaults for new users.
 
-Preferences apply only to that user's notifications. One member's silent mode must never suppress another member's notifications.
+Preferences apply only to that user's notifications. One member's silent mode must never suppress another member's notifications. Silent/quiet mode suppresses external interruptions but does not remove eligible in-app inbox entries. An explicit category opt-out may suppress that category for that user; the shared alert remains visible in the farm alert view to all authorized members.
 
 ## 3. Default role eligibility
 
@@ -132,7 +132,7 @@ Eligible notifications remain in the user's in-app inbox even when:
 
 Do not mark an externally suppressed notification as delivered. Do not confuse suppression with reading or acknowledgement.
 
-The precise implementation choice—whether to create the in-app item before evaluating external-channel preferences, or to represent channel suppression explicitly—must preserve this invariant: the in-app item remains available to its intended recipient, while suppressed external delivery is recorded as not sent/suppressed rather than delivered.
+The implementation must preserve this invariant: silent/quiet mode does not suppress creation or visibility of an eligible in-app inbox item. External delivery suppressed by silent mode or quiet hours is recorded as not sent/suppressed rather than delivered. A separate explicit category opt-out may suppress that category's notification for that user, but never hides or resolves the underlying shared alert.
 
 ## 5. Lifecycle and state separation
 
