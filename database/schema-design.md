@@ -228,26 +228,25 @@ A planned irrigation operation belongs to one farm, one field and one station. *
 Suggested columns:
 - `id`, `farm_id`, `field_id`, `station_id`.
 - `scheduled_at` timestamptz; `duration_seconds` integer.
-- `status` with a constrained lifecycle (draft, pending, running, paused, completed, cancelled, failed).
+- `status` with a constrained lifecycle (draft, pending, held, starting, running, paused, completed, cancelled, failed). A due schedule missing its required routing acknowledgement enters held and cannot start automatically.
 - `repeat_rule` / recurrence definition only if recurrence is genuinely needed in v1; do not rely on free-form text.
 - `is_enabled`, `paused_at`, `remaining_seconds` only if pause/resume is a supported product feature.
 - `created_by`, `created_at`, `updated_at`, optional `notes`.
 
 Use composite FKs for farm/field and farm/station consistency. Add checks for positive durations and valid state transitions. Templates should be separate from executable schedules if they have materially different lifecycle/ownership; do not overload a schedule row with unrelated template fields.
 
-### 7.2 `irrigation_events`
+### 7.2 Station operations and field-irrigation segments
 
-An actual irrigation run/session, whether manual or scheduled.
+The original single field-specific irrigation-event shape is insufficient for the accepted real-time hot-swap behaviour. The target model must distinguish:
 
-Suggested columns:
-- `id`, `farm_id`, `field_id`, `station_id`, optional `schedule_id`.
-- `started_at`, `ended_at`, optional `duration_seconds`.
-- `trigger` constrained to manual / scheduled / automatic / other approved source.
-- `status` constrained to running / completed / interrupted / failed.
-- `started_by` nullable user ID for user-initiated actions.
-- `stop_reason`, `notes`, timestamps.
+- A **station operation**: one continuous pump run at one station, whether manual or scheduled. Candidate logical entity: station_operations. It records actual pump start/stop, actor/source, controller evidence, status and stop reason.
+- A **field-irrigation segment**: one field's actual irrigation interval within a station operation. Candidate logical entity: field_irrigation_segments. It records farm, station, field, parent operation, optional schedule/session association, actual start/end, actor/source and field-switch reason.
 
-Prevent more than one active irrigation event per station with a partial unique index on station where status is running (or equivalent state predicate). Start/stop must be transactional and concurrency-safe. A schedule processor must claim due rows atomically; it must not rely on multiple app screens calling the same RPC. Never treat a database boolean as confirmation that a physical relay changed state.
+A real-time hot-swap closes the previous field segment and opens the destination segment at the transition time. If the pump remains running, the parent station operation remains open. If the pump actually stops, the parent operation closes. A station operation may contain multiple sequential field segments but never overlapping active field segments.
+
+Pause/resume creates a distinct station operation/run where the pump actually stopped and later restarted; retain the same schedule association and do not overwrite prior operation/segment history. Do not represent a hot-swap as a pump stop/start.
+
+Prevent more than one active station operation per station with a partial unique index or equivalent transactional constraint. Start/stop and field-segment transitions must be atomic and concurrency-safe. Never treat a database boolean as confirmation that a physical relay changed state.
 
 ### 7.3 `device_commands` (future hardware control)
 
