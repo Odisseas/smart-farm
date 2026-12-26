@@ -65,10 +65,10 @@ Commands and plans are not general human-readable tables. Human clients receive 
 
 ### Migration 015 — station power state and safety-profile administration
 
-- Add `station_power_state` as a separate station-level projection for incoming mains availability. It is sourced from a dedicated mains-monitoring sensor; unknown is the safe initial state.
-- Keep the three facts separate: `device_state` reports controller connectivity/health, `station_power_state` reports incoming mains availability, and `actuator_state` reports desired/controller-reported pump-relay state.
-- Never infer mains availability from controller connectivity or relay state, or infer relay actuation from a command.
-- Add append-only `station_safety_settings_history` and an Owner/Manager `farm.safety.manage` RPC for setting a complete safety profile. Do not invent runtime, cooldown, power-stability or telemetry-freshness defaults.
+- Add one `station_power_state` projection per station, initialized to `unknown`. A trusted ingestion path may update it only from a valid, station-level sensor with `measurement_type = 'mains_power_present'`; encode available/unavailable as 1/0 and retain the exact source reading plus device-reported and server-received timestamps.
+- Treat a stale mains reading as unknown for safety decisions using the station's configured `telemetry_max_age_seconds`; retaining a last-known value is not fresh confirmation.
+- Keep the three facts separate: `device_state` reports controller connectivity/health, `station_power_state` reports incoming mains availability, and `actuator_state` reports desired/controller-reported pump-relay state. Never infer one from another or infer relay actuation from a command.
+- Add append-only `station_safety_settings_history` with previous/current complete profile snapshots, actor, reason and server timestamp. An Owner/Manager `farm.safety.manage` RPC creates/updates the complete profile atomically with its history row. Do not invent runtime, cooldown, power-stability or telemetry-freshness defaults.
 
 ### Migration 016 — schedule lifecycle RPCs and scheduler claims
 
