@@ -64,6 +64,7 @@ as $$
 declare
   v_sensor_enabled boolean;
   v_sensor_retired_at timestamptz;
+  v_sensor_measurement_type text;
   v_device_station_id uuid;
   v_device_enabled boolean;
   v_device_retired_at timestamptz;
@@ -72,9 +73,9 @@ begin
     return new;
   end if;
 
-  select s.enabled, s.retired_at, d.station_id, d.enabled, d.retired_at
-    into v_sensor_enabled, v_sensor_retired_at, v_device_station_id,
-         v_device_enabled, v_device_retired_at
+  select s.enabled, s.retired_at, s.measurement_type, d.station_id, d.enabled, d.retired_at
+    into v_sensor_enabled, v_sensor_retired_at, v_sensor_measurement_type,
+         v_device_station_id, v_device_enabled, v_device_retired_at
   from public.sensors s
   join public.devices d
     on d.id = s.device_id
@@ -85,12 +86,13 @@ begin
   if not found
      or not v_sensor_enabled
      or v_sensor_retired_at is not null
+     or v_sensor_measurement_type not in ('mains_voltage', 'mains_power_present')
      or v_device_station_id is distinct from new.station_id
      or not v_device_enabled
      or v_device_retired_at is not null then
     raise exception using
       errcode = '23514',
-      message = 'station_power_state_requires_active_station_sensor';
+      message = 'station_power_state_requires_active_mains_monitor_sensor';
   end if;
 
   return new;
