@@ -42,6 +42,16 @@ create table if not exists storage.objects (
   unique (bucket_id, name)
 );
 
+-- The base database image has a reduced Storage schema; mirror the bucket
+-- configuration columns and seed row that the Supabase CLI provisions.
+alter table storage.buckets add column if not exists public boolean not null default false;
+alter table storage.buckets add column if not exists allowed_mime_types text[];
+alter table storage.buckets add column if not exists file_size_limit bigint;
+insert into storage.buckets (id, name, public, allowed_mime_types)
+values ('farm-avatars', 'Farm avatars', false, array['image/jpeg', 'image/png', 'image/webp']::text[])
+on conflict (id) do update
+set public = false, allowed_mime_types = excluded.allowed_mime_types;
+
 alter table storage.objects enable row level security;
 grant usage on schema storage to anon, authenticated, service_role;
 grant select, insert, update, delete on storage.objects to authenticated;
