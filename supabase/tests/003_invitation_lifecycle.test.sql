@@ -39,7 +39,8 @@ from public.create_farm_invitation(
   '91000000-0000-0000-0000-000000000001',
   'invitee@example.test',
   array['operator', 'viewer']::text[]
-)gset invite_
+)
+\gset invite_
 reset role;
 
 -- The invitation is visible only to the matching verified account.
@@ -116,7 +117,8 @@ from public.create_farm_invitation(
   '91000000-0000-0000-0000-000000000001',
   'declinee@example.test',
   array['operator']::text[]
-)gset decline_
+)
+\gset decline_
 reset role;
 
 set local role authenticated;
@@ -147,7 +149,8 @@ from public.create_farm_invitation(
   '91000000-0000-0000-0000-000000000001',
   'expiree@example.test',
   array['viewer']::text[]
-)gset expired_
+)
+\gset expired_
 reset role;
 
 update public.farm_invitations
@@ -176,14 +179,16 @@ from public.create_farm_invitation(
   '91000000-0000-0000-0000-000000000001',
   'replacee@example.test',
   array['viewer']::text[]
-)gset old_
+)
+\gset old_
 select invitation_id, acceptance_token
 from public.create_farm_invitation(
   '90000000-0000-0000-0000-000000000001',
   '91000000-0000-0000-0000-000000000001',
   'replacee@example.test',
   array['operator']::text[]
-)gset new_
+)
+\gset new_
 reset role;
 
 select is((select status from public.farm_invitations where id = :'old_invitation_id'),
@@ -212,7 +217,8 @@ from public.create_farm_invitation(
   '91000000-0000-0000-0000-000000000001',
   'owner-invitee@example.test',
   array['owner']::text[]
-)gset ownerinvite_
+)
+\gset ownerinvite_
 select throws_ok(
   pg_catalog.format('select public.create_farm_invitation(%L::uuid, %L::uuid, %L, %L::text[])',
     '90000000-0000-0000-0000-000000000002',
