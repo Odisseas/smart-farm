@@ -100,6 +100,8 @@ create table public.station_operations (
       status not in ('completed', 'interrupted')
       or ended_at is not null
     ),
+  constraint station_operations_interruption_reason_required
+    check (status <> 'interrupted' or end_reason is not null),
   constraint station_operations_idempotency_unique
     unique (farm_id, station_id, idempotency_key)
 );
@@ -151,8 +153,7 @@ begin
   if new.source = 'automatic_power_recovery'
      and (
        not v_parent_auto_restart
-       or v_parent_end_reason = 'manual_pause'
-       or v_parent_end_reason <> 'power_loss'
+       or v_parent_end_reason is distinct from 'power_loss'
      ) then
     raise exception using
       errcode = '23514',
