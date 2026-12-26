@@ -51,6 +51,6 @@ The initial pgTAP test file checks structural and privilege invariants. It is no
 
 - The Expo client must use only the publishable/anon key.
 - Never put a service-role key or device secret in the app or repository.
-- Invitation token hashes are not granted to authenticated clients. The raw acceptance token is returned only by the invitation-creation RPC to the authorized inviter and must be passed directly to a trusted delivery workflow; do not log or persist it in client storage.
+- Invitation token hashes are not granted to authenticated clients. Raw token creation is executable only by `service_role`; the trusted Edge Function must validate the caller's JWT, pass the validated actor ID to the RPC, send the token through the delivery provider, and never return it to the app or log/persist it. Do not expose the service-role key to the client. The Edge Function/delivery path is not implemented yet, so invitation creation is intentionally unavailable to the Expo client until that server-side path exists.
 - The invitation event table is a server-side outbox for the later notification subsystem. It does not itself send email or push notifications.
 - A database command/state update is not proof of physical pump actuation.
