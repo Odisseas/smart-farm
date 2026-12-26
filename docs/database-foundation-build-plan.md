@@ -102,12 +102,15 @@ Do not combine all domains into one migration. Each migration should be small en
 - [x] Human-user, trusted-backend and station-device security boundaries documented.
 - [x] Table-level access-control matrix documented, including additive role permissions, direct-write limits, trusted RPC/service boundaries and device isolation.
 - [x] Canonical farm permission keys and exact role-to-permission mapping defined, including Owner-without-Operator and Manager-to-Operator inheritance.
-- [x] Reviewed existing identity migration function grants and identified the invitation-token return path and explicit Manager-to-Operator permission mapping as items requiring correction before invitations/operational actions are enabled.
+- [x] Reviewed identity migration function grants; raw invitation-token creation is restricted to a service_role-only database operation, pending the trusted JWT-verifying delivery Edge Function.
+- [x] Implemented `public.has_farm_permission(p_farm_id, p_permission)` with the canonical 19 permission keys and additive role mapping in migration 005 on PR #3's validation branch.
+- [x] Added 24 pgTAP assertions for the helper contract, grants, role mappings and denial cases; latest CI passed all 128 assertions across five suites.
 
 ### Next
 
-- [ ] Add a corrective migration for invitation creation: revoke authenticated execution of the token-returning function and move token generation/return behind a JWT-verifying Edge Function and service-role-only database operation. The original migration is already applied to the development project; do not edit it in place.
-- [ ] Implement and test `public.has_farm_permission(p_farm_id, p_permission)` using the exact permission keys and role mapping in [the access-control matrix](database-access-control-matrix.md). The existing `has_farm_role()` helper checks exact role assignments and does not itself implement inheritance.
+- [ ] Reconcile PR #3's validation branch with the current `development` branch, review the complete diff, and merge only after review.
+- [ ] Implement and test the trusted invitation-delivery Edge Function. It must validate the caller's JWT, derive the actor from the verified identity, invoke the service-role-only token operation, and deliver the raw token without returning it to the app.
+- [ ] Convert the access-control matrix into operational table grants, RLS policies and trusted RPC/Edge Function contracts. Use `has_farm_permission()` for farm permissions where appropriate; retain explicit Owner-only checks for ownership-sensitive operations.
 - [ ] Resolve remaining technical details: temporal assignment constraints, station timeline locking, command/routing-acknowledgement references, device-plan versioning, device credential/provisioning design and controller reconciliation.
 - [ ] Convert the reviewed RLS/trusted-operation boundaries into table grants, policies, RPCs and Edge Function contracts; keep device authentication separate from human Supabase Auth.
 - [ ] Keep PR #3 separate and merge it into `development` only after its review is complete. Base the operational-schema feature branch on the resulting updated `development` branch.
