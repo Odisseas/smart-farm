@@ -207,3 +207,123 @@ The target schema and application must retain or explicitly account for:
 6. Only then design the new transactional RPC/worker path and migrations. Test it against the legacy behaviour using synthetic fixtures.
 
 **No application code or live database has been changed in this audit.**
+
+
+## 7. Database-level findings from the uploaded historical backup
+
+This section records the actual SQL and synthetic rows in the supplied cluster dump. It is deliberately separate from the client-code audit above. The dump is a historical snapshot, not proof of the current live database state.
+
+### 7.1 Current pg_cron configuration in the dump
+
+The dump contains three current cron job records:
+
+| Job | Schedule | Active | Behaviour |
+|---|---|---:|---|
+| `check_irrigation_schedules` (ID 1) | Every minute | Yes | Starts due pending schedules after checking the latest station power reading and whether the station is busy. |
+| `stop_scheduled_irrigation` (ID 4) | Every minute | Yes | Closes open events whose `stop_at` has passed; clears relay/active-field state and marks a linked schedule completed. |
+| `check_power_status` (ID 10) | Every minute | No | Detects power loss for stations whose relay is on, closes the open event with `pause_reason = 'power_loss'`, records remaining schedule time and clears relay/active-field state. |
+
+All three commands run in the `postgres` database as `postgres`. Job 10 is present but inactive in the snapshot. Job ID 2 appears in historical run details but is no longer in the current `cron.job` table.
+
+### 7.2 Scheduled-start job: exact current behaviour
+
+The current job 1 command selects schedules where:
+
+- `status = 'pending'`
+- `is_template = false`
+- `active = true`
+- `scheduled_at` is due
+
+For each candidate it:
+
+1. Reads the latest `sensor_readings.power_status` for the station.
+2. Skips the schedule only when `COALESCE(has_power, true)` is false. **A missing power reading therefore defaults to allowing irrigation.**
+3. Reads `device_status.relay_state` and skips when the station is already busy.
+4. Copies `duration_minutes` into `original_duration_minutes` if that field is null.
+5. Inserts a scheduled `irrigation_events` row, setting `stop_at` from the duration when duration is greater than zero.
+6. Sets `device_status.relay_state = true` and the active field on both `device_status` and `pump_stations`.
+7. Changes the schedule status to `in_progress`.
+
+It does not set `active = false` when starting. The state transition is represented by `status`, while `active` remains true.
+
+### 7.3 Scheduled-stop job: exact current behaviour
+
+The current job 4 command selects every open event with a non-null `stop_at` that is due. It then:
+
+- Sets the station relay false and clears its field.
+- Clears `pump_stations.active_field_id`.
+- Sets `ended_at` and calculates actual elapsed `duration_minutes`.
+- Marks the linked schedule `completed`, if `schedule_id` is present.
+
+The stop job operates on events, not directly on schedule duration. An event without `stop_at` is not automatically closed by this job.
+
+### 7.4 Power-loss and automatic-restart history
+
+The historical run log shows that power interruption handling and automatic restart were implemented in a job 1 command variant that ran for **53 minutes**, from 2026-05-22 22:44 to 23:36 UTC. That variant first attempted to resume schedules with `status = 'paused'` and `auto_restart = true` when the latest power reading was true, then processed due pending schedules.
+
+A separate `check_power_status` job (ID 10) ran 52 times from 22:45 to 23:36 UTC on the same date, and was inactive in the snapshot. Its command:
+
+- Looked for stations with relay state on.
+- Read the latest power status.
+- On a false reading, closed the latest open event with `pause_reason = 'power_loss'`.
+- Set a linked schedule to `paused`, recorded `paused_at` and calculated `remaining_minutes`.
+- Turned off the relay and cleared the active field.
+
+There are two important SQL edge cases:
+
+- In the power-loss job, `IF NOT has_power` does not enter the branch when `has_power` is NULL (for example, when no reading exists). A missing reading is not treated as a confirmed power loss.
+- In the auto-restart variant, `IF has_power` likewise does not resume when the latest reading is NULL.
+
+The currently configured job 1 command does **not** contain the auto-resume loop. The short-lived variant is evidence that automatic restart was attempted in the database, not evidence that it remained enabled or was a stable feature. Preserve it as a behaviour to clarify with the user, rather than silently assuming either that it is currently active or that it should be discarded.
+
+### 7.5 Historical cron execution volume and failures
+
+The dump contains **300,660** `cron.job_run_details` rows. The commands themselves are stored in each run record, which explains why this system-generated history table is so large relative to the application data.
+
+| Job ID | Successful runs | Failed runs | Notes |
+|---|---:|---:|---|
+| 1 | 150,097 | 201 | Seven distinct command versions appear in its history. |
+| 4 | 150,213 | 0 | Two command versions appear in its history. |
+| 2 | 72 | 25 | Obsolete scheduled-stop implementation; current job record is absent. |
+| 10 | 52 | 0 | Power-loss handler; current job is inactive. |
+
+The 201 failures for job 1 are explained by historical command versions that referenced a non-existent `stopped_at` column (176 failures) and a non-existent `station_id` column on `irrigation_events` (25 failures). The 25 failures for job 2 have the same `irrigation_events.station_id` schema mismatch. These are historical SQL errors, not evidence of failures in the current job 1/job 4 command versions.
+
+The history shows multiple revisions to job 1 between May 16 and May 22, including versions that did not check power, versions that marked schedules inactive, and the short-lived auto-restart version. The current power-aware command then ran from 2026-05-22 23:48 UTC through the end of the recorded history on 2026-10-03. Job 4's current version, which also marks linked schedules completed, began on 2026-05-22 22:45 UTC.
+
+### 7.6 Historical synthetic application rows
+
+The application rows in this backup are synthetic test data. Their counts describe what was represented in the database, not real farm activity.
+
+- `irrigation_schedules`: 127 rows — 117 completed, 7 paused, 2 pending and 1 in progress.
+- All 127 schedule rows have `repeat = 'none'`; none has `is_template = true`; all have `auto_restart = false` at the snapshot.
+- The `active` boolean does not simply mirror the status: 27 rows are active and 100 inactive.
+- `irrigation_events`: 280 rows — 194 scheduled and 86 manual. All 280 are closed in this snapshot.
+- Event pause reasons: 70 manual, 10 power-loss and 200 null.
+- `device_status`: 4 rows; all relay states are false at the snapshot.
+
+This confirms that templates, recurrence and an enabled schedule-level auto-restart preference were not represented in the saved schedule rows. It does **not** prove those concepts were never implemented: the SQL history demonstrates at least one short-lived auto-restart implementation.
+
+### 7.7 Schema and integrity observations relevant to reconstruction
+
+- The legacy tables have primary keys and several foreign keys: schedules/events point to fields and pump stations; events also point to schedules; readings point to fields and stations; fields point to their assigned station.
+- `pump_stations.active_field_id` has no foreign-key constraint to `fields` in this dump.
+- `device_status.station_id` is not unique, so the intended one-current-status-row-per-station relationship is not enforced by the schema.
+- The inspected irrigation tables have no secondary indexes beyond their primary-key indexes, despite frequent lookups by station, status, due time, event end time and stop time.
+- No application-table triggers for irrigation state transitions appear in the dump; the important transitions are implemented in cron command bodies, the RPC and client requests.
+- `public.process_due_schedules()` is `SECURITY DEFINER` and has explicit execute grants to `anon`, `authenticated` and `service_role`. It has no fixed `search_path` clause in its definition. This must be corrected and access narrowed when the replacement RPC is designed.
+
+### 7.8 What this means for the replacement
+
+The target design must preserve the complete intended workflow, not copy the historical implementation literally:
+
+1. Keep scheduled start, timed stop, manual interruption, power-loss pause, optional auto-resume, remaining-time calculation and event history as explicit behaviours.
+2. Decide and document the intended policy for missing/stale power readings. The legacy start job fails open (`NULL` allows start), while the power-loss and auto-resume checks effectively do nothing on NULL.
+3. Replace the competing cron/RPC start paths with one authoritative, atomic processor. It must claim a schedule safely, prevent duplicate active events and coordinate station state in one transaction.
+4. Make power-loss handling and optional restart part of the same documented state machine, with explicit handling for missing/stale telemetry.
+5. Make stop-time enforcement independent of whether the mobile app is open.
+6. Enforce station ownership, farm membership, cooldown and schedule conflict rules server-side; client checks remain useful for feedback but cannot be the authority.
+7. Add indexes and constraints for the actual query/state model, including one current status record per station if that remains the chosen representation.
+8. Restrict SECURITY DEFINER RPC execution to the intended authenticated/service role, validate farm membership inside the function and set a safe fixed search path.
+
+**No live database or application code was changed. This section documents the historical dump only.**
