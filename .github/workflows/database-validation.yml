@@ -24,14 +24,14 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d smart_farm_test"
+          --health-cmd "pg_isready -U supabase_admin -d smart_farm_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
     env:
       PGHOST: 127.0.0.1
       PGPORT: 5432
-      PGUSER: postgres
+      PGUSER: supabase_admin
       PGPASSWORD: postgres
       PGDATABASE: smart_farm_test
     steps:
