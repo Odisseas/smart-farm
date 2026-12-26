@@ -1,8 +1,8 @@
 # Smart Farm — irrigation database implementation design
 
-**Status:** Migrations 011–014 are merged into `development` through PR #7 (merge commit `b4a0cc334d1ce798d8ce2794068dad888369b1b7`); clean-database CI passed 512/512 assertions across fourteen suites on exact PR head `227eaea473b44b3b2f9403b63634d96a0ae6b681` (run `52021925123`). These migrations are not applied to any hosted database.  
-**Branch:** `development`  
-**Base:** `development` merge commit `b4a0cc334d1ce798d8ce2794068dad888369b1b7`  
+**Status:** Migrations 011–014 are merged into `development` through PR #7; clean-database CI passed 512/512 assertions across fourteen suites. Migration 015 (station mains state and safety-profile history) is being implemented on this branch. Migrations 005–015 are not applied to the hosted development project.  
+**Branch:** `feature/station-power-safety-foundation`  
+**Base:** latest `development` after PR #7 and schema-status documentation updates  
 **Governing behaviour:** [Irrigation state machine](irrigation-state-machine.md), [scheduling and field-routing specification](irrigation-scheduling-specification.md), [ADR-0010](decisions/0010-station-scheduling-and-manual-field-routing.md).
 
 This document resolves the database structure and migration order. It does not choose a device protocol, hardware safety circuit, scheduler hosting mechanism, or physical actuation policy beyond the accepted specifications.
@@ -65,10 +65,10 @@ Commands and plans are not general human-readable tables. Human clients receive 
 
 ### Migration 015 — station power state and safety-profile administration
 
-- Add `station_power_state` as a separate station-level projection for incoming mains availability. It is sourced from a dedicated mains-monitoring sensor; unknown is the safe initial state.
+- Add `station_power_state` as a separate station-level projection for incoming mains availability. It is sourced from a dedicated mains-monitoring sensor; unknown is the safe initial state. The state retains sensor-reported time separately from server receipt time and tracks the start of the current stable-available period.
 - Keep the three facts separate: `device_state` reports controller connectivity/health, `station_power_state` reports incoming mains availability, and `actuator_state` reports desired/controller-reported pump-relay state.
 - Never infer mains availability from controller connectivity or relay state, or infer relay actuation from a command.
-- Add append-only `station_safety_settings_history` and an Owner/Manager `farm.safety.manage` RPC for setting a complete safety profile. Do not invent runtime, cooldown, power-stability or telemetry-freshness defaults.
+- Add append-only `station_safety_settings_history` and an Owner/Manager `farm.safety.manage` RPC for setting a complete safety profile. Each accepted submission is attributed, reasoned and idempotent. Do not invent runtime, cooldown, power-stability or telemetry-freshness defaults.
 
 ### Migration 016 — schedule lifecycle RPCs and scheduler claims
 
