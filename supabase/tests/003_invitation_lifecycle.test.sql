@@ -168,6 +168,18 @@ select ok(exists (
     and recipient_user_id = '90000000-0000-0000-0000-000000000001'
 ), 'Decline creates an outbox event for the inviter');
 
+-- Expiry is a quiet terminal transition: no notification is generated.
+set local role service_role;
+select invitation_id
+from public.create_farm_invitation(
+  '90000000-0000-0000-0000-000000000001',
+  '91000000-0000-0000-0000-000000000001',
+  'expiree@example.test',
+  array['viewer']::text[]
+)
+\gset expired_
+reset role;
+
 -- The database rejects terminal metadata while an invitation is still pending.
 select throws_ok(
   pg_catalog.format(
@@ -186,18 +198,6 @@ select throws_ok(
   '23514', null,
   'Pending invitation cannot carry terminal actor attribution'
 );
-
--- Expiry is a quiet terminal transition: no notification is generated.
-set local role service_role;
-select invitation_id
-from public.create_farm_invitation(
-  '90000000-0000-0000-0000-000000000001',
-  '91000000-0000-0000-0000-000000000001',
-  'expiree@example.test',
-  array['viewer']::text[]
-)
-\gset expired_
-reset role;
 
 update public.farm_invitations
 set created_at = pg_catalog.now() - interval '8 days',
