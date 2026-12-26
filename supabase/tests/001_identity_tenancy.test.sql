@@ -1,6 +1,6 @@
 begin;
 
-select plan(35);
+select plan(36);
 
 select has_table('public', 'profiles', 'profiles table exists');
 select has_table('public', 'farms', 'farms table exists');
@@ -85,6 +85,24 @@ select ok(
   and not has_table_privilege('authenticated', 'public.farm_members', 'UPDATE')
   and not has_table_privilege('authenticated', 'public.farm_members', 'DELETE'),
   'authenticated clients cannot directly mutate memberships'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.farms', 'INSERT')
+  and not has_table_privilege('authenticated', 'public.farms', 'UPDATE')
+  and not has_table_privilege('authenticated', 'public.farms', 'DELETE')
+  and not has_table_privilege('authenticated', 'public.farm_member_roles', 'INSERT')
+  and not has_table_privilege('authenticated', 'public.farm_member_roles', 'UPDATE')
+  and not has_table_privilege('authenticated', 'public.farm_member_roles', 'DELETE')
+  and not has_table_privilege('authenticated', 'public.farm_invitations', 'INSERT')
+  and not has_table_privilege('authenticated', 'public.farm_invitations', 'UPDATE')
+  and not has_table_privilege('authenticated', 'public.farm_invitations', 'DELETE')
+  and not has_table_privilege('authenticated', 'public.farm_invitation_roles', 'INSERT')
+  and not has_table_privilege('authenticated', 'public.farm_invitation_roles', 'UPDATE')
+  and not has_table_privilege('authenticated', 'public.farm_invitation_roles', 'DELETE')
+  and not has_table_privilege('authenticated', 'public.farm_ownership_transfers', 'INSERT')
+  and not has_table_privilege('authenticated', 'public.farm_ownership_transfers', 'UPDATE')
+  and not has_table_privilege('authenticated', 'public.farm_ownership_transfers', 'DELETE'),
+  'authenticated clients cannot directly mutate protected farm identity records'
 );
 select ok(
   has_function_privilege('authenticated', 'public.create_farm(text,text,character)', 'EXECUTE'),
