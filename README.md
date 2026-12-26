@@ -1,23 +1,138 @@
 # Smart Farm
 
-IoT monitoring and control system for field irrigation and Maintenance.
+Smart Farm is a multi-tenant farm monitoring and irrigation-management application. It is intended to let multiple independent farms use one platform while keeping each farm's fields, stations, devices and operational data isolated.
 
-## Hardware
-- ESP32 (Adafruit HUZZAH32 Feather)
-- Blues Notecard EMEA
-- Sensors: rain, wind, atmospheric, soil moisture, water pressure
-- Mains relay for irrigation control
+A farm can have multiple members—such as owners, managers, operators and viewers—and a user may belong to more than one farm.
 
-## Stack
-- **App**: Expo (React Native + Web)
-- **Database**: Supabase (Postgres)
-- **Connectivity**: Blues Notehub → Supabase webhook
-- **Notifications**: Expo Push Notifications
+> **Project status:** active design and reconstruction. The existing mobile application and simulator are being audited while the target architecture and database are documented. The new schema is still a design draft. No production-ready hardware controller or offline irrigation implementation is currently present.
 
-## Project Structure
-- `/app` — Expo application
-- `/firmware` — ESP32 Arduino code
-- `/docs` — Architecture notes and wiring diagrams
+## What the project is intended to do
 
-## Setup
-_Instructions will be added as we build each layer._
+- Monitor farm fields, pump stations, devices and sensor readings.
+- Coordinate irrigation schedules and manual irrigation operations.
+- Preserve irrigation history and make current activity visible to authorized farm members.
+- Support safe operation during cloud connectivity loss through a future station-local controller.
+- Provide farm-scoped alerts and personal notifications.
+- Enforce tenant isolation and role-based permissions at the data/security boundary, not only in the user interface.
+
+The existing irrigation behaviour is being preserved as a requirement during reconstruction. See the [irrigation workflow audit](docs/irrigation-workflow-audit.md) and [irrigation state-machine specification](docs/irrigation-state-machine.md).
+
+## Current repository
+
+| Path | Contents |
+|---|---|
+| `app/` | Expo / React Native application using Expo Router |
+| `simulator/` | Node.js simulator that generates synthetic sensor readings for the legacy Supabase schema |
+| `docs/` | Audits, behaviour specifications and operational/design documentation |
+| `database/` | Legacy schema snapshot, proposed schema design and logical ER diagram |
+
+There is currently no checked-in `firmware/` implementation. Hardware mentioned in older notes or prototypes must not be assumed to have been purchased, installed or connected.
+
+## Technology currently present
+
+- **Mobile application:** Expo SDK 54, React Native 0.81, React 19 and Expo Router.
+- **Backend currently used by the app:** Supabase (PostgreSQL, Auth and Realtime).
+- **App data client:** Supabase JavaScript client.
+- **Simulator:** Node.js and Supabase JavaScript client.
+
+These describe the checked-in project, not an irrevocable choice of the final production architecture. The proposed design is documented separately.
+
+## Development setup
+
+### Mobile application
+
+Requirements: a supported Node.js installation and the platform tooling needed for the target device (Expo Go or a development build, Android tooling, or a browser).
+
+1. Open a terminal in `app/`.
+2. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+3. Configure the public Supabase project URL and anon key as environment variables:
+
+   - `EXPO_PUBLIC_SUPABASE_URL`
+   - `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+
+4. Start Expo:
+
+   ```bash
+   npx expo start
+   ```
+
+   Use the Expo terminal shortcuts or QR code to launch the target platform. The package also defines `npm run android`, `npm run ios` and `npm run web`.
+
+**Important:** use a disposable development Supabase project for experiments. Do not point experimental code or synthetic data at a production farm database. Never put a Supabase service-role key or other privileged secret in the mobile application.
+
+### Sensor simulator
+
+The simulator is a development aid for the legacy schema; it is not station firmware and does not represent a physical controller.
+
+1. Open a terminal in `simulator/`.
+2. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+3. Create a local `.env` file containing the simulator's required `SUPABASE_URL` and `SUPABASE_KEY` values.
+4. Run:
+
+   ```bash
+   npm start
+   ```
+
+The default interval is five minutes. The simulator writes synthetic records to the legacy `sensor_readings` table. Use only a disposable development database and never commit local environment files or credentials.
+
+The current simulator and app depend on the legacy schema. They are not yet compatible with the proposed replacement schema.
+
+## Documentation guide
+
+Read these documents in order when becoming familiar with the project:
+
+### Start here
+
+- [Architecture](docs/architecture.md) — system boundaries, cloud and station responsibilities, multi-tenancy and current implementation status.
+- [Irrigation state machine](docs/irrigation-state-machine.md) — intended irrigation lifecycle, power-loss recovery, manual pause, offline operation and safety invariants.
+- [Notifications](docs/notifications.md) — shared alerts, personal inbox notifications, role eligibility and individual preferences.
+
+### Existing system and database
+
+- [Irrigation workflow audit](docs/irrigation-workflow-audit.md) — legacy app and database behaviour that must be preserved or explicitly reconsidered.
+- [Database audit](docs/database-audit.md) — findings from the repository and historical database backup.
+- [Legacy schema documentation](docs/database.md) — older database description; read alongside the audit because it contains inaccuracies.
+- [Legacy schema snapshot](database/legacy_schema_snapshot.sql) — data-free structural snapshot of the old application schema; reference only, not a migration.
+- [Proposed schema design](database/schema-design.md) — draft target data model and confirmed design decisions.
+- [Logical ER diagram](database/er-diagram.md) — conceptual entities and relationships.
+
+## Important design principles
+
+1. **Tenant isolation:** farm-owned data is accessible only to authorized members of that farm.
+2. **Multiple members:** a farm is not limited to one user. A user may belong to multiple farms.
+3. **Preserve operational behaviour:** schema reconstruction must not silently remove existing irrigation capabilities.
+4. **Cloud coordinates; station operates:** the intended architecture uses a local controller at each pump station so safe, pre-authorized operation can continue during cloud outages. This is a target requirement, not an implemented capability.
+5. **Commands are not physical outcomes:** a queued command or database state update is not proof that a pump or relay physically changed state.
+6. **Alerts are not notifications:** alerts represent shared incidents; notifications are personal recipient-specific messages. Acknowledgement and incident resolution are separate again.
+7. **Document before implementing:** confirmed behaviour, unresolved decisions and implementation status must be recorded before database migrations or hardware activation.
+
+## Branch and change policy
+
+- `main` is the protected baseline.
+- Active reconstruction and design work takes place on `development`.
+- Do not merge to `main` until the changes have been reviewed and tested.
+- Keep documentation aligned with the implementation. When behaviour changes, update the relevant specification in the same change.
+
+## Current limitations and cautions
+
+- The proposed multi-tenant schema is not yet implemented as Supabase migrations.
+- The existing database documentation describes a legacy schema and is known to be inaccurate in places.
+- The current app's legacy database policies are not a safe multi-tenant security model.
+- The simulator generates synthetic readings and must not be treated as real sensor data.
+- The target Raspberry Pi station-controller architecture, offline plan execution, hardware interlocks and physical relay control are not implemented or validated.
+- Do not apply `database/legacy_schema_snapshot.sql` to a live database.
+- Do not commit database backups, credentials, service-role keys, tokens or local `.env` files.
+
+## Project decision status
+
+The schema and behaviour documents distinguish confirmed decisions from open questions. A statement in a design document is not proof that the corresponding feature exists in code. Before implementing a feature, check both its specification and its implementation status.
