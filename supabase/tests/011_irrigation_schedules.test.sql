@@ -531,4 +531,90 @@ select is((
 reset role;
 
 select * from finish();
+rollback;  'an acknowledgement cannot reference another farm schedule version'
+);
+
+select throws_ok(
+  $$update public.irrigation_schedule_versions
+    set planned_duration_seconds = 7200
+    where id = '94000000-0000-0000-0000-000000000001'$$,
+  '23514', 'irrigation_schedule_version_is_immutable',
+  'schedule plan versions cannot be rewritten'
+);
+
+select throws_ok(
+  $$delete from public.irrigation_schedule_versions
+    where id = '94000000-0000-0000-0000-000000000001'$$,
+  '23514', 'irrigation_schedule_version_is_immutable',
+  'schedule plan versions cannot be deleted'
+);
+
+select throws_ok(
+  $$update public.irrigation_schedule_history
+    set reason = 'rewritten'
+    where schedule_id = '84000000-0000-0000-0000-000000000001'$$,
+  '23514', 'irrigation_schedule_history_is_immutable',
+  'schedule history cannot be rewritten'
+);
+
+select throws_ok(
+  $$delete from public.irrigation_schedule_history
+    where schedule_id = '84000000-0000-0000-0000-000000000001'$$,
+  '23514', 'irrigation_schedule_history_is_immutable',
+  'schedule history cannot be deleted'
+);
+
+select throws_ok(
+  $$update public.routing_acknowledgements
+    set note = 'rewritten'
+    where id = 'a4000000-0000-0000-0000-000000000001'$$,
+  '23514', 'routing_acknowledgement_is_immutable',
+  'routing acknowledgements cannot be rewritten'
+);
+
+select throws_ok(
+  $$delete from public.routing_acknowledgements
+    where id = 'a4000000-0000-0000-0000-000000000001'$$,
+  '23514', 'routing_acknowledgement_is_immutable',
+  'routing acknowledgements cannot be deleted'
+);
+
+-- Authenticated farm members can read only their own farm; no table writes are granted.
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '14000000-0000-0000-0000-000000000002', true);
+set local role authenticated;
+
+select is((
+  select count(*)::integer from public.irrigation_schedules
+), 6, 'operator sees only schedules in their own farm');
+
+select is((
+  select count(*)::integer from public.irrigation_schedule_versions
+), 2, 'operator sees only schedule versions in their own farm');
+
+select is((
+  select count(*)::integer from public.irrigation_schedule_history
+), 1, 'operator sees only schedule history in their own farm');
+
+select is((
+  select count(*)::integer from public.routing_acknowledgements
+), 1, 'operator sees only routing acknowledgements in their own farm');
+
+reset role;
+
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '24000000-0000-0000-0000-000000000001', true);
+set local role authenticated;
+
+select is((
+  select count(*)::integer from public.irrigation_schedules
+), 1, 'other farm owner sees only their own schedule');
+
+select is((
+  select count(*)::integer from public.irrigation_schedule_history
+), 1, 'other farm owner sees only their own schedule history');
+
+reset role;
+
+select * from finish();
 rollback;
