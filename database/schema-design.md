@@ -505,3 +505,20 @@ Before raw readings are purged, ensure required aggregates have been generated a
 - Exact durations, aggregation intervals, backup expiry and legal holds remain to be decided after expected sampling rates, storage growth and operational needs are understood.
 
 Historical sensor-data export is a useful future capability, but it is **not a v1 priority**. Defer the user-facing export workflow until the platform has accumulated meaningful real-world history and the core monitoring/irrigation functionality is established. Keep the data model and retention pipeline compatible with a future export; do not build export infrastructure prematurely.
+
+
+### 12.7 Role composition and notification eligibility (CONFIRMED)
+
+Farm roles describe responsibility as well as authority. **Manager is an Operator with elevated privileges**, not a separate non-operational role. A Manager therefore inherits all Operator permissions and operational notification eligibility, then gains the additional farm-management permissions and relevant management notifications. The Manager cannot transfer ownership.
+
+Owner is a distinct ownership/administrative role, not an automatic operational role. An Owner who is not also a Manager does not receive routine operational notifications merely because they own the farm; they receive critical and administrative notifications specifically relevant to ownership. An Owner who is also assigned the Manager role receives Manager/Operator notifications as well. Viewer is read-only and receives only notifications explicitly relevant or addressed to that member, not the general operational stream by default.
+
+Notification eligibility is therefore additive across the roles held by a member:
+- **Operator:** operational notifications by default.
+- **Manager:** all Operator operational notifications, plus relevant management/administrative notifications.
+- **Owner:** ownership-specific critical and administrative notifications; no routine operational notifications unless also a Manager.
+- **Viewer:** individually targeted/relevant notifications only.
+
+Keep the shared farm alert/incident separate from recipient eligibility and delivery. A shared alert may be visible to authorized members without every member being a notification recipient. Per-member acknowledgement remains independent, and push/email delivery attempts and outcomes belong in a separate delivery record. Personal targeting may address a particular member regardless of role. Notification delivery must never be treated as alert acknowledgement or incident resolution.
+
+**Schema implication:** the membership model must represent the combination of Owner and Manager for a person who holds both responsibilities. Do not force this into a single mutually exclusive role value; review a normalized membership-role assignment or equivalent representation before freezing the schema and RLS policies.
