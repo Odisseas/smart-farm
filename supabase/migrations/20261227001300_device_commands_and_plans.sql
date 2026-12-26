@@ -194,7 +194,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $$$
+as $$
 declare
   v_device_role text;
   v_device_enabled boolean;
@@ -244,7 +244,7 @@ begin
 
   return new;
 end;
-$$$;
+$$;
 
 revoke all on function public.validate_device_command_target()
   from public, anon, authenticated, service_role;
@@ -257,7 +257,7 @@ create function public.guard_device_command_update()
 returns trigger
 language plpgsql
 set search_path = ''
-as $$$
+as $$
 declare
   v_superseding_type text;
   v_superseding_sequence bigint;
@@ -319,7 +319,7 @@ begin
 
   return new;
 end;
-$$$;
+$$;
 
 revoke all on function public.guard_device_command_update()
   from public, anon, authenticated, service_role;
@@ -393,13 +393,13 @@ create function public.guard_immutable_device_command_event()
 returns trigger
 language plpgsql
 set search_path = ''
-as $$$
+as $$
 begin
   raise exception using
     errcode = '23514',
     message = 'device_command_event_is_immutable';
 end;
-$$$;
+$$;
 
 revoke all on function public.guard_immutable_device_command_event()
   from public, anon, authenticated, service_role;
@@ -680,7 +680,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $$$
+as $$
 declare
   v_role text;
   v_enabled boolean;
@@ -704,7 +704,7 @@ begin
 
   return new;
 end;
-$$$;
+$$;
 
 revoke all on function public.validate_device_plan_controller()
   from public, anon, authenticated, service_role;
@@ -717,13 +717,13 @@ create function public.guard_immutable_device_plan()
 returns trigger
 language plpgsql
 set search_path = ''
-as $$$
+as $$
 begin
   raise exception using
     errcode = '23514',
     message = 'device_plan_is_immutable';
 end;
-$$$;
+$$;
 
 revoke all on function public.guard_immutable_device_plan()
   from public, anon, authenticated, service_role;
