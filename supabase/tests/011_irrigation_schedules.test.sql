@@ -457,7 +457,8 @@ select throws_ok(
 select throws_ok(
   $$insert into public.routing_acknowledgements (
       farm_id, schedule_id, schedule_version_id, station_id, target_field_id,
-      acknowledgement_type, destination_path_confirmed_open,
+      junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
+      idempotency_key, acknowledgement_type, destination_path_confirmed_open,
       previous_path_confirmed_closed, acknowledged_by
     ) values (
       '34000000-0000-0000-0000-000000000002',
