@@ -77,7 +77,7 @@ create table public.irrigation_schedules (
       station_id with =,
       pg_catalog.tstzrange(scheduled_at, scheduled_end_at, '[)') with &&
     )
-    where (status in ('pending', 'starting', 'running'))
+    where (status in ('pending', 'starting', 'running', 'cancelling'))
 );
 
 -- Compute the end as an absolute elapsed-second offset. Avoid a generated
