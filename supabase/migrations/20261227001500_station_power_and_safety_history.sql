@@ -136,7 +136,7 @@ begin
   end if;
 
   if new.mains_status <>
-     case when v_reading_value = 1 then 'available' else 'unavailable' end
+     (case when v_reading_value = 1 then 'available' else 'unavailable' end)
      or new.reported_at is distinct from v_reading_recorded_at
      or new.received_at is distinct from v_reading_received_at then
     raise exception 'station_power_state_must_match_its_source_reading'
