@@ -296,7 +296,10 @@ as $$
       and fm.user_id = auth.uid()
       and fm.ended_at is null
       and fmr.revoked_at is null
-      and fmr.role = any (p_roles)
+      and (
+        fmr.role = any (p_roles)
+        or (fmr.role = 'manager' and 'operator' = any (p_roles))
+      )
   );
 $$;
 
