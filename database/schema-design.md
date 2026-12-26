@@ -302,7 +302,6 @@ A real-time hot-swap closes one field segment and opens another without ending t
 #### Commands and station-local plans
 
 - `station_safety_settings`: explicit per-station maximum runtime, cooldown, power-stability and telemetry-freshness limits. No defaults are invented; an incomplete profile blocks executable plans.
-- `station_safety_settings`: explicit per-station maximum runtime, cooldown, power-stability and telemetry-freshness limits. No defaults are invented; an incomplete profile blocks executable plans.
 - `device_commands`: ordered, idempotent, expiring and supersedable requests addressed to the station's registered primary controller and pump actuator.
 - `device_plans` and `device_plan_items`: immutable, versioned snapshots of authorized station work with validity and hard local stop/runtime limits.
 
@@ -388,6 +387,26 @@ Enforce one row per `(farm_id, actuator_id)` and composite tenant-aware FKs to t
 `controller_output` means the controller reports its output/relay state; it is not independent proof that the relay contacts physically changed or that the pump is running. `independent_feedback` is allowed only when a separate feedback source actually measures the relevant physical state (for example an auxiliary contact or suitable electrical/current feedback). Sensor evidence of water pressure/flow is a separate measurement and must not be conflated with relay state. If no feedback has been received, use `unknown`, not the desired state.
 
 A stale feedback timestamp makes the reported state stale/unknown for current-operation decisions; preserve the last value and its timestamp for diagnostics, but never present it as fresh confirmation. Mains availability remains a separate measurement. Pi connectivity, mains presence, relay desired state and relay reported state must never be inferred from one another.
+
+#### `station_power_state`
+
+One current row per pump station, initialized to `unknown` when the station is created. A later trusted ingestion path updates it only from a valid, station-level sensor whose `measurement_type` is `mains_power_present`.
+
+| Column | Type | Null | Purpose |
+|---|---|---:|---|
+| `farm_id` | uuid | no | Tenant |
+| `station_id` | uuid | no | Station; one projection per station |
+| `mains_status` | text/enum | no | `available`, `unavailable` or initial `unknown` |
+| `device_id`, `sensor_id` | uuid | yes | Exact registered device and dedicated mains sensor |
+| `source_reading_id` | uuid | yes | Source sensor reading identifier |
+| `reported_at` | timestamptz | yes | Sensor event time |
+| `received_at` | timestamptz | yes | Server receipt time for the validated reading |
+| `updated_at` | timestamptz | no | Server projection update time |
+
+The source sensor must be active, station-level (not field-bound), registered to a device at the same station, and report a valid boolean measurement encoded as 1 (mains available) or 0 (mains unavailable). The projection retains the exact source reading and both timestamps. A stale `received_at` means the current mains state is unknown for safety decisions; compare it with the station's configured `telemetry_max_age_seconds`. Do not turn a stale last-known value into fresh confirmation.
+
+This projection is independent of `device_state` (controller health/connectivity) and `actuator_state` (desired and controller-reported pump-relay state). Never infer any one of these three facts from another. Human clients may read the projection but cannot write it; a future trusted device-ingress boundary maintains it.
+
 
 #### Evidence and station-operation lifecycle
 
