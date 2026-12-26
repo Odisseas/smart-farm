@@ -33,7 +33,7 @@ Roles are additive. A member can hold more than one.
 | Read own notification inbox and manage own preferences | Yes | Yes | Yes | Yes |
 | Read permitted farm audit history | Yes | Yes | Yes | Yes |
 
-**Important:** Owner does not imply routine Operator permissions. Manager inherits Operator permissions. The existing `has_farm_role(farm_id, roles)` helper checks exact assigned roles; it is not itself a permission-inheritance engine. Operational policies and RPCs must use a reviewed permission mapping (recommended `has_farm_permission(farm_id, permission)`) or explicit role expansion. Never scatter subtly different role logic across individual policies.
+**Important:** Owner does not imply routine Operator permissions. Manager inherits Operator permissions. The identity hardening migration adds a Manager-to-Operator compatibility expansion to `has_farm_role(farm_id, roles)`, but that helper still does not represent the full permission contract below. Operational policies and RPCs must use `has_farm_permission(farm_id, permission)` as the canonical mapping. Do not scatter subtly different role logic across individual policies.
 
 ## 3. Canonical permission contract
 
@@ -80,7 +80,7 @@ The helper calculates the union of permissions from every active role assignment
 - Revoke EXECUTE from `PUBLIC` and `anon`; grant only to `authenticated` (and only if a real policy/RPC needs it). Do not grant the helper to `service_role` as a substitute for service authorization.
 - Keep farm archival state separate from permission calculation. Read access to archived-farm history may remain available to active members; every mutation RPC must separately reject archived farms.
 - The helper answers only “does this caller have this permission?” It does not replace target-specific checks (for example, a Manager cannot change an Owner), field/station relationship checks, row locks, routing acknowledgement checks or safety interlocks.
-- Do not use the older exact-role helper for operational permission decisions once the canonical helper is available. Retain `has_farm_role()` only for genuinely exact-role checks, especially Owner-only actions, until all callers are safely migrated.
+- Use `has_farm_permission()` for all permission decisions. The existing `has_farm_role()` helper has a Manager-to-Operator compatibility expansion in the identity hardening migration, so it is not a general exact-role test; use it only where its documented semantics are appropriate. Owner-only checks must continue to test an active Owner assignment specifically.
 
 ### Required permission-helper tests
 
@@ -181,7 +181,7 @@ Service-role credentials stay in server-side secret storage. Service role bypass
 
 ## 6. Permission helper and RLS implementation requirements
 
-The identity foundation currently provides `is_active_farm_member(farm_id)` and `has_farm_role(farm_id, roles)`. The latter checks exact role assignments. Before operational policies are written:
+The identity foundation provides `is_active_farm_member(farm_id)` and `has_farm_role(farm_id, roles)`. The identity hardening migration adds a narrow Manager-to-Operator expansion to `has_farm_role()`; it is not the canonical permission map. Use `has_farm_permission()` for operational authorization. Before operational policies are written:
 
 1. Implement and test the canonical `has_farm_permission(farm_id, permission)` helper using the exact permission keys and role mapping in section 3.
 2. Keep ownership-only actions separate from administration and irrigation permissions; enforce target-specific restrictions inside the relevant transactional RPC.
