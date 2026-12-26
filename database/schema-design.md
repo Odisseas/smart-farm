@@ -562,6 +562,8 @@ Farm-scoped media metadata linked to a field and optionally a station/device. St
 
 ## 9. Security boundaries, RLS and trusted operations
 
+The table-level access contract, role-to-permission matrix and required security tests are specified in [`docs/database-access-control-matrix.md`](../docs/database-access-control-matrix.md). That document is the implementation companion to this section; keep both aligned when a security decision changes.
+
 Security is divided between three identities. They are not interchangeable:
 
 1. **Human users:** authenticated by Supabase Auth. Their authority comes from `auth.uid()`, current farm membership, active additive roles and the requested action.
@@ -723,7 +725,7 @@ The legacy app/database access audit and conceptual ER review have been complete
 
 1. Finish reviewing this column-level schema in logical groups: farm structure/assignments; devices/telemetry; irrigation; alerts/notifications/audit.
 2. Resolve technical details that affect integrity: assignment overlap rules, schedule exclusion/locking, operation/segment lifecycle constraints, idempotency keys and device-plan versioning.
-3. Define RLS policies and trusted RPC/service boundaries, including the distinction between authenticated app users and authenticated station devices.
+3. Translate the approved access-control matrix into explicit table/column grants, RLS policies, permission helpers and narrow RPC/service boundaries. The remaining device credential format and transport stay open until hardware capabilities are known.
 4. Write ordered migrations on a feature branch based on the identity foundation after PR #3 is merged into `development`. Do not build the operational migration branch on an unmerged identity branch.
 5. Apply migrations to the development Supabase project and test constraints, RLS, RPCs and realtime behaviour with synthetic users/farms.
 6. Adapt the app API/context/screens to the approved schema incrementally. Do not retain legacy compatibility tables merely to avoid refactoring.
