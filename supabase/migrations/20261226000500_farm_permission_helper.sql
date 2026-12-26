@@ -29,6 +29,10 @@ as $$
           fmr.role in ('owner', 'manager', 'operator', 'viewer')
         when 'farm.members.read' then
           fmr.role in ('owner', 'manager')
+        when 'farm.invitations.read' then
+          fmr.role in ('owner', 'manager')
+        when 'farm.invitations.manage' then
+          fmr.role in ('owner', 'manager')
         when 'farm.settings.manage' then
           fmr.role in ('owner', 'manager')
         when 'farm.archive' then
