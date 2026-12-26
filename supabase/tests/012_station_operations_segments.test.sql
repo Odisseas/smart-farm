@@ -420,7 +420,33 @@ select throws_ok(
 );
 
 select throws_ok(
-  $$insert into public.routing_acknowledgements (
+  $insert into public.routing_acknowledgements (
+      farm_id, operation_id, station_id, target_field_id, previous_field_id,
+      junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
+      previous_junction_id, previous_junction_reported_status_at_ack,
+      previous_junction_updated_at_at_ack, idempotency_key,
+      acknowledgement_type, destination_path_confirmed_open,
+      previous_path_confirmed_closed, acknowledged_by
+    ) values (
+      '35000000-0000-0000-0000-000000000001',
+      'b5000000-0000-0000-0000-000000000001',
+      '75000000-0000-0000-0000-000000000001',
+      '65000000-0000-0000-0000-000000000002',
+      '65000000-0000-0000-0000-000000000001',
+      'c4000000-0000-0000-0000-000000000002', 'on',
+      (select updated_at from public.station_field_junctions where id = 'c4000000-0000-0000-0000-000000000002'),
+      'c4000000-0000-0000-0000-000000000001', 'off',
+      '2000-01-01 00:00:00+00',
+      'd6000000-0000-0000-0000-000000000005',
+      'field_switch', true, true,
+      '15000000-0000-0000-0000-000000000002'
+    )$,
+  '23514', 'routing_ack_previous_junction_snapshot_stale',
+  'a field-switch acknowledgement rejects stale previous-junction evidence'
+);
+
+select throws_ok(
+  $insert into public.routing_acknowledgements (
       farm_id, operation_id, station_id, target_field_id, previous_field_id,
       junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
       previous_junction_id, previous_junction_reported_status_at_ack,
