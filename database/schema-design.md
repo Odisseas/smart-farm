@@ -228,6 +228,17 @@ Hourly/daily aggregates can preserve useful trends after raw readings expire. De
 
 Do not retain the legacy one-row-per-station design unchanged. Current status should be associated with a device and updated from authenticated device heartbeats/telemetry. Some status can be derived from `devices.last_seen_at`; actuator state should be modelled separately from connectivity. Final columns depend on the command/actuator model and must be agreed before migration.
 
+### 6.4 Alerts and farm-configurable rules
+
+V1 includes alert rules and shared alert occurrences. Rule definitions are system-supported types; each farm may configure the supported thresholds, enablement and applicable station/sensor scope. This preserves the existing threshold controls while moving them out of personal UI preferences and into farm-owned configuration.
+
+- `alert_rules`: `id`, `farm_id`, rule type/code, enabled, threshold/configuration fields, optional station/sensor scope, persistence/debounce settings, created/updated actor and timestamps. Prefer typed columns for known rule parameters; use bounded JSON only for genuinely variable rule-specific options.
+- `alerts`: `id`, `farm_id`, category, severity, source/rule reference, optional station/device/field references, deduplication key, occurrence details, opened/resolved timestamps and resolution actor/reason.
+- `alert_acknowledgements`: `farm_id`, `alert_id`, `user_id`, acknowledged timestamp; unique per alert/member.
+- Personal notification preferences remain in `user_notification_preferences`, not `user_preferences` and not `alert_rules`.
+
+A rule evaluation creates or updates a shared incident only after its validation/persistence and deduplication conditions are met. Do not generate notifications for every raw sensor measurement. Alert visibility, each member's acknowledgement, incident resolution and notification delivery are separate lifecycles. Initial v1 rule types should be limited to the conditions already represented by the app (for example power availability, water pressure, wind and rain) plus essential controller/irrigation faults; do not invent an open-ended rule builder now.
+
 ### 6.5 Notifications and personal notification preferences
 
 Keep recipient-specific notifications separate from shared farm alerts.
@@ -246,17 +257,6 @@ Do not build an email or push provider integration into the schema foundation be
 `audit_log` records important user, device and trusted-system actions with `id`, optional `farm_id`, actor type and actor reference, action, target type/reference, occurrence timestamp, server receipt/creation timestamp, reason and bounded structured metadata. Preserve actor attribution when membership ends. Do not rely on mutable operational rows alone as the only record of who requested a sensitive transition.
 
 Keep audit writes behind trusted database operations/services. Authenticated clients must not be able to fabricate device/system actors or rewrite audit history. Exact partitioning and retention are deferred until real event volume is known.
-
-### 6.4 Alerts and farm-configurable rules
-
-V1 includes alert rules and shared alert occurrences. Rule definitions are system-supported types; each farm may configure the supported thresholds, enablement and applicable station/sensor scope. This preserves the existing threshold controls while moving them out of personal UI preferences and into farm-owned configuration.
-
-- `alert_rules`: `id`, `farm_id`, rule type/code, enabled, threshold/configuration fields, optional station/sensor scope, persistence/debounce settings, created/updated actor and timestamps. Prefer typed columns for known rule parameters; use bounded JSON only for genuinely variable rule-specific options.
-- `alerts`: `id`, `farm_id`, category, severity, source/rule reference, optional station/device/field references, deduplication key, occurrence details, opened/resolved timestamps and resolution actor/reason.
-- `alert_acknowledgements`: `farm_id`, `alert_id`, `user_id`, acknowledged timestamp; unique per alert/member.
-- Personal notification preferences remain in `user_notification_preferences`, not `user_preferences` and not `alert_rules`.
-
-A rule evaluation creates or updates a shared incident only after its validation/persistence and deduplication conditions are met. Do not generate notifications for every raw sensor measurement. Alert visibility, each member's acknowledgement, incident resolution and notification delivery are separate lifecycles. Initial v1 rule types should be limited to the conditions already represented by the app (for example power availability, water pressure, wind and rain) plus essential controller/irrigation faults; do not invent an open-ended rule builder now.
 
 ## 7. Irrigation operations
 
