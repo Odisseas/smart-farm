@@ -1,6 +1,6 @@
 begin;
 
-select plan(31);
+select plan(32);
 
 select has_table('public', 'profiles', 'profiles table exists');
 select has_table('public', 'farms', 'farms table exists');
@@ -88,7 +88,14 @@ select ok(
 select ok(has_function_privilege('authenticated', 'public.change_farm_member_role(uuid,uuid,text,boolean,text)', 'EXECUTE'), 'authenticated users can change roles only through the role RPC');
 select ok(has_function_privilege('authenticated', 'public.end_farm_membership(uuid,uuid,text)', 'EXECUTE'), 'authenticated users can end membership only through the membership RPC');
 select ok(has_function_privilege('authenticated', 'public.transfer_farm_ownership(uuid,uuid)', 'EXECUTE'), 'authenticated Owners can transfer ownership through the transfer RPC');
-select ok(has_function_privilege('authenticated', 'public.create_farm_invitation(uuid,text,text[])', 'EXECUTE'), 'authorized members can create invitations through the invitation RPC');
+select ok(
+  not has_function_privilege('authenticated', 'public.create_farm_invitation(uuid,uuid,text,text[])', 'EXECUTE'),
+  'authenticated clients cannot access raw invitation token creation'
+);
+select ok(
+  has_function_privilege('service_role', 'public.create_farm_invitation(uuid,uuid,text,text[])', 'EXECUTE'),
+  'trusted server role can create invitations for a validated actor'
+);
 select ok(has_function_privilege('authenticated', 'public.get_my_pending_farm_invitations()', 'EXECUTE'), 'authenticated users can list their pending invitations');
 select ok(has_function_privilege('authenticated', 'public.get_my_farm_invitation_history()', 'EXECUTE'), 'authenticated users can read their invitation history');
 select ok(has_function_privilege('authenticated', 'public.respond_to_farm_invitation(uuid,text,text)', 'EXECUTE'), 'authenticated users can accept or decline their own invitations');
