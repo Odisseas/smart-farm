@@ -173,7 +173,7 @@ begin
   where f.id = p_field_id
     and f.farm_id = p_farm_id
     and f.archived_at is null
-  for key share;
+  for share;
   if not found then
     raise exception using errcode = 'P0001', message = 'field_not_active_in_farm';
   end if;
