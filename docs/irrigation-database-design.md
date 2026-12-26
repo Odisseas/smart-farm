@@ -56,7 +56,14 @@ Create:
 
 Commands and plans are not general human-readable tables. Human clients receive only safe status through scoped RPCs. Device exchange occurs only through a future trusted ingress/command boundary that authenticates the device and binds it to its registered farm/station. No credential format or transport is selected here.
 
-### Migration 014 — transactional human operations and scheduler claims
+### Migration 014 — junction generations and routing evidence
+
+- Allow a retired physical station/field junction to be replaced by a new active catalogue generation while preserving the retired row and all history. Enforce at most one active catalogue row per station/field pair.
+- Bind every routing acknowledgement to the exact destination junction generation and capture its reported status/update timestamp at acknowledgement time.
+- For a field switch, also bind the exact previous junction generation and capture its reported OFF status/update timestamp. The acknowledgement remains a user attestation, never physical proof.
+- Validate junction state and retirement under the station lock so a concurrent status change or retirement cannot make an acknowledgement stale while it is being recorded.
+
+### Migration 015 — transactional human operations and scheduler claims
 
 After all required tables exist, add narrow authenticated RPCs and trusted worker operations for:
 
@@ -65,9 +72,14 @@ After all required tables exist, add narrow authenticated RPCs and trusted worke
 - manual start, stop, pause, resume and real-time field switch;
 - extension and displaced-schedule resolution;
 - power-loss interruption and eligible recovery;
-- command creation/supersession and operation reconciliation.
+- command creation/supersession and operation reconciliation;
+- configure station safety profiles with immutable change history.
 
 The RPCs derive human identity from `auth.uid()`; they never accept a caller-supplied actor ID. Worker/device operations use their own verified identity boundary. Every action validates again after taking locks and commits state, history, acknowledgement and idempotency outcome atomically.
+
+### Migration 016 — trusted device and plan boundary
+
+Add narrowly scoped server-only functions for publishing/fetching station plans, claiming commands, recording device delivery/acknowledgement/results and reconciling controller evidence. Do not expose service-role credentials or direct table writes to devices. Device authentication and transport remain an explicit later implementation decision.
 
 Do not expose a generic service-role write endpoint.
 
