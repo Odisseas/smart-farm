@@ -32,6 +32,10 @@ create table if not exists auth.users (
   created_at timestamptz not null default pg_catalog.now()
 );
 
+-- The base Supabase Postgres image starts with a reduced Auth schema; mirror
+-- the email verification column added by the Auth service migrations.
+alter table auth.users add column if not exists email_confirmed_at timestamptz;
+
 grant usage on schema auth to anon, authenticated, service_role;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 grant usage on schema public to anon, authenticated, service_role;
