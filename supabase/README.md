@@ -36,17 +36,17 @@ The initial target is the dedicated Supabase development/testing project:
 
 Do not apply these migrations to the hosted testing project until the SQL has been reviewed and the tests have been run against a clean Supabase-compatible database. Do not apply them to production.
 
-The initial pgTAP test file checks structural and privilege invariants. It is not yet the complete acceptance suite. Before Expo integration, add and run functional tests for:
+The pgTAP suite is being built in layers:
 
-- Auth signup/profile trigger behaviour
-- Cross-farm RLS isolation
-- Same-farm profile visibility for Operators/Viewers without membership-roster visibility
-- Farm creation atomicity
-- Manager/Owner role boundaries
-- Last-Owner protection and concurrent ownership operations
-- Invitation email binding, expiry, replacement, acceptance, decline and revocation races
-- No direct client DML against protected identity tables
-- Token hashes never being readable by authenticated clients
+- `001_identity_tenancy.test.sql` checks schema objects, RLS enablement and privilege boundaries.
+- `002_membership_authorization.test.sql` checks Auth profile creation, cross-farm isolation, same-farm profile visibility, roster privacy, Manager inheritance, Owner boundaries, last-Owner protection and replacement-style ownership transfer.
+
+Still required before Expo integration:
+
+- Farm creation atomicity and concurrent ownership-operation tests
+- Invitation email binding, expiry, replacement, acceptance, decline and revocation tests, including concurrent races
+- Avatar storage bucket and same-farm object-access policies
+- A trusted Edge Function for invitation delivery; raw invitation tokens must never be returned to the mobile client
 
 ## Security notes
 
