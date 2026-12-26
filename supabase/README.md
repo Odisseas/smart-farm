@@ -47,6 +47,7 @@ Still required before Expo integration:
 - Invitation email binding, expiry, replacement, acceptance, decline and revocation tests, including concurrent races
 - Avatar storage bucket and same-farm object-access policies
 - A trusted Edge Function for invitation delivery; raw invitation tokens must never be returned to the mobile client
+- Provision the private `farm-avatars` bucket from `supabase/config.toml` using the Supabase CLI; do not insert/update Storage metadata tables through SQL. The avatar object policies are in migration `20261226000400_profile_avatar_storage.sql`.
 
 ## Security notes
 
