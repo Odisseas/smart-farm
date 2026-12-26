@@ -544,3 +544,25 @@ Do not generate notifications for every raw sensor measurement. Generate them fr
 
 
 **Role model correction:** an earlier draft of this section described a single `role` column and listed a preliminary set of role values. That is superseded by the confirmed additive role model in section 12.7 and [ADR-0002](../docs/decisions/0002-multi-farm-membership-and-roles.md). Do not implement the earlier single-role proposal.
+
+
+## 12.9 Scheduling, manual routing and field-segment model (CONFIRMED PRODUCT REQUIREMENTS)
+
+See [the irrigation scheduling and field-routing specification](../docs/irrigation-scheduling-specification.md) and [ADR-0010](../docs/decisions/0010-station-scheduling-and-manual-field-routing.md). The following are logical requirements for the eventual schema; they do not authorize migrations and table names remain subject to normalization review.
+
+The existing draft's single field-specific irrigation event is not sufficient for real-time hot-swapping. Model two levels:
+
+- **Station operation** (candidate logical entity: station_operations): one continuous pump operation at one station, with actual pump start/stop, actor/source, controller evidence and overall outcome.
+- **Field-irrigation segment** (candidate logical entity: field_irrigation_segments): one field's interval within a station operation. Each segment has station, field, parent operation, actual start/end, actor/source, stop/start reason and optional schedule/session association. A field hot-swap closes one segment and opens another without closing the parent operation when the pump remains running.
+
+Also represent:
+- **Station/field junction configuration** (candidate station_field_junctions): which fields are served by a station and the latest mutually exclusive user-reported indicator state (ON/OFF/unknown). This is not hardware telemetry.
+- **Junction status history:** actor, timestamp, previous/new reported state and reason. Marking one junction ON requires a confirmed app action that marks the other junction indicators for that station OFF.
+- **Routing acknowledgements:** explicit acknowledgement of the manual junction reminder, tied to the station, target field and relevant schedule occurrence or real-time operation. Store actor/time separately from the reported indicator. Never infer acknowledgement from indicator state.
+- **Held schedule lifecycle:** add a distinct held/intervention-required state for a due scheduled occurrence without routing acknowledgement. It cannot start automatically; recovery is an explicit Start now, Reschedule or Cancel action.
+- **Schedule conflict enforcement:** station-level interval exclusion across all fields served by that station, with exact back-to-back intervals allowed. Enforce transactionally, including concurrent schedule creation/editing.
+- **Audit:** field switches, segment boundaries, junction indicator changes, routing acknowledgements, held-schedule recovery, immediate stops and extension-driven reschedules must retain actor, timestamp, reason and outcome.
+
+Manual junctions are physically operated outside the app. No junction actuator or sensor is implied. A reported ON state is never proof of physical routing. Scheduled starts require an explicit acknowledgement for the relevant occurrence even when the indicator says ON. Future schedules are separate pump operations and must not encode a future continuous-pump hot-swap.
+
+The final model must preserve the difference between planned schedule duration, station pump runtime and each field's actual irrigation interval. Do not overload one event row to represent all three.
