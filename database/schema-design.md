@@ -579,7 +579,11 @@ Additional rules:
 - No broad `USING (true)` policies on tenant-owned tables.
 - No client access to device secrets or service-role credentials.
 - No SECURITY DEFINER RPC callable by anon unless explicitly justified.
-- Functions that start/stop irrigation must validate membership, role, farm consistency, schedule state and concurrency.
+- Functions that start/stop irrigation must validate membership, role, farm consistency, effective field assignment, current routing acknowledgement, schedule/operation state and concurrency.
+- Farm members may read shared alerts; each member may create only their own acknowledgement, and cannot resolve an incident merely by acknowledging it.
+- Alert-rule configuration is restricted to the appropriate farm administrators (Owner/Manager). Alert creation, deduplication and resolution are performed by trusted processing or authorized operational actions, not arbitrary client writes.
+- Notification inbox reads are restricted to the recipient; notification preference reads/writes are restricted to the owning user. Delivery rows and provider references are service-only.
+- Audit rows are append-only and service-written. Audit read access is limited to authorized farm roles; never grant clients update/delete.
 - Storage object paths must include farm ownership and have matching storage policies.
 - Test both positive and negative access using at least two separate authenticated users.
 
@@ -608,22 +612,27 @@ Every relationship between farm-owned records must be tenant-consistent. Parent 
 - `sensors(farm_id, device_id) -> devices(farm_id, id)`
 - `sensor_readings(farm_id, sensor_id) -> sensors(farm_id, id)`
 - `station_operations(farm_id, station_id) -> pump_stations(farm_id, id)`
-- `field_irrigation_segments(farm_id, operation_id) -> station_operations(farm_id, id)`
+- `field_irrigation_segments(farm_id, station_operation_id) -> station_operations(farm_id, id)`
 - `field_irrigation_segments(farm_id, field_id) -> fields(farm_id, id)`
 - `irrigation_schedules(farm_id, field_id) -> fields(farm_id, id)`
 - `irrigation_schedules(farm_id, station_id) -> pump_stations(farm_id, id)`
-- equivalent composite references for commands, plans, junctions, alerts and notifications.
+- `routing_acknowledgements(farm_id, station_id/field_id)` and its optional schedule/operation context references;
+- `device_commands(farm_id, station_id/device_id/actuator_id)` and `device_plans`/`device_plan_items`;
+- `alerts`, `alert_acknowledgements`, `notifications` and their delivery records.
 
 Candidate indexes, to be validated against actual access patterns:
 - active membership lookup by `(user_id, farm_id)` and the existing identity migration's active-membership uniqueness;
 - fields/stations by `(farm_id, archived_at)`;
 - assignment history by `(farm_id, field_id, starts_at DESC)` and `(farm_id, station_id, starts_at DESC)`, plus partial unique indexes for current usual and temporary assignments;
 - sensor readings by `(farm_id, sensor_id, recorded_at DESC)`;
-- schedules by `(farm_id, station_id, scheduled_at)` and status as appropriate;
-- one-open-operation partial unique index on station;
-- one-open-field-segment partial unique index on station;
-- alert inbox/history by `(farm_id, opened_at DESC)`, acknowledgement by unique `(alert_id, user_id)`;
-- notification inbox by `(recipient_user_id, created_at DESC)`, delivery retry by status/next-attempt.
+- pending schedule windows by `(farm_id, station_id, scheduled_at)`; optional partial GiST exclusion index on the generated half-open schedule range for pending rows if `btree_gist` is available and validated;
+- one-open-operation partial unique index on `(farm_id, station_id)` for starting/running/stop_pending/state_uncertain;
+- one-open-field-segment partial unique index on `(farm_id, station_id)`, plus parent-operation lookup;
+- routing acknowledgements by schedule/version and operation/field context;
+- device command queue by `(device_id, status, created_at)`, unique station command sequence and idempotency key;
+- device plans by unique `(device_id, plan_version)` and plan-item lookup by `(device_plan_id, scheduled_at)`;
+- open alert deduplication by unique partial `(farm_id, deduplication_key)` where status is open; alert inbox/history by `(farm_id, opened_at DESC)`; acknowledgement by unique `(alert_id, user_id)`;
+- notification inbox by `(recipient_user_id, created_at DESC)`, delivery retry by `(status, next_attempt_at)`, and user preferences by `user_id`.
 
 PostgreSQL does not automatically index referencing FK columns. Add indexes deliberately. Do not create speculative indexes for deferred fertilization, snapshots, aggregates or analytics.
 
