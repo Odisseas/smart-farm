@@ -49,6 +49,12 @@ comment on column public.station_power_state.mains_stable_since is
 comment on column public.station_power_state.received_at is
   'Server receipt time. Device-reported time is stored separately in reported_at.';
 
+create index station_power_state_farm_idx
+  on public.station_power_state (farm_id, station_id);
+create index station_power_state_source_sensor_idx
+  on public.station_power_state (source_sensor_id)
+  where source_sensor_id is not null;
+
 create function public.validate_station_power_source_sensor()
 returns trigger
 language plpgsql
@@ -178,6 +184,9 @@ create table public.station_safety_settings_history (
   constraint station_safety_settings_history_idempotency_unique
     unique (station_id, idempotency_key)
 );
+
+comment on table public.station_safety_settings_history is
+  'Append-only record of every accepted station safety-profile submission, including idempotent no-change confirmations.';
 
 create index station_safety_settings_history_station_time_idx
   on public.station_safety_settings_history (farm_id, station_id, changed_at desc);
