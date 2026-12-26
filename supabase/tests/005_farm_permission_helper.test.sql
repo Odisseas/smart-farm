@@ -130,6 +130,21 @@ insert into public.farm_member_roles (
    '10000000-0000-0000-0000-000000000001',
    pg_catalog.now(), '10000000-0000-0000-0000-000000000001', 'revoked');
 
+insert into public.farm_invitations (
+  id, farm_id, email_normalized, token_hash, status, invited_by, expires_at
+) values (
+  '50000000-0000-0000-0000-000000000001',
+  '30000000-0000-0000-0000-000000000001',
+  'pending-invitee@example.test',
+  'test-only-pending-invite-token-hash',
+  'pending',
+  '10000000-0000-0000-0000-000000000001',
+  pg_catalog.now() + interval '7 days'
+);
+
+insert into public.farm_invitation_roles (invitation_id, role)
+values ('50000000-0000-0000-0000-000000000001', 'viewer');
+
 set local role authenticated;
 
 -- The expected arrays enumerate every permission key in the contract.
