@@ -98,7 +98,7 @@ Personal interface preferences, not farm-owned operational data.
 - Sensor visibility toggles, dashboard preferences, schedule display window and weather preference.
 - `created_at`, `updated_at`.
 
-Notification controls belong in the dedicated `user_notification_preferences` entity described in section 12.8, so channel/category opt-ins, quiet hours and Do Not Disturb have an explicit schema and lifecycle. Preferences that affect farm-wide device behaviour or safety must live in farm/device configuration, not in an individual user's preferences. Existing legacy preference fields need review and classification before migration.
+Notification controls belong in the dedicated `user_notification_preferences` table described in section 6.5, so channel/category opt-ins, quiet hours and Do Not Disturb have an explicit schema and lifecycle. Preferences that affect farm-wide device behaviour or safety must live in farm/device configuration, not in an individual user's preferences. Existing legacy preference fields need review and classification before migration.
 
 ## 5. Farm structure and equipment
 
@@ -147,7 +147,7 @@ Authoritative, effective-dated assignment history. Each row links one field to o
 
 Use composite tenant-aware FKs to fields and stations, and checks that `ends_at > starts_at` when ended. A field may have at most one current usual assignment and at most one current temporary assignment. A current temporary assignment overrides the usual assignment for operational selection; ending it returns the effective assignment to the still-current usual assignment. A field may have neither. A station may have many current field assignments. Assignment changes must close/open rows transactionally and retain history. Actual irrigation segments record what was irrigated, independently of assignment history.
 
-Do not infer a temporary assignment from an irrigation event, and do not silently create an assignment just because an operator starts irrigation on another field. The operation must explicitly choose whether it is an authorized temporary assignment or a one-off permitted use; the latter policy needs to be enforced by the trusted operation.
+Do not infer a temporary assignment from an irrigation event. A station may irrigate a field only when it is the field's effective assignment (current temporary assignment if present, otherwise current usual assignment). If another station is required, an authorized user must explicitly create a temporary assignment first; the trusted start operation validates this relationship.
 
 ### 5.2 `pump_stations`
 
@@ -228,6 +228,25 @@ Hourly/daily aggregates can preserve useful trends after raw readings expire. De
 
 Do not retain the legacy one-row-per-station design unchanged. Current status should be associated with a device and updated from authenticated device heartbeats/telemetry. Some status can be derived from `devices.last_seen_at`; actuator state should be modelled separately from connectivity. Final columns depend on the command/actuator model and must be agreed before migration.
 
+### 6.5 Notifications and personal notification preferences
+
+Keep recipient-specific notifications separate from shared farm alerts.
+
+- `notifications`: `id`, `farm_id` nullable for account-level items, `recipient_user_id`, optional `alert_id`, notification type/category, concise payload/reference, recipient-selection reason, `created_at`, `read_at`, and optional expiry. A notification is one user's inbox item; it is not the shared alert itself.
+- `notification_deliveries`: `id`, `notification_id`, channel, state, attempt count, next-attempt timestamp, provider reference, idempotency key, last error and delivery timestamps. Keep one record per notification/channel (or per explicitly modelled delivery attempt if retry history requires it). A delivery is not a read receipt or alert acknowledgement.
+- `user_notification_preferences`: `user_id`, category/channel preferences, quiet-hours start/end and timezone, Do Not Disturb state/window, and timestamps. Preferences are per user, never per farm member or shared alert.
+- Quiet mode suppresses configured external interruptions but does not hide an otherwise eligible in-app inbox item. Explicit category opt-out may suppress that category for that user. Critical notifications do not bypass explicit opt-outs or quiet hours.
+- Role eligibility is additive: Operators receive operational notifications; Managers inherit Operator eligibility plus relevant management notifications; Owners receive ownership-specific critical/administrative notifications and routine operational notifications only if also Managers; Viewers receive individually targeted/relevant notifications rather than the general operational stream.
+- Notification recipient selection, preference suppression, inbox visibility, external delivery, reading, alert acknowledgement and incident resolution are separate states. A notification must not be marked delivered if it was suppressed.
+
+Do not build an email or push provider integration into the schema foundation beyond storing delivery state/provider references; provider implementation and retry/backoff policy can follow later.
+
+### 6.6 Audit history
+
+`audit_log` records important user, device and trusted-system actions with `id`, optional `farm_id`, actor type and actor reference, action, target type/reference, occurrence timestamp, server receipt/creation timestamp, reason and bounded structured metadata. Preserve actor attribution when membership ends. Do not rely on mutable operational rows alone as the only record of who requested a sensitive transition.
+
+Keep audit writes behind trusted database operations/services. Authenticated clients must not be able to fabricate device/system actors or rewrite audit history. Exact partitioning and retention are deferred until real event volume is known.
+
 ### 6.4 Alerts and farm-configurable rules
 
 V1 includes alert rules and shared alert occurrences. Rule definitions are system-supported types; each farm may configure the supported thresholds, enablement and applicable station/sensor scope. This preserves the existing threshold controls while moving them out of personal UI preferences and into farm-owned configuration.
@@ -248,7 +267,8 @@ A planned irrigation operation belongs to one farm, one field and one station. T
 Suggested columns:
 - `id`, `farm_id`, `field_id`, `station_id`.
 - `scheduled_at` timestamptz; `duration_seconds` integer.
-- `status` with a constrained lifecycle (draft, pending, held, starting, running, paused, completed, cancelled, failed). A due schedule missing its required routing acknowledgement enters held and cannot start automatically.
+- `status` with a constrained lifecycle (pending, held, starting, running, paused, completed, cancelled, failed). A due schedule missing its required routing acknowledgement enters held and cannot start automatically.
+- `auto_restart_after_power_loss` boolean, explicitly selected when the schedule is created; it is copied to the actual session/operation for audit.
 - No recurrence/template columns in v1. Each row represents one scheduled occurrence; templates and recurrence require a later, separately reviewed design.
 - `is_enabled`, `paused_at`, `remaining_seconds` only if pause/resume is a supported product feature.
 - `created_by`, `created_at`, `updated_at`, optional `notes`.
@@ -259,7 +279,7 @@ Use composite FKs for farm/field and farm/station consistency. Add checks for po
 
 The original single field-specific irrigation-event shape is insufficient for the accepted real-time hot-swap behaviour. The target model must distinguish:
 
-- A **station operation**: one continuous pump run at one station, whether manual or scheduled. Candidate logical entity: station_operations. It records actual pump start/stop, actor/source, controller evidence, status and stop reason.
+- A **station operation**: one continuous pump run at one station, whether manual or scheduled. Candidate logical entity: station_operations. It records actual pump start/stop, actor/source, controller evidence, status and stop reason. Store the effective `auto_restart_after_power_loss` choice on the operation as an immutable session snapshot; manual pause remains non-restartable regardless of this setting.
 - A **field-irrigation segment**: one field's actual irrigation interval within a station operation. Candidate logical entity: field_irrigation_segments. It records farm, station, field, parent operation, optional schedule/session association, actual start/end, actor/source and field-switch reason.
 
 A real-time hot-swap closes the previous field segment and opens the destination segment at the transition time. If the pump remains running, the parent station operation remains open. If the pump actually stops, the parent operation closes. A station operation may contain multiple sequential field segments but never overlapping active field segments.
