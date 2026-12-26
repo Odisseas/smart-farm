@@ -1,7 +1,7 @@
 # Smart Farm — database foundation build plan
 
-- **Status:** Migrations 001–015 are merged into `development` through PR #8 (merge commit `be1772c7826b0c5e28c425a7d1aac7ff52864683`); clean-database CI passed 575/575 assertions across fifteen suites on the merge commit (run `52023842377`)
-- **Target branch:** `development`; create the next feature branch from the latest merged head before implementing migration 016
+- **Status:** Migrations 001–015 are merged into `development` through PR #8 (merge commit `be1772c7826b0c5e28c425a7d1aac7ff52864683`); migration 016 is proposed in draft PR #11 and awaits review/merge.
+- **Target branch:** `development`; migration 016 branch `feature/schedule-lifecycle-rpcs` is based on latest development commit `e5e697102fa70964dfcfdb46f67930b9a9747518`.
 - **Database target:** Supabase development/testing project `czrzabklbaqtivgjkyno`
 - **Production:** Separate project later; this project is not production.
 - **Scope:** Establish the tenant/identity foundation, then build farm structure, telemetry, irrigation and notifications in ordered migrations.
@@ -117,8 +117,8 @@ Do not combine all domains into one migration. Each migration should be small en
 - [x] Migration 014: retired junction generations can be replaced; routing acknowledgements capture exact destination/previous junction IDs and status timestamps under the station lock. Stale snapshots are rejected, and an acknowledgement can be consumed by only one field segment.
 - [x] Clean-database validation for migrations 011–014: 512/512 assertions across fourteen suites, including schedule/operation/command/plan tests, junction generation replacement and stale junction snapshot rejection.
 - [x] Migration 015: separate station mains-power state from controller health and pump-relay state using a source-reading-backed projection; add immutable station safety-profile history and Owner/Manager configuration RPCs. PR #8 clean-database/merge-push CI passed 575/575 assertions across fifteen suites.
-- [ ] Migration 016: authenticated schedule lifecycle RPCs, transactional conflict choices, per-occurrence routing acknowledgement and trusted scheduler claims/holds.
-- [ ] Migration 017: manual start/stop/pause/resume, field hot-swap, extension and power-loss recovery RPCs with atomic operation/segment/history/command creation.
+- [ ] Migration 016: authenticated schedule lifecycle RPCs, immutable version changes, per-occurrence routing acknowledgement, trusted scheduler claims/holds and held-schedule recovery (draft PR #11; pending review and merge).
+- [ ] Migration 017: manual start/stop/pause/resume, field hot-swap, extension and power-loss recovery RPCs with atomic operation/segment/history/command creation. Implement active-operation/schedule conflict choices here so the selected stop policy and stop-command lifecycle are atomic.
 - [ ] Migration 018: trusted device plan/command exchange, controller evidence ingestion and reconciliation. Device authentication/transport remain separate decisions.
 - [ ] Keep all hosted Supabase migrations unapplied until clean-database tests and review pass and the user explicitly authorizes application.
 - [ ] Apply the access-control matrix to each operational domain through explicit grants, RLS policies and narrow trusted RPC/Edge Function contracts. Keep device authentication separate from human Supabase Auth.

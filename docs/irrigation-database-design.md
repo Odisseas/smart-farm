@@ -1,8 +1,8 @@
 # Smart Farm — irrigation database implementation design
 
-**Status:** Migrations 011–014 are merged into `development` through PR #7 (merge commit `b4a0cc334d1ce798d8ce2794068dad888369b1b7`); clean-database CI passed 512/512 assertions across fourteen suites on exact PR head `227eaea473b44b3b2f9403b63634d96a0ae6b681` (run `52021925123`). These migrations are not applied to any hosted database.  
-**Branch:** `development`  
-**Base:** `development` merge commit `b4a0cc334d1ce798d8ce2794068dad888369b1b7`  
+**Status:** Migrations 011–015 are merged into `development` through PR #8 (merge commit `be1772c7826b0c5e28c425a7d1aac7ff52864683`); merge-triggered clean-database CI passed 575/575 assertions across fifteen suites on that exact commit (run `52023842377`). Migration 016 is proposed in draft PR #11 and is not merged or applied to any hosted database.  
+**Branch:** `feature/schedule-lifecycle-rpcs`  
+**Base:** latest `development` commit `e5e697102fa70964dfcfdb46f67930b9a9747518`  
 **Governing behaviour:** [Irrigation state machine](irrigation-state-machine.md), [scheduling and field-routing specification](irrigation-scheduling-specification.md), [ADR-0010](decisions/0010-station-scheduling-and-manual-field-routing.md).
 
 This document resolves the database structure and migration order. It does not choose a device protocol, hardware safety circuit, scheduler hosting mechanism, or physical actuation policy beyond the accepted specifications.
@@ -74,16 +74,18 @@ Commands and plans are not general human-readable tables. Human clients receive 
 
 Add narrow authenticated RPCs and trusted scheduler operations for:
 
-- create/edit/cancel/resolve schedules and schedule conflicts;
+- create/edit/cancel schedules and resolve held occurrences;
 - acknowledge a scheduled occurrence against its exact current schedule version and junction snapshot;
 - claim due schedules, hold those missing routing acknowledgement or failing current assignment/power/safety checks, and release expired claims safely;
 - explicit Start-now, Reschedule and Cancel resolution for held schedules.
 
-Schedule mutations lock farm, station and schedule in a consistent order, revalidate field assignment at the scheduled instant, enforce station timeline conflicts and write schedule version/history/idempotency outcome atomically. A stored acknowledgement is rechecked against the current junction generation/status before execution.
+Schedule mutations lock farm, station and schedule in a consistent order, revalidate field assignment at the scheduled instant, enforce station timeline conflicts and write schedule version/history/idempotency outcome atomically. A stored acknowledgement is rechecked against the current junction generation/status before execution. Trusted scheduler claims revalidate current assignment, fresh mains-power evidence, the configured safety profile, junction evidence and station occupancy; a failed check holds the occurrence instead of attempting a start.
+
+Active-operation conflict choices are implemented with migration 017's operation lifecycle, because choosing immediate stop or stop-at-schedule-start must atomically record the human decision, change the operation's stop lifecycle and enqueue the corresponding stop request. Do not silently stop or automatically shift a schedule.
 
 ### Migration 017 — station operation lifecycle RPCs
 
-Add authenticated RPCs for manual start, stop, pause, resume, real-time field switch, extension and displaced-schedule resolution, plus trusted power-loss interruption/recovery.
+Add authenticated RPCs for manual start, stop, pause, resume, real-time field switch, extension and displaced-schedule resolution, plus trusted power-loss interruption/recovery. Also implement the explicit active-operation/schedule conflict choices: stop the current operation immediately, or preserve it until the new schedule's start and request a stop then; retain Cancel. If the scheduled occurrence cannot pass routing and safety checks after the stop, keep it held and notify members rather than starting it.
 
 - A manual start creates the starting operation, routing acknowledgement and start command atomically; the actual field segment is created only after controller start evidence.
 - A field switch creates the exact junction acknowledgement and closes/opens field segments atomically without ending the station operation when the pump remains running.
