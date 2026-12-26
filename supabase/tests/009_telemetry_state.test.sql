@@ -1,6 +1,6 @@
 begin;
 
-select plan(49);
+select plan(48);
 
 select has_table('public', 'sensor_readings', 'sensor readings table exists');
 select has_table('public', 'device_state', 'device state projection exists');
