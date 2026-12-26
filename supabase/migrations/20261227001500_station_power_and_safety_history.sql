@@ -272,7 +272,18 @@ begin
     raise exception using errcode = 'P0001', message = 'farm_archived_or_unavailable';
   end if;
 
-  if not public.has_farm_permission(v_farm_id, 'farm.safety.manage') then
+  perform 1
+  from public.farm_members fm
+  join public.farm_member_roles fmr
+    on fmr.farm_member_id = fm.id
+  where fm.farm_id = v_farm_id
+    and fm.user_id = v_actor_id
+    and fm.ended_at is null
+    and fmr.revoked_at is null
+    and fmr.role in ('owner', 'manager')
+  for share of fm, fmr;
+
+  if not found or not public.has_farm_permission(v_farm_id, 'farm.safety.manage') then
     raise exception using errcode = '42501', message = 'farm_safety_manage_permission_required';
   end if;
 
