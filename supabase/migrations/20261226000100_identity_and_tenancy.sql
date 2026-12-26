@@ -259,7 +259,7 @@ as $$
         and theirs.user_id = p_profile_user_id
         and theirs.ended_at is null
     );
-$;
+$$;
 
 create or replace function public.is_active_farm_member(p_farm_id uuid)
 returns boolean
