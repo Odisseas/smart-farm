@@ -41,7 +41,7 @@ One application profile for each row in `auth.users`.
 | Column | Proposed type | Rules / purpose |
 |---|---|---|
 | `user_id` | uuid | Primary key and FK to `auth.users.id`; identity is not duplicated |
-| `display_name` | text | Optional user-facing name |
+| `full_name` | text | Optional user-facing name |
 | `avatar_path` | text | Optional private Storage object path, not an arbitrary public URL |
 | `created_at` | timestamptz | Set by database |
 | `updated_at` | timestamptz | Maintained by database |
@@ -136,7 +136,7 @@ An invitation is a pending offer to join a specific farm. It is not a membership
 | `id` | uuid | Primary key |
 | `farm_id` | uuid | Required FK to `farms` |
 | `email_normalized` | text | Trimmed, case-normalized destination email |
-| `token_hash` | text | Hash of a cryptographically random, single-use invitation token |
+| `token_hash` | text | Hash of a cryptographically random, single-use invitation token |\n| `status` | constrained text or enum | `pending`, `accepted`, `revoked` or `expired` |
 | `invited_by` | uuid | Active member who issued it |
 | `created_at` | timestamptz | Creation time |
 | `expires_at` | timestamptz | Required expiry |
@@ -304,7 +304,7 @@ For any `SECURITY DEFINER` function:
 | `farm_invitations` | Owner/Manager may inspect invitations for their farm; invitee uses a narrowly scoped acceptance/lookup function | No direct insert/update/delete |
 | `farm_invitation_roles` | Same visibility as parent invitation | No direct insert/update/delete |
 
-The final policy may narrow visibility of historical membership/role data to Managers/Owners if the product review calls for it. Never solve that question by exposing email addresses or unrestricted profile data.
+Use column-level grants as well as RLS so a profile owner cannot change identity/privilege columns. The final policy may narrow visibility of historical membership/role data to Managers/Owners if the product review calls for it. Never solve that question by exposing email addresses or unrestricted profile data.
 
 ### 5.3 Realtime
 
