@@ -305,7 +305,7 @@ These are deliberately left open rather than guessed:
 6. What the controller must do if its local clock is inaccurate or loses time synchronization.
 7. How long to wait for command acknowledgement before declaring the cloud view uncertain.
 8. **Manual pause auto-restart eligibility — RESOLVED:** manual pause never triggers automatic restart; an authorized user must resume it.
-9. Exact role matrix for viewing, operating, editing schedules and changing safety settings.
+9. **Farm role baseline — RESOLVED:** Owner, Manager, Operator and Viewer responsibilities are defined in [ADR-0002](decisions/0002-multi-farm-membership-and-roles.md) and [product-behaviour.md](product-behaviour.md). The detailed permission matrix for individual administrative actions and safety settings remains to be completed.
 10. Whether an offline schedule can start at its planned time if the station was already offline before that schedule was delivered (it cannot safely do so without a previously delivered valid local plan).
 
 ## 11. Test scenarios required before hardware activation
