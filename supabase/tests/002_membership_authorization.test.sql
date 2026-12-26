@@ -114,7 +114,7 @@ select is((select count(*)::integer from public.farm_members), 3,
 -- Farm creation is a single transaction that establishes its first Owner.
 select pg_catalog.set_config('request.jwt.claim.sub', '20000000-0000-0000-0000-000000000001', true);
 select lives_ok(
-  $select public.create_farm('Atomic Test Farm', 'Europe/Athens', 'GR')$,
+  'select public.create_farm(''Atomic Test Farm'', ''Europe/Athens'', ''GR'')',
   'Authenticated user can create a farm through the atomic RPC'
 );
 select ok(exists (
