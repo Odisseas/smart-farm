@@ -11,10 +11,8 @@ create table public.irrigation_schedules (
   station_id uuid not null,
   field_id uuid not null,
   scheduled_at timestamptz not null,
+  scheduled_end_at timestamptz not null,
   planned_duration_seconds integer not null,
-  scheduled_end_at timestamptz generated always as (
-    scheduled_at + (planned_duration_seconds * interval '1 second')
-  ) stored,
   remaining_duration_seconds integer not null,
   auto_restart_after_power_loss boolean not null,
   status text not null default 'pending',
@@ -40,6 +38,8 @@ create table public.irrigation_schedules (
     references public.fields(id, farm_id) on delete restrict,
   constraint irrigation_schedules_duration_positive
     check (planned_duration_seconds > 0),
+  constraint irrigation_schedules_end_after_start
+    check (scheduled_end_at > scheduled_at),
   constraint irrigation_schedules_remaining_valid
     check (
       remaining_duration_seconds >= 0
@@ -79,6 +79,31 @@ create table public.irrigation_schedules (
     )
     where (status in ('pending', 'starting', 'running'))
 );
+
+-- Compute the end as an absolute elapsed-second offset. Avoid a generated
+-- timestamptz + interval expression: PostgreSQL marks that expression
+-- timezone-stable rather than immutable, and DST must not change duration.
+create function public.set_irrigation_schedule_end_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  new.scheduled_end_at := pg_catalog.to_timestamp(
+    pg_catalog.date_part('epoch', new.scheduled_at)
+    + new.planned_duration_seconds
+  );
+  return new;
+end;
+$;
+
+revoke all on function public.set_irrigation_schedule_end_at()
+  from public, anon, authenticated, service_role;
+
+create trigger irrigation_schedules_set_end_at
+before insert or update of scheduled_at, planned_duration_seconds
+on public.irrigation_schedules
+for each row execute function public.set_irrigation_schedule_end_at();
 
 create index irrigation_schedules_field_timeline_idx
   on public.irrigation_schedules (farm_id, field_id, scheduled_at desc);
