@@ -1,6 +1,6 @@
 begin;
 
-select plan(42);
+select plan(44);
 
 select has_table('public', 'devices', 'devices table exists');
 select has_table('public', 'sensors', 'sensors table exists');
@@ -41,11 +41,11 @@ select ok((
     and policyname = 'actuators_select_farm_members'
 ), 'actuator reads use canonical farm.read permission');
 
-select ok(has_table_privilege('authenticated', 'public.devices', 'SELECT'),
+select ok(has_column_privilege('authenticated', 'public.devices', 'name', 'SELECT'),
   'authenticated members can read device inventory');
-select ok(has_table_privilege('authenticated', 'public.sensors', 'SELECT'),
+select ok(has_column_privilege('authenticated', 'public.sensors', 'code', 'SELECT'),
   'authenticated members can read sensor inventory');
-select ok(has_table_privilege('authenticated', 'public.actuators', 'SELECT'),
+select ok(has_column_privilege('authenticated', 'public.actuators', 'name', 'SELECT'),
   'authenticated members can read actuator inventory');
 
 select ok(not has_table_privilege('authenticated', 'public.devices', 'INSERT'),
