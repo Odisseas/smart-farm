@@ -50,6 +50,7 @@ The schedule lifecycle describes the plan, not the physical relay:
 | `starting` | A start has been claimed and dispatched; execution is not yet confirmed | `running`, `paused`, `failed` |
 | `running` | A station operation is confirmed active | `paused`, `completed`, `failed`, `cancelled` |
 | `paused` | Interrupted or deliberately paused; remaining duration is retained | `starting`, `cancelled`, `failed` |
+| `cancelling` | A running operation has a stop request; cancellation is not complete until the controller stop outcome is reconciled | `cancelled`, `failed` |
 | `completed` | Requested irrigation duration has been fulfilled or explicitly ended as complete | terminal |
 | `cancelled` | User/authorized member cancelled the remaining plan | terminal |
 | `failed` | The plan could not safely start or continue and needs review | terminal or explicit retry workflow |
@@ -128,7 +129,7 @@ Only one authoritative scheduling processor should exist. The legacy cron job an
 - The server-side scheduler may also monitor deadlines, but it must not be the only mechanism capable of stopping irrigation.
 - The controller reports the actual stop time and reason.
 - The station operation is closed and the linked schedule becomes completed only after the stop outcome is confirmed or reconciled under a documented timeout policy.
-- A missing stop acknowledgement creates an alert and an uncertain state; it must not be silently recorded as a successful physical stop.
+- A missing stop acknowledgement moves the operation to `stop_pending` or `state_uncertain`, creates an alert and keeps the station occupied; it must not be silently recorded as a successful physical stop.
 
 ### 6.5 Manual pause and resume
 
