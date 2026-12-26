@@ -388,9 +388,26 @@ insert into public.irrigation_schedule_history (
    'created', null, 'pending', 'user',
    '24000000-0000-0000-0000-000000000001', 'initial schedule');
 
+insert into public.station_field_junctions (
+  id, farm_id, station_id, field_id, reported_status, created_by, updated_by
+) values
+  ('b4000000-0000-0000-0000-000000000001',
+   '34000000-0000-0000-0000-000000000001',
+   '74000000-0000-0000-0000-000000000001',
+   '64000000-0000-0000-0000-000000000001',
+   'on', '14000000-0000-0000-0000-000000000001',
+   '14000000-0000-0000-0000-000000000001'),
+  ('b4000000-0000-0000-0000-000000000002',
+   '34000000-0000-0000-0000-000000000002',
+   '74000000-0000-0000-0000-000000000003',
+   '64000000-0000-0000-0000-000000000003',
+   'on', '24000000-0000-0000-0000-000000000001',
+   '24000000-0000-0000-0000-000000000001');
+
 insert into public.routing_acknowledgements (
   id, farm_id, schedule_id, schedule_version_id, station_id, target_field_id,
-  acknowledgement_type, destination_path_confirmed_open,
+  junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
+  idempotency_key, acknowledgement_type, destination_path_confirmed_open,
   previous_path_confirmed_closed, acknowledged_by, note
 ) values
   ('a4000000-0000-0000-0000-000000000001',
@@ -399,7 +416,9 @@ insert into public.routing_acknowledgements (
    '94000000-0000-0000-0000-000000000001',
    '74000000-0000-0000-0000-000000000001',
    '64000000-0000-0000-0000-000000000001',
-   'scheduled_start', true, false,
+   'b4000000-0000-0000-0000-000000000001', 'on',
+   (select updated_at from public.station_field_junctions where id = 'b4000000-0000-0000-0000-000000000001'),
+   null, 'scheduled_start', true, false,
    '14000000-0000-0000-0000-000000000002',
    'operator accepted responsibility for scheduled routing'),
   ('a4000000-0000-0000-0000-000000000002',
@@ -408,14 +427,17 @@ insert into public.routing_acknowledgements (
    '94000000-0000-0000-0000-000000000003',
    '74000000-0000-0000-0000-000000000003',
    '64000000-0000-0000-0000-000000000003',
-   'scheduled_start', true, false,
+   'b4000000-0000-0000-0000-000000000002', 'on',
+   (select updated_at from public.station_field_junctions where id = 'b4000000-0000-0000-0000-000000000002'),
+   null, 'scheduled_start', true, false,
    '24000000-0000-0000-0000-000000000001',
    'other farm routing acknowledgement');
 
 select throws_ok(
   $$insert into public.routing_acknowledgements (
       farm_id, schedule_id, schedule_version_id, station_id, target_field_id,
-      acknowledgement_type, destination_path_confirmed_open,
+      junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
+      idempotency_key, acknowledgement_type, destination_path_confirmed_open,
       previous_path_confirmed_closed, acknowledged_by
     ) values (
       '34000000-0000-0000-0000-000000000001',
@@ -423,7 +445,9 @@ select throws_ok(
       '94000000-0000-0000-0000-000000000001',
       '74000000-0000-0000-0000-000000000001',
       '64000000-0000-0000-0000-000000000001',
-      'scheduled_start', true, false,
+      'b4000000-0000-0000-0000-000000000001', 'on',
+      (select updated_at from public.station_field_junctions where id = 'b4000000-0000-0000-0000-000000000001'),
+      null, 'scheduled_start', true, false,
       '14000000-0000-0000-0000-000000000002'
     )$$,
   '23505', null,
@@ -441,7 +465,9 @@ select throws_ok(
       '94000000-0000-0000-0000-000000000009',
       '74000000-0000-0000-0000-000000000003',
       '64000000-0000-0000-0000-000000000003',
-      'scheduled_start', true, false,
+      'b4000000-0000-0000-0000-000000000002', 'on',
+      (select updated_at from public.station_field_junctions where id = 'b4000000-0000-0000-0000-000000000002'),
+      null, 'scheduled_start', true, false,
       '24000000-0000-0000-0000-000000000001'
     )$$,
   '23503', null,
