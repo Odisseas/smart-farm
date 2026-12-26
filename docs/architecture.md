@@ -139,7 +139,11 @@ Never place privileged service-role credentials in the mobile client. Keep secre
 
 Backups, retention, tenant-scoped cleanup and recovery procedures must be documented before production rollout. Platform administration is a separate security domain from farm membership.
 
-## 9. Related documents
+## 9. Decision records
+
+The [architecture decision log](decisions/README.md) records accepted product and architecture decisions with their rationale and consequences. Start with [multi-tenant platform](decisions/0001-multi-tenant-platform.md), [membership and roles](decisions/0002-multi-farm-membership-and-roles.md), and [station-local control](decisions/0003-station-local-control.md).
+
+## 10. Related documents
 
 - [README](../README.md) — project entry point and setup.
 - [Product behaviour](product-behaviour.md) — user-facing capabilities and rules.
