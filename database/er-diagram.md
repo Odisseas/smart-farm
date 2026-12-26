@@ -286,3 +286,20 @@ The logical ERD must be extended with explicit platform identity/role and mainte
 Use category-specific retention. Raw sensor readings have a configurable retention period; generate and validate useful hourly/daily aggregates before purging eligible raw data where appropriate. Retain aggregates substantially longer. Irrigation events and other important operational history receive long-term retention by default. Membership history and audit records are protected from routine cleanup; diagnostic and temporary synchronization data have separate policies. Exact durations and aggregation intervals remain open until expected sampling rates and real-world growth are known.
 
 A user-facing historical sensor-data export is a **deferred feature, not a v1 requirement**. Revisit it after core monitoring/irrigation functionality is established and meaningful historical data exists. Keep future export compatibility in mind, but do not build the export workflow prematurely.
+
+
+### 10.7 Role composition and notification policy (CONFIRMED)
+
+Manager is an **Operator with elevated privileges**. It inherits the Operator's operational permissions and default operational notifications, and adds farm-management permissions and relevant management/administrative notifications. Manager cannot transfer ownership.
+
+Owner is a distinct ownership/administrative responsibility, not an automatic operational role. An Owner who is not also a Manager receives critical and administrative notifications specifically relevant to ownership, but not routine operational notifications by default. An Owner who also holds the Manager role receives Manager/Operator notifications as well. Viewer remains read-only and receives only notifications specifically relevant or addressed to that member, not the general operational stream by default.
+
+Default notification eligibility:
+- **Operator:** operational notifications.
+- **Manager:** all Operator operational notifications plus relevant management/administrative notifications.
+- **Owner:** ownership-specific critical/administrative notifications; operational notifications only when also a Manager.
+- **Viewer:** individually targeted/relevant notifications only.
+
+Role-based eligibility is additive. The membership representation must therefore allow a member to hold both Owner and Manager responsibilities; do not model these as an invariably mutually exclusive single role enum. Review a normalized membership-role assignment or equivalent before finalizing the schema and RLS.
+
+Keep three things distinct: (1) the shared farm-scoped alert/incident, (2) which members are eligible recipients under role rules or explicit personal targeting, and (3) per-member delivery attempts/status by channel. A member can be allowed to see an alert without being sent a notification about it. Delivery does not acknowledge the alert, and acknowledgement does not resolve the incident. Existing per-member acknowledgement semantics remain unchanged.
