@@ -1,7 +1,7 @@
 # Smart Farm — database foundation build plan
 
-- **Status:** Migrations 001–014 are merged into `development` through PR #7 (merge commit `b4a0cc334d1ce798d8ce2794068dad888369b1b7`); clean-database CI passed 512/512 assertions across fourteen suites on exact PR head `227eaea473b44b3b2f9403b63634d96a0ae6b681` (run `52021925123`)
-- **Target branch:** `development`; create the next feature branch from the latest merged head before implementing migration 015
+- **Status:** Migrations 001–015 are merged into `development` through PR #8 (merge commit `be1772c7826b0c5e28c425a7d1aac7ff52864683`); clean-database CI passed 575/575 assertions across fifteen suites on the merge commit (run `52023842377`)
+- **Target branch:** `development`; create the next feature branch from the latest merged head before implementing migration 016
 - **Database target:** Supabase development/testing project `czrzabklbaqtivgjkyno`
 - **Production:** Separate project later; this project is not production.
 - **Scope:** Establish the tenant/identity foundation, then build farm structure, telemetry, irrigation and notifications in ordered migrations.
@@ -116,7 +116,7 @@ Do not combine all domains into one migration. Each migration should be small en
 - [x] Migration 013: explicit station safety profiles, idempotent device commands and immutable versioned station-local plans.
 - [x] Migration 014: retired junction generations can be replaced; routing acknowledgements capture exact destination/previous junction IDs and status timestamps under the station lock. Stale snapshots are rejected, and an acknowledgement can be consumed by only one field segment.
 - [x] Clean-database validation for migrations 011–014: 512/512 assertions across fourteen suites, including schedule/operation/command/plan tests, junction generation replacement and stale junction snapshot rejection.
-- [ ] Migration 015: separate station mains-power state from controller health and pump-relay state; add immutable station safety-profile history and Owner/Manager configuration RPCs.
+- [x] Migration 015: separate station mains-power state from controller health and pump-relay state using a source-reading-backed projection; add immutable station safety-profile history and Owner/Manager configuration RPCs. PR #8 clean-database/merge-push CI passed 575/575 assertions across fifteen suites.
 - [ ] Migration 016: authenticated schedule lifecycle RPCs, transactional conflict choices, per-occurrence routing acknowledgement and trusted scheduler claims/holds.
 - [ ] Migration 017: manual start/stop/pause/resume, field hot-swap, extension and power-loss recovery RPCs with atomic operation/segment/history/command creation.
 - [ ] Migration 018: trusted device plan/command exchange, controller evidence ingestion and reconciliation. Device authentication/transport remain separate decisions.
