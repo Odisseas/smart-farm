@@ -420,14 +420,6 @@ select throws_ok(
   'a field segment cannot be deleted'
 );
 
-select throws_ok(
-  $$update public.station_operation_history
-    set reason = 'rewritten'
-    where operation_id = 'b5000000-0000-0000-0000-000000000001'$$,
-  '23514', 'station_operation_history_is_immutable',
-  'operation history cannot be rewritten'
-);
-
 -- Continuations preserve the session's original restart choice and remaining budget.
 insert into public.station_operations (
   id, farm_id, station_id, source, status, requested_by_user_id,
@@ -513,6 +505,14 @@ insert into public.station_operation_history (
    'interrupted', 'running', 'interrupted', 'user',
    '25000000-0000-0000-0000-000000000001',
    'manual pause', '2030-02-01 10:15:00+00');
+
+select throws_ok(
+  $update public.station_operation_history
+    set reason = 'rewritten'
+    where operation_id = 'b5000000-0000-0000-0000-000000000001'$,
+  '23514', 'station_operation_history_is_immutable',
+  'operation history cannot be rewritten'
+);
 
 -- RLS hides all other farm operations, segments, acknowledgements and history.
 select pg_catalog.set_config('request.jwt.claim.sub',
