@@ -601,6 +601,11 @@ declare
   v_plan_status text;
   v_schedule_status text;
   v_schedule_version integer;
+  v_schedule_station_id uuid;
+  v_schedule_field_id uuid;
+  v_schedule_start timestamptz;
+  v_schedule_duration integer;
+  v_schedule_auto_restart boolean;
   v_version_station_id uuid;
   v_version_field_id uuid;
   v_version_start timestamptz;
@@ -624,8 +629,11 @@ begin
     and ps.farm_id = new.farm_id
   for update;
 
-  select s.status, s.version
-    into v_schedule_status, v_schedule_version
+  select s.status, s.version, s.station_id, s.field_id, s.scheduled_at,
+         s.planned_duration_seconds, s.auto_restart_after_power_loss
+    into v_schedule_status, v_schedule_version, v_schedule_station_id,
+         v_schedule_field_id, v_schedule_start, v_schedule_duration,
+         v_schedule_auto_restart
   from public.irrigation_schedules s
   where s.id = new.schedule_id
     and s.farm_id = new.farm_id
@@ -652,6 +660,11 @@ begin
      or v_plan_status <> 'building'
      or v_schedule_status <> 'pending'
      or v_schedule_version is null
+     or v_schedule_station_id is distinct from new.station_id
+     or v_schedule_field_id is distinct from new.field_id
+     or v_schedule_start is distinct from new.scheduled_at
+     or v_schedule_duration is distinct from new.planned_duration_seconds
+     or v_schedule_auto_restart is distinct from new.auto_restart_after_power_loss
      or v_version_station_id is distinct from new.station_id
      or v_version_field_id is distinct from new.field_id
      or v_version_start is distinct from new.scheduled_at
