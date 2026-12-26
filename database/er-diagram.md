@@ -182,7 +182,7 @@ These are not included in the core diagram because their v1 scope is not yet con
 | `irrigation_schedule_templates` | Legacy schema had template fields, but actual app workflow needs a final review | Are templates user-facing and reusable? Who owns them: farm or member? |
 | `irrigation_recurrence_rules` | Legacy rows show `repeat = none`; full recurrence behaviour not yet proven | Which recurrence patterns and exceptions are required? |
 | `alert_rules` | Alert occurrences are required, but configurable thresholds need a separate design | Which rules are user-configurable and which are safety defaults? |
-| `alert_delivery_records` | External push/email delivery is a separate concern | Delivery attempts/status per member and channel can be added when notifications are implemented |
+| `notifications` | Recipient-specific inbox/notification item | One recipient per record; may reference an alert or represent another event; retain recipient-selection reason |\n| `notification_deliveries` | Per-channel delivery attempts and outcomes | Separate from alert acknowledgement; retry/idempotency and provider metadata |\n| `user_notification_preferences` | Personal notification controls | Per-user category/channel opt-in/out, quiet hours and Do Not Disturb; never farm-wide |
 | `sensor_reading_aggregates` | Premature before sample rates and retention are known | Aggregation intervals and raw-data retention |
 | `snapshots` | Camera workflow is not part of current v1 scope | Capture sources, retention and storage |
 | `crop_seasons` | User confirmed current crop only for v1 | Season history and rotation workflow |
@@ -303,3 +303,22 @@ Default notification eligibility:
 Role-based eligibility is additive. The membership representation must therefore allow a member to hold both Owner and Manager responsibilities; do not model these as an invariably mutually exclusive single role enum. Review a normalized membership-role assignment or equivalent before finalizing the schema and RLS.
 
 Keep three things distinct: (1) the shared farm-scoped alert/incident, (2) which members are eligible recipients under role rules or explicit personal targeting, and (3) per-member delivery attempts/status by channel. A member can be allowed to see an alert without being sent a notification about it. Delivery does not acknowledge the alert, and acknowledgement does not resolve the incident. Existing per-member acknowledgement semantics remain unchanged.
+
+
+### 10.8 Notification entities and per-user controls (CONFIRMED)
+
+The notification model is now part of the v1 logical design rather than a deferred external-delivery add-on. Keep these entities distinct:
+
+- `alerts`: one shared farm-scoped incident with category, severity, source, deduplication key and open/resolved lifecycle. All members authorized to view farm alerts can see the incident.
+- `alert_acknowledgements`: per-member acknowledgement of that incident; unique per alert/member. It does not resolve the incident.
+- `notifications`: recipient-specific inbox item, optionally linked to an alert. It can also represent non-alert events such as invitations or ownership changes. Store why the recipient was selected (role eligibility or explicit targeting).
+- `notification_deliveries`: attempts and outcomes per notification/channel (in-app, push, and potentially email later), with retry/idempotency information. Delivery is not acknowledgement.
+- `user_notification_preferences`: personal category/channel opt-in/out, quiet hours and Do Not Disturb settings. These settings never affect another member.
+
+Role eligibility is additive: Operators receive operational notifications by default; Managers inherit those and receive relevant management notifications; Owners receive ownership-specific notifications and receive operational notifications only when they also hold Manager; Viewers receive individually targeted/relevant notifications rather than the general operational stream. Explicit targeting may add a recipient regardless of default role eligibility.
+
+**Critical notifications are also subject to each user's explicit preferences.** There is no mandatory quiet-hours bypass and no forced delivery after a user opts out. Each member independently controls critical-category opt-in/out and enabled channels. A Manager may silence their own notifications while sleeping; Operators who remain on duty continue receiving theirs.
+
+A user's suppression preference affects only that user's notification creation/delivery. It does not resolve, delete or hide the shared alert from members authorized to view it. Suppressed notifications are not marked delivered, read or acknowledged. Keep alert visibility, recipient eligibility, preference-based suppression, channel delivery, reading, per-member acknowledgement and incident resolution separate.
+
+Do not create a notification for every raw sensor measurement. Create notifications from validated/deduplicated alert or administrative occurrences, with sensible persistence thresholds and rate limits. Retain historical recipient and delivery attribution after membership ends.
