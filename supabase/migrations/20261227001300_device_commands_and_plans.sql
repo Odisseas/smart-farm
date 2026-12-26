@@ -204,6 +204,7 @@ declare
   v_actuator_retired_at timestamptz;
   v_operation_controller_id uuid;
   v_operation_status text;
+  v_station_archived_at timestamptz;
 begin
   select d.device_role, d.enabled, d.retired_at
     into v_device_role, v_device_enabled, v_device_retired_at
@@ -211,6 +212,12 @@ begin
   where d.id = new.device_id
     and d.farm_id = new.farm_id
     and d.station_id = new.station_id;
+
+  select s.archived_at
+    into v_station_archived_at
+  from public.pump_stations s
+  where s.id = new.station_id
+    and s.farm_id = new.farm_id;
 
   select a.actuator_type, a.enabled, a.retired_at
     into v_actuator_type, v_actuator_enabled, v_actuator_retired_at
@@ -228,6 +235,7 @@ begin
     and o.station_id = new.station_id;
 
   if not found
+     or v_station_archived_at is not null
      or v_device_role <> 'station_controller'
      or not v_device_enabled
      or v_device_retired_at is not null
@@ -262,6 +270,7 @@ declare
   v_superseding_type text;
   v_superseding_sequence bigint;
   v_superseding_operation_id uuid;
+  v_superseding_status text;
 begin
   if new.id is distinct from old.id
      or new.farm_id is distinct from old.farm_id
@@ -300,8 +309,8 @@ begin
   end if;
 
   if new.status = 'superseded' then
-    select c.command_type, c.sequence_no, c.operation_id
-      into v_superseding_type, v_superseding_sequence, v_superseding_operation_id
+    select c.command_type, c.sequence_no, c.operation_id, c.status
+      into v_superseding_type, v_superseding_sequence, v_superseding_operation_id, v_superseding_status
     from public.device_commands c
     where c.id = new.superseded_by_command_id
       and c.farm_id = old.farm_id
@@ -310,6 +319,7 @@ begin
     if not found
        or v_superseding_sequence <= old.sequence_no
        or v_superseding_type <> 'pump_stop'
+       or v_superseding_status not in ('queued', 'delivered', 'acknowledged', 'succeeded')
        or v_superseding_operation_id is distinct from old.operation_id then
       raise exception using
         errcode = '23514',
@@ -695,7 +705,12 @@ declare
   v_role text;
   v_enabled boolean;
   v_retired_at timestamptz;
+  v_station_archived_at timestamptz;
 begin
+  select s.archived_at into v_station_archived_at
+  from public.pump_stations s
+  where s.id = new.station_id and s.farm_id = new.farm_id;
+
   select d.device_role, d.enabled, d.retired_at
     into v_role, v_enabled, v_retired_at
   from public.devices d
@@ -704,6 +719,7 @@ begin
     and d.station_id = new.station_id;
 
   if not found
+     or v_station_archived_at is not null
      or v_role <> 'station_controller'
      or not v_enabled
      or v_retired_at is not null then
