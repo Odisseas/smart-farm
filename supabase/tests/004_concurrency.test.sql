@@ -250,7 +250,7 @@ create table public.test_invitation_race_cases (
   invitation_id uuid not null
 );
 
-do $
+do $$
 declare
   v_owner uuid;
   v_invitation uuid;
@@ -270,7 +270,7 @@ begin
 
   insert into public.test_invitation_race_cases values ('accept_vs_revoke', v_invitation);
 end;
-$;
+$$;
 
 select extensions.dblink_send_query(
   'owner_race_a',
@@ -291,7 +291,7 @@ select * from extensions.dblink_get_result('owner_race_b') as result(outcome tex
 insert into auth.users (id, email, email_confirmed_at)
 values ('a0000000-0000-0000-0000-000000000004', 'race-replace-invitee@example.test', pg_catalog.now());
 
-do $
+do $$
 declare
   v_owner uuid;
   v_invitation uuid;
@@ -311,7 +311,7 @@ begin
 
   insert into public.test_invitation_race_cases values ('accept_vs_replace', v_invitation);
 end;
-$;
+$$;
 
 select extensions.dblink_send_query(
   'owner_race_a',
