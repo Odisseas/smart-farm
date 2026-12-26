@@ -278,6 +278,36 @@ An actuator represents a controllable physical output, such as the mains relay t
 
 The relay is not itself the mains-power sensor. Every actuator belongs to one device and the same farm/station as that device; enforce this with a composite tenant-aware FK. Its stable code is unique within the device. Model desired/commanded state and last controller-reported state separately from incoming mains availability. The actuator's `last_command_id` will receive its FK when the device-command table is introduced, avoiding a forward dependency in the hardware/telemetry migrations. A dedicated mains-presence sensor (connected to the Pi or a subordinate monitoring module) detects whether incoming power exists even when irrigation is not running. UPS/battery telemetry should also be represented as sensor readings or validated device health metrics. Do not infer mains availability from relay state, Pi connectivity, or a stale heartbeat.
 
+### 5.6 Irrigation schedules, operations and routing
+
+The detailed implementation contract is in [irrigation database design](../docs/irrigation-database-design.md). The following is the logical target model; the reviewed migrations define the exact constraints and privileges.
+
+#### Schedules and versions
+
+- `irrigation_schedules`: one-time schedule lifecycle, current status, remaining duration, claim/hold/cancel metadata and current plan projection.
+- `irrigation_schedule_versions`: immutable snapshots of station, field, scheduled start, requested duration and per-schedule power-restoration auto-restart choice. Every material edit/recovery creates a new version.
+- `irrigation_schedule_history`: append-only state/action history with actor/source, reason and timestamp.
+- `routing_acknowledgements`: acknowledgement tied to the exact schedule version or real-time operation context. A stale version's acknowledgement cannot authorize a changed schedule.
+
+Use half-open station intervals `[start, end)`. Different fields on one station still conflict; different stations may overlap. Enforce executable schedule overlap in PostgreSQL and revalidate against active station operations inside a locked trusted transaction. Pending/starting/running schedules reserve their window; held/paused schedules require explicit recovery and a new feasibility check. One-time schedules only in v1.
+
+#### Station operations and field segments
+
+- `station_operations`: one continuous pump run, including source, requesting actor, optional schedule/version, per-session auto-restart choice, requested/remaining duration, stop deadline, controller evidence and lifecycle.
+- `field_irrigation_segments`: actual field intervals within an operation, including actor/source, start/end reason and routing acknowledgement.
+- `station_operation_history`: append-only operation transitions and reconciliation evidence.
+
+A real-time hot-swap closes one field segment and opens another without ending the parent operation when the pump remains running. A real stop followed by resume creates a new operation linked to the same schedule. Enforce one station-occupying operation and one open field segment per station. `stop_pending` and `state_uncertain` continue to occupy the station.
+
+#### Commands and station-local plans
+
+- `device_commands`: ordered, idempotent, expiring and supersedable requests addressed to the station's registered primary controller and pump actuator.
+- `device_plans` and `device_plan_items`: immutable, versioned snapshots of authorized station work with validity and hard local stop/runtime limits.
+
+Commands are requests, not actuation evidence. Device acknowledgement, controller-reported state and independent physical feedback remain separate. Only a valid plan delivered and persisted before disconnection may execute offline. Device credentials and transport remain a separate trusted-ingress design; no secret is exposed to the Expo app.
+
+See [irrigation database implementation design](../docs/irrigation-database-design.md) for migration boundaries, locking, authorization and regression requirements.
+
 ## 6. Monitoring and telemetry
 
 ### 6.1 `sensor_readings`
