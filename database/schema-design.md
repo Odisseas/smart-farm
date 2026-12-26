@@ -492,3 +492,16 @@ Retention is centrally defined and platform-managed, with different policies by 
 - Schedules, commands and device plans: retain the history needed for accountability and offline reconciliation; expire obsolete executable plans safely.
 
 Before raw readings are purged, ensure required aggregates have been generated and validated. Cleanup must be tenant-scoped, previewable, auditable and safe to retry. Exact retention periods, aggregation intervals, backup expiry and legal holds remain open decisions; do not invent fixed durations at schema stage.
+
+### 12.6 Sensor-data retention and historical export
+
+**Direction confirmed:** use category-specific retention rather than a single retention period.
+
+- Raw sensor readings are retained for a configurable period. Where useful, generate and validate hourly/daily aggregates before eligible raw readings are purged.
+- Aggregates should be retained substantially longer so farmers can still inspect historical trends after raw data expires.
+- Actual irrigation events and other important operational history receive long-term retention by default.
+- Membership history and audit records are protected from routine cleanup.
+- Device diagnostic logs and temporary synchronization data have separate retention rules.
+- Exact durations, aggregation intervals, backup expiry and legal holds remain to be decided after expected sampling rates, storage growth and operational needs are understood.
+
+Historical sensor-data export is a useful future capability, but it is **not a v1 priority**. Defer the user-facing export workflow until the platform has accumulated meaningful real-world history and the core monitoring/irrigation functionality is established. Keep the data model and retention pipeline compatible with a future export; do not build export infrastructure prematurely.
