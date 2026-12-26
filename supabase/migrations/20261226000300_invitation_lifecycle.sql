@@ -30,7 +30,11 @@ create index farm_invitation_events_pending_idx
 
 alter table public.farm_invitation_events enable row level security;
 
--- No client grants or policies: this is a server-side notification outbox.
+-- Only the trusted server-side outbox processor may inspect/update delivery state.
+revoke all on public.farm_invitation_events from anon, authenticated;
+grant select, update (processed_at) on public.farm_invitation_events to service_role;
+
+-- No client policies: this is a server-side notification outbox.
 
 create or replace function public.create_farm_invitation(
   p_actor_id uuid,
