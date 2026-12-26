@@ -174,6 +174,47 @@ Authoritative, effective-dated assignment history. Each row links one field to o
 
 Actual irrigation segments record what was irrigated, independently of assignment history.
 
+### 5.1.2 `station_field_junctions` and `junction_status_history`
+
+These tables describe the physical manual water-network connection between a station and a field. They are independent of `field_station_assignments`: a physical junction may exist even when the field is not currently assigned to that station, and creating an assignment must not automatically create or change a junction record.
+
+`station_field_junctions` is a catalogue of actual station/field junctions. Create a row only when that physical connection exists; absence of a row means no configured connection is recorded.
+
+| Column | Type | Null | Purpose |
+|---|---|---:|---|
+| `id` | uuid PK | no | Junction record |
+| `farm_id` | uuid | no | Tenant |
+| `station_id` | uuid | no | Pump station |
+| `field_id` | uuid | no | Physically connected field |
+| `reported_status` | text/enum | no | `on`, `off` or `unknown`; user-maintained indicator only |
+| `created_at`, `updated_at` | timestamptz | no | Record timestamps |
+| `created_by`, `updated_by` | uuid | no | Attributing users |
+
+Rules:
+- Enforce one catalogue row per `(farm_id, station_id, field_id)`, with composite tenant-aware foreign keys to both station and field. Also expose `unique (id, farm_id)` for the history FK.
+- A junction record represents a known physical connection. Do not create one just because an assignment exists. A connection that is physically removed should be retired/archived rather than deleting its history; a retired junction cannot be selected for routing acknowledgement.
+- New junctions begin as `unknown` unless a user explicitly records a reported state. Never default to ON or OFF.
+- At most one non-retired junction per station may have `reported_status = 'on'`. Enforce this with a partial unique index.
+- Changing a junction to ON requires an explicit user confirmation if another junction at that station is currently reported ON. The confirmation operation must atomically set the selected junction ON, set the other currently-ON junctions at that station OFF, and append a history row for every changed record. Do not silently change other statuses.
+- Status changes are performed through a trusted transaction, not direct client table updates. The transaction locks the station row, verifies farm membership/permission and junction state, applies the confirmed changes, and writes history. The station lock serializes concurrent attempts to mark different junctions ON.
+- The indicator is not sensor telemetry and does not prove the physical junction position. It must never by itself authorize an irrigation start or replace a routing acknowledgement.
+
+`junction_status_history` is append-only and records each actual indicator transition.
+
+| Column | Type | Null | Purpose |
+|---|---|---:|---|
+| `id` | uuid PK | no | History entry |
+| `farm_id` | uuid | no | Tenant |
+| `junction_id` | uuid | no | Junction changed |
+| `previous_status` | text/enum | yes | Null only for initial state |
+| `new_status` | text/enum | no | Resulting reported state |
+| `changed_by` | uuid FK | no | Authenticated user who initiated the change |
+| `changed_at` | timestamptz | no | Server timestamp |
+| `reason` | text | yes | Optional explanation |
+| `change_batch_id` | uuid | no | Groups changes from one confirmed action, including other junctions set OFF |
+
+Use a composite FK `(junction_id, farm_id)` to the junction catalogue. Deny update/delete to application roles. History must include automatic OFF transitions caused by a confirmed ON action, with the same `change_batch_id` and initiating actor. Initial state creation should also be recorded (previous status null).
+
 ### 5.2 `pump_stations`
 
 A physical pumping installation and constrained pump resource.
@@ -206,7 +247,14 @@ Suggested columns:
 - `enabled` boolean, `firmware_version` text.
 - `last_seen_at` timestamptz, `created_at`, `updated_at`, `retired_at`.
 
-For the working v1 operating model, each station has one designated primary `station_controller` (the Pi). Additional ESP32 or other modules may be associated with that Pi as subordinate devices; the schema should allow this inexpensive flexibility without implementing multi-controller coordination. A module normally reports to its parent Pi, and the Pi forwards validated data/commands to the cloud. Direct-to-cloud devices may be supported later as explicit exceptions, not assumed as the default. Enforce one primary controller per station with a partial unique constraint when the final schema is frozen. Use composite tenant-aware FKs for both station and parent-device relationships. Device credentials/secrets must not be stored in plaintext or exposed to client roles. No hardware is assumed to exist today.
+For the working v1 operating model, each station has one designated primary `station_controller` (the Pi). Additional ESP32 or other modules may be associated with that Pi as subordinate devices; the schema allows this without implementing multi-controller coordination. A module normally reports to its parent Pi, and the Pi forwards validated data/commands to the cloud. Direct-to-cloud devices are not part of the assumed v1 topology.
+
+**Integrity rules:**
+- Every device belongs to exactly one farm and one station. Use composite tenant-aware foreign keys and expose the required composite unique keys on parent records.
+- A subordinate device's `parent_device_id` must reference a device in the same farm and station; the parent must be the station's primary controller. Enforce the parent relationship through a trusted registration/update operation or a database constraint/trigger, and prevent self-parenting and cycles.
+- Enforce at most one non-retired `station_controller` per station with a partial unique index. A station cannot be activated for hardware operation until it has a designated primary controller.
+- Device role/type values must be constrained. Retiring a device must not delete its sensor readings, commands, plans or operational history.
+- Device credentials/secrets must be stored securely outside ordinary device metadata and never exposed to mobile client roles. No hardware is assumed to exist today.
 
 ### 5.4 `sensors` (sensor catalogue; activate with hardware integration)
 
@@ -216,13 +264,15 @@ Suggested columns:
 - `id`, `farm_id`, `device_id` (required), optional `field_id` for physical placement.
 - `code` (stable local identifier), `measurement_type` (temperature, humidity, soil_moisture, wind_speed, rainfall, water_pressure, mains_power_present, battery_voltage/charge, etc.), `unit`, `placement`, `enabled`, calibration metadata, timestamps.
 
-The owning device's station relationship supplies station context; do not duplicate `station_id` on every sensor unless a demonstrated query requirement justifies it. A sensor's measurement type and unit must be validated. Avoid hard-coding every possible sensor as a new column. Keep sensor metadata separate from readings. A sensor moved between fields must not rewrite the meaning of historical readings; add placement history if that becomes a requirement.
+The owning device's station relationship supplies station context; do not duplicate `station_id` on every sensor. Use composite tenant-aware FKs for the device and optional field. A sensor's stable code is unique within its device. A sensor's measurement type and unit must be validated as a compatible pair by trusted registration/ingestion logic. Avoid hard-coding every possible sensor as a new column. Keep sensor metadata separate from readings.
+
+The optional `field_id` describes physical placement, not ownership or assignment. It may refer to a field that is not currently assigned to the device's station. Changing this value must not reinterpret old readings. If field-mounted sensors are expected to move between fields in normal v1 use, add effective-dated sensor placement history before implementation; otherwise treat placement as installation metadata and defer movement history until required.
 
 ### 5.5 `actuators` (physical outputs; schema now, activation later)
 
 An actuator represents a controllable physical output, such as the mains relay that switches the underground irrigation pump. It belongs to a device and station. Suggested fields include `id`, `farm_id`, `device_id`, `station_id`, `actuator_type`, `code`, `name`, `enabled`, and timestamps. The Pi may control a relay directly or through an attached module; commands should target a specific actuator while retaining the originating/receiving device identity.
 
-The relay is not itself the mains-power sensor. Model relay desired/commanded state and last reported physical state separately from incoming mains availability. A dedicated mains-presence sensor (connected to the Pi or a subordinate monitoring module) detects whether incoming power exists even when irrigation is not running. UPS/battery telemetry should also be represented as sensor readings or validated device health metrics. Do not infer mains availability from relay state, Pi connectivity, or a stale heartbeat.
+The relay is not itself the mains-power sensor. Every actuator belongs to one device and the same farm/station as that device; enforce this with a composite tenant-aware FK. Its stable code is unique within the device. Model desired/commanded state and last controller-reported state separately from incoming mains availability. A dedicated mains-presence sensor (connected to the Pi or a subordinate monitoring module) detects whether incoming power exists even when irrigation is not running. UPS/battery telemetry should also be represented as sensor readings or validated device health metrics. Do not infer mains availability from relay state, Pi connectivity, or a stale heartbeat.
 
 ## 6. Monitoring and telemetry
 
