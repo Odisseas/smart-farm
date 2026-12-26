@@ -96,7 +96,7 @@ Read these documents in order when becoming familiar with the project:
 ### Start here
 
 - [Architecture](docs/architecture.md) — system boundaries, cloud and station responsibilities, multi-tenancy and current implementation status.
-- [Irrigation state machine](docs/irrigation-state-machine.md) — intended irrigation lifecycle, power-loss recovery, manual pause, offline operation and safety invariants.
+- [Irrigation state machine](docs/irrigation-state-machine.md) — intended irrigation lifecycle, power-loss recovery, manual pause, offline operation and safety invariants.\n- [Irrigation scheduling and field-routing specification](docs/irrigation-scheduling-specification.md) — station-level conflicts, manual junction indicators, real-time hot-swaps, held schedules, extensions and field-segment history.
 - [Irrigation regression test plan](docs/irrigation-regression-test-plan.md) — test catalogue and release gates for preserving irrigation behaviour.
 - [Notifications](docs/notifications.md) — shared alerts, personal inbox notifications, role eligibility and individual preferences.
 - [Architecture decision records](docs/decisions/README.md) — accepted decisions, rationale, consequences and open implementation questions.
@@ -123,7 +123,7 @@ Read these documents in order when becoming familiar with the project:
 
 1. **Tenant isolation:** farm-owned data is accessible only to authorized members of that farm.
 2. **Multiple members:** a farm is not limited to one user. A user may belong to multiple farms.
-3. **Preserve operational behaviour:** schema reconstruction must not silently remove existing irrigation capabilities.
+3. **Preserve operational behaviour:** schema reconstruction must not silently remove existing irrigation capabilities.\n4. **Separate pump and field history:** one continuous station operation may contain multiple field-specific irrigation segments; manual junction status is never treated as hardware proof.
 4. **Cloud coordinates; station operates:** the intended architecture uses a local controller at each pump station so safe, pre-authorized operation can continue during cloud outages. This is a target requirement, not an implemented capability.
 5. **Commands are not physical outcomes:** a queued command or database state update is not proof that a pump or relay physically changed state.
 6. **Alerts are not notifications:** alerts represent shared incidents; notifications are personal recipient-specific messages. Acknowledgement and incident resolution are separate again.
