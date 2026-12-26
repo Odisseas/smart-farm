@@ -1,7 +1,7 @@
 # Smart Farm — database foundation build plan
 
-- **Status:** Migrations 001–015 are merged into `development` through PR #8 (merge commit `be1772c7826b0c5e28c425a7d1aac7ff52864683`); migration 016 is proposed in draft PR #11 and awaits review/merge.
-- **Target branch:** `development`; migration 016 branch `feature/schedule-lifecycle-rpcs` is based on latest development commit `e5e697102fa70964dfcfdb46f67930b9a9747518`.
+- **Status:** Migrations 001–016 are merged into `development`; migration 016 was merged through PR #11 at merge commit `81bd536620391061fc46f9b00af0e6f1f253116b`.
+- **Target branch:** `development`; the next milestone is being developed on `feature/operation-lifecycle-rpcs`, based on development commit `c87d99bcf3efa0cb91d8f3da01173b248f316dbf`.
 - **Database target:** Supabase development/testing project `czrzabklbaqtivgjkyno`
 - **Production:** Separate project later; this project is not production.
 - **Scope:** Establish the tenant/identity foundation, then build farm structure, telemetry, irrigation and notifications in ordered migrations.
