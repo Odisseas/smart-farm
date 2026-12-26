@@ -401,7 +401,7 @@ select throws_ok(
       'manual', '2030-02-01 08:31:00+00',
       '15000000-0000-0000-0000-000000000002'
     )$$,
-  '23514', 'field_segment_switch_routing_context_mismatch',
+  '23514', 'field_segment_routing_acknowledgement_context_mismatch',
   'a field-switch acknowledgement cannot be reused as a manual-start acknowledgement'
 );
 
