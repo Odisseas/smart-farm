@@ -147,14 +147,14 @@ Authoritative, effective-dated assignment history. Each row links one field to o
 | `assignment_type` | text/enum | no | `usual` or `temporary` |
 | `starts_at` | timestamptz | no | Effective start |
 | `ends_at` | timestamptz | yes | Null while open-ended |
-| `created_by` | uuid | yes | Authenticated actor; null only for an explicitly defined trusted system action |
+| `created_by` | uuid FK | no | Authenticated user who initiated the assignment |
 | `ended_by` | uuid | yes | Actor who ended the period; null while open |
 | `reason` | text | yes | Optional explanation |
 | `created_at` | timestamptz | no | Record creation time |
 
 **Tenant and temporal integrity:**
 - Fields and stations each have `unique (id, farm_id)`; assignment rows use composite foreign keys `(field_id, farm_id)` and `(station_id, farm_id)`. A cross-farm assignment is therefore impossible.
-- Require `ends_at is null or ends_at > starts_at`. An open period has no end attribution; a closed period must have both `ended_by` and an end timestamp. If trusted system actions can end an assignment, preserve that attribution explicitly in the audit log rather than silently leaving the actor unknown.
+- Require `ends_at is null or ends_at > starts_at`. An open period has no end attribution; a closed period must have both `ended_by` and an end timestamp. Assignment creation and ending are user-initiated in v1, so `created_by` is required and `ended_by` is required when the period closes.
 - For a given `field_id` and `assignment_type`, effective periods must never overlap. Usual and temporary periods are checked independently, so a temporary period may intentionally overlap a usual period.
 - Enforce non-overlap in PostgreSQL with a GiST exclusion constraint over `field_id`, `assignment_type`, and the half-open effective range `tstzrange(starts_at, ends_at, '[)')`. Enable the `btree_gist` extension in a reviewed migration before creating this constraint. Half-open ranges permit one assignment to end at exactly the instant the next begins. If extension availability is not confirmed in the target project, use a locked trusted RPC that locks the parent field row and validates overlap; do not rely on client-side checks.
 - Composite unique keys on parent records and all foreign keys must preserve farm scope. Add indexes for assignment lookup by `(farm_id, field_id, assignment_type)` and `(farm_id, station_id)`.
@@ -720,7 +720,7 @@ The following product-level scope decisions are settled:
 11. **Fertilization:** deferred until the core foundation is working. Do not create its table in v1.
 12. **Other deferrals:** crop-season history, recurring schedules/templates, camera snapshots, historical sensor export, aggregates/advanced analytics and multi-controller coordination.
 
-No further product-policy decision is required to begin the detailed schema review. Remaining choices are technical design questions: exact column names/types, status enums, exclusion/locking strategy, RPC boundaries, RLS expressions, indexes and retention implementation. Do not begin migrations until those are reviewed.
+No further product-policy decision is required to begin the operational schema implementation. The initial farm-structure migration uses a GiST exclusion constraint backed by Supabase's supported `btree_gist` extension for full-timeline assignment non-overlap; the trusted assignment RPC will still lock the field row and validate active-operation dependencies. Remaining implementation details are exact SQL constraints, RLS/grants, tests and trusted write RPCs.
 
 ## 14. Implementation sequence
 
@@ -729,7 +729,7 @@ The legacy app/database access audit and conceptual ER review have been complete
 1. Finish reviewing this column-level schema in logical groups: farm structure/assignments; devices/telemetry; irrigation; alerts/notifications/audit.
 2. Resolve technical details that affect integrity: assignment overlap rules, schedule exclusion/locking, operation/segment lifecycle constraints, idempotency keys and device-plan versioning.
 3. Translate the approved access-control matrix into explicit table/column grants, RLS policies, permission helpers and narrow RPC/service boundaries. The remaining device credential format and transport stay open until hardware capabilities are known.
-4. Write ordered migrations on a feature branch based on the identity foundation after PR #3 is merged into `development`. Do not build the operational migration branch on an unmerged identity branch.
+4. Write ordered migrations on `feature/operational-schema-foundation`, based on the merged identity foundation. Do not apply operational migrations to the hosted project until clean-database tests and review pass.
 5. Apply migrations to the development Supabase project and test constraints, RLS, RPCs and realtime behaviour with synthetic users/farms.
 6. Adapt the app API/context/screens to the approved schema incrementally. Do not retain legacy compatibility tables merely to avoid refactoring.
 7. Add retention/maintenance jobs only after their policies and Supabase operational constraints are verified.
