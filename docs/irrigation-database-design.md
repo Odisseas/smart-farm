@@ -46,12 +46,13 @@ Extend `routing_acknowledgements` to support real-time `manual_start` and `field
 
 Database constraints must enforce at most one active operation per station and at most one open field segment per station. `starting`, `running`, `stop_pending` and `state_uncertain` all occupy the station. A stop request or uncertain state does not free the station.
 
-### Migration 013 — commands and versioned station-local plans
+### Migration 013 — safety profiles, commands and versioned station-local plans
 
 Create:
 
-- `device_commands`: ordered, idempotent, expiring requests addressed to the registered primary station controller and pump actuator.
-- `device_plans` and `device_plan_items`: immutable, versioned snapshots of only the schedules/configuration authorized for a station, with explicit validity and local stop/runtime limits.
+- `station_safety_settings`: explicit per-station maximum runtime, cooldown, power-stability and telemetry-freshness limits. No defaults are invented; an incomplete profile blocks executable plans.
+- `device_commands`: ordered, idempotent, expiring requests addressed to the registered primary station controller and pump relay actuator. A newer stop may supersede an older queued start for the same operation.
+- `device_plans` and `device_plan_items`: immutable, versioned snapshots of only the schedules/configuration authorized for a station, with explicit validity and copied safety limits. A plan is built with its items and published atomically; published plans cannot be extended or rewritten.
 
 Commands and plans are not general human-readable tables. Human clients receive only safe status through scoped RPCs. Device exchange occurs only through a future trusted ingress/command boundary that authenticates the device and binds it to its registered farm/station. No credential format or transport is selected here.
 
