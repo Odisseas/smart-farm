@@ -108,7 +108,6 @@ Read these documents in order when becoming familiar with the project:
 ### Existing system and database
 
 - [Irrigation workflow audit](docs/irrigation-workflow-audit.md) — legacy app and database behaviour that must be preserved or explicitly reconsidered.
-- [Irrigation regression test plan](docs/irrigation-regression-test-plan.md) — executable acceptance criteria for the rebuilt workflows.
 - [Database audit](docs/database-audit.md) — findings from the repository and historical database backup.
 - [Legacy schema documentation](docs/database.md) — older database description; read alongside the audit because it contains inaccuracies.
 - [Legacy schema snapshot](database/legacy_schema_snapshot.sql) — data-free structural snapshot of the old application schema; reference only, not a migration.
