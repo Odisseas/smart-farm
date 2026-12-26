@@ -39,6 +39,8 @@ These describe the checked-in project, not an irrevocable choice of the final pr
 
 ## Development setup
 
+For the repository-verified setup, environment variables, simulator instructions and current tooling limitations, see the [Development Guide](docs/development-guide.md).
+
 ### Mobile application
 
 Requirements: a supported Node.js installation and the platform tooling needed for the target device (Expo Go or a development build, Android tooling, or a browser).
@@ -110,6 +112,11 @@ Read these documents in order when becoming familiar with the project:
 - [Legacy schema snapshot](database/legacy_schema_snapshot.sql) — data-free structural snapshot of the old application schema; reference only, not a migration.
 - [Proposed schema design](database/schema-design.md) — draft target data model and confirmed design decisions.
 - [Logical ER diagram](database/er-diagram.md) — conceptual entities and relationships.
+
+## Operations and implementation status
+
+- [Implementation inventory](docs/implementation-inventory.md) — what exists in the current code, what is incomplete, and what remains design-only.
+- [Operations and recovery](docs/operations-and-recovery.md) — environment separation, secrets, database-change controls, backup/restore readiness and incident response.
 
 ## Important design principles
 
