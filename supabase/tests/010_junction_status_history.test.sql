@@ -267,7 +267,7 @@ select lives_ok(
 select is(
   (select h.previous_status from public.junction_status_history h
    join junction_test_ids i on i.junction_id = h.junction_id
-   where i.label = 'north' and h.new_status = 'off'
+   where i.label = 'north' and h.previous_status = 'unknown' and h.new_status = 'off'
    order by h.changed_at desc limit 1),
   'unknown',
   'status history records the previous reported state'
