@@ -296,14 +296,14 @@ This is a working architecture, not a hardware purchase or final engineering spe
 
 These are deliberately left open rather than guessed:
 
-1. Auto-restart setting scope and precedence (station, schedule or both).
+1. ~~Auto-restart setting scope and precedence~~ **RESOLVED:** chosen per manual irrigation session or schedule; no station-level default.
 2. Power-restoration stability duration and telemetry freshness thresholds.
 3. What counts as a meaningful remaining duration (legacy code used a one-minute threshold).
 4. How to calculate remaining time if the controller loses power before persisting its last state.
 5. Maximum offline plan validity and how schedule edits/cancellations invalidate cached instructions.
 6. What the controller must do if its local clock is inaccurate or loses time synchronization.
 7. How long to wait for command acknowledgement before declaring the cloud view uncertain.
-8. Whether a manual pause is eligible for auto-restart (recommended: no; reserve auto-restart for power restoration unless explicitly configured otherwise).
+8. **Manual pause auto-restart eligibility — RESOLVED:** manual pause never triggers automatic restart; an authorized user must resume it.
 9. Exact role matrix for viewing, operating, editing schedules and changing safety settings.
 10. Whether an offline schedule can start at its planned time if the station was already offline before that schedule was delivered (it cannot safely do so without a previously delivered valid local plan).
 
