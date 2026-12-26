@@ -72,7 +72,11 @@ create table public.irrigation_schedules (
   constraint irrigation_schedules_cancellation_reason_length
     check (cancellation_reason is null or pg_catalog.length(cancellation_reason) <= 500),
   constraint irrigation_schedules_held_reason_required
-    check (status <> 'held' or (held_at is not null and hold_reason is not null)),
+    check (
+      status <> 'held'
+      or (held_at is not null and hold_reason is not null
+          and pg_catalog.length(pg_catalog.btrim(hold_reason)) > 0)
+    ),
   constraint irrigation_schedules_cancelled_attribution_required
     check (
       (status = 'cancelled' and cancelled_at is not null and cancelled_by is not null)
