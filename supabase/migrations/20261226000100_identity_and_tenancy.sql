@@ -113,7 +113,7 @@ create table public.farm_invitations (
   constraint farm_invitations_email_normalized check (
     email_normalized = pg_catalog.lower(pg_catalog.btrim(email_normalized))
     and email_normalized <> ''
-    and pg_catalog.position('@' in email_normalized) > 1
+    and pg_catalog.strpos(email_normalized, '@') > 1
   ),
   constraint farm_invitations_status check (
     status in ('pending', 'accepted', 'declined', 'revoked', 'expired')
@@ -292,6 +292,7 @@ as $$
 declare
   v_user_id uuid := auth.uid();
   v_farm_id uuid;
+  v_membership_id uuid;
 begin
   if v_user_id is null then
     raise exception 'Authentication required' using errcode = '28000';
@@ -317,22 +318,10 @@ begin
 
   insert into public.farm_members (farm_id, user_id, created_by)
   values (v_farm_id, v_user_id, v_user_id)
-  returning id into strict v_farm_id;
-
-  -- Re-read the farm identifier after creating the membership. The membership
-  -- insert is kept in this transaction with the initial Owner assignment.
-  select f.id into v_farm_id
-  from public.farms f
-  where f.created_by = v_user_id
-  order by f.created_at desc
-  limit 1;
+  returning id into strict v_membership_id;
 
   insert into public.farm_member_roles (farm_member_id, role, assigned_by)
-  select fm.id, 'owner', v_user_id
-  from public.farm_members fm
-  where fm.farm_id = v_farm_id
-    and fm.user_id = v_user_id
-    and fm.ended_at is null;
+  values (v_membership_id, 'owner', v_user_id);
 
   return v_farm_id;
 end;
