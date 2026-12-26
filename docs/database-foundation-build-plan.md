@@ -100,6 +100,7 @@ Do not combine all domains into one migration. Each migration should be small en
 - [x] Logical ER model reconciled with confirmed v1 scope.
 - [x] Column-level schema draft aligned with the ER model, including irrigation operations, commands/offline plans, alerts, notifications and audit; no operational migrations created yet.
 - [x] Human-user, trusted-backend and station-device security boundaries documented.
+- [x] Table-level access-control matrix documented, including additive role permissions, direct-write limits, trusted RPC/service boundaries and device isolation.
 - [x] Reviewed existing identity migration function grants and identified the invitation-token return path and explicit Manager-to-Operator permission mapping as items requiring correction before invitations/operational actions are enabled.
 
 ### Next
@@ -121,6 +122,7 @@ Do not combine all domains into one migration. Each migration should be small en
 - [Irrigation scheduling and field-routing specification](irrigation-scheduling-specification.md)
 - [Notifications](notifications.md)
 - [Database schema draft](../database/schema-design.md)
+- [Database access-control matrix](database-access-control-matrix.md)
 - [Legacy workflow audit](irrigation-workflow-audit.md)
 
 The build plan controls implementation order and deferrals. The detailed specifications control product behaviour. If they conflict, stop and reconcile the documents before encoding the conflict in SQL.
