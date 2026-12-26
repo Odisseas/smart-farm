@@ -1,7 +1,7 @@
 # Smart Farm — database foundation build plan
 
-- **Status:** Migrations 001–010 are merged into `development`; migrations 011–013 are implemented in draft PR #7 and passed 506/506 clean-database assertions across fourteen suites on exact head `67fcb7a42ef2a56c3fd9c0003ee68efedc91fa52`
-- **Target branch:** `feature/irrigation-domain`, reconciled with the latest `development` after PR #6
+- **Status:** Migrations 001–014 are merged into `development` through PR #7 (merge commit `b4a0cc334d1ce798d8ce2794068dad888369b1b7`); clean-database CI passed 512/512 assertions across fourteen suites on exact PR head `227eaea473b44b3b2f9403b63634d96a0ae6b681` (run `52021925123`)
+- **Target branch:** `development`; create the next feature branch from the latest merged head before implementing migration 015
 - **Database target:** Supabase development/testing project `czrzabklbaqtivgjkyno`
 - **Production:** Separate project later; this project is not production.
 - **Scope:** Establish the tenant/identity foundation, then build farm structure, telemetry, irrigation and notifications in ordered migrations.
@@ -111,11 +111,15 @@ Do not combine all domains into one migration. Each migration should be small en
 - [x] Add a two-session dblink concurrency test; clean-database CI passed 362/362 assertions across eleven suites on PR #6 head `5dca38133154b7a847f55fcf051d8ab6b92a215b` (run `52015821126`).
 - [x] Review and merge PR #6 into `development` at merge commit `2375df7cc36504e834115e893aa7b4dee96750b3`; PR validation passed 362/362 assertions across eleven suites. The merge-triggered CI run `52016237062` also passed on the exact merge commit.
 - [x] Document the irrigation database implementation design, migration boundaries, locking order, routing acknowledgement contexts and required database integration coverage.
-- [ ] Migration 011: one-time schedules, immutable schedule versions, schedule transition history and scheduled-occurrence routing acknowledgement.
-- [ ] Migration 012: continuous station operations, field-irrigation segments, operation history and real-time start/hot-swap acknowledgements.
+- [x] Migration 011: one-time schedules, immutable schedule versions, schedule transition history and scheduled-occurrence routing acknowledgement.
+- [x] Migration 012: continuous station operations, field-irrigation segments, operation history and real-time start/hot-swap acknowledgements.
 - [x] Migration 013: explicit station safety profiles, idempotent device commands and immutable versioned station-local plans.
-- [ ] Migration 014: narrow transactional human RPCs and trusted scheduler/operation transitions after all required tables exist. No generic service-role write endpoint.
-- [ ] Add clean-database pgTAP tests for each migration, then concurrency tests for overlapping schedules, concurrent station claims, hot-swap and stale acknowledgement/recovery.
+- [x] Migration 014: retired junction generations can be replaced; routing acknowledgements capture exact destination/previous junction IDs and status timestamps under the station lock. Stale snapshots are rejected, and an acknowledgement can be consumed by only one field segment.
+- [x] Clean-database validation for migrations 011–014: 512/512 assertions across fourteen suites, including schedule/operation/command/plan tests, junction generation replacement and stale junction snapshot rejection.
+- [ ] Migration 015: separate station mains-power state from controller health and pump-relay state; add immutable station safety-profile history and Owner/Manager configuration RPCs.
+- [ ] Migration 016: authenticated schedule lifecycle RPCs, transactional conflict choices, per-occurrence routing acknowledgement and trusted scheduler claims/holds.
+- [ ] Migration 017: manual start/stop/pause/resume, field hot-swap, extension and power-loss recovery RPCs with atomic operation/segment/history/command creation.
+- [ ] Migration 018: trusted device plan/command exchange, controller evidence ingestion and reconciliation. Device authentication/transport remain separate decisions.
 - [ ] Keep all hosted Supabase migrations unapplied until clean-database tests and review pass and the user explicitly authorizes application.
 - [ ] Apply the access-control matrix to each operational domain through explicit grants, RLS policies and narrow trusted RPC/Edge Function contracts. Keep device authentication separate from human Supabase Auth.
 - [ ] Adapt the Expo app incrementally only after the operational schema and trusted APIs are validated.
