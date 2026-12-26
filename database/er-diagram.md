@@ -280,3 +280,9 @@ A narrowly scoped break-glass support path may be designed separately: temporary
 ### 10.5 ER modelling follow-up
 
 The logical ERD must be extended with explicit platform identity/role and maintenance-policy/execution entities when the security and retention design is detailed. These must remain separate from farm membership and farm-scoped roles. Farm lifecycle state and account deactivation state also need explicit constrained fields/timestamps. Do not finalize migrations until the exact authorization boundary, deletion workflow, retention periods and legal-erasure handling are reviewed.
+
+### 10.6 Sensor-data retention and historical export
+
+Use category-specific retention. Raw sensor readings have a configurable retention period; generate and validate useful hourly/daily aggregates before purging eligible raw data where appropriate. Retain aggregates substantially longer. Irrigation events and other important operational history receive long-term retention by default. Membership history and audit records are protected from routine cleanup; diagnostic and temporary synchronization data have separate policies. Exact durations and aggregation intervals remain open until expected sampling rates and real-world growth are known.
+
+A user-facing historical sensor-data export is a **deferred feature, not a v1 requirement**. Revisit it after core monitoring/irrigation functionality is established and meaningful historical data exists. Keep future export compatibility in mind, but do not build the export workflow prematurely.
