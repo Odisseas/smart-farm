@@ -67,6 +67,7 @@ Commands and plans are not general human-readable tables. Human clients receive 
 
 - Add `station_power_state` as a separate station-level projection for incoming mains availability. It is sourced only from an active dedicated mains-monitoring sensor (`mains_voltage` or `mains_power_present`); unknown is the safe initial state. The state retains sensor-reported time separately from server receipt time and tracks the start of the current stable-available period. Freshness checks must consider both timestamps so a delayed buffered reading is not mistaken for fresh evidence.
 - Keep the three facts separate: `device_state` reports controller connectivity/health, `station_power_state` reports incoming mains availability, and `actuator_state` reports desired/controller-reported pump-relay state.
+- The database stores a categorical mains result and its sensor evidence; do not hard-code a voltage threshold or assume a particular mains-monitor circuit before the hardware and measurement interpretation are selected.
 - Never infer mains availability from controller connectivity or relay state, or infer relay actuation from a command.
 - Add append-only `station_safety_settings_history` and an Owner/Manager `farm.safety.manage` RPC for setting a complete safety profile. Each accepted submission is attributed, reasoned and idempotent. Do not invent runtime, cooldown, power-stability or telemetry-freshness defaults.
 
