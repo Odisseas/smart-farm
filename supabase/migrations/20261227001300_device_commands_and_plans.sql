@@ -138,6 +138,50 @@ create table public.device_commands (
     check (failure_reason is null or pg_catalog.length(failure_reason) <= 500)
 );
 
+create function public.validate_device_command_sequence()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_max_sequence bigint;
+begin
+  perform 1
+  from public.pump_stations s
+  where s.id = new.station_id
+    and s.farm_id = new.farm_id
+  for update;
+
+  if not found then
+    raise exception using
+      errcode = '23503',
+      message = 'device_command_station_not_found';
+  end if;
+
+  select pg_catalog.coalesce(pg_catalog.max(c.sequence_no), 0)
+    into v_max_sequence
+  from public.device_commands c
+  where c.farm_id = new.farm_id
+    and c.station_id = new.station_id;
+
+  if new.sequence_no <= v_max_sequence then
+    raise exception using
+      errcode = '23514',
+      message = 'device_command_sequence_must_increase';
+  end if;
+
+  return new;
+end;
+$;
+
+revoke all on function public.validate_device_command_sequence()
+  from public, anon, authenticated, service_role;
+
+create trigger device_commands_validate_sequence
+before insert on public.device_commands
+for each row execute function public.validate_device_command_sequence();
+
 create index device_commands_device_queue_idx
   on public.device_commands (farm_id, device_id, sequence_no)
   where status in ('queued', 'delivered', 'acknowledged');
@@ -159,6 +203,7 @@ declare
   v_actuator_enabled boolean;
   v_actuator_retired_at timestamptz;
   v_operation_controller_id uuid;
+  v_operation_status text;
 begin
   select d.device_role, d.enabled, d.retired_at
     into v_device_role, v_device_enabled, v_device_retired_at
@@ -175,8 +220,8 @@ begin
     and a.device_id = new.device_id
     and a.station_id = new.station_id;
 
-  select o.controller_device_id
-    into v_operation_controller_id
+  select o.controller_device_id, o.status
+    into v_operation_controller_id, v_operation_status
   from public.station_operations o
   where o.id = new.operation_id
     and o.farm_id = new.farm_id
@@ -189,7 +234,9 @@ begin
      or v_actuator_type <> 'pump_relay'
      or not v_actuator_enabled
      or v_actuator_retired_at is not null
-     or v_operation_controller_id is distinct from new.device_id then
+     or v_operation_controller_id is distinct from new.device_id
+     or (new.command_type = 'pump_start' and v_operation_status <> 'starting')
+     or (new.command_type = 'pump_stop' and v_operation_status not in ('stop_pending', 'state_uncertain')) then
     raise exception using
       errcode = '23514',
       message = 'device_command_target_not_active_primary_pump_controller';
@@ -214,6 +261,7 @@ as $$
 declare
   v_superseding_type text;
   v_superseding_sequence bigint;
+  v_superseding_operation_id uuid;
 begin
   if new.id is distinct from old.id
      or new.farm_id is distinct from old.farm_id
@@ -243,7 +291,7 @@ begin
 
   if not (
     (old.status = 'queued' and new.status in ('delivered', 'expired', 'superseded'))
-    or (old.status = 'delivered' and new.status in ('acknowledged', 'expired', 'superseded', 'failed'))
+    or (old.status = 'delivered' and new.status in ('acknowledged', 'expired', 'superseded'))
     or (old.status = 'acknowledged' and new.status in ('succeeded', 'failed'))
   ) then
     raise exception using
@@ -252,8 +300,8 @@ begin
   end if;
 
   if new.status = 'superseded' then
-    select c.command_type, c.sequence_no
-      into v_superseding_type, v_superseding_sequence
+    select c.command_type, c.sequence_no, c.operation_id
+      into v_superseding_type, v_superseding_sequence, v_superseding_operation_id
     from public.device_commands c
     where c.id = new.superseded_by_command_id
       and c.farm_id = old.farm_id
@@ -261,7 +309,8 @@ begin
 
     if not found
        or v_superseding_sequence <= old.sequence_no
-       or (old.command_type = 'pump_start' and v_superseding_type <> 'pump_stop') then
+       or v_superseding_type <> 'pump_stop'
+       or v_superseding_operation_id is distinct from old.operation_id then
       raise exception using
         errcode = '23514',
         message = 'device_command_supersession_invalid';
@@ -400,6 +449,58 @@ create table public.device_plans (
     check (created_by_source in ('user', 'system', 'scheduler'))
 );
 
+create function public.validate_device_plan_version()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_latest_version bigint;
+  v_latest_plan_id uuid;
+begin
+  perform 1
+  from public.pump_stations s
+  where s.id = new.station_id
+    and s.farm_id = new.farm_id
+  for update;
+
+  if not found then
+    raise exception using
+      errcode = '23503',
+      message = 'device_plan_station_not_found';
+  end if;
+
+  select pg_catalog.max(p.version), pg_catalog.max(p.id)
+    into v_latest_version, v_latest_plan_id
+  from public.device_plans p
+  where p.farm_id = new.farm_id
+    and p.station_id = new.station_id;
+
+  if v_latest_version is null then
+    if new.version <> 1 or new.supersedes_plan_id is not null then
+      raise exception using
+        errcode = '23514',
+        message = 'device_plan_first_version_invalid';
+    end if;
+  elsif new.version <> v_latest_version + 1
+     or new.supersedes_plan_id is distinct from v_latest_plan_id then
+    raise exception using
+      errcode = '23514',
+      message = 'device_plan_version_or_supersession_invalid';
+  end if;
+
+  return new;
+end;
+$;
+
+revoke all on function public.validate_device_plan_version()
+  from public, anon, authenticated, service_role;
+
+create trigger device_plans_validate_version
+before insert on public.device_plans
+for each row execute function public.validate_device_plan_version();
+
 create unique index device_plans_one_successor_uidx
   on public.device_plans (supersedes_plan_id)
   where supersedes_plan_id is not null;
@@ -457,7 +558,7 @@ create table public.device_plan_items (
     check (stop_deadline_at > scheduled_at),
   constraint device_plan_items_stop_deadline_duration
     check (
-      pg_catalog.extract(epoch from (stop_deadline_at - scheduled_at))
+      extract(epoch from (stop_deadline_at - scheduled_at))
       = planned_duration_seconds
     ),
   constraint device_plan_items_schedule_version_unique
@@ -466,6 +567,104 @@ create table public.device_plan_items (
 
 create index device_plan_items_schedule_idx
   on public.device_plan_items (farm_id, schedule_id, scheduled_at);
+
+create function public.validate_device_plan_item()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_plan_valid_from timestamptz;
+  v_plan_expires_at timestamptz;
+  v_plan_station_id uuid;
+  v_schedule_status text;
+  v_schedule_version integer;
+  v_version_station_id uuid;
+  v_version_field_id uuid;
+  v_version_start timestamptz;
+  v_version_duration integer;
+  v_version_auto_restart boolean;
+  v_maximum_runtime integer;
+  v_cooldown integer;
+  v_power_stable integer;
+  v_telemetry_age integer;
+begin
+  select p.valid_from, p.expires_at, p.station_id
+    into v_plan_valid_from, v_plan_expires_at, v_plan_station_id
+  from public.device_plans p
+  where p.id = new.device_plan_id
+    and p.farm_id = new.farm_id
+    and p.station_id = new.station_id;
+
+  select s.status, s.version
+    into v_schedule_status, v_schedule_version
+  from public.irrigation_schedules s
+  where s.id = new.schedule_id
+    and s.farm_id = new.farm_id;
+
+  select v.station_id, v.field_id, v.scheduled_at,
+         v.planned_duration_seconds, v.auto_restart_after_power_loss
+    into v_version_station_id, v_version_field_id, v_version_start,
+         v_version_duration, v_version_auto_restart
+  from public.irrigation_schedule_versions v
+  where v.id = new.schedule_version_id
+    and v.farm_id = new.farm_id
+    and v.schedule_id = new.schedule_id;
+
+  select s.maximum_runtime_seconds, s.cooldown_seconds,
+         s.power_stable_seconds, s.telemetry_max_age_seconds
+    into v_maximum_runtime, v_cooldown, v_power_stable, v_telemetry_age
+  from public.station_safety_settings s
+  where s.farm_id = new.farm_id
+    and s.station_id = new.station_id;
+
+  if not found
+     or v_plan_station_id is distinct from new.station_id
+     or v_schedule_status <> 'pending'
+     or v_schedule_version is null
+     or v_version_station_id is distinct from new.station_id
+     or v_version_field_id is distinct from new.field_id
+     or v_version_start is distinct from new.scheduled_at
+     or v_version_duration is distinct from new.planned_duration_seconds
+     or v_version_auto_restart is distinct from new.auto_restart_after_power_loss
+     or new.planned_duration_seconds > v_maximum_runtime
+     or new.maximum_runtime_seconds is distinct from v_maximum_runtime
+     or new.cooldown_seconds is distinct from v_cooldown
+     or new.power_stable_seconds is distinct from v_power_stable
+     or new.telemetry_max_age_seconds is distinct from v_telemetry_age
+     or new.stop_deadline_at is distinct from pg_catalog.to_timestamp(
+       pg_catalog.date_part('epoch', new.scheduled_at) + new.planned_duration_seconds
+     )
+     or v_plan_valid_from > new.scheduled_at
+     or v_plan_expires_at < new.stop_deadline_at then
+    raise exception using
+      errcode = '23514',
+      message = 'device_plan_item_snapshot_invalid';
+  end if;
+
+  if v_schedule_version <> (
+    select v.version
+    from public.irrigation_schedule_versions v
+    where v.id = new.schedule_version_id
+      and v.farm_id = new.farm_id
+      and v.schedule_id = new.schedule_id
+  ) then
+    raise exception using
+      errcode = '23514',
+      message = 'device_plan_item_stale_schedule_version';
+  end if;
+
+  return new;
+end;
+$;
+
+revoke all on function public.validate_device_plan_item()
+  from public, anon, authenticated, service_role;
+
+create trigger device_plan_items_validate_snapshot
+before insert on public.device_plan_items
+for each row execute function public.validate_device_plan_item();
 
 create function public.validate_device_plan_controller()
 returns trigger
