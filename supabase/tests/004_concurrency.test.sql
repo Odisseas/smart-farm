@@ -233,7 +233,6 @@ exception when others then
 end;
 ';
 
-select extensions.dblink_disconnect('owner_race_a');
 
 
 -- Acceptance racing with revocation: both RPCs lock the farm before the
@@ -323,6 +322,7 @@ select * from extensions.dblink_get_result('owner_race_a') as result(outcome tex
 select * from extensions.dblink_get_result('owner_race_b') as result(invitation_id uuid);
 
 select extensions.dblink_disconnect('owner_race_b');
+select extensions.dblink_disconnect('owner_race_a');
 
 select plan(15);
 
