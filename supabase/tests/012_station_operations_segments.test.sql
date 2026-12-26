@@ -153,9 +153,33 @@ insert into public.irrigation_schedule_versions (
   '15000000-0000-0000-0000-000000000001', 'initial plan'
 );
 
+insert into public.station_field_junctions (
+  id, farm_id, station_id, field_id, reported_status, created_by, updated_by
+) values
+  ('c4000000-0000-0000-0000-000000000001',
+   '35000000-0000-0000-0000-000000000001',
+   '75000000-0000-0000-0000-000000000001',
+   '65000000-0000-0000-0000-000000000001',
+   'on', '15000000-0000-0000-0000-000000000001',
+   '15000000-0000-0000-0000-000000000001'),
+  ('c4000000-0000-0000-0000-000000000002',
+   '35000000-0000-0000-0000-000000000001',
+   '75000000-0000-0000-0000-000000000001',
+   '65000000-0000-0000-0000-000000000002',
+   'off', '15000000-0000-0000-0000-000000000001',
+   '15000000-0000-0000-0000-000000000001'),
+  ('c4000000-0000-0000-0000-000000000003',
+   '35000000-0000-0000-0000-000000000001',
+   '75000000-0000-0000-0000-000000000002',
+   '65000000-0000-0000-0000-000000000002',
+   'on', '15000000-0000-0000-0000-000000000001',
+   '15000000-0000-0000-0000-000000000001');
+
 insert into public.routing_acknowledgements (
   id, farm_id, schedule_id, schedule_version_id,
-  station_id, target_field_id, acknowledgement_type,
+  station_id, target_field_id, junction_id,
+  junction_reported_status_at_ack, junction_updated_at_at_ack,
+  idempotency_key, acknowledgement_type,
   destination_path_confirmed_open, previous_path_confirmed_closed,
   acknowledged_by, note
 ) values (
@@ -165,7 +189,9 @@ insert into public.routing_acknowledgements (
   '95000000-0000-0000-0000-000000000001',
   '75000000-0000-0000-0000-000000000002',
   '65000000-0000-0000-0000-000000000002',
-  'scheduled_start', true, false,
+  'c4000000-0000-0000-0000-000000000003', 'on',
+  (select updated_at from public.station_field_junctions where id = 'c4000000-0000-0000-0000-000000000003'),
+  null, 'scheduled_start', true, false,
   '15000000-0000-0000-0000-000000000002',
   'scheduled routing acknowledged in advance'
 );
@@ -187,8 +213,9 @@ insert into public.station_operations (
 );
 
 insert into public.routing_acknowledgements (
-  id, farm_id, operation_id, station_id, target_field_id,
-  acknowledgement_type, destination_path_confirmed_open,
+  id, farm_id, operation_id, station_id, target_field_id, junction_id,
+  junction_reported_status_at_ack, junction_updated_at_at_ack,
+  idempotency_key, acknowledgement_type, destination_path_confirmed_open,
   previous_path_confirmed_closed, acknowledged_by, note
 ) values (
   'a5000000-0000-0000-0000-000000000002',
@@ -196,7 +223,9 @@ insert into public.routing_acknowledgements (
   'b5000000-0000-0000-0000-000000000001',
   '75000000-0000-0000-0000-000000000001',
   '65000000-0000-0000-0000-000000000001',
-  'manual_start', true, false,
+  'c4000000-0000-0000-0000-000000000001', 'on',
+  (select updated_at from public.station_field_junctions where id = 'c4000000-0000-0000-0000-000000000001'),
+  'd6000000-0000-0000-0000-000000000001', 'manual_start', true, false,
   '15000000-0000-0000-0000-000000000002',
   'manual routing acknowledged'
 );
@@ -217,9 +246,22 @@ insert into public.field_irrigation_segments (
   '15000000-0000-0000-0000-000000000002'
 );
 
+update public.station_field_junctions
+set reported_status = 'off',
+    updated_by = '15000000-0000-0000-0000-000000000002'
+where id = 'c4000000-0000-0000-0000-000000000001';
+
+update public.station_field_junctions
+set reported_status = 'on',
+    updated_by = '15000000-0000-0000-0000-000000000002'
+where id = 'c4000000-0000-0000-0000-000000000002';
+
 -- Hot-swap acknowledgement contains both manual valve confirmations.
 insert into public.routing_acknowledgements (
   id, farm_id, operation_id, station_id, target_field_id, previous_field_id,
+  junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
+  previous_junction_id, previous_junction_reported_status_at_ack,
+  previous_junction_updated_at_at_ack, idempotency_key,
   acknowledgement_type, destination_path_confirmed_open,
   previous_path_confirmed_closed, acknowledged_by, note
 ) values (
@@ -229,7 +271,11 @@ insert into public.routing_acknowledgements (
   '75000000-0000-0000-0000-000000000001',
   '65000000-0000-0000-0000-000000000002',
   '65000000-0000-0000-0000-000000000001',
-  'field_switch', true, true,
+  'c4000000-0000-0000-0000-000000000002', 'on',
+  (select updated_at from public.station_field_junctions where id = 'c4000000-0000-0000-0000-000000000002'),
+  'c4000000-0000-0000-0000-000000000001', 'off',
+  (select updated_at from public.station_field_junctions where id = 'c4000000-0000-0000-0000-000000000001'),
+  'd6000000-0000-0000-0000-000000000002', 'field_switch', true, true,
   '15000000-0000-0000-0000-000000000002',
   'destination opened and previous path closed by operator'
 );
@@ -307,8 +353,9 @@ insert into public.station_operations (
 );
 
 insert into public.routing_acknowledgements (
-  id, farm_id, operation_id, station_id, target_field_id,
-  acknowledgement_type, destination_path_confirmed_open,
+  id, farm_id, operation_id, station_id, target_field_id, junction_id,
+  junction_reported_status_at_ack, junction_updated_at_at_ack,
+  idempotency_key, acknowledgement_type, destination_path_confirmed_open,
   previous_path_confirmed_closed, acknowledged_by, note
 ) values (
   'a5000000-0000-0000-0000-000000000004',
@@ -316,7 +363,9 @@ insert into public.routing_acknowledgements (
   'b5000000-0000-0000-0000-000000000001',
   '75000000-0000-0000-0000-000000000001',
   '65000000-0000-0000-0000-000000000002',
-  'manual_start', true, false,
+  'c4000000-0000-0000-0000-000000000002', 'on',
+  (select updated_at from public.station_field_junctions where id = 'c4000000-0000-0000-0000-000000000002'),
+  'd6000000-0000-0000-0000-000000000003', 'manual_start', true, false,
   '15000000-0000-0000-0000-000000000002',
   'duplicate open segment constraint test'
 );
@@ -371,8 +420,11 @@ select throws_ok(
 );
 
 select throws_ok(
-  $$insert into public.routing_acknowledgements (
+  $insert into public.routing_acknowledgements (
       farm_id, operation_id, station_id, target_field_id, previous_field_id,
+      junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
+      previous_junction_id, previous_junction_reported_status_at_ack,
+      previous_junction_updated_at_at_ack, idempotency_key,
       acknowledgement_type, destination_path_confirmed_open,
       previous_path_confirmed_closed, acknowledged_by
     ) values (
@@ -381,7 +433,11 @@ select throws_ok(
       '75000000-0000-0000-0000-000000000001',
       '65000000-0000-0000-0000-000000000002',
       '65000000-0000-0000-0000-000000000001',
-      'field_switch', true, false,
+      'c4000000-0000-0000-0000-000000000002', 'on',
+      (select updated_at from public.station_field_junctions where id = 'c4000000-0000-0000-0000-000000000002'),
+      'c4000000-0000-0000-0000-000000000001', 'off',
+      (select updated_at from public.station_field_junctions where id = 'c4000000-0000-0000-0000-000000000001'),
+      'd6000000-0000-0000-0000-000000000004', 'field_switch', true, false,
       '15000000-0000-0000-0000-000000000002'
     )$$,
   '23514', null,
