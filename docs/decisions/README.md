@@ -25,7 +25,8 @@ Accepted does not mean implemented. Check the relevant code and implementation-s
 | [0006](0006-sensor-data-and-retention.md) | Normalized readings and tiered retention | Accepted direction |
 | [0007](0007-platform-administration.md) | Separate platform administration boundary | Accepted direction |
 | [0008](0008-preserve-legacy-irrigation-behaviour.md) | Preserve legacy irrigation behaviour during reconstruction | Accepted |
-| [0009](0009-field-station-assignment-history.md) | Preserve field/station assignment history | Accepted |\n| [0010](0010-station-scheduling-and-manual-field-routing.md) | Station scheduling, manual field routing and irrigation segments | Accepted |
+| [0009](0009-field-station-assignment-history.md) | Preserve field/station assignment history | Accepted |
+| [0010](0010-station-scheduling-and-manual-field-routing.md) | Station scheduling, manual field routing and irrigation segments | Accepted |
 
 ## How to add or change a decision
 
