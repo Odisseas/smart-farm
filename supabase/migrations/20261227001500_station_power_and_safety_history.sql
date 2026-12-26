@@ -152,9 +152,6 @@ create trigger pump_stations_create_power_state
 after insert on public.pump_stations
 for each row execute function public.ensure_station_power_state();
 
-alter table public.station_safety_settings_history
-  add column if not exists placeholder integer;
-
 create table public.station_safety_settings_history (
   id uuid primary key default pg_catalog.gen_random_uuid(),
   farm_id uuid not null,
@@ -308,16 +305,6 @@ begin
       'power_stable_seconds', v_existing.power_stable_seconds,
       'telemetry_max_age_seconds', v_existing.telemetry_max_age_seconds
     );
-    if v_existing.maximum_runtime_seconds = p_maximum_runtime_seconds
-       and v_existing.cooldown_seconds = p_cooldown_seconds
-       and v_existing.power_stable_seconds = p_power_stable_seconds
-       and v_existing.telemetry_max_age_seconds = p_telemetry_max_age_seconds then
-      return pg_catalog.jsonb_build_object(
-        'status', 'no_change',
-        'settings', v_previous_settings
-      );
-    end if;
-
     update public.station_safety_settings
     set maximum_runtime_seconds = p_maximum_runtime_seconds,
         cooldown_seconds = p_cooldown_seconds,
@@ -360,7 +347,7 @@ end;
 $$;
 
 revoke all on function public.set_station_safety_settings(uuid, integer, integer, integer, integer, text, uuid)
-  from public, anon, service_role;
+  from public, anon, authenticated, service_role;
 grant execute on function public.set_station_safety_settings(uuid, integer, integer, integer, integer, text, uuid)
   to authenticated;
 
