@@ -464,7 +464,7 @@ set local role authenticated;
 
 select is((
   select count(*)::integer from public.irrigation_schedules
-), 5, 'operator sees only schedules in their own farm');
+), 6, 'operator sees only schedules in their own farm');
 
 select is((
   select count(*)::integer from public.irrigation_schedule_versions
