@@ -33,6 +33,7 @@ alter table public.farm_invitation_events enable row level security;
 -- No client grants or policies: this is a server-side notification outbox.
 
 create or replace function public.create_farm_invitation(
+  p_actor_id uuid,
   p_farm_id uuid,
   p_email text,
   p_roles text[]
@@ -47,7 +48,8 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_actor uuid := auth.uid();
+  -- Called only by a trusted server after it validates the caller's JWT.
+  v_actor uuid := p_actor_id;
   v_email text := pg_catalog.lower(pg_catalog.btrim(p_email));
   v_roles text[];
   v_token text;
@@ -69,7 +71,8 @@ begin
   end if;
   if exists (
     select 1 from pg_catalog.unnest(p_roles) as role_item(role_name)
-    where role_name not in ('owner', 'manager', 'operator', 'viewer')
+    where role_name is null
+       or role_name not in ('owner', 'manager', 'operator', 'viewer')
   ) then
     raise exception 'Invitation contains an unknown role' using errcode = '22023';
   end if;
@@ -90,11 +93,29 @@ begin
   if v_archived_at is not null then
     raise exception 'Archived farms cannot invite members' using errcode = '55000';
   end if;
-  if not public.has_farm_role(p_farm_id, array['owner', 'manager']::text[]) then
+  if not exists (
+    select 1
+    from public.farm_members fm
+    join public.farm_member_roles fmr on fmr.farm_member_id = fm.id
+    where fm.farm_id = p_farm_id
+      and fm.user_id = v_actor
+      and fm.ended_at is null
+      and fmr.revoked_at is null
+      and fmr.role in ('owner', 'manager')
+  ) then
     raise exception 'Only Owners and Managers can invite members' using errcode = '42501';
   end if;
   if 'owner' = any(v_roles)
-     and not public.has_farm_role(p_farm_id, array['owner']::text[]) then
+     and not exists (
+       select 1
+       from public.farm_members fm
+       join public.farm_member_roles fmr on fmr.farm_member_id = fm.id
+       where fm.farm_id = p_farm_id
+         and fm.user_id = v_actor
+         and fm.ended_at is null
+         and fmr.revoked_at is null
+         and fmr.role = 'owner'
+     ) then
     raise exception 'Managers cannot invite an Owner' using errcode = '42501';
   end if;
 
@@ -534,13 +555,13 @@ begin
 end;
 $$;
 
-revoke all on function public.create_farm_invitation(uuid, text, text[]) from public, anon;
+revoke all on function public.create_farm_invitation(uuid, uuid, text, text[]) from public, anon, authenticated;
 revoke all on function public.get_my_pending_farm_invitations() from public, anon;
 revoke all on function public.get_my_farm_invitation_history() from public, anon;
 revoke all on function public.respond_to_farm_invitation(uuid, text, text) from public, anon;
 revoke all on function public.revoke_farm_invitation(uuid, text) from public, anon;
 
-grant execute on function public.create_farm_invitation(uuid, text, text[]) to authenticated;
+grant execute on function public.create_farm_invitation(uuid, uuid, text, text[]) to service_role;
 grant execute on function public.get_my_pending_farm_invitations() to authenticated;
 grant execute on function public.get_my_farm_invitation_history() to authenticated;
 grant execute on function public.respond_to_farm_invitation(uuid, text, text) to authenticated;
