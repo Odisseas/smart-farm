@@ -1,3 +1,5 @@
+> **Legacy reference — not the approved target schema.** This document describes the earlier database and contains inaccuracies identified by the [database audit](database-audit.md). It is retained to help understand and preserve the existing application during reconstruction. Do not use it to create a new database or apply it as a migration. The proposed model is in [schema-design.md](../database/schema-design.md), with the conceptual relationships in [er-diagram.md](../database/er-diagram.md). Those documents are also drafts and are not ready-to-run migrations.
+
 # Database Schema
 
 All tables live in Supabase (PostgreSQL).
