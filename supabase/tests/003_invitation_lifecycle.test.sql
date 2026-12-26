@@ -48,6 +48,7 @@ select pg_catalog.set_config('request.jwt.claim.sub', '90000000-0000-0000-0000-0
 select is((select count(*)::integer from public.get_my_pending_farm_invitations()), 1,
   'Verified invitee sees their pending invitation');
 
+select pg_catalog.set_config('request.jwt.claim.sub', '90000000-0000-0000-0000-000000000004', true);
 select throws_ok(
   pg_catalog.format(
     'select public.respond_to_farm_invitation(%L::uuid, %L, %L)',
@@ -58,6 +59,7 @@ select throws_ok(
   'Forwarded invitation cannot be accepted by a different account'
 );
 
+select pg_catalog.set_config('request.jwt.claim.sub', '90000000-0000-0000-0000-000000000003', true);
 select throws_ok(
   pg_catalog.format(
     'select public.respond_to_farm_invitation(%L::uuid, %L, %L)',
