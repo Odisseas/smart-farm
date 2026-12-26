@@ -167,7 +167,7 @@ These are deliberately separate:
 - A command says **what action was requested of a device** and whether it was delivered/acknowledged/completed.
 - Station state says **what the controller last reported**, alongside the desired state and the time/quality of that report.
 
-A database write or queued command must never be presented as proof that a pump physically started or stopped.
+A database write or queued command must never be presented as proof that a pump physically started or stopped. Manual junction indicators are user-reported status only, not hardware verification. Every start, schedule and hot-swap has a separate routing acknowledgement; a scheduled occurrence without acknowledgement is held and cannot start automatically.
 
 ### 4.4 Offline execution and reconciliation
 
