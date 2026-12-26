@@ -142,7 +142,7 @@ For each permission key, test the full role matrix and additive combinations. In
 
 ## 5. Trusted-operation boundary
 
-### 4.1 Authenticated SQL RPC
+### 5.1 Authenticated SQL RPC
 
 Use an authenticated RPC for a database-local action that must be atomic. It must:
 
@@ -156,7 +156,7 @@ Use an authenticated RPC for a database-local action that must be atomic. It mus
 
 Examples: field/station assignment changes, junction indicator changes, schedule create/replace/cancel/recovery, irrigation start/stop/resume/extension, alert acknowledgement where an RPC is warranted, farm administration and membership lifecycle.
 
-### 4.2 Edge Function / trusted backend
+### 5.2 Edge Function / trusted backend
 
 Use a server-side boundary when secrets, external systems or non-human identity verification are involved:
 
@@ -169,7 +169,7 @@ For a human-initiated Edge Function, verify the Supabase JWT (signature, issuer,
 
 Service-role credentials stay in server-side secret storage. Service role bypasses ordinary RLS and therefore must not be treated as proof that the human requester is authorized.
 
-### 4.3 Station-device ingress and command exchange
+### 5.3 Station-device ingress and command exchange
 
 - Device identity is separate from `auth.users`; do not create synthetic human accounts for Pis.
 - Provision each device through an authorized administrative workflow. The server derives device identity from a verified unique credential, never from a request-body `device_id`.
@@ -183,10 +183,10 @@ Service-role credentials stay in server-side secret storage. Service role bypass
 
 The identity foundation currently provides `is_active_farm_member(farm_id)` and `has_farm_role(farm_id, roles)`. The latter checks exact role assignments. Before operational policies are written:
 
-1. Define and test one canonical `has_farm_permission(farm_id, permission)` mapping, or an equivalently centralized helper, implementing the additive role matrix above.
-2. Keep ownership-only actions separate from administration and irrigation permissions.
+1. Implement and test the canonical `has_farm_permission(farm_id, permission)` helper using the exact permission keys and role mapping in section 3.
+2. Keep ownership-only actions separate from administration and irrigation permissions; enforce target-specific restrictions inside the relevant transactional RPC.
 3. Ensure the helper cannot be used to inspect another user's memberships by passing arbitrary IDs; derive the caller from `auth.uid()`.
-4. Avoid RLS recursion. Security-definer helper functions must have reviewed ownership, safe search path, narrow grants and no caller-controlled actor.
+4. Avoid RLS recursion. The helper must have reviewed ownership, safe search path, narrow grants and no caller-controlled actor.
 5. Revoke default broad table privileges before granting the exact table/column operations required. RLS policies do not replace SQL grants.
 6. Give service-only tables no authenticated policies or grants. Give device ingress no direct PostgREST table grants.
 7. Test both direct table access and RPC execution. A denied table write must not be bypassable through an over-permissive function.
