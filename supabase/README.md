@@ -28,6 +28,7 @@ The initial target is the dedicated Supabase development/testing project:
 3. `20261226000300_invitation_lifecycle.sql`
    - Seven-day invitations and automatic replacement
    - Verified-email-bound inbox and acceptance/decline
+   - Owner/Manager invitation history, including quiet expiry transitions
    - Revocation and invitation notification outbox events
    - No notification on automatic expiry
 
