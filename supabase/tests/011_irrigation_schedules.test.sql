@@ -434,7 +434,7 @@ insert into public.routing_acknowledgements (
    'other farm routing acknowledgement');
 
 select throws_ok(
-  $insert into public.routing_acknowledgements (
+  $$insert into public.routing_acknowledgements (
       farm_id, schedule_id, schedule_version_id, station_id, target_field_id,
       junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
       idempotency_key, acknowledgement_type, destination_path_confirmed_open,
@@ -449,13 +449,13 @@ select throws_ok(
       '2000-01-01 00:00:00+00',
       null, 'scheduled_start', true, false,
       '14000000-0000-0000-0000-000000000002'
-    )$,
+    )$$,
   '23514', 'routing_ack_destination_junction_snapshot_stale',
   'a routing acknowledgement rejects stale destination junction evidence'
 );
 
 select throws_ok(
-  $insert into public.routing_acknowledgements (
+  $$insert into public.routing_acknowledgements (
       farm_id, schedule_id, schedule_version_id, station_id, target_field_id,
       junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
       idempotency_key, acknowledgement_type, destination_path_confirmed_open,
