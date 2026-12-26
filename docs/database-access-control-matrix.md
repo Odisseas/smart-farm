@@ -52,6 +52,8 @@ The helper calculates the union of permissions from every active role assignment
 | `farm.read` | Yes | Yes | Yes | Yes | Read ordinary farm-scoped information |
 | `farm.audit.read` | Yes | Yes | Yes | Yes | Read permitted operational/audit history |
 | `farm.members.read` | Yes | Yes | No | No | Read member roster, role and membership history |
+| `farm.invitations.read` | Yes | Yes | No | No | Read invitation history for the farm |
+| `farm.invitations.manage` | Yes | Yes | No | No | Create/revoke invitations; target-role restrictions still apply |
 | `farm.settings.manage` | Yes | Yes | No | No | Change farm-level settings/configuration |
 | `farm.archive` | Yes | Yes | No | No | Initiate archival, subject to operational safety workflow |
 | `farm.restore` | Yes | No | No | No | Restore an archived farm |
@@ -79,7 +81,7 @@ The helper calculates the union of permissions from every active role assignment
 - Use an explicit allowlist/mapping for the permission keys above. Unknown keys must return false rather than being interpreted permissively.
 - Revoke EXECUTE from `PUBLIC` and `anon`; grant only to `authenticated` (and only if a real policy/RPC needs it). Do not grant the helper to `service_role` as a substitute for service authorization.
 - Keep farm archival state separate from permission calculation. Read access to archived-farm history may remain available to active members; every mutation RPC must separately reject archived farms.
-- The helper answers only “does this caller have this permission?” It does not replace target-specific checks (for example, a Manager cannot change an Owner), field/station relationship checks, row locks, routing acknowledgement checks or safety interlocks.
+- The helper answers only “does this caller have this permission?” It does not replace target-specific checks (for example, a Manager cannot change an Owner or create/revoke an invitation containing the Owner role), field/station relationship checks, row locks, routing acknowledgement checks or safety interlocks.
 - Use `has_farm_permission()` for all permission decisions. The existing `has_farm_role()` helper has a Manager-to-Operator compatibility expansion in the identity hardening migration, so it is not a general exact-role test; use it only where its documented semantics are appropriate. Owner-only checks must continue to test an active Owner assignment specifically.
 
 ### Required permission-helper tests
