@@ -1,7 +1,7 @@
 # Smart Farm — database foundation build plan
 
-- **Status:** Migrations 001–009 are merged into `development`; junction status/history is the next schema stage
-- **Target branch:** Create the next feature branch from the latest `development` after the PR #5 merge validation completes
+- **Status:** Migrations 001–009 are merged into `development`; migration 010 (junction status/history) is being implemented
+- **Target branch:** `feature/junction-status-history`, based on the latest `development` head after PR #5 merge validation
 - **Database target:** Supabase development/testing project `czrzabklbaqtivgjkyno`
 - **Production:** Separate project later; this project is not production.
 - **Scope:** Establish the tenant/identity foundation, then build farm structure, telemetry, irrigation and notifications in ordered migrations.
