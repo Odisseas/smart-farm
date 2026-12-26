@@ -385,3 +385,51 @@ These questions affect schema shape and should be settled explicitly:
 8. Add retention/maintenance jobs only after their policies and Supabase constraints are verified.
 
 **No live database has been modified.**
+
+
+## 15. Confirmed decisions added during ER review
+
+This section records decisions confirmed after the initial draft. Where an earlier section or open question conflicts with this addendum, this section is authoritative and the earlier wording must be reconciled before migrations.
+
+### 15.1 Farm roles, permissions and invitations
+
+- The v1 roles are **Owner, Manager, Operator and Viewer**, assigned per farm. One user may have different roles on different farms.
+- **Owner:** full control, including ownership transfer, farm settings and membership.
+- **Manager:** manage farm configuration, fields, stations, devices, schedules and membership/invitations, but cannot transfer ownership.
+- **Operator:** monitor and operate irrigation (start, stop, pause and resume) but cannot administer or delete farm assets.
+- **Viewer:** read-only access to farm data, history, alerts and status.
+- Enforce permissions in RLS and trusted database/server operations, not only in the app UI. All authorized members receive shared real-time visibility.
+- A farm must always have at least one Owner. Ownership transfer is to an existing member and must be atomic.
+- Owners and Managers may invite by email with a proposed farm role. Acceptance requires authentication and explicit action. Pending invitations confer no access; invitations expire and can be revoked.
+
+### 15.2 Membership departure and historical attribution
+
+- Membership is a historical relationship, not a disposable join row. Preserve each membership period, its role, effective start/end dates and relevant actor/audit details.
+- Leaving or being removed immediately ends access to that farm but does not delete the user's Smart Farm account.
+- Preserve all authored irrigation events, commands, audit entries and other operational history with original user attribution. Do not cascade-delete or replace the actor with an anonymous identity because membership ended.
+- A user may continue belonging to other farms. Role changes must also be historically auditable.
+- The final membership model must support multiple membership periods for the same user/farm pair while allowing only one active period at a time.
+
+### 15.3 Field/station assignment history
+
+Add a `field_station_assignments` relation with farm, field, station, assignment type (usual or temporary), effective start/end timestamps and the actor who made the change. Enforce tenant-consistent references. Changes to the current assignment must close the prior period and create the new period transactionally.
+
+This history is distinct from `irrigation_events`: assignment history records which station was assigned; irrigation events record which station actually irrigated which field and when. Actual event history is authoritative for what physically happened.
+
+### 15.4 Account lifecycle
+
+- Normal account closure means **deactivation**, not permanent deletion. Deactivation blocks sign-in/access while preserving identity and historical attribution.
+- Before deactivation, ownership of every farm owned by that account must be transferred.
+- Permanent account deletion is a separate, carefully controlled process subject to applicable privacy and legal-erasure requirements. Any required erasure/pseudonymization must be deliberately designed; it must not casually delete unrelated farm records or corrupt historical operational facts.
+
+### 15.5 Farm lifecycle
+
+- Normal farm closure means **archiving**. An archived farm is read-only for authorized members and retains its data.
+- Permanent farm deletion is a separate, delayed and explicitly confirmed process. Provide a data-export opportunity, a cancellation/recovery period and an audit trail.
+- Before archiving/deleting, safely stop or reconcile active irrigation, pending commands and locally cached/offline controller plans. Cloud deletion must never leave a controller executing stale instructions.
+- Account and farm lifecycles are independent. Neither may cascade-delete the other, and actions must not affect a user's other farms.
+- Permanent deletion must be tenant-scoped and define treatment of backups, telemetry, audit records and legally required retention before implementation.
+
+### 15.6 Schedule templates and recurrence
+
+Preserve reusable schedule templates and existing recurrence functionality in v1 where the legacy application genuinely supports them. One-time schedules remain supported. Do not invent a more elaborate recurrence engine without a demonstrated requirement; inspect the legacy implementation to establish the actual supported patterns before finalizing the schema.
