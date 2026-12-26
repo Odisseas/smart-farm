@@ -189,10 +189,13 @@ These tables describe the physical manual water-network connection between a sta
 | `reported_status` | text/enum | no | `on`, `off` or `unknown`; user-maintained indicator only |
 | `created_at`, `updated_at` | timestamptz | no | Record timestamps |
 | `created_by`, `updated_by` | uuid | no | Attributing users |
+| `retired_at` | timestamptz | yes | When the physical junction was removed/retired; null while usable |
+| `retired_by` | uuid FK | yes | User who recorded retirement |
+| `retirement_reason` | text | yes | Optional explanation for retirement |
 
 Rules:
 - Enforce one catalogue row per `(farm_id, station_id, field_id)`, with composite tenant-aware foreign keys to both station and field. Also expose `unique (id, farm_id)` for the history FK.
-- A junction record represents a known physical connection. Do not create one just because an assignment exists. A connection that is physically removed should be retired/archived rather than deleting its history; a retired junction cannot be selected for routing acknowledgement.
+- A junction record represents a known physical connection. Do not create one just because an assignment exists. A connection that is physically removed should be retired rather than deleting its history. Set `retired_at` and `retired_by` together; `retirement_reason` is optional. Retired junctions remain readable for historical context but cannot be selected for routing acknowledgement or have their reported status changed. Retirement is performed through a trusted operation and is auditable.
 - New junctions begin as `unknown` unless a user explicitly records a reported state. Never default to ON or OFF.
 - At most one non-retired junction per station may have `reported_status = 'on'`. Enforce this with a partial unique index.
 - Changing a junction to ON requires an explicit user confirmation if another junction at that station is currently reported ON. The confirmation operation must atomically set the selected junction ON, set the other currently-ON junctions at that station OFF, and append a history row for every changed record. Do not silently change other statuses.
