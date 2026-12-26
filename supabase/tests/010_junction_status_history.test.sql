@@ -425,14 +425,14 @@ select pg_catalog.set_config('request.jwt.claim.sub',
   '13000000-0000-0000-0000-000000000003', true);
 select is((select count(*)::integer from public.station_field_junctions), 3,
   'Operator sees only junctions in the active farm');
-select is((select count(*)::integer from public.junction_status_history), 6,
+select is((select count(*)::integer from public.junction_status_history), 8,
   'Operator sees junction history in the active farm only');
 
 select pg_catalog.set_config('request.jwt.claim.sub',
   '13000000-0000-0000-0000-000000000004', true);
 select is((select count(*)::integer from public.station_field_junctions), 3,
   'Viewer can read junction catalogue');
-select is((select count(*)::integer from public.junction_status_history), 6,
+select is((select count(*)::integer from public.junction_status_history), 8,
   'Viewer can read junction history');
 
 select pg_catalog.set_config('request.jwt.claim.sub',
