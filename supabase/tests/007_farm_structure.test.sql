@@ -1,6 +1,6 @@
 begin;
 
-select plan(43);
+select plan(40);
 
 -- Structural contract.
 select has_table('public', 'fields', 'fields table exists');
