@@ -114,7 +114,7 @@ A parcel belonging to one farm. Current crop only in v1.
 | `area_stremma` | numeric | yes | Area in Greek stremmata |
 | `crop_type` | text | yes | Current crop |
 | `seed_variety` | text | yes | Current variety |
-| `irrigation_type` | text | yes | Controlled value: water_gun / sprinkler / drip / other |
+| `irrigation_type` | text/enum | yes | Controlled value: water_gun / sprinkler / drip / other |
 | `image_path` | text | yes | Storage object path |
 | `owner_name` | text | yes | Optional landowner detail |
 | `is_rented` | boolean | no | Whether rented; default false |
@@ -125,7 +125,14 @@ A parcel belonging to one farm. Current crop only in v1.
 | `created_at`, `updated_at` | timestamptz | no | Audit timestamps |
 | `archived_at` | timestamptz | yes | Soft archive |
 
-Use `numeric` for manually entered area. A field has no writable `station_id`: its usual and temporary station assignments are represented only by `field_station_assignments` below. Current crop-season history is deferred. Use a farm-scoped unique constraint for active field names if that is the intended product rule; do not make archived names block reuse unless explicitly decided.
+A field may exist without any station assignment. Assignment is optional configuration, not a prerequisite for registering a field. A field has no writable `station_id`; its usual and temporary station assignments are represented only by `field_station_assignments`. Current crop-season history is deferred.
+
+**Integrity and naming rules:**
+- Add `unique (id, farm_id)` to support composite tenant-aware foreign keys.
+- Active field names are unique within a farm, using a unique index on `(farm_id, lower(btrim(name))) where archived_at is null`. Archived names do not block reuse.
+- Names must be non-empty after trimming; normalize whitespace consistently in the trusted write operation.
+- `area_stremma`, when supplied, must be greater than zero.
+- Use soft archiving. Do not cascade-delete operational or historical records when a field is archived.
 
 ### 5.1.1 `field_station_assignments`
 
@@ -139,15 +146,33 @@ Authoritative, effective-dated assignment history. Each row links one field to o
 | `station_id` | uuid | no | Assigned station |
 | `assignment_type` | text/enum | no | `usual` or `temporary` |
 | `starts_at` | timestamptz | no | Effective start |
-| `ends_at` | timestamptz | yes | Null while current |
-| `created_by` | uuid | yes | Authenticated actor, null for trusted system action |
-| `ended_by` | uuid | yes | Actor who ended/replaced it |
+| `ends_at` | timestamptz | yes | Null while open-ended |
+| `created_by` | uuid | yes | Authenticated actor; null only for an explicitly defined trusted system action |
+| `ended_by` | uuid | yes | Actor who ended the period; null while open |
 | `reason` | text | yes | Optional explanation |
 | `created_at` | timestamptz | no | Record creation time |
 
-Use composite tenant-aware FKs to fields and stations, and checks that `ends_at > starts_at` when ended. A field may have at most one current usual assignment and at most one current temporary assignment. A current temporary assignment overrides the usual assignment for operational selection; ending it returns the effective assignment to the still-current usual assignment. A field may have neither. A station may have many current field assignments. Assignment changes must close/open rows transactionally and retain history. Actual irrigation segments record what was irrigated, independently of assignment history.
+**Tenant and temporal integrity:**
+- Fields and stations each have `unique (id, farm_id)`; assignment rows use composite foreign keys `(field_id, farm_id)` and `(station_id, farm_id)`. A cross-farm assignment is therefore impossible.
+- Require `ends_at is null or ends_at > starts_at`. An open period has no end attribution; a closed period must have both `ended_by` and an end timestamp. If trusted system actions can end an assignment, preserve that attribution explicitly in the audit log rather than silently leaving the actor unknown.
+- For a given `field_id` and `assignment_type`, effective periods must never overlap. Usual and temporary periods are checked independently, so a temporary period may intentionally overlap a usual period.
+- Enforce non-overlap in PostgreSQL with a GiST exclusion constraint over `field_id`, `assignment_type`, and the half-open effective range `tstzrange(starts_at, ends_at, '[)')`. Enable the `btree_gist` extension in a reviewed migration before creating this constraint. Half-open ranges permit one assignment to end at exactly the instant the next begins. If extension availability is not confirmed in the target project, use a locked trusted RPC that locks the parent field row and validates overlap; do not rely on client-side checks.
+- Composite unique keys on parent records and all foreign keys must preserve farm scope. Add indexes for assignment lookup by `(farm_id, field_id, assignment_type)` and `(farm_id, station_id)`.
 
-Do not infer a temporary assignment from an irrigation event. A station may irrigate a field only when it is the field's effective assignment (current temporary assignment if present, otherwise current usual assignment). If another station is required, an authorized user must explicitly create a temporary assignment first; the trusted start operation validates this relationship.
+**Effective assignment policy:**
+- A field may have no usual assignment, no temporary assignment, or both. It may have at most one effective usual and one effective temporary period at any instant.
+- The effective station is the current temporary assignment when one exists; otherwise it is the current usual assignment. If neither exists, the field is unassigned and cannot be irrigated.
+- A station may be assigned to multiple fields. A field has at most one effective station at a time.
+- Irrigation is permitted only when the operating station matches the field's effective assignment at the operation's start. To use another station, an authorized user must first create an explicit temporary assignment; an irrigation event must never implicitly create or infer one.
+- Future-dated assignment periods are allowed, but their non-overlap must be enforced across the full effective timeline, not merely by a partial unique index on `ends_at is null`.
+
+**Mutation and history policy:**
+- Assignment creation, replacement, early ending and any related validation occur in one trusted transaction. The operation locks the field row (and relevant station rows in a consistent order), validates farm membership/permissions, checks temporal overlap and active irrigation dependencies, then writes the history rows.
+- A replacement closes the prior period and creates the new period atomically. Never update `station_id` or overwrite an old assignment row to represent a change.
+- Do not change an assignment in a way that invalidates an open irrigation segment or scheduled operation without an explicit, separately defined resolution flow. The assignment API must reject such a change or invoke that approved flow; it must not silently interrupt irrigation.
+- Preserve the initiating actor, reason, timestamp and before/after assignment identifiers in the audit log. `created_by` and `ended_by` are useful direct attribution fields, not substitutes for the immutable audit record.
+
+Actual irrigation segments record what was irrigated, independently of assignment history.
 
 ### 5.2 `pump_stations`
 
