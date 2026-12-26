@@ -219,3 +219,34 @@ These are the decisions that affect the final table structure:
 3. Review the irrigation tables against every transition in the state-machine specification.
 4. Freeze the v1 entity list and constraints.
 5. Only then write clean, ordered Supabase migrations and seed synthetic data in the separate development project.
+
+
+## 9. Confirmed decisions added during ER review
+
+This section supersedes conflicting open questions above and must be reflected in the final logical model before migrations.
+
+### 9.1 Membership, roles and invitations
+
+- Model membership as effective-dated history, not a permanently unique disposable `(farm_id, user_id)` row. Preserve role and membership start/end dates; only an active membership grants access. Support multiple historical periods for the same user/farm pair, with at most one active period.
+- Roles are Owner, Manager, Operator and Viewer, scoped to each farm. Operator can operate irrigation but cannot administer/delete assets; Viewer is read-only. Enforce permissions in RLS/trusted operations.
+- A farm must always have at least one Owner. Ownership transfer to an existing member is atomic.
+- Owners and Managers may invite by email with a proposed role. The invitee must authenticate and explicitly accept. Pending invitations grant no access; invitations expire and can be revoked.
+- Member departure ends farm access immediately but preserves the user's account, membership history, role/effective dates and every authored operational/audit record with original attribution. No cascading deletion or anonymous reassignment.
+
+### 9.2 Field/station assignment history
+
+Add `field_station_assignments` to the logical model. It records farm, field, station, usual/temporary assignment type, effective start/end timestamps and the actor making the change. Assignment changes are transactional and tenant-scoped.
+
+This is not a substitute for `irrigation_events`: assignment history records which station was assigned to a field; irrigation events record which station actually irrigated it and when. Both histories are required.
+
+### 9.3 Independent account and farm lifecycles
+
+- Account closure defaults to **deactivation**: block sign-in/access while preserving identity and historical attribution. Transfer all farm ownership before deactivation. Permanent account deletion is separate and subject to applicable privacy/legal-erasure requirements.
+- Farm closure defaults to **archiving**: retain farm data and allow authorized read-only access. Permanent farm deletion is separate, delayed, explicitly confirmed, preceded by an export opportunity and cancellable during a recovery period.
+- Before farm archival/deletion, safely stop or reconcile active irrigation, pending commands and locally cached/offline controller plans. Never leave a controller executing stale instructions because cloud records were removed.
+- Account and farm lifecycles are independent; neither may cascade-delete the other or affect unrelated farms.
+- Permanent deletion requires tenant-scoped handling and an explicit policy for backups, telemetry, audit records and legally required retention.
+
+### 9.4 Schedule templates and recurrence
+
+Preserve reusable schedule templates and existing recurrence functionality in v1 where supported by the legacy app. Keep one-time schedules. Inspect the legacy implementation to identify real recurrence behaviour; do not design a more elaborate recurrence engine without evidence of need.
