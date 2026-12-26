@@ -305,8 +305,40 @@ insert into public.station_operations (
   'duration_elapsed', 'b6000000-0000-0000-0000-000000000003'
 );
 
+insert into public.routing_acknowledgements (
+  id, farm_id, operation_id, station_id, target_field_id,
+  acknowledgement_type, destination_path_confirmed_open,
+  previous_path_confirmed_closed, acknowledged_by, note
+) values (
+  'a5000000-0000-0000-0000-000000000004',
+  '35000000-0000-0000-0000-000000000001',
+  'b5000000-0000-0000-0000-000000000001',
+  '75000000-0000-0000-0000-000000000001',
+  '65000000-0000-0000-0000-000000000002',
+  'manual_start', true, false,
+  '15000000-0000-0000-0000-000000000002',
+  'duplicate open segment constraint test'
+);
+
 select throws_ok(
-  $$insert into public.station_operations (
+  $insert into public.field_irrigation_segments (
+      farm_id, station_id, operation_id, field_id,
+      routing_acknowledgement_id, start_source, started_at, started_by_user_id
+    ) values (
+      '35000000-0000-0000-0000-000000000001',
+      '75000000-0000-0000-0000-000000000001',
+      'b5000000-0000-0000-0000-000000000001',
+      '65000000-0000-0000-0000-000000000002',
+      'a5000000-0000-0000-0000-000000000004',
+      'manual', '2030-02-01 08:31:00+00',
+      '15000000-0000-0000-0000-000000000002'
+    )$,
+  '23505', null,
+  'a station cannot have two open field segments'
+);
+
+select throws_ok(
+  $insert into public.station_operations (
       farm_id, station_id, source, status, requested_by_user_id,
       auto_restart_after_power_loss, requested_duration_seconds,
       remaining_duration_seconds, stop_deadline_at, idempotency_key
