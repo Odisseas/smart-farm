@@ -449,16 +449,16 @@ select throws_ok(
 );
 
 select throws_ok(
-  $update public.irrigation_schedule_versions
+  $$update public.irrigation_schedule_versions
     set planned_duration_seconds = 7200
-    where id = '94000000-0000-0000-0000-000000000001'$,
+    where id = '94000000-0000-0000-0000-000000000001'$$,
   '23514', 'irrigation_schedule_version_is_immutable',
   'schedule plan versions cannot be rewritten'
 );
 
 select throws_ok(
-  $delete from public.irrigation_schedule_versions
-    where id = '94000000-0000-0000-0000-000000000001'$,
+  $$delete from public.irrigation_schedule_versions
+    where id = '94000000-0000-0000-0000-000000000001'$$,
   '23514', 'irrigation_schedule_version_is_immutable',
   'schedule plan versions cannot be deleted'
 );
