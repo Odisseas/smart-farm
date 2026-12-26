@@ -522,3 +522,22 @@ Notification eligibility is therefore additive across the roles held by a member
 Keep the shared farm alert/incident separate from recipient eligibility and delivery. A shared alert may be visible to authorized members without every member being a notification recipient. Per-member acknowledgement remains independent, and push/email delivery attempts and outcomes belong in a separate delivery record. Personal targeting may address a particular member regardless of role. Notification delivery must never be treated as alert acknowledgement or incident resolution.
 
 **Schema implication:** the membership model must represent the combination of Owner and Manager for a person who holds both responsibilities. Do not force this into a single mutually exclusive role value; review a normalized membership-role assignment or equivalent representation before freezing the schema and RLS policies.
+
+
+### 12.8 Notification structure and personal controls (CONFIRMED)
+
+Notifications are recipient-specific and separate from shared farm alerts. Use the following logical building blocks:
+
+- `alerts`: the farm-scoped incident, with category, severity, source, occurrence/resolution lifecycle and a stable deduplication key. It remains visible to every member authorized to view farm alerts, regardless of notification preferences.
+- `alert_acknowledgements`: one acknowledgement per alert/member, with its own timestamp and actor. Acknowledgement remains independent of notification delivery and incident resolution.
+- `notifications`: an individual inbox/notification item addressed to one user. It may reference an alert, but can also represent non-alert events such as an invitation or ownership change. Store the recipient, farm/context, notification type, creation/read timestamps and the reason the recipient was selected (for example `operator_operational`, `manager_administrative`, `owner_critical` or `explicit_target`).
+- `notification_deliveries`: per-notification, per-channel delivery state and attempts (for example in-app, push and later email), including retry/idempotency data and provider references where relevant. A delivery attempt is not an acknowledgement.
+- `user_notification_preferences`: per-user category and channel opt-in/out, quiet hours and Do Not Disturb settings. These are personal settings and must never alter another member's preferences or the underlying farm alert.
+
+Role eligibility is additive: Operators receive operational notifications by default; Managers inherit Operator notifications and also receive relevant management notifications; Owners receive ownership-specific notifications, and receive operational notifications only when they also hold Manager; Viewers receive individually targeted/relevant notifications rather than the general operational stream. Explicit personal targeting may add a recipient regardless of their default role eligibility.
+
+**Critical notifications are user-controllable.** Do not force them through quiet hours or override a user's explicit opt-out. Each member independently chooses whether to receive critical notifications and through which enabled channels. A member may enable Do Not Disturb or opt out of critical notifications without affecting other members—for example, a sleeping Manager can silence their own notifications while on-duty Operators continue receiving theirs.
+
+Suppressing a notification does not resolve or hide the underlying alert from members authorized to view it. An alert remains available in the farm's alert history/active-alert view even when a particular member receives no notification. A suppressed notification must not be recorded as delivered, read or acknowledged. Keep notification eligibility, preference-based suppression, channel delivery, notification reading, alert acknowledgement and incident resolution as distinct states.
+
+Do not generate notifications for every raw sensor measurement. Generate them from validated alert/rule occurrences, with persistence thresholds, deduplication and rate limiting to avoid floods. Preserve recipient identity and delivery history when membership later ends; ending membership revokes farm access but does not rewrite historical notification/audit attribution.
