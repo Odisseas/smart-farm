@@ -13,9 +13,12 @@ This diagram translates the current requirements into entities and relationships
 3. Tenant-owned relationships must use composite foreign keys such as `(farm_id, field_id)` so a record cannot accidentally reference another farm's data.
 4. A field has at most one usual station assignment; a station can serve many fields. The active irrigation field is separate.
 5. Schedules are plans. Events represent actual irrigation runs. Commands are requests to hardware. Reported station state is evidence of physical state. These must not be conflated.
-6. Offline plans are versioned instructions delivered to a device. Device-originated events are reconciled idempotently after reconnect.
-7. Sensor readings are normalized: one row per sensor measurement.
-8. The diagram does not assume hardware has been purchased or connected. Device and offline tables are designed now but can remain unused until hardware exists.
+6. Each pump station has one primary Raspberry Pi controller/gateway in the working architecture. It is the local operational authority and cloud synchronization point for that station.
+7. Additional ESP32 or other modules may act as subordinate sensor/communications nodes. They report to the Pi by default; direct-to-cloud devices are optional exceptions, not the default architecture.
+8. Sensors belong to devices. Their station association is explicit through the device/station relationship; sensor readings are normalized: one row per measurement.
+9. Pump relay actuation and mains-power monitoring are separate concepts. Relay commanded/reported state is not evidence that mains power is available.
+10. Offline plans are versioned instructions stored and enforced locally by the Pi. Device-originated events are reconciled idempotently after reconnect.
+11. The diagram does not assume hardware has been purchased or connected. Device and offline tables are designed now but can remain unused until hardware exists.
 
 ## 2. Core entity relationship diagram
 
@@ -34,10 +37,11 @@ erDiagram
 
     FARMS ||--o{ DEVICES : owns
     PUMP_STATIONS ||--o{ DEVICES : hosts
+    DEVICES o|--o{ DEVICES : "parent / subordinate module"
     DEVICES ||--o{ SENSORS : has
+    DEVICES ||--o{ ACTUATORS : controls
     FARMS ||--o{ SENSORS : owns
     FIELDS o|--o{ SENSORS : "optional placement"
-    PUMP_STATIONS o|--o{ SENSORS : "optional placement"
 
     SENSORS ||--o{ SENSOR_READINGS : produces
     FARMS ||--o{ SENSOR_READINGS : scopes
@@ -54,6 +58,7 @@ erDiagram
     DEVICES o|--o{ IRRIGATION_EVENTS : reports
     AUTH_USERS o|--o{ IRRIGATION_EVENTS : initiates
 
+    ACTUATORS ||--o{ DEVICE_COMMANDS : target
     DEVICES ||--o{ DEVICE_COMMANDS : receives
     PUMP_STATIONS ||--o{ DEVICE_COMMANDS : targets
     AUTH_USERS o|--o{ DEVICE_COMMANDS : requests
@@ -98,8 +103,9 @@ erDiagram
 |---|---|---|
 | `fields` | Farm parcels and current crop information | Optional usual `station_id`; current crop only in v1 |
 | `pump_stations` | Pump/irrigation installation | Can serve multiple fields; only one active field at a time in the current model |
-| `devices` | Authenticated physical controller identity | Belongs to one farm and is installed at a station |
-| `sensors` | Catalogue of measurement sources | Belongs to a device; may be associated with a station and/or field |
+| `devices` | Authenticated physical controller/module identity | Belongs to one farm and station; one primary Pi per station in the working v1 model, with optional subordinate ESP32/other modules |
+| `sensors` | Catalogue of measurement sources | Belongs to a device; field placement is optional metadata, while station context comes through the device |
+| `actuators` | Physical outputs such as the mains pump relay | Belongs to a device and station; commanded state and reported state are distinct from mains-power telemetry |
 | `sensor_readings` | Append-only measurement history | One row per sensor measurement; device time and server receipt time are distinct |
 | `station_state` | Current desired/reported operational state for a station | One current row per station; distinguish desired from physically reported state |
 | `device_state` | Current device connectivity/health snapshot | One current row per device; stale/missing heartbeat means unknown/offline, not healthy |
@@ -156,9 +162,13 @@ A device plan is a versioned snapshot delivered before disconnection. Its items 
 
 On reconnect, device events and telemetry are uploaded with stable identifiers so retries do not duplicate events. The server reconciles actual device activity against current schedules and cancellation versions before sending new commands.
 
-### 4.5 Sensor placement and readings
+### 4.5 Station controller, modules and sensor placement
 
-A reading belongs to a sensor, not directly to a mutable field assignment. If a sensor is moved, old readings must retain their original meaning. If historical placement becomes important, add an explicit sensor-placement history table rather than rewriting old readings.
+The working architecture assigns one primary Raspberry Pi to each pump station. The Pi is the local station authority: it collects data from attached modules, executes cached irrigation plans, buffers events/readings and synchronizes with the cloud. ESP32 or other modules may be associated with the Pi as subordinate devices, especially where sensor placement or wiring makes a direct Pi connection impractical. The default data path is module → Pi → cloud; direct-to-cloud connectivity is an optional future exception.
+
+Every sensor belongs to a device (the Pi itself or a subordinate module). A sensor reading belongs to that sensor, not directly to a mutable field assignment. Station context is obtained through the owning device; optional field placement identifies where a sensor is installed. If a sensor is moved, old readings must retain their original meaning. If historical placement becomes important, add an explicit sensor-placement history table rather than rewriting old readings.
+
+The pump relay is modelled as an actuator, not as a sensor. Mains availability is measured independently (for example, by a mains-presence sensor connected to the Pi or a monitoring module). Relay commanded/reported state and incoming mains availability must never be conflated. The Pi's UPS/battery status should also be observable so low backup capacity and controlled shutdown can be handled.
 
 ## 5. Deferred / optional entities
 
@@ -181,8 +191,8 @@ Deferring a table does not mean silently removing a legacy feature. In particula
 
 These are the decisions that affect the final table structure:
 
-1. **Station/device cardinality:** can a station have multiple controllers (e.g. a pump controller plus a separate gateway), or should v1 enforce exactly one active controller per station?
-2. **Sensor attachment:** should sensors always belong to a device, or must we support direct station-level sensors that are not exposed as a device channel?
+1. **Station/device cardinality — working direction agreed:** one primary Pi controller per station, with optional additional subordinate devices/modules for inexpensive future flexibility. No multi-controller irrigation coordination in v1.
+2. **Sensor attachment — working direction agreed:** sensors belong to a device. A sensor can be connected directly to the Pi or to an ESP32/other module that reports to the Pi. No standalone station-level sensor entity is needed.
 3. **Auto-restart policy:** should the setting live on the station, schedule, or both with explicit precedence? My recommendation is a station default with an optional per-schedule override.
 4. **Alert acknowledgement:** should one member's acknowledgement acknowledge the alert for the entire farm, or should each member have an individual acknowledgement?
 5. **Schedule templates and recurrence:** are these important for v1, or can we first preserve one-time schedules and add templates/recurrence after their existing workflow is verified?
@@ -201,7 +211,7 @@ These are the decisions that affect the final table structure:
 
 ## 8. Review sequence
 
-1. Confirm or amend the six questions in section 6.
+1. Resolve the remaining ER questions in section 6.
 2. Review role/permission matrix and farm-level RLS access.
 3. Review the irrigation tables against every transition in the state-machine specification.
 4. Freeze the v1 entity list and constraints.
