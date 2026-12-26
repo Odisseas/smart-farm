@@ -159,7 +159,8 @@ select is((
     'farm.settings.manage', 'farm.archive', 'farm.restore', 'farm.delete',
     'farm.members.manage_non_owner', 'farm.owners.manage',
     'farm.ownership.transfer', 'farm.structure.manage',
-    'farm.hardware.manage', 'farm.safety.manage', 'farm.alert_rules.manage',
+    'farm.hardware.manage', 'farm.invitations.read', 'farm.invitations.manage',
+    'farm.safety.manage', 'farm.alert_rules.manage',
     'farm.irrigation.operate', 'farm.irrigation.schedules.manage',
     'farm.alerts.acknowledge'
   ]::text[]) as p(permission)
@@ -169,7 +170,7 @@ select is((
 ), array[
   'farm.alert_rules.manage', 'farm.alerts.acknowledge', 'farm.archive',
   'farm.audit.read', 'farm.delete', 'farm.hardware.manage',
-  'farm.members.manage_non_owner', 'farm.members.read', 'farm.owners.manage',
+  'farm.invitations.manage', 'farm.invitations.read', 'farm.members.manage_non_owner', 'farm.members.read', 'farm.owners.manage',
   'farm.ownership.transfer', 'farm.read', 'farm.restore', 'farm.safety.manage',
   'farm.settings.manage', 'farm.structure.manage'
 ]::text[], 'Owner alone receives administration but not irrigation permissions');
@@ -184,7 +185,8 @@ select is((
     'farm.settings.manage', 'farm.archive', 'farm.restore', 'farm.delete',
     'farm.members.manage_non_owner', 'farm.owners.manage',
     'farm.ownership.transfer', 'farm.structure.manage',
-    'farm.hardware.manage', 'farm.safety.manage', 'farm.alert_rules.manage',
+    'farm.hardware.manage', 'farm.invitations.read', 'farm.invitations.manage',
+    'farm.safety.manage', 'farm.alert_rules.manage',
     'farm.irrigation.operate', 'farm.irrigation.schedules.manage',
     'farm.alerts.acknowledge'
   ]::text[]) as p(permission)
@@ -193,7 +195,8 @@ select is((
   )
 ), array[
   'farm.alert_rules.manage', 'farm.alerts.acknowledge', 'farm.archive',
-  'farm.audit.read', 'farm.hardware.manage', 'farm.irrigation.operate',
+  'farm.audit.read', 'farm.hardware.manage', 'farm.invitations.manage',
+  'farm.invitations.read', 'farm.irrigation.operate',
   'farm.irrigation.schedules.manage', 'farm.members.manage_non_owner',
   'farm.members.read', 'farm.read', 'farm.safety.manage',
   'farm.settings.manage', 'farm.structure.manage'
@@ -209,7 +212,8 @@ select is((
     'farm.settings.manage', 'farm.archive', 'farm.restore', 'farm.delete',
     'farm.members.manage_non_owner', 'farm.owners.manage',
     'farm.ownership.transfer', 'farm.structure.manage',
-    'farm.hardware.manage', 'farm.safety.manage', 'farm.alert_rules.manage',
+    'farm.hardware.manage', 'farm.invitations.read', 'farm.invitations.manage',
+    'farm.safety.manage', 'farm.alert_rules.manage',
     'farm.irrigation.operate', 'farm.irrigation.schedules.manage',
     'farm.alerts.acknowledge'
   ]::text[]) as p(permission)
@@ -231,7 +235,8 @@ select is((
     'farm.settings.manage', 'farm.archive', 'farm.restore', 'farm.delete',
     'farm.members.manage_non_owner', 'farm.owners.manage',
     'farm.ownership.transfer', 'farm.structure.manage',
-    'farm.hardware.manage', 'farm.safety.manage', 'farm.alert_rules.manage',
+    'farm.hardware.manage', 'farm.invitations.read', 'farm.invitations.manage',
+    'farm.safety.manage', 'farm.alert_rules.manage',
     'farm.irrigation.operate', 'farm.irrigation.schedules.manage',
     'farm.alerts.acknowledge'
   ]::text[]) as p(permission)
@@ -252,7 +257,8 @@ select is((
     'farm.settings.manage', 'farm.archive', 'farm.restore', 'farm.delete',
     'farm.members.manage_non_owner', 'farm.owners.manage',
     'farm.ownership.transfer', 'farm.structure.manage',
-    'farm.hardware.manage', 'farm.safety.manage', 'farm.alert_rules.manage',
+    'farm.hardware.manage', 'farm.invitations.read', 'farm.invitations.manage',
+    'farm.safety.manage', 'farm.alert_rules.manage',
     'farm.irrigation.operate', 'farm.irrigation.schedules.manage',
     'farm.alerts.acknowledge'
   ]::text[]) as p(permission)
@@ -262,7 +268,7 @@ select is((
 ), array[
   'farm.alert_rules.manage', 'farm.alerts.acknowledge', 'farm.archive',
   'farm.audit.read', 'farm.delete', 'farm.hardware.manage',
-  'farm.irrigation.operate', 'farm.irrigation.schedules.manage',
+  'farm.invitations.manage', 'farm.invitations.read', 'farm.irrigation.operate', 'farm.irrigation.schedules.manage',
   'farm.members.manage_non_owner', 'farm.members.read', 'farm.owners.manage',
   'farm.ownership.transfer', 'farm.read', 'farm.restore', 'farm.safety.manage',
   'farm.settings.manage', 'farm.structure.manage'
@@ -278,7 +284,8 @@ select is((
     'farm.settings.manage', 'farm.archive', 'farm.restore', 'farm.delete',
     'farm.members.manage_non_owner', 'farm.owners.manage',
     'farm.ownership.transfer', 'farm.structure.manage',
-    'farm.hardware.manage', 'farm.safety.manage', 'farm.alert_rules.manage',
+    'farm.hardware.manage', 'farm.invitations.read', 'farm.invitations.manage',
+    'farm.safety.manage', 'farm.alert_rules.manage',
     'farm.irrigation.operate', 'farm.irrigation.schedules.manage',
     'farm.alerts.acknowledge'
   ]::text[]) as p(permission)
@@ -288,7 +295,7 @@ select is((
 ), array[
   'farm.alert_rules.manage', 'farm.alerts.acknowledge', 'farm.archive',
   'farm.audit.read', 'farm.delete', 'farm.hardware.manage',
-  'farm.irrigation.operate', 'farm.irrigation.schedules.manage',
+  'farm.invitations.manage', 'farm.invitations.read', 'farm.irrigation.operate', 'farm.irrigation.schedules.manage',
   'farm.members.manage_non_owner', 'farm.members.read', 'farm.owners.manage',
   'farm.ownership.transfer', 'farm.read', 'farm.restore', 'farm.safety.manage',
   'farm.settings.manage', 'farm.structure.manage'
