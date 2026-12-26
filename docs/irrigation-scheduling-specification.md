@@ -29,7 +29,7 @@ Each field-irrigation segment is a child record with at least:
 
 - farm, station and target field;
 - parent station-operation identifier;
-- optional schedule/session association that authorized the segment;
+- optional routing-acknowledgement reference; schedule association is held by the parent station operation, not duplicated on each segment;
 - actual segment start and end timestamps;
 - start/end reason, including a field switch;
 - initiating/confirming user where applicable;
@@ -44,7 +44,7 @@ A hot-swap must never be represented as the pump stopping and restarting if it d
 
 ### 1.2 Schedule association and history
 
-Each field segment must be associated with the schedule/session that authorized that field's irrigation when one exists. Ad-hoc segments remain identifiable as ad-hoc. If a field switch changes the target during an operation, the previous field's segment ends and the new field's segment begins; the history must not overwrite the original field or schedule association.
+The parent station operation carries the optional schedule association. Its field segments record the actual field intervals and any segment-specific routing acknowledgement; they do not duplicate the schedule reference. Ad-hoc operations have no schedule association. If a field switch changes the target during an operation, the previous field's segment ends and the new field's segment begins; the history must not overwrite the original field or operation association.
 
 A schedule's planned duration and the actual field-segment duration are distinct values. Preserve requested/planned duration, actual start/end and the reason for any early stop, extension, interruption or field switch.
 
@@ -366,9 +366,9 @@ The following require technical design/testing and must not be guessed:
 1. Exact database transaction/locking mechanism for station timeline serialization.
 2. Exact state names and transition graph for `held`, `starting`, `cancelling`, `failed` and recovery.
 3. How to represent planned schedule duration versus remaining duration after partial execution/hold.
-4. How schedule occurrences are modelled for recurrence/templates (legacy support must be characterized before removal).
+4. How a schedule's planned duration and remaining duration are represented across hold, partial execution and recovery.
 5. Exact UI placement for advance routing acknowledgement and how an occurrence is presented to multiple authorized operators.
-6. How a field segment is linked to a schedule/session during an ad-hoc hot-swap.
+6. How ad-hoc hot-swap segments are attributed to the parent operation and the operator/routing acknowledgements.
 7. Controller acknowledgement timeout, event-time reconciliation and stop-confirmation policy.
 8. Hydraulic engineering limits and safe manual valve sequence for each actual installation; the app must not assume one sequence is safe for all farms.
 9. Exact notification templates and rate-limiting/deduplication rules.
