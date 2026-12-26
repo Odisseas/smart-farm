@@ -48,7 +48,7 @@ The schedule lifecycle describes the plan, not the physical relay:
 | `pending` | Enabled and waiting for its planned start | `starting`, `held`, `cancelled`, `failed` |
 | `held` | Due schedule requires explicit operator intervention (for example, routing acknowledgement was not recorded); it cannot start automatically | `starting` via explicit Start now, `pending` via explicit reschedule/new occurrence, `cancelled`, `failed` |
 | `starting` | A start has been claimed and dispatched; execution is not yet confirmed | `running`, `paused`, `failed` |
-| `running` | A station operation is confirmed active | `paused`, `completed`, `failed`, `cancelled` |
+| `running` | A station operation is confirmed active | `paused`, `cancelling`, `completed`, `failed` |
 | `paused` | Interrupted or deliberately paused; remaining duration is retained | `starting`, `cancelled`, `failed` |
 | `cancelling` | A running operation has a stop request; cancellation is not complete until the controller stop outcome is reconciled | `cancelled`, `failed` |
 | `completed` | Requested irrigation duration has been fulfilled or explicitly ended as complete | terminal |
@@ -67,6 +67,8 @@ Each continuous actual pump run is recorded as a station operation. Field-specif
 |---|---|
 | `starting` | Start command is being delivered or acknowledged; pump operation is not yet confirmed |
 | `running` | Controller evidence confirms the pump operation is active |
+| `stop_pending` | A stop was requested but the controller has not confirmed the physical outcome; the station remains occupied |
+| `state_uncertain` | Available evidence cannot establish whether the pump is still running; the station remains unavailable until reconciled |
 | `interrupted` | The pump run stopped before its intended duration (power loss, manual pause, or a local safety stop) |
 | `completed` | The pump run ended at its stop condition |
 | `failed` | Start/stop could not be completed or verified under the defined policy |
