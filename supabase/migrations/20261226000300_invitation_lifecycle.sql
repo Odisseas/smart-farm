@@ -98,7 +98,7 @@ begin
   if v_archived_at is not null then
     raise exception 'Archived farms cannot invite members' using errcode = '55000';
   end if;
-  if not exists (
+  select exists (
     select 1
     from public.farm_members fm
     join public.farm_member_roles fmr on fmr.farm_member_id = fm.id
@@ -107,20 +107,24 @@ begin
       and fm.ended_at is null
       and fmr.revoked_at is null
       and fmr.role in ('owner', 'manager')
-  ) then
+  ) into v_actor_can_invite;
+
+  if not v_actor_can_invite then
     raise exception 'Only Owners and Managers can invite members' using errcode = '42501';
   end if;
-  if 'owner' = any(v_roles)
-     and not exists (
-       select 1
-       from public.farm_members fm
-       join public.farm_member_roles fmr on fmr.farm_member_id = fm.id
-       where fm.farm_id = p_farm_id
-         and fm.user_id = v_actor
-         and fm.ended_at is null
-         and fmr.revoked_at is null
-         and fmr.role = 'owner'
-     ) then
+
+  select exists (
+    select 1
+    from public.farm_members fm
+    join public.farm_member_roles fmr on fmr.farm_member_id = fm.id
+    where fm.farm_id = p_farm_id
+      and fm.user_id = v_actor
+      and fm.ended_at is null
+      and fmr.revoked_at is null
+      and fmr.role = 'owner'
+  ) into v_actor_is_owner;
+
+  if 'owner' = any(v_roles) and not v_actor_is_owner then
     raise exception 'Managers cannot invite an Owner' using errcode = '42501';
   end if;
 
@@ -130,12 +134,14 @@ begin
   where pg_catalog.lower(pg_catalog.btrim(u.email)) = v_email
   limit 1;
 
-  if v_existing_user_id is not null and exists (
+  select exists (
     select 1 from public.farm_members fm
     where fm.farm_id = p_farm_id
       and fm.user_id = v_existing_user_id
       and fm.ended_at is null
-  ) then
+  ) into v_existing_is_member;
+
+  if v_existing_user_id is not null and v_existing_is_member then
     raise exception 'This user is already an active farm member; change their roles instead' using errcode = '23505';
   end if;
 
