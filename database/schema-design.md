@@ -433,3 +433,62 @@ This history is distinct from `irrigation_events`: assignment history records wh
 ### 15.6 Schedule templates and recurrence
 
 Preserve reusable schedule templates and existing recurrence functionality in v1 where the legacy application genuinely supports them. One-time schedules remain supported. Do not invent a more elaborate recurrence engine without a demonstrated requirement; inspect the legacy implementation to establish the actual supported patterns before finalizing the schema.
+
+## 12. Confirmed membership, lifecycle and platform-administration decisions
+
+### 12.1 Farm roles and ownership
+
+The v1 farm roles are **Owner, Manager, Operator and Viewer**, assigned per membership (a user may have different roles on different farms).
+
+- Owner: full farm control, including ownership transfer, membership and farm settings.
+- Manager: manage farm configuration, fields, stations, devices, schedules and membership, but cannot transfer ownership.
+- Operator: view farm information and perform authorized irrigation operations (start, stop, pause, resume); cannot administer or delete farm assets.
+- Viewer: read-only access to permitted farm information; cannot change configuration or issue operational commands.
+
+Permissions must be enforced by RLS and trusted server/database operations, not only by hiding UI controls. Authorized members receive shared real-time visibility. Alert acknowledgement remains individual per member.
+
+A farm must always have at least one Owner. Ownership transfer is an atomic operation to an existing member; concurrent changes must not leave a farm ownerless.
+
+### 12.2 Invitations and membership departure
+
+Owners and Managers may invite a person by email with a proposed farm role. The invitee must authenticate and explicitly accept. Pending invitations confer no access; they expire and can be revoked.
+
+Leaving or being removed from a farm ends that membership period and revokes access immediately. It does not delete the user's Smart Farm account or erase their contribution history. Preserve membership periods, roles, effective dates, and authored irrigation events, commands and audit records with their original actor attribution. Do not cascade-delete or anonymize operational history merely because membership ends. A user may remain active on other farms.
+
+### 12.3 Independent account and farm lifecycles
+
+- Account closure defaults to **deactivation**, not permanent deletion. Deactivation blocks sign-in/access but preserves identity and historical attribution. Transfer all farm ownership before deactivation.
+- Permanent account deletion is a separate, carefully controlled process subject to applicable privacy and legal-erasure requirements. Define how affected historical attribution is handled; do not promise indefinite retention of personal data where erasure is legally required.
+- Farm closure defaults to **archiving**. Archived farms retain their data and are read-only for authorized users.
+- Permanent farm deletion is a separate, delayed, explicitly confirmed process. Provide an export opportunity and a cancellable recovery period before purge.
+- Before archiving/deleting a farm, safely stop or reconcile active irrigation, pending commands and locally cached/offline controller plans. Never leave a controller executing stale instructions because cloud records disappeared.
+- Account and farm lifecycles are independent. Neither may cascade-delete the other's data or affect unrelated farms.
+- Permanent deletion must have explicit tenant-scoped rules for telemetry, backups, audit records and legally required retention.
+
+### 12.4 Platform administration (separate security domain)
+
+Smart Farm requires a platform-administration subsystem distinct from farm membership and farm roles. A platform administrator is not automatically a member of any farm, and platform administration is not a fifth farm role.
+
+The platform administration layer should provide:
+- Cross-farm operational and resource metrics (farm counts, database/table/index usage, storage growth, device connectivity, synchronization health, background-job failures and backup status).
+- Aggregate/resource visibility without routine access to sensitive farm content, personal details or raw operational records.
+- Central, platform-managed retention policies with safe defaults; farmers should not need to operate database maintenance.
+- Controlled, tenant-scoped maintenance actions, including previewing eligible data, affected date ranges and estimated storage recovery before execution.
+- Audited maintenance execution, with retries designed to be idempotent.
+- Strong protection for platform identities (MFA and separate credentials).
+
+Routine platform administration must not permit arbitrary browsing of farm-sensitive data or arbitrary deletion of operational history. A separate break-glass support path may provide narrowly scoped, time-limited, justified and fully audited access when necessary.
+
+Use distinct platform identity/authorization records or claims; never infer platform privileges from a farm role or a client-supplied flag. Exact implementation (separate auth identity versus protected platform-role mapping) remains to be selected during security design.
+
+### 12.5 Data retention and cleanup
+
+Retention is centrally defined and platform-managed, with different policies by data category rather than one blanket deletion rule. Proposed direction:
+- Raw sensor readings: retain for a configurable period; aggregate useful trends before purging eligible raw data where appropriate.
+- Sensor aggregates: retain longer to preserve historical trends and statistics.
+- Irrigation events and actual operational history: long-term retention by default.
+- Membership history and audit records: protected retention; never remove as a side effect of membership departure.
+- Device diagnostic logs and temporary synchronization data: category-specific retention and cleanup after successful reconciliation.
+- Schedules, commands and device plans: retain the history needed for accountability and offline reconciliation; expire obsolete executable plans safely.
+
+Before raw readings are purged, ensure required aggregates have been generated and validated. Cleanup must be tenant-scoped, previewable, auditable and safe to retry. Exact retention periods, aggregation intervals, backup expiry and legal holds remain open decisions; do not invent fixed durations at schema stage.
