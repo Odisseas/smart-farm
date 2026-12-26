@@ -400,8 +400,8 @@ A schedule is one planned occurrence, not evidence that irrigation physically ha
 
 Suggested columns:
 - Identity/tenant: `id`, `farm_id`, `field_id`, `station_id`.
-- Plan: `scheduled_at`, immutable `planned_duration_seconds`, mutable trusted `remaining_seconds` initialized to the planned duration.
-- Lifecycle: constrained `status` (pending, held, starting, running, paused, completed, cancelled, failed), `held_at`, `paused_at`, `completed_at`, `cancelled_at`, `failed_at`, and bounded reason/code fields where useful.
+- Plan: `scheduled_at`, `planned_duration_seconds` (the planned value is never overwritten by actual elapsed time), mutable trusted `remaining_seconds` initialized to the planned duration.
+- Lifecycle: constrained `status` (pending, held, starting, running, paused, cancelling, completed, cancelled, failed), `held_at`, `paused_at`, `completed_at`, `cancelled_at`, `failed_at`, and bounded reason/code fields where useful.
 - `schedule_version` integer/bigint incremented for every material plan change, including station, field, planned time or duration. Routing acknowledgements and device-plan items bind to this version.
 - `auto_restart_after_power_loss` boolean, explicitly selected at creation and copied as an immutable snapshot to each actual station operation.
 - `created_by`, `created_at`, `updated_at`, optional notes and audit references.
@@ -431,14 +431,14 @@ The model separates one continuous pump run from the field intervals served duri
 
 **`station_operations`** is the parent record for one continuous pump run. Suggested columns:
 - `id`, `farm_id`, `station_id`, nullable `schedule_id` (the schedule association belongs here only).
-- `status`: starting, running, interrupted, completed, failed; use a constrained lifecycle.
+- `status`: starting, running, stop_pending, interrupted, completed, failed, state_uncertain; use a constrained lifecycle. `stop_pending` and `state_uncertain` remain active for station-uniqueness purposes until controller reconciliation confirms the pump stopped. `failed` is terminal only when the operation is confirmed not to be running.
 - `trigger_source`: manual, scheduled, automatic_power_recovery, local_controller or another bounded system value.
 - `started_by` nullable authenticated member; device-originated actor/device reference where applicable.
 - Immutable `auto_restart_after_power_loss` session snapshot; manual pause remains ineligible regardless of this value.
 - Requested/planned duration snapshot, actual start/stop timestamps, stop/interruption reason, controller evidence references and relevant command IDs.
 - An idempotency/source-event identifier for controller reconciliation.
 
-A scheduled operation references its schedule; an ad-hoc manual operation has no schedule reference. A pause followed by a real pump restart creates a new station operation linked to the same schedule. Never reopen or overwrite an interrupted operation.
+A scheduled operation references its schedule; an ad-hoc manual operation has no schedule reference. A pause followed by a real pump restart creates a new station operation linked to the same schedule. Never reopen or overwrite an interrupted operation. Preserve the originally requested duration; represent an explicitly authorized extension as a separately audited change to the operation's current authorized stop deadline/duration, not by rewriting actual elapsed time.
 
 **`field_irrigation_segments`** records one target field's actual interval within a station operation. Suggested columns:
 - `id`, `farm_id`, `station_id`, `station_operation_id`, `field_id`.
@@ -447,12 +447,12 @@ A scheduled operation references its schedule; an ad-hoc manual operation has no
 
 A hot-swap closes the old segment and opens the destination segment at the transition time without closing the parent operation if the pump remains running. Segments within one operation must not overlap. A segment's station must match its parent operation. Do not duplicate `schedule_id` on segments.
 
-Enforce with partial unique indexes:
+Enforce with partial unique indexes over operations that have not been confirmed stopped (including starting, running, stop_pending and state_uncertain):
 - At most one open station operation per `(farm_id, station_id)`.
 - At most one open field segment per `(farm_id, station_id)`.
 - At most one open field segment per parent `station_operation_id`.
 
-Use trusted transactional operations for start, stop, pause, resume and hot-swap. They lock the station row, validate effective field assignment, role, routing acknowledgement, station/device safety and schedule conflicts, then persist the intent/history/command atomically. A row marked `starting` or a queued command is not proof of physical actuation. Advance to `running` only from authenticated controller evidence under the agreed confirmation policy. A failed or uncertain stop must remain uncertain and alert; do not falsely close the physical operation.
+Use trusted transactional operations for start, stop, pause, resume and hot-swap. They lock the station row, validate effective field assignment, role, routing acknowledgement, station/device safety and schedule conflicts, then persist the intent/history/command atomically. A row marked `starting` or a queued command is not proof of physical actuation. Advance to `running` only from authenticated controller evidence under the agreed confirmation policy. A failed or uncertain stop remains `stop_pending` or `state_uncertain` and raises an alert; do not falsely close the physical operation or free the station for another start.
 
 ### 7.3 `routing_acknowledgements`
 
@@ -465,7 +465,7 @@ Suggested columns:
 - For a hot-swap, `previous_field_id` plus explicit booleans/timestamps for operator confirmation that the destination path is open and the previous path is closed. For a start with no previous field, only destination-open confirmation applies.
 - Optional bounded reason/metadata and audit reference.
 
-Use tenant-aware composite FKs and checks that enforce exactly one context and valid purpose/context combinations. A scheduled acknowledgement is valid only for the same schedule version, station and target field; material schedule edits increment the version and require a new acknowledgement. A hot-swap acknowledgement binds to the parent operation and destination field; both hydraulic confirmations are required before the segment transition is recorded. Multiple acknowledgements may exist for the same schedule/operation to preserve history; trusted operations select the exact valid acknowledgement, never a client-supplied arbitrary ID.
+Use tenant-aware composite FKs and checks that enforce exactly one context and valid purpose/context combinations. A scheduled acknowledgement is valid only for the same schedule version, station and target field; material schedule edits increment the version and require a new acknowledgement. A held-recovery acknowledgement is tied to the new starting station operation, not treated as an advance acknowledgement for the old scheduled occurrence. A hot-swap acknowledgement binds to the parent operation and destination field; both hydraulic confirmations are required before the segment transition is recorded. Multiple acknowledgements may exist for the same schedule/operation to preserve history; trusted operations select the exact valid acknowledgement, never a client-supplied arbitrary ID.
 
 The reminder is always shown, even if the junction indicator is ON. Acknowledgement may be completed well in advance for a scheduled occurrence. The indicator can change independently and never creates, edits or invalidates an acknowledgement by itself.
 
