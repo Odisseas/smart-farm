@@ -110,7 +110,7 @@ Do not combine all domains into one migration. Each migration should be small en
 
 ### Next
 
-- [ ] Implement and test the trusted invitation-delivery Edge Function. It must validate the caller's JWT, derive the actor from the verified identity, invoke the service-role-only token operation, and deliver the raw token without returning it to the app. Email-provider selection is still deferred.
+- [ ] Implement and test the trusted invitation-delivery Edge Function before enabling invitation email delivery. It must validate the caller's JWT, derive the actor from the verified identity, invoke the service-role-only token operation, and deliver the raw token without returning it to the app. This work is deferred until the user selects an email provider; operational schema work can proceed independently.
 - [x] Create `feature/operational-schema-foundation` from the merged `development` commit before beginning operational SQL.
 - [ ] Write small ordered operational migrations, beginning with fields, pump stations and effective-dated field/station assignment history.
 - [ ] Apply the access-control matrix to each operational domain through explicit grants, RLS policies and trusted RPC/Edge Function contracts. Keep device authentication separate from human Supabase Auth.
