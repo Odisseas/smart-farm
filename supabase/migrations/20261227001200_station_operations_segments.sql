@@ -287,7 +287,7 @@ create index routing_acknowledgements_operation_idx
   on public.routing_acknowledgements (farm_id, operation_id, acknowledged_at desc)
   where operation_id is not null;
 
-create function public.guard_immutable_routing_acknowledgement()
+create or replace function public.guard_immutable_routing_acknowledgement()
 returns trigger
 language plpgsql
 set search_path = ''
