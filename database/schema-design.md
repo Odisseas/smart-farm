@@ -266,7 +266,7 @@ A sensor represents a measurement source attached to a device. It may be physica
 
 Suggested columns:
 - `id`, `farm_id`, `device_id` (required), optional `field_id` for physical placement.
-- `code` (stable local identifier), `measurement_type` (temperature, humidity, soil_moisture, wind_speed, rainfall, water_pressure, mains_power_present, battery_voltage/charge, etc.), `unit`, `placement`, `enabled`, calibration metadata, timestamps.
+- `code` (stable local identifier), `measurement_type` (temperature, humidity, soil_moisture, wind_speed, rainfall, water_pressure, mains_power_present, mains_voltage, battery_voltage/charge, etc.), `unit`, `placement`, `enabled`, calibration metadata, timestamps.
 
 The owning device's station relationship supplies station context; do not duplicate `station_id` on every sensor. Use composite tenant-aware FKs for the device and optional field. A sensor's stable code is unique within its device. A sensor's measurement type and unit must be validated as a compatible pair by trusted registration/ingestion logic. Avoid hard-coding every possible sensor as a new column. Keep sensor metadata separate from readings.
 
