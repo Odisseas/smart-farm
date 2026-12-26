@@ -66,15 +66,15 @@ begin
     raise exception 'At least one proposed role is required' using errcode = '22023';
   end if;
   if exists (
-    select 1 from pg_catalog.unnest(p_roles) r
-    where r not in ('owner', 'manager', 'operator', 'viewer')
+    select 1 from pg_catalog.unnest(p_roles) as role_item(role_name)
+    where role_name not in ('owner', 'manager', 'operator', 'viewer')
   ) then
     raise exception 'Invitation contains an unknown role' using errcode = '22023';
   end if;
 
-  select array_agg(distinct r order by r)
+  select array_agg(distinct role_name order by role_name)
     into v_roles
-  from pg_catalog.unnest(p_roles) r;
+  from pg_catalog.unnest(p_roles) as role_item(role_name);
 
   select f.archived_at
     into v_archived_at
@@ -99,8 +99,7 @@ begin
   select u.id
     into v_existing_user_id
   from auth.users u
-  where u.email_confirmed_at is not null
-    and pg_catalog.lower(pg_catalog.btrim(u.email)) = v_email
+  where pg_catalog.lower(pg_catalog.btrim(u.email)) = v_email
   limit 1;
 
   if v_existing_user_id is not null and exists (
@@ -266,9 +265,25 @@ begin
     raise exception 'A verified Auth email is required' using errcode = '42501';
   end if;
 
-  select fi.farm_id, fi.email_normalized, fi.token_hash, fi.status,
+  -- Keep the lock order consistent with invitation creation/revocation:
+  -- farm row first, then invitation row.
+  select fi.farm_id
+    into v_farm_id
+  from public.farm_invitations fi
+  where fi.id = p_invitation_id;
+
+  if not found then
+    raise exception 'Invitation not found' using errcode = 'P0002';
+  end if;
+
+  perform 1
+  from public.farms f
+  where f.id = v_farm_id
+  for update;
+
+  select fi.email_normalized, fi.token_hash, fi.status,
          fi.expires_at, fi.invited_by
-    into v_farm_id, v_invited_email, v_token_hash, v_status,
+    into v_invited_email, v_token_hash, v_status,
          v_expires_at, v_inviter
   from public.farm_invitations fi
   where fi.id = p_invitation_id
