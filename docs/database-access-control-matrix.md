@@ -35,7 +35,69 @@ Roles are additive. A member can hold more than one.
 
 **Important:** Owner does not imply routine Operator permissions. Manager inherits Operator permissions. The existing `has_farm_role(farm_id, roles)` helper checks exact assigned roles; it is not itself a permission-inheritance engine. Operational policies and RPCs must use a reviewed permission mapping (recommended `has_farm_permission(farm_id, permission)`) or explicit role expansion. Never scatter subtly different role logic across individual policies.
 
-## 3. Table-level access matrix
+## 3. Canonical permission contract
+
+The database should expose one canonical helper:
+
+```sql
+public.has_farm_permission(p_farm_id uuid, p_permission text) returns boolean
+```
+
+It derives the caller only from `auth.uid()`. It does not accept a user ID, role list or caller-selected membership ID. It returns `false` for a null/unknown permission, a null caller, no active membership, or no active role granting that permission.
+
+The helper calculates the union of permissions from every active role assignment on the caller's active membership. This is additive: multiple roles can contribute permissions. Manager's Operator inheritance is explicit in the mapping below; Owner does not inherit Operator permissions.
+
+| Permission key | Owner | Manager | Operator | Viewer | Meaning |
+|---|:---:|:---:|:---:|:---:|---|
+| `farm.read` | Yes | Yes | Yes | Yes | Read ordinary farm-scoped information |
+| `farm.audit.read` | Yes | Yes | Yes | Yes | Read permitted operational/audit history |
+| `farm.members.read` | Yes | Yes | No | No | Read member roster, role and membership history |
+| `farm.settings.manage` | Yes | Yes | No | No | Change farm-level settings/configuration |
+| `farm.archive` | Yes | Yes | No | No | Initiate archival, subject to operational safety workflow |
+| `farm.restore` | Yes | No | No | No | Restore an archived farm |
+| `farm.delete` | Yes | No | No | No | Initiate permanent deletion when that workflow is implemented |
+| `farm.members.manage_non_owner` | Yes | Yes | No | No | Manage non-Owner memberships/roles; target-owner protections remain mandatory |
+| `farm.owners.manage` | Yes | No | No | No | Grant/revoke Owner assignments and administer Owner memberships |
+| `farm.ownership.transfer` | Yes | No | No | No | Transfer ownership under the replacement-by-default rule |
+| `farm.structure.manage` | Yes | Yes | No | No | Create/edit/archive fields and stations; manage field-station assignments |
+| `farm.hardware.manage` | Yes | Yes | No | No | Provision/configure/reassign/replace/revoke devices, sensors and actuators |
+| `farm.safety.manage` | Yes | Yes | No | No | Configure operating limits, maximum runtime and power-loss policy; never bypass interlocks |
+| `farm.alert_rules.manage` | Yes | Yes | No | No | Configure bounded farm alert rules and thresholds |
+| `farm.irrigation.operate` | No* | Yes | Yes | No | Start/stop/pause/resume permitted irrigation operations |
+| `farm.irrigation.schedules.manage` | No* | Yes | Yes | No | Create/edit/enable/disable/cancel schedules, including those created by others |
+| `farm.alerts.acknowledge` | Yes | Yes | Yes | Yes | Acknowledge a shared farm alert for the current member only |
+
+`No*` means Owner receives this permission only when also assigned Manager or Operator. Manager receives both irrigation permissions through its explicit inherited mapping. All permissions remain subject to operational safety, routing, assignment, station occupancy and concurrency checks.
+
+**Not farm permissions:** a user's own profile fields, UI preferences, notification preferences, inbox read state and alert acknowledgement identity are self-scoped by their own RLS/RPC rules. They must not be granted by a farm role or made manageable by another farm member.
+
+### Helper implementation contract
+
+- Implement as a narrowly scoped `STABLE SECURITY DEFINER` SQL function with `SET search_path = ''` and fully qualified object references.
+- Use only `auth.uid()` as the caller identity and join `farm_members` to active `farm_member_roles`; require `farm_members.ended_at IS NULL` and `farm_member_roles.revoked_at IS NULL`.
+- Treat `farm_id` as a tenant selector, not proof of access. The active membership and active role rows establish the permission.
+- Use an explicit allowlist/mapping for the permission keys above. Unknown keys must return false rather than being interpreted permissively.
+- Revoke EXECUTE from `PUBLIC` and `anon`; grant only to `authenticated` (and only if a real policy/RPC needs it). Do not grant the helper to `service_role` as a substitute for service authorization.
+- Keep farm archival state separate from permission calculation. Read access to archived-farm history may remain available to active members; every mutation RPC must separately reject archived farms.
+- The helper answers only “does this caller have this permission?” It does not replace target-specific checks (for example, a Manager cannot change an Owner), field/station relationship checks, row locks, routing acknowledgement checks or safety interlocks.
+- Do not use the older exact-role helper for operational permission decisions once the canonical helper is available. Retain `has_farm_role()` only for genuinely exact-role checks, especially Owner-only actions, until all callers are safely migrated.
+
+### Required permission-helper tests
+
+For each permission key, test the full role matrix and additive combinations. In particular:
+
+1. Owner alone is denied both irrigation permissions; Owner + Operator and Owner + Manager are allowed.
+2. Manager alone is allowed both irrigation permissions and all Manager administration permissions, but denied Owner-only permissions.
+3. Operator alone can manage schedules and operate irrigation but cannot administer fields, stations, devices, members or safety configuration.
+4. Viewer is denied every mutation permission but can read farm data/history and acknowledge alerts.
+5. Multiple roles produce the union of their grants; revoking one role removes only permissions supplied solely by that role.
+6. Ended membership or revoked role removes the corresponding permission immediately.
+7. A user from another farm, a pending invitee, an unauthenticated caller, null/unknown permission key and guessed farm UUID all return false.
+8. The helper accepts no caller-supplied user ID and cannot be used to probe another user's permissions.
+9. Archived-farm reads remain governed by the read policy; mutation RPCs reject archived farms even if the caller has the corresponding role.
+10. Function EXECUTE grants, ownership, safe search path and RLS recursion are tested independently of the boolean results.
+
+## 4. Table-level access matrix
 
 “Direct write” means a normal authenticated PostgREST table mutation protected by column grants and RLS. “Trusted operation” means a narrow transactional SQL RPC or Edge Function that revalidates authority and state. No table should rely on client-side checks.
 
@@ -78,7 +140,7 @@ Roles are additive. A member can hold more than one.
 5. Every mutation must reject archived farms and ended/revoked membership at execution time, not rely on a previously loaded UI state.
 6. Realtime subscriptions are an update mechanism, not authorization. Scope subscriptions to the user's authorized farm/station and retain RLS as the enforcement boundary.
 
-## 4. Trusted-operation boundary
+## 5. Trusted-operation boundary
 
 ### 4.1 Authenticated SQL RPC
 
@@ -117,7 +179,7 @@ Service-role credentials stay in server-side secret storage. Service role bypass
 - The device protocol/credential format remains deliberately undecided until hardware and secure-storage capabilities are known. Do not select shared passwords, service-role credentials or a specific key scheme in the schema migration.
 - A command acknowledgement is not proof of physical actuation. Store controller-reported state and independent physical feedback as distinct evidence.
 
-## 5. Permission helper and RLS implementation requirements
+## 6. Permission helper and RLS implementation requirements
 
 The identity foundation currently provides `is_active_farm_member(farm_id)` and `has_farm_role(farm_id, roles)`. The latter checks exact role assignments. Before operational policies are written:
 
@@ -129,7 +191,7 @@ The identity foundation currently provides `is_active_farm_member(farm_id)` and 
 6. Give service-only tables no authenticated policies or grants. Give device ingress no direct PostgREST table grants.
 7. Test both direct table access and RPC execution. A denied table write must not be bypassable through an over-permissive function.
 
-## 6. Required security tests
+## 7. Required security tests
 
 Use synthetic fixtures in CI; the hosted development project currently has no test users or farms. Do not create real test users in the hosted project just to satisfy this document.
 
@@ -150,7 +212,7 @@ Test at minimum:
 - Realtime visibility across farms and after membership/role revocation;
 - private avatar read/write rules and the limits of signed-URL revocation.
 
-## 7. Known corrective work before enabling invitations
+## 8. Known corrective work before enabling invitations
 
 The applied `20261226000300_invitation_lifecycle.sql` currently exposes the raw `acceptance_token` from `create_farm_invitation()` and grants that function to `authenticated`. This is not an acceptable production boundary.
 
@@ -164,6 +226,6 @@ Do not rewrite the applied migration. Add a corrective migration that:
 
 This correction is a prerequisite to enabling real invitation creation/delivery. It is not a reason to modify an already-applied migration file.
 
-## 8. Out of scope for this decision
+## 9. Out of scope for this decision
 
 This matrix does not choose the device cryptographic protocol, HTTP transport, firmware storage mechanism, exact Edge Function deployment layout, external notification provider, or production retention periods. Those need separate implementation-time verification. The database must support unique device identity, revocation, least privilege and idempotent operations without prematurely committing to a hardware protocol.
