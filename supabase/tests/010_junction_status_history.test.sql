@@ -404,11 +404,19 @@ select is(
   'retiring an already retired junction is idempotent'
 );
 select throws_ok(
-  $$select public.set_station_field_junction_status(
+  $select public.set_station_field_junction_status(
     (select junction_id from junction_test_ids where label = 'south'), 'off'
-  )$$,
+  )$,
   'P0001', 'junction_retired',
   'retired junction cannot have its status changed'
+);
+
+select throws_ok(
+  $update public.station_field_junctions
+    set reported_status = 'off'
+    where id = (select junction_id from junction_test_ids where label = 'south')$,
+  '23514', 'retired_junction_is_immutable',
+  'retired junction status is immutable even to a privileged database writer'
 );
 
 -- Once the old ON junction is retired, another active junction may be ON.
