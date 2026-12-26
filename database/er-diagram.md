@@ -2,7 +2,7 @@
 
 **Status:** First ER review draft — not approved for migrations.  
 **Branch:** `development`  
-**Companion documents:** [Schema design](../database/schema-design.md), [Irrigation state machine](irrigation-state-machine.md), [Legacy database audit](database-audit.md).
+**Companion documents:** [Schema design](../database/schema-design.md), [Irrigation state machine](../docs/irrigation-state-machine.md), [Legacy database audit](database-audit.md).
 
 This diagram translates the current requirements into entities and relationships. It is intentionally a logical model: exact column types, indexes, policies, enums and some optional tables still need review.
 
@@ -327,3 +327,8 @@ Role eligibility is additive: Operators receive operational notifications by def
 A user's suppression preference affects only that user's notification creation/delivery. It does not resolve, delete or hide the shared alert from members authorized to view it. Suppressed notifications are not marked delivered, read or acknowledged. Keep alert visibility, recipient eligibility, preference-based suppression, channel delivery, reading, per-member acknowledgement and incident resolution separate.
 
 Do not create a notification for every raw sensor measurement. Create notifications from validated/deduplicated alert or administrative occurrences, with sensible persistence thresholds and rate limits. Retain historical recipient and delivery attribution after membership ends.
+
+
+## 11. Architecture decision records
+
+The main accepted modelling decisions are recorded in [the architecture decision log](../docs/decisions/README.md), especially [multi-tenant membership and roles](../docs/decisions/0002-multi-farm-membership-and-roles.md), [station-local control](../docs/decisions/0003-station-local-control.md), [alerts and notifications](../docs/decisions/0005-alerts-and-notifications.md), and [field/station assignment history](../docs/decisions/0009-field-station-assignment-history.md).
