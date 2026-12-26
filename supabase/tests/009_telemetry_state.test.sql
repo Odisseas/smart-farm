@@ -1,6 +1,6 @@
 begin;
 
-select plan(48);
+select plan(54);
 
 select has_table('public', 'sensor_readings', 'sensor readings table exists');
 select has_table('public', 'device_state', 'device state projection exists');
@@ -74,6 +74,12 @@ select ok(has_table_privilege('service_role', 'public.device_state', 'UPDATE'),
   'trusted service can maintain device state projection');
 select ok(has_table_privilege('service_role', 'public.actuator_state', 'UPDATE'),
   'trusted service can maintain actuator state projection');
+select ok(has_table_privilege('service_role', 'public.sensor_readings', 'SELECT'),
+  'trusted service can inspect ingested readings');
+select ok(not has_table_privilege('service_role', 'public.device_state', 'DELETE'),
+  'trusted service cannot delete device state history');
+select ok(not has_table_privilege('service_role', 'public.actuator_state', 'DELETE'),
+  'trusted service cannot delete actuator state history');
 
 select ok(not has_table_privilege('anon', 'public.sensor_readings', 'SELECT'),
   'anonymous users cannot read sensor history');
@@ -196,6 +202,18 @@ select throws_ok(
   '23514', null,
   'sensor metadata must be a bounded JSON object'
 );
+ 
+select throws_ok(
+  $test$insert into public.sensor_readings
+    (farm_id, sensor_id, source_reading_id, recorded_at, value, metadata)
+    values ('32000000-0000-0000-0000-000000000001',
+      '82000000-0000-0000-0000-000000000001',
+      'a2000000-0000-0000-0000-000000000007',
+      '2026-12-01 10:06+00', 46,
+      pg_catalog.jsonb_build_object('payload', pg_catalog.repeat('x', 3000)))$test$,
+  '23514', null,
+  'sensor metadata size is bounded'
+);
 
 select throws_ok(
   $test$insert into public.sensor_readings
@@ -218,6 +236,16 @@ select ok((select last_received_at > pg_catalog.now() - interval '1 minute'
   from public.device_state
   where device_id = '72000000-0000-0000-0000-000000000001'),
   'device state receipt time is assigned by the server');
+ 
+update public.device_state
+set reported_health = 'degraded',
+    last_received_at = '2000-01-01 00:00+00'
+where device_id = '72000000-0000-0000-0000-000000000001';
+
+select ok((select last_received_at > pg_catalog.now() - interval '1 minute'
+  from public.device_state
+  where device_id = '72000000-0000-0000-0000-000000000001'),
+  'device state updates refresh server receipt time');
 
 select throws_ok(
   $test$insert into public.device_state (device_id, farm_id, reported_health)
@@ -247,6 +275,22 @@ select ok((select received_at > pg_catalog.now() - interval '1 minute'
   from public.actuator_state
   where actuator_id = '92000000-0000-0000-0000-000000000001'),
   'actuator feedback receipt time is assigned by the server');
+ 
+create temporary table actuator_receipt_before as
+select received_at
+from public.actuator_state
+where actuator_id = '92000000-0000-0000-0000-000000000001';
+
+update public.actuator_state
+set desired_state = 'off'
+where actuator_id = '92000000-0000-0000-0000-000000000001';
+
+select is(
+  (select received_at from public.actuator_state
+   where actuator_id = '92000000-0000-0000-0000-000000000001'),
+  (select received_at from actuator_receipt_before),
+  'changing desired state does not fabricate new controller feedback'
+);
 
 select throws_ok(
   $test$insert into public.actuator_state
