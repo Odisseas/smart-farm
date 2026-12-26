@@ -45,7 +45,7 @@ create table public.station_power_state (
 comment on table public.station_power_state is
   'Incoming mains availability from a dedicated sensor. It is not controller connectivity or pump-relay state.';
 comment on column public.station_power_state.mains_stable_since is
-  'Server-maintained beginning of the current continuously available period; reset after unavailable, unknown or stale telemetry.';
+  'Server-maintained beginning of the current continuously available period; reset after unavailable, unknown, stale telemetry or a source-sensor change.';
 comment on column public.station_power_state.received_at is
   'Server receipt time. Device-reported time is stored separately in reported_at.';
 
