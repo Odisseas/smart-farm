@@ -109,7 +109,7 @@ create table public.farm_invitations (
   revoked_by uuid,
   revocation_reason text,
   expired_at timestamptz,
-  replaced_by_invitation_id uuid references public.farm_invitations(id) on delete restrict,
+  replaced_by_invitation_id uuid,
   constraint farm_invitations_email_normalized check (
     email_normalized = pg_catalog.lower(pg_catalog.btrim(email_normalized))
     and email_normalized <> ''
@@ -128,6 +128,9 @@ create table public.farm_invitations (
   constraint farm_invitations_no_multiple_terminal_timestamps check (
     num_nonnulls(accepted_at, declined_at, revoked_at, expired_at) <= 1
   ),
+  constraint farm_invitations_id_farm_unique unique (id, farm_id),
+  constraint farm_invitations_replacement_same_farm foreign key (replaced_by_invitation_id, farm_id)
+    references public.farm_invitations(id, farm_id) on delete restrict,
   constraint farm_invitations_no_self_replacement check (
     replaced_by_invitation_id is null or replaced_by_invitation_id <> id
   )
@@ -163,7 +166,7 @@ create table public.farm_members (
   farm_id uuid not null references public.farms(id) on delete restrict,
   user_id uuid not null references auth.users(id) on delete restrict,
   joined_at timestamptz not null default pg_catalog.now(),
-  joined_via_invitation_id uuid references public.farm_invitations(id) on delete restrict,
+  joined_via_invitation_id uuid,
   created_by uuid,
   ended_at timestamptz,
   ended_by uuid,
@@ -172,7 +175,9 @@ create table public.farm_members (
     (ended_at is null and ended_by is null and end_reason is null)
     or (ended_at is not null and end_reason is not null)
   ),
-  constraint farm_members_id_farm_unique unique (id, farm_id)
+  constraint farm_members_id_farm_unique unique (id, farm_id),
+  constraint farm_members_invitation_same_farm foreign key (joined_via_invitation_id, farm_id)
+    references public.farm_invitations(id, farm_id) on delete restrict
 );
 
 create unique index farm_members_one_active_per_user_farm
@@ -215,10 +220,14 @@ create index farm_member_roles_member_history_idx
 create table public.farm_ownership_transfers (
   id uuid primary key default gen_random_uuid(),
   farm_id uuid not null references public.farms(id) on delete restrict,
-  from_membership_id uuid not null references public.farm_members(id) on delete restrict,
-  to_membership_id uuid not null references public.farm_members(id) on delete restrict,
+  from_membership_id uuid not null,
+  to_membership_id uuid not null,
   transferred_by uuid not null,
   transferred_at timestamptz not null default pg_catalog.now(),
+  constraint farm_ownership_transfers_from_same_farm foreign key (from_membership_id, farm_id)
+    references public.farm_members(id, farm_id) on delete restrict,
+  constraint farm_ownership_transfers_to_same_farm foreign key (to_membership_id, farm_id)
+    references public.farm_members(id, farm_id) on delete restrict,
   constraint farm_ownership_transfers_distinct_members check (
     from_membership_id <> to_membership_id
   )
@@ -230,6 +239,27 @@ create index farm_ownership_transfers_farm_time_idx
 -- ---------------------------------------------------------------------------
 -- Authorization helpers. These derive identity only from auth.uid().
 -- ---------------------------------------------------------------------------
+
+create or replace function public.can_view_farm_profile(p_profile_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select
+    p_profile_user_id = auth.uid()
+    or exists (
+      select 1
+      from public.farm_members mine
+      join public.farm_members theirs
+        on theirs.farm_id = mine.farm_id
+      where mine.user_id = auth.uid()
+        and mine.ended_at is null
+        and theirs.user_id = p_profile_user_id
+        and theirs.ended_at is null
+    );
+$;
 
 create or replace function public.is_active_farm_member(p_farm_id uuid)
 returns boolean
@@ -270,7 +300,7 @@ as $$
   );
 $$;
 
-revoke all on function public.is_active_farm_member(uuid) from public, anon;
+revoke all on function public.can_view_farm_profile(uuid) from public, anon;\ngrant execute on function public.can_view_farm_profile(uuid) to authenticated;\n\nrevoke all on function public.is_active_farm_member(uuid) from public, anon;
 revoke all on function public.has_farm_role(uuid, text[]) from public, anon;
 grant execute on function public.is_active_farm_member(uuid) to authenticated;
 grant execute on function public.has_farm_role(uuid, text[]) to authenticated;
@@ -346,19 +376,7 @@ create policy profiles_select_self_or_shared_farm
 on public.profiles
 for select
 to authenticated
-using (
-  user_id = auth.uid()
-  or exists (
-    select 1
-    from public.farm_members mine
-    join public.farm_members theirs
-      on theirs.farm_id = mine.farm_id
-    where mine.user_id = auth.uid()
-      and mine.ended_at is null
-      and theirs.user_id = profiles.user_id
-      and theirs.ended_at is null
-  )
-);
+using (public.can_view_farm_profile(user_id));
 
 create policy profiles_update_self
 on public.profiles
