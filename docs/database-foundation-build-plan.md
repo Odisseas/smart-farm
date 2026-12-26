@@ -115,8 +115,9 @@ Do not combine all domains into one migration. Each migration should be small en
 - [x] Create `feature/operational-schema-foundation` from the merged identity foundation; PR #4 is merged.
 - [x] Create `feature/hardware-telemetry-foundation` from development after PR #4 merged.
 - [x] Implement tenant-scoped fields, pump stations and effective-dated field/station assignment history in migration 007; authenticated access is read-only pending trusted write RPCs.
-- [ ] Implement hardware catalogue (devices, sensors and actuators) with tenant-safe relationships and no client write path.
-- [ ] Implement normalized telemetry and current-state projections with trusted ingestion-only writes.
+- [x] Implement hardware catalogue in migration 008: devices, sensors and actuators with tenant-safe relationships, controller hierarchy constraints, read-only human access and no direct client/service-role catalogue writes. Its 44 pgTAP assertions passed.
+- [x] Implement normalized telemetry and current-state projections in migration 009: idempotent append-only sensor readings, server receipt timestamps and trusted-service-only state writes. Its 48 pgTAP assertions passed.
+- [x] PR #5 clean-database CI passed 279/279 assertions across nine suites on exact head `34a0fc2e9956761f1306ba6358072e64bd12d235` (run `52014161349`). PR #5 remains draft pending review.
 - [ ] Apply the access-control matrix to each operational domain through explicit grants, RLS policies and trusted RPC/Edge Function contracts. Keep device authentication separate from human Supabase Auth.
 - [ ] Resolve and encode remaining implementation details as their domains are built: assignment timeline locking, junction status history, command/routing-acknowledgement references, device-plan versioning, device credential/provisioning design and controller reconciliation.
 - [ ] Add pgTAP tests for hardware catalogue constraints, tenant isolation, role permissions and device hierarchy before considering hosted deployment.
