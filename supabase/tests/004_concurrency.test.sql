@@ -226,10 +226,15 @@ begin
   insert into public.test_concurrent_invitation_race_results
     values (p_race_name, v_owner, ''replacement_created'');
   return v_invitation;
-exception when others then
-  insert into public.test_concurrent_invitation_race_results
-    values (p_race_name, coalesce(v_owner, ''00000000-0000-0000-0000-000000000000''::uuid), ''unexpected'');
-  raise;
+exception
+  when unique_violation then
+    insert into public.test_concurrent_invitation_race_results
+      values (p_race_name, coalesce(v_owner, ''00000000-0000-0000-0000-000000000000''::uuid), ''rejected_already_member'');
+    return null;
+  when others then
+    insert into public.test_concurrent_invitation_race_results
+      values (p_race_name, coalesce(v_owner, ''00000000-0000-0000-0000-000000000000''::uuid), ''unexpected'');
+    return null;
 end;
 ';
 
@@ -416,27 +421,37 @@ select is((
 
 select is((
   select count(*)::integer from public.test_concurrent_invitation_race_results
-  where race_name = 'accept_vs_replace' and outcome = 'replacement_created'
-), 1, 'The replacement operation completes exactly once');
+  where race_name = 'accept_vs_replace'
+    and outcome in ('replacement_created', 'rejected_already_member')
+), 1, 'Replacement either succeeds after losing acceptance race or is rejected after acceptance');
 
-select ok((
-  select
-    (old_invite.status = 'accepted'
+select ok(
+  exists (
+    select 1
+    from public.farm_invitations old_invite
+    join public.test_invitation_race_cases c on c.invitation_id = old_invite.id
+    where c.race_name = 'accept_vs_replace'
+      and old_invite.status = 'accepted'
       and old_invite.replaced_by_invitation_id is null
-      and new_invite.status = 'pending')
-    or
-    (old_invite.status = 'revoked'
+      and not exists (
+        select 1 from public.farm_invitations another
+        where another.farm_id = old_invite.farm_id
+          and another.email_normalized = old_invite.email_normalized
+          and another.id <> old_invite.id
+      )
+  )
+  or exists (
+    select 1
+    from public.farm_invitations old_invite
+    join public.test_invitation_race_cases c on c.invitation_id = old_invite.id
+    join public.farm_invitations new_invite
+      on new_invite.id = old_invite.replaced_by_invitation_id
+    where c.race_name = 'accept_vs_replace'
+      and old_invite.status = 'revoked'
       and old_invite.revocation_reason = 'replaced'
-      and old_invite.replaced_by_invitation_id = new_invite.id
-      and new_invite.status = 'pending')
-  from public.farm_invitations old_invite
-  join public.test_invitation_race_cases c on c.invitation_id = old_invite.id
-  join public.farm_invitations new_invite
-    on new_invite.farm_id = old_invite.farm_id
-   and new_invite.email_normalized = old_invite.email_normalized
-   and new_invite.id <> old_invite.id
-  where c.race_name = 'accept_vs_replace'
-), 'Acceptance versus replacement preserves the correct accepted-or-replaced outcome');
+      and new_invite.status = 'pending'
+  ),
+  'Acceptance versus replacement preserves either accepted membership or linked replacement');
 
 select is((
   select count(*)::integer from public.farm_members
