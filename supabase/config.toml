@@ -5,4 +5,5 @@ enabled = true
 
 [storage.buckets.farm-avatars]
 public = false
+file_size_limit = "5MiB"
 allowed_mime_types = ["image/jpeg", "image/png", "image/webp"]
