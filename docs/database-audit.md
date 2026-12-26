@@ -97,10 +97,15 @@ For columns with foreign keys, omitting the value can generate a random UUID tha
 ## Recommended reconstruction sequence
 
 1. Treat `database/legacy_schema_snapshot.sql` as a reference snapshot only; do not apply it to the live Supabase project.
-2. Decide the ownership model first: single-farm/single-operator, or multiple users/farms with tenant isolation. This determines the correct RLS model and likely requires a `farms` / membership relationship.
+2. **Resolved since this audit:** the target is a shared multi-tenant platform with multiple users per farm and users belonging to multiple farms. See [ADR-0001](decisions/0001-multi-tenant-platform.md) and [ADR-0002](decisions/0002-multi-farm-membership-and-roles.md). Design and test the RLS model around farm membership and additive roles.
 3. Redesign the schema around the actual Smart Farm data model rather than blindly preserving the legacy columns.
 4. Consolidate scheduled irrigation into one authoritative execution path. Add concurrency protection, explicit permissions, and retention for cron run history.
 5. Add migrations in order and test them against a clean disposable Supabase project before touching any existing project.
 6. Reconcile app queries and simulator payloads with the approved schema, then replace `docs/database.md` with documentation generated from the migrations.
 
 No live database changes have been made.
+
+
+## Decision log
+
+The reconstruction decisions and their rationale are tracked in the [architecture decision records](decisions/README.md). The audit findings above describe the legacy snapshot; accepted target decisions do not imply that the replacement implementation is complete.
