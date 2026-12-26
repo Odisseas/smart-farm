@@ -188,24 +188,24 @@ select throws_ok(
 );
 
 select lives_ok(
-  $select public.acknowledge_scheduled_routing(
+  $$select public.acknowledge_scheduled_routing(
     '36000000-0000-0000-0000-000000000001',
     (select id from public.irrigation_schedules
      where created_by = '16000000-0000-0000-0000-000000000002'),
     'b6000000-0000-0000-0000-000000000001',
     'I checked the destination route'
-  )$,
+  )$$,
   'Operator explicitly acknowledges the exact active ON junction for this schedule version'
 );
 
 select lives_ok(
-  $select public.acknowledge_scheduled_routing(
+  $$select public.acknowledge_scheduled_routing(
     '36000000-0000-0000-0000-000000000001',
     (select id from public.irrigation_schedules
      where created_by = '16000000-0000-0000-0000-000000000002'),
     'b6000000-0000-0000-0000-000000000001',
     'Retry with the unchanged junction snapshot'
-  )$,
+  )$$,
   'repeating the same routing acknowledgement snapshot is idempotent'
 );
 
