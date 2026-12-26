@@ -106,6 +106,70 @@ create table public.station_operations (
 
 -- These states all occupy the station. A requested or uncertain stop does not
 -- make the station available for another start.
+create function public.validate_station_operation_continuation()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_parent_status text;
+  v_parent_remaining integer;
+  v_parent_auto_restart boolean;
+  v_parent_end_reason text;
+  v_parent_schedule_id uuid;
+  v_parent_schedule_version_id uuid;
+begin
+  if new.resumed_from_operation_id is null then
+    return new;
+  end if;
+
+  select o.status, o.remaining_duration_seconds,
+         o.auto_restart_after_power_loss, o.end_reason,
+         o.schedule_id, o.schedule_version_id
+    into v_parent_status, v_parent_remaining,
+         v_parent_auto_restart, v_parent_end_reason,
+         v_parent_schedule_id, v_parent_schedule_version_id
+  from public.station_operations o
+  where o.id = new.resumed_from_operation_id
+    and o.farm_id = new.farm_id
+    and o.station_id = new.station_id;
+
+  if not found
+     or v_parent_status <> 'interrupted'
+     or v_parent_remaining <= 0
+     or new.requested_duration_seconds <> v_parent_remaining
+     or new.remaining_duration_seconds <> v_parent_remaining
+     or new.auto_restart_after_power_loss is distinct from v_parent_auto_restart
+     or new.schedule_id is distinct from v_parent_schedule_id
+     or new.schedule_version_id is distinct from v_parent_schedule_version_id then
+    raise exception using
+      errcode = '23514',
+      message = 'station_operation_continuation_context_invalid';
+  end if;
+
+  if new.source = 'automatic_power_recovery'
+     and (
+       not v_parent_auto_restart
+       or v_parent_end_reason = 'manual_pause'
+       or v_parent_end_reason <> 'power_loss'
+     ) then
+    raise exception using
+      errcode = '23514',
+      message = 'automatic_power_recovery_not_eligible';
+  end if;
+
+  return new;
+end;
+$;
+
+revoke all on function public.validate_station_operation_continuation()
+  from public, anon, authenticated, service_role;
+
+create trigger station_operations_validate_continuation
+before insert on public.station_operations
+for each row execute function public.validate_station_operation_continuation();
+
 create unique index station_operations_one_active_per_station_uidx
   on public.station_operations (farm_id, station_id)
   where status in ('starting', 'running', 'stop_pending', 'state_uncertain');
@@ -436,7 +500,7 @@ begin
   if v_ack_type = 'scheduled_start' then
     if v_operation_schedule_id is distinct from v_ack_schedule_id
        or v_operation_schedule_version_id is distinct from v_ack_schedule_version_id
-       or new.start_source not in ('scheduled', 'resume', 'local_controller') then
+       or new.start_source not in ('scheduled', 'resume', 'automatic_power_recovery', 'local_controller') then
       raise exception using
         errcode = '23514',
         message = 'field_segment_scheduled_routing_context_mismatch';
