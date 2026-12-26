@@ -32,22 +32,28 @@ The initial target is the dedicated Supabase development/testing project:
    - Revocation and invitation notification outbox events
    - No notification on automatic expiry
 
+4. `20261226000400_profile_avatar_storage.sql`
+   - Private avatar object policies
+   - Owner-only upload/update/delete
+   - Read access for the owner and active members of the same farm
+
 ## Important deployment rule
 
 Do not apply these migrations to the hosted testing project until the SQL has been reviewed and the tests have been run against a clean Supabase-compatible database. Do not apply them to production.
 
-The pgTAP suite is being built in layers:
+The pgTAP suite now covers:
 
-- `001_identity_tenancy.test.sql` checks schema objects, RLS enablement and privilege boundaries.
-- `002_membership_authorization.test.sql` checks Auth profile creation, cross-farm isolation, same-farm profile visibility, roster privacy, Manager inheritance, Owner boundaries, last-Owner protection and replacement-style ownership transfer.
+- `001_identity_tenancy.test.sql`: schema objects, RLS, privilege boundaries and private bucket configuration.
+- `002_membership_authorization.test.sql`: Auth profile creation, cross-farm isolation, same-farm profile/avatar visibility, roster privacy, Manager inheritance, Owner boundaries, last-Owner protection, ownership transfer and farm creation.
+- `003_invitation_lifecycle.test.sql`: verified-email binding, token validation, multi-role acceptance, decline, quiet expiry, replacement, revocation and inviter outbox events.
+- `004_concurrency.test.sql`: two-session races for last-Owner protection and same-email invitation replacement.
+
+The CI workflow runs these against a clean Supabase Postgres image with minimal Auth/Storage compatibility fixtures. This exercises PostgreSQL migrations, RLS and RPC behavior; it is not a full Auth/Storage service integration test.
 
 Still required before Expo integration:
 
-- Farm creation atomicity and concurrent ownership-operation tests
-- Invitation email binding, expiry, replacement, acceptance, decline and revocation tests, including concurrent races
-- Avatar storage bucket and same-farm object-access policies
-- A trusted Edge Function for invitation delivery; raw invitation tokens must never be returned to the mobile client
-- Provision the private `farm-avatars` bucket from `supabase/config.toml` using the Supabase CLI; do not insert/update Storage metadata tables through SQL. The avatar object policies are in migration `20261226000400_profile_avatar_storage.sql`.
+- A trusted Edge Function for invitation delivery; raw invitation tokens must never be returned to the mobile client.
+- Provision the private `farm-avatars` bucket from `supabase/config.toml` using the Supabase CLI (for the linked project, `supabase seed buckets --remote`). Do not insert/update Storage metadata tables through SQL; migration `20261226000400_profile_avatar_storage.sql` only installs object access policies.
 
 ## Security notes
 
