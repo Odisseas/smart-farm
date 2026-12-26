@@ -1,6 +1,6 @@
 begin;
 
-select plan(32);
+select plan(33);
 
 select has_table('public', 'profiles', 'profiles table exists');
 select has_table('public', 'farms', 'farms table exists');
@@ -98,6 +98,7 @@ select ok(
 );
 select ok(has_function_privilege('authenticated', 'public.get_my_pending_farm_invitations()', 'EXECUTE'), 'authenticated users can list their pending invitations');
 select ok(has_function_privilege('authenticated', 'public.get_my_farm_invitation_history()', 'EXECUTE'), 'authenticated users can read their invitation history');
+select ok(has_function_privilege('authenticated', 'public.get_farm_invitation_history(uuid)', 'EXECUTE'), 'farm Owners and Managers can request invitation history');
 select ok(has_function_privilege('authenticated', 'public.respond_to_farm_invitation(uuid,text,text)', 'EXECUTE'), 'authenticated users can accept or decline their own invitations');
 select ok(has_function_privilege('authenticated', 'public.revoke_farm_invitation(uuid,text)', 'EXECUTE'), 'authorized members can revoke invitations through the RPC');
 
