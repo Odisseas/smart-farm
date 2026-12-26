@@ -1,6 +1,6 @@
 begin;
 
-select plan(24);
+select plan(25);
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('90000000-0000-0000-0000-000000000001', 'invite-owner@example.test', pg_catalog.now()),
@@ -82,6 +82,16 @@ select ok(public.has_farm_role('91000000-0000-0000-0000-000000000001', array['op
   'Acceptance assigns the first proposed role');
 select ok(public.has_farm_role('91000000-0000-0000-0000-000000000001', array['viewer']::text[]),
   'Acceptance assigns every proposed role');
+
+reset role;
+select ok(exists (
+  select 1 from public.farm_invitation_events
+  where invitation_id = :'invite_invitation_id'
+    and event_type = 'accepted'
+    and recipient_user_id = '90000000-0000-0000-0000-000000000001'
+), 'Acceptance creates an outbox event for the inviter');
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub', '90000000-0000-0000-0000-000000000003', true);
 
 select is((select count(*)::integer from public.get_my_pending_farm_invitations()), 0,
   'Accepted invitation leaves the active inbox');
