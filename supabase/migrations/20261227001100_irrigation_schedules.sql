@@ -162,13 +162,13 @@ create function public.guard_immutable_irrigation_schedule_version()
 returns trigger
 language plpgsql
 set search_path = ''
-as $$$
+as $$
 begin
   raise exception using
     errcode = '23514',
     message = 'irrigation_schedule_version_is_immutable';
 end;
-$$$;
+$$;
 
 revoke all on function public.guard_immutable_irrigation_schedule_version()
   from public, anon, authenticated, service_role;
@@ -246,13 +246,13 @@ create function public.guard_immutable_irrigation_schedule_history()
 returns trigger
 language plpgsql
 set search_path = ''
-as $$$
+as $$
 begin
   raise exception using
     errcode = '23514',
     message = 'irrigation_schedule_history_is_immutable';
 end;
-$$$;
+$$;
 
 revoke all on function public.guard_immutable_irrigation_schedule_history()
   from public, anon, authenticated, service_role;
@@ -291,13 +291,13 @@ create function public.guard_immutable_routing_acknowledgement()
 returns trigger
 language plpgsql
 set search_path = ''
-as $$$
+as $$
 begin
   raise exception using
     errcode = '23514',
     message = 'routing_acknowledgement_is_immutable';
 end;
-$$$;
+$$;
 
 revoke all on function public.guard_immutable_routing_acknowledgement()
   from public, anon, authenticated, service_role;
