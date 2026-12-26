@@ -261,10 +261,6 @@ select lives_ok(
   'a new station plan version explicitly supersedes the latest published plan'
 );
 
-update public.device_plans
-set status = 'published'
-where id = 'b7000000-0000-0000-0000-000000000002';
-
 select throws_ok(
   $$insert into public.device_plans (
       farm_id, station_id, controller_device_id, version,
@@ -315,6 +311,10 @@ select throws_ok(
   '23514', 'device_plan_item_snapshot_invalid',
   'plan items cannot override station safety settings'
 );
+
+update public.device_plans
+set status = 'published'
+where id = 'b7000000-0000-0000-0000-000000000002';
 
 select throws_ok(
   $$insert into public.device_plan_items (
@@ -450,8 +450,23 @@ select throws_ok(
   'terminal command state cannot move backwards'
 );
 
+insert into public.station_operations (
+  id, farm_id, station_id, source, status, requested_by_user_id,
+  controller_device_id, auto_restart_after_power_loss,
+  requested_duration_seconds, remaining_duration_seconds,
+  stop_deadline_at, idempotency_key
+) values (
+  'd7000000-0000-0000-0000-000000000002',
+  '36000000-0000-0000-0000-000000000001',
+  '76000000-0000-0000-0000-000000000002',
+  'manual', 'starting', '16000000-0000-0000-0000-000000000002',
+  '86000000-0000-0000-0000-000000000002',
+  false, 600, 600, '2030-03-01 08:10:00+00',
+  'd8000000-0000-0000-0000-000000000002'
+);
+
 select throws_ok(
-  $$insert into public.device_commands (
+  $insert into public.device_commands (
       farm_id, station_id, device_id, actuator_id, operation_id,
       command_type, sequence_no, idempotency_key, status, source,
       requested_by_user_id, payload, requested_at, expires_at
@@ -490,17 +505,18 @@ select throws_ok(
 
 insert into public.device_command_events (
   farm_id, station_id, command_id, event_type, previous_status,
-  new_status, actor_type, actor_user_id, reason, occurred_at
+  new_status, actor_type, actor_user_id, actor_device_id, reason, occurred_at
 ) values
   ('36000000-0000-0000-0000-000000000001',
    '76000000-0000-0000-0000-000000000001',
    'e7000000-0000-0000-0000-000000000001',
-   'superseded', 'queued', 'superseded', 'system', null,
+   'superseded', 'queued', 'superseded', 'system', null, null,
    'newer stop superseded queued start', '2030-03-01 08:00:05+00'),
   ('36000000-0000-0000-0000-000000000001',
    '76000000-0000-0000-0000-000000000001',
    'e7000000-0000-0000-0000-000000000002',
    'delivered', 'queued', 'delivered', 'device', null,
+   '86000000-0000-0000-0000-000000000001',
    'controller received stop command', '2030-03-01 08:00:06+00');
 
 select throws_ok(
