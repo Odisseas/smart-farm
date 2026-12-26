@@ -138,7 +138,7 @@ select pg_catalog.set_config(
   'request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', true
 );
 select is((
-  select coalesce(pg_catalog.array_agg(p.permission order by p.permission), array[]::text[])
+  select coalesce(pg_catalog.array_agg(p.permission order by p.permission collate "C"), array[]::text[])
   from pg_catalog.unnest(array[
     'farm.read', 'farm.audit.read', 'farm.members.read',
     'farm.settings.manage', 'farm.archive', 'farm.restore', 'farm.delete',
@@ -163,7 +163,7 @@ select pg_catalog.set_config(
   'request.jwt.claim.sub', '10000000-0000-0000-0000-000000000002', true
 );
 select is((
-  select coalesce(pg_catalog.array_agg(p.permission order by p.permission), array[]::text[])
+  select coalesce(pg_catalog.array_agg(p.permission order by p.permission collate "C"), array[]::text[])
   from pg_catalog.unnest(array[
     'farm.read', 'farm.audit.read', 'farm.members.read',
     'farm.settings.manage', 'farm.archive', 'farm.restore', 'farm.delete',
@@ -188,7 +188,7 @@ select pg_catalog.set_config(
   'request.jwt.claim.sub', '10000000-0000-0000-0000-000000000003', true
 );
 select is((
-  select coalesce(pg_catalog.array_agg(p.permission order by p.permission), array[]::text[])
+  select coalesce(pg_catalog.array_agg(p.permission order by p.permission collate "C"), array[]::text[])
   from pg_catalog.unnest(array[
     'farm.read', 'farm.audit.read', 'farm.members.read',
     'farm.settings.manage', 'farm.archive', 'farm.restore', 'farm.delete',
@@ -210,7 +210,7 @@ select pg_catalog.set_config(
   'request.jwt.claim.sub', '10000000-0000-0000-0000-000000000004', true
 );
 select is((
-  select coalesce(pg_catalog.array_agg(p.permission order by p.permission), array[]::text[])
+  select coalesce(pg_catalog.array_agg(p.permission order by p.permission collate "C"), array[]::text[])
   from pg_catalog.unnest(array[
     'farm.read', 'farm.audit.read', 'farm.members.read',
     'farm.settings.manage', 'farm.archive', 'farm.restore', 'farm.delete',
@@ -231,7 +231,7 @@ select pg_catalog.set_config(
   'request.jwt.claim.sub', '10000000-0000-0000-0000-000000000005', true
 );
 select is((
-  select coalesce(pg_catalog.array_agg(p.permission order by p.permission), array[]::text[])
+  select coalesce(pg_catalog.array_agg(p.permission order by p.permission collate "C"), array[]::text[])
   from pg_catalog.unnest(array[
     'farm.read', 'farm.audit.read', 'farm.members.read',
     'farm.settings.manage', 'farm.archive', 'farm.restore', 'farm.delete',
@@ -257,7 +257,7 @@ select pg_catalog.set_config(
   'request.jwt.claim.sub', '10000000-0000-0000-0000-000000000006', true
 );
 select is((
-  select coalesce(pg_catalog.array_agg(p.permission order by p.permission), array[]::text[])
+  select coalesce(pg_catalog.array_agg(p.permission order by p.permission collate "C"), array[]::text[])
   from pg_catalog.unnest(array[
     'farm.read', 'farm.audit.read', 'farm.members.read',
     'farm.settings.manage', 'farm.archive', 'farm.restore', 'farm.delete',
