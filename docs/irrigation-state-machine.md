@@ -30,7 +30,8 @@ Keep these concepts distinct in the data model:
 
 - **Schedule:** the user's intended irrigation plan, including target field, station, planned start, requested duration and the session's explicit automatic-restart choice.
 - **Ad-hoc irrigation session:** a manually started run also carries its own explicit automatic-restart choice, even when it is not linked to a future schedule.
-- **Irrigation event:** one actual attempt/session of irrigation. A pause followed by a resume creates a new event linked to the same schedule, preserving an auditable history.
+- **Station operation:** one continuous, actually confirmed pump run at a station. A pause followed by a resume creates a new station operation linked to the same schedule, preserving an auditable history.
+- **Field-irrigation segment:** one field's actual irrigation interval within a station operation. A real-time hot-swap closes one segment and opens another without ending the parent operation if the pump remains running.
 - **Station state:** the latest known operational state of the station and its active field.
 - **Device command:** a requested action sent to a controller, with delivery and acknowledgement state. A command being queued is not proof that it was executed.
 - **Device-local plan:** the bounded set of schedules and stop conditions already delivered to the controller so it can operate safely without cloud connectivity.
@@ -59,7 +60,7 @@ A retry should be an explicit transition with an audit record, not an invisible 
 
 ## 5. Irrigation event lifecycle
 
-Each actual run is recorded separately:
+Each continuous actual pump run is recorded as a station operation. Field-specific intervals are recorded separately as child field-irrigation segments: 
 
 | Event state | Meaning |
 |---|---|
@@ -69,9 +70,19 @@ Each actual run is recorded separately:
 | `completed` | Run ended normally at its stop condition |
 | `failed` | Start/stop could not be completed or verified under the defined policy |
 
-An event should retain:
-- farm, station and field;
+A station operation should retain:
+- farm and station;
 - optional schedule reference;
+- the immutable per-session auto-restart choice;
+- actual pump start/stop evidence and outcome.
+
+Each field-irrigation segment should retain:
+- farm, station, field and parent operation;
+- actual segment start/end;
+- actor/source and field-switch reason;
+- relevant routing acknowledgement.
+
+Do not put the schedule reference redundantly on each segment. A station operation may contain multiple sequential field segments. A real pump stop followed by resume creates a new station operation linked to the same schedule; a hot-swap does not.
 - trigger/source (manual, scheduled, automatic restart, local controller);
 - requested-by user when user-initiated;
 - start, stop and acknowledgement timestamps;
@@ -206,7 +217,7 @@ When connectivity returns:
 ### 6.9 Station busy, overlapping schedules and concurrent members
 
 - One station can serve multiple fields, but only one field may be actively irrigated by that station at a time under the current operating model.
-- Preserve the existing user choices for schedule conflicts: merge, postpone, replace and cancel, plus the back-to-back warning.
+- Preserve the accepted conflict choices: stop the current irrigation immediately and create the new schedule; continue the current irrigation until the explicitly agreed stop deadline and then start the separate new schedule; or cancel. Never silently stop or automatically hot-swap. Exact back-to-back schedule boundaries are allowed.
 - The UI can explain conflicts, but the database/authoritative scheduler must enforce them transactionally.
 - Concurrent requests from different farm members must serialize safely. A second start cannot claim an already active station.
 - All actions must be attributed to the requesting member and broadcast to authorized members.
@@ -337,7 +348,7 @@ The legacy workflow and SQL findings are recorded in [irrigation-workflow-audit.
 - Replace the competing cron/RPC start processors with one atomic authority.
 - Do not carry forward the legacy fail-open handling of missing power telemetry.
 - Do not treat cloud database state as proof that a physical pump has switched.
-- Do not remove templates/recurrence without a separate product decision; their v1 status remains to be confirmed.
+- V1 uses one-time schedules only. Recurring schedules and templates are explicitly deferred; do not carry legacy recurrence fields into the v1 schema.
 
 **No application code, SQL migration or live database has been changed. This document specifies intended behaviour only.**
 
