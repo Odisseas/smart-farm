@@ -44,7 +44,8 @@ The schedule lifecycle describes the plan, not the physical relay:
 
 | State | Meaning | Typical next states |
 |---|---|---|
-| `pending` | Enabled and waiting for its planned start | `starting`, `held`, `cancelled`, `failed` |\n| `held` | Due schedule requires explicit operator intervention (for example, routing acknowledgement was not recorded); it cannot start automatically | `starting` via explicit Start now, `pending` via explicit reschedule/new occurrence, `cancelled`, `failed` |
+| `pending` | Enabled and waiting for its planned start | `starting`, `held`, `cancelled`, `failed` |
+| `held` | Due schedule requires explicit operator intervention (for example, routing acknowledgement was not recorded); it cannot start automatically | `starting` via explicit Start now, `pending` via explicit reschedule/new occurrence, `cancelled`, `failed` |
 | `starting` | A start has been claimed and dispatched; execution is not yet confirmed | `running`, `paused`, `failed` |
 | `running` | An irrigation event is confirmed active | `paused`, `completed`, `failed`, `cancelled` |
 | `paused` | Interrupted or deliberately paused; remaining duration is retained | `starting`, `cancelled`, `failed` |
