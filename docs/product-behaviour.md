@@ -31,14 +31,15 @@ The authoritative permission rules must be enforced by the backend/database, not
 
 A farm can contain many fields and pump stations.
 
-- A field belongs to one farm.
+- A field belongs to one farm and is physically connected to at most one pump station.
 - A pump station belongs to one farm and may serve multiple fields.
-- A field may have one usual station assignment, which can be absent.
-- A station may be the usual station for multiple fields.
-- The station's currently active irrigation target is separate from the field's usual station assignment.
-- A station may irrigate only one field at a time under the current operating model.
-- Record changes to field/station assignments as history, including whether an assignment is usual or temporary and when it was effective.
-- Irrigation events record the station that actually irrigated the field, even if it differs from the usual assignment.
+- A junction is a named physical valve owned by one pump station.
+- Junctions can be attached to fields through a many-to-many relationship: a field may need multiple valves, and one valve may serve multiple fields.
+- A field's station connection is static installation structure, not a usual/temporary irrigation assignment. Do not offer routine station reassignment.
+- Multiple valves may be open simultaneously. Smart Farm does not operate or independently verify their physical positions.
+- Before starting irrigation for a field, show its attached valves and require the operator to acknowledge that the relevant valves have been physically tended/prepared.
+- Record that acknowledgement with the actor, timestamp, field, operation/schedule occurrence and exact set of attached valves shown. It is an operator attestation, not proof of valve position or water flow.
+- Do not infer the exact destination or volume of water from the attachment graph. A shared valve can serve multiple fields, while its manually selected position is not observable.
 
 Field metadata includes crop and operational information. The v1 product tracks the current crop; crop-season history is deferred.
 
@@ -157,18 +158,18 @@ When product behaviour changes:
 5. Update the implementation status so documentation does not imply a feature exists when it is only planned.
 
 
-## 13. Scheduling and manual field routing (CONFIRMED)
+## 13. Scheduling and field preparation (CONFIRMED)
 
-The authoritative detailed behaviour is in [irrigation-scheduling-specification.md](irrigation-scheduling-specification.md) and [ADR-0010](decisions/0010-station-scheduling-and-manual-field-routing.md).
+The authoritative physical junction model is in [ADR-0011](decisions/0011-station-owned-junctions-and-field-preparation.md). Station-level scheduling and operation conflict rules remain in [irrigation-scheduling-specification.md](irrigation-scheduling-specification.md).
 
 Key product rules:
-- Station time conflicts apply across all fields served by that station. Different stations may operate concurrently. Exact back-to-back intervals are allowed; overlapping active schedules on one station must not be persisted.
-- Conflict and routing decisions are shown to the initiating user before schedule persistence. They are not farm-wide notifications.
-- Field junctions are manually operated and outside app control. The app maintains a mutually exclusive, user-reported indicator per station/field connection, with actor/time history. It is not hardware verification.
-- Every start, schedule and real-time field hot-swap displays a manual routing reminder and requires explicit acknowledgement, even when the target indicator is already ON. Advance preparation is allowed.
-- Hot-swapping is real-time only. A future schedule is a separate pump operation and must not depend on an automatic continuous-pump field switch.
-- A scheduled occurrence without routing acknowledgement is held at its due time; no automatic start or catch-up occurs. An authorized user chooses Start now, Reschedule or Cancel.
-- A continuous station pump operation may contain multiple sequential field-irrigation segments. A hot-swap closes one field segment and starts another without falsifying pump stop/start history.
-- Extending a current irrigation cannot silently displace an upcoming schedule. The operator either keeps the upcoming schedule or prioritizes the current run and explicitly chooses a new time for the displaced schedule.
+- Station time conflicts apply across all work using that station. Different stations may operate concurrently. Exact back-to-back intervals are allowed; overlapping active schedules on one station must not be persisted.
+- Junctions are station-owned physical valves. Fields and junctions are related many-to-many, while each field has at most one physical station connection.
+- Multiple valves may be open simultaneously. The app does not maintain mutually exclusive ON/OFF valve indicators and does not operate or verify valves.
+- Before a field irrigation start, the app displays the field's attached valves and requires explicit acknowledgement that the relevant valves have been physically tended/prepared.
+- Record the actor, time, target field, operation/schedule occurrence and exact attachment set shown to the user. This is an attestation, not physical evidence.
+- A scheduled occurrence without its required preparation acknowledgement is held at its due time; no automatic start or catch-up occurs. An authorized user chooses Start now, Reschedule or Cancel.
+- A shared valve may serve multiple fields. The app must not infer exact water destination or flow from the attachment graph alone.
+- Conflict decisions are shown to the initiating user before schedule persistence. A running pump is never silently stopped, and extension conflicts require explicit resolution.
 
 These are accepted product requirements, not claims that the current app, database or controller already implements them.
