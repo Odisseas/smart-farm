@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
 import { useFarm } from '../context/FarmContext';
 import { getFarmReadModel } from '../lib/farmApi';
+import { refreshFarmReadModelFreshness } from '../lib/farmReadModel.mjs';
 import { supabase } from '../lib/supabase';
 
 const SENSOR_LABELS = {
@@ -217,6 +218,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [clockNow, setClockNow] = useState(Date.now());
   const requestVersion = useRef(0);
   const realtimeRefreshTimer = useRef(null);
 
@@ -243,6 +245,16 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     setModel({ fields: [], stations: [] });
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    const interval = setInterval(() => setClockNow(Date.now()), 10_000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const displayModel = useMemo(
+    () => refreshFarmReadModelFreshness(model, clockNow),
+    [model, clockNow],
+  );
 
   const scheduleRealtimeRefresh = useCallback(() => {
     if (realtimeRefreshTimer.current !== null) return;
@@ -279,9 +291,9 @@ export default function FarmReadScreen({ mode, recordId = null }) {
 
   const summary = useMemo(() => {
     if (mode === 'fields') {
-      const sensors = model.fields.flatMap(field => field.sensors);
+      const sensors = displayModel.fields.flatMap(field => field.sensors);
       return [
-        { value: model.fields.length, label: 'Fields' },
+        { value: displayModel.fields.length, label: 'Fields' },
         { value: sensors.filter(sensor => sensor.freshness === 'fresh').length, label: 'Fresh sensors' },
         { value: sensors.filter(sensor => ['stale','suspect','clock_skew'].includes(sensor.freshness)).length, label: 'Needs attention' },
         { value: sensors.filter(sensor => sensor.freshness === 'missing').length, label: 'No readings' },
@@ -289,11 +301,11 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     }
     return [
       { value: model.stations.length, label: 'Stations' },
-      { value: model.stations.filter(station => station.operation.status === 'start_confirmed_recent').length, label: 'Recent start confirmations' },
+      { value: displayModel.stations.filter(station => station.operation.status === 'start_confirmed_recent').length, label: 'Recent start confirmations' },
       { value: model.stations.filter(station => ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(station.operation.status)).length, label: 'Awaiting / uncertain' },
       { value: model.stations.filter(station => station.power.status === 'unknown').length, label: 'Unknown power' },
     ];
-  }, [model, mode]);
+  }, [displayModel, mode]);
 
   if (farmLoading || loading) {
     return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
@@ -303,7 +315,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   }
 
   const title = mode === 'fields' ? 'Fields' : 'Stations & Network';
-  const allCollection = mode === 'fields' ? model.fields : model.stations;
+  const allCollection = mode === 'fields' ? displayModel.fields : displayModel.stations;
   const collection = recordId ? allCollection.filter(item => item.id === recordId) : allCollection;
 
   return (
