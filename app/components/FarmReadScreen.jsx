@@ -218,6 +218,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const requestVersion = useRef(0);
+  const realtimeRefreshTimer = useRef(null);
 
   const loadData = useCallback(async () => {
     const version = ++requestVersion.current;
@@ -243,6 +244,14 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     loadData();
   }, [loadData]);
 
+  const scheduleRealtimeRefresh = useCallback(() => {
+    if (realtimeRefreshTimer.current !== null) return;
+    realtimeRefreshTimer.current = setTimeout(() => {
+      realtimeRefreshTimer.current = null;
+      loadData();
+    }, 2500);
+  }, [loadData]);
+
   useEffect(() => {
     if (!farmId) return undefined;
     const tables = mode === 'fields'
@@ -251,10 +260,16 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     const channel = supabase.channel(`farm-read-${mode}-${farmId}`);
     tables.forEach(table => channel.on('postgres_changes', {
       event: '*', schema: 'public', table, filter: `farm_id=eq.${farmId}`,
-    }, loadData));
-    channel.subscribe(status => { if (status === 'SUBSCRIBED') loadData(); });
-    return () => { supabase.removeChannel(channel); };
-  }, [farmId, mode, loadData]);
+    }, scheduleRealtimeRefresh));
+    channel.subscribe(status => { if (status === 'SUBSCRIBED') scheduleRealtimeRefresh(); });
+    return () => {
+      if (realtimeRefreshTimer.current !== null) {
+        clearTimeout(realtimeRefreshTimer.current);
+        realtimeRefreshTimer.current = null;
+      }
+      supabase.removeChannel(channel);
+    };
+  }, [farmId, mode, scheduleRealtimeRefresh]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
