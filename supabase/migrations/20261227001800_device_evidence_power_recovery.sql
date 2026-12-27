@@ -685,7 +685,7 @@ declare
   v_operation_id uuid;
 begin
   if p_device_id is null or p_reported_health is null or p_reported_health not in ('healthy', 'degraded', 'fault', 'unknown')
-     or p_reported_at is null or p_reported_at > pg_catalog.now()
+     or p_reported_at is null
      or (p_health_summary is not null and (
        pg_catalog.jsonb_typeof(p_health_summary) <> 'object'
        or pg_catalog.pg_column_size(p_health_summary) > 2048
@@ -765,7 +765,7 @@ declare
   v_operation_id uuid;
 begin
   if p_device_id is null or p_sensor_id is null or p_source_reading_id is null
-     or p_recorded_at is null or p_recorded_at > pg_catalog.now()
+     or p_recorded_at is null
      or p_value is null or p_quality is null or p_quality not in ('valid', 'suspect')
      or p_metadata is null or pg_catalog.jsonb_typeof(p_metadata) <> 'object'
      or pg_catalog.pg_column_size(p_metadata) > 2048 then
