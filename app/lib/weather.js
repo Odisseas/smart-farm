@@ -3,7 +3,8 @@ const weatherCache = new Map();
 const CACHE_DURATION = 10 * 60 * 1000;
 
 export async function fetchWeather(latitude, longitude, timezone = 'UTC') {
-  if (!Number.isFinite(Number(latitude)) || !Number.isFinite(Number(longitude))) {
+  if (latitude === null || latitude === undefined || longitude === null || longitude === undefined
+    || !Number.isFinite(Number(latitude)) || !Number.isFinite(Number(longitude))) {
     return null;
   }
 
