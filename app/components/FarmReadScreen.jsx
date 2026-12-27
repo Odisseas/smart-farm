@@ -12,7 +12,6 @@ import { Colors } from '../constants/colors';
 import { useFarm } from '../context/FarmContext';
 import { getFarmReadModel } from '../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../lib/farmReadModel.mjs';
-import { supabase } from '../lib/supabase';
 
 const SENSOR_LABELS = {
   fresh: 'Fresh',
@@ -219,20 +218,24 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [clockNow, setClockNow] = useState(Date.now());
+  const [lastLoadedAt, setLastLoadedAt] = useState(null);
   const requestVersion = useRef(0);
-  const realtimeRefreshTimer = useRef(null);
 
   const loadData = useCallback(async () => {
     const version = ++requestVersion.current;
     if (!farmId) {
       setModel({ fields: [], stations: [] });
+      setLastLoadedAt(null);
       setLoading(false);
       return;
     }
     setError(null);
     try {
       const result = await getFarmReadModel(farmId);
-      if (version === requestVersion.current) setModel(result);
+      if (version === requestVersion.current) {
+        setModel(result);
+        setLastLoadedAt(Date.now());
+      }
     } catch (loadError) {
       if (version === requestVersion.current) setError(loadError.message || 'Unable to load farm data.');
     } finally {
@@ -243,6 +246,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   useEffect(() => {
     setLoading(true);
     setModel({ fields: [], stations: [] });
+    setLastLoadedAt(null);
     loadData();
   }, [loadData]);
 
@@ -255,33 +259,6 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     () => refreshFarmReadModelFreshness(model, clockNow),
     [model, clockNow],
   );
-
-  const scheduleRealtimeRefresh = useCallback(() => {
-    if (realtimeRefreshTimer.current !== null) return;
-    realtimeRefreshTimer.current = setTimeout(() => {
-      realtimeRefreshTimer.current = null;
-      loadData();
-    }, 2500);
-  }, [loadData]);
-
-  useEffect(() => {
-    if (!farmId) return undefined;
-    const tables = mode === 'fields'
-      ? ['fields','pump_stations','sensors','sensor_readings','station_field_junctions','devices','station_safety_settings']
-      : ['pump_stations','fields','devices','device_state','sensors','sensor_readings','actuators','actuator_state','station_power_state','station_operations','field_irrigation_segments','station_safety_settings'];
-    const channel = supabase.channel(`farm-read-${mode}-${farmId}`);
-    tables.forEach(table => channel.on('postgres_changes', {
-      event: '*', schema: 'public', table, filter: `farm_id=eq.${farmId}`,
-    }, scheduleRealtimeRefresh));
-    channel.subscribe(status => { if (status === 'SUBSCRIBED') scheduleRealtimeRefresh(); });
-    return () => {
-      if (realtimeRefreshTimer.current !== null) {
-        clearTimeout(realtimeRefreshTimer.current);
-        realtimeRefreshTimer.current = null;
-      }
-      supabase.removeChannel(channel);
-    };
-  }, [farmId, mode, scheduleRealtimeRefresh]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -326,8 +303,9 @@ export default function FarmReadScreen({ mode, recordId = null }) {
       >
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.subtitle}>{activeFarm?.name ?? 'No active farm selected'}</Text>
+        <Text style={styles.muted}>Last fetched: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Pull down to refresh</Text>
         <View style={styles.notice}>
-          <Text style={styles.noticeText}>Read-only view. Operational controls remain unavailable until the new command and evidence workflow is connected.</Text>
+          <Text style={styles.noticeText}>Read-only view. Pull down to refresh; evidence freshness ages locally. Live database updates are not enabled for these tables. Operational controls remain unavailable until the new command and evidence workflow is connected.</Text>
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Summary items={summary} />
