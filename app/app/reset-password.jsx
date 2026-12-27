@@ -8,16 +8,37 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
 
+function PasswordVisibilityToggle({ visible, onPress, label }) {
+  return (
+    <TouchableOpacity
+      style={styles.visibilityButton}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={visible ? `Hide ${label}` : `Show ${label}`}
+      accessibilityHint="Toggles password visibility"
+      hitSlop={10}
+    >
+      <View style={styles.eye}>
+        <View style={styles.eyePupil} />
+        {!visible ? <View style={styles.eyeSlash} /> : null}
+      </View>
+    </TouchableOpacity>
+  );
+}
+
 export default function ResetPasswordScreen() {
   const router = useRouter();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [saving, setSaving] = useState(false);
 
   async function handleSavePassword() {
@@ -63,26 +84,42 @@ export default function ResetPasswordScreen() {
         </Text>
 
         <Text style={styles.label}>New password</Text>
-        <TextInput
-          style={styles.input}
-          value={password}
-          onChangeText={setPassword}
-          placeholder="At least 8 characters"
-          placeholderTextColor={Colors.subtle}
-          secureTextEntry
-          autoComplete="new-password"
-        />
+        <View style={styles.passwordInputWrapper}>
+          <TextInput
+            style={[styles.input, styles.passwordInput]}
+            value={password}
+            onChangeText={setPassword}
+            placeholder="At least 8 characters"
+            placeholderTextColor={Colors.subtle}
+            secureTextEntry={!showPassword}
+            autoComplete="new-password"
+            autoCapitalize="none"
+          />
+          <PasswordVisibilityToggle
+            visible={showPassword}
+            onPress={() => setShowPassword(value => !value)}
+            label="password"
+          />
+        </View>
 
         <Text style={styles.label}>Confirm new password</Text>
-        <TextInput
-          style={styles.input}
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          placeholder="Enter it again"
-          placeholderTextColor={Colors.subtle}
-          secureTextEntry
-          autoComplete="new-password"
-        />
+        <View style={styles.passwordInputWrapper}>
+          <TextInput
+            style={[styles.input, styles.passwordInput]}
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            placeholder="Enter it again"
+            placeholderTextColor={Colors.subtle}
+            secureTextEntry={!showConfirmPassword}
+            autoComplete="new-password"
+            autoCapitalize="none"
+          />
+          <PasswordVisibilityToggle
+            visible={showConfirmPassword}
+            onPress={() => setShowConfirmPassword(value => !value)}
+            label="password confirmation"
+          />
+        </View>
 
         <Pressable
           style={[styles.button, saving && styles.buttonDisabled]}
@@ -143,6 +180,45 @@ const styles = StyleSheet.create({
     color: Colors.text,
     fontSize: 16,
     padding: 15,
+    marginBottom: 8,
+  },
+  passwordInputWrapper: {
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  passwordInput: {
+    paddingRight: 56,
+  },
+  visibilityButton: {
+    position: 'absolute',
+    right: 16,
+    top: 0,
+    bottom: 8,
+    width: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  eye: {
+    width: 19,
+    height: 13,
+    borderWidth: 1.6,
+    borderColor: Colors.subtle,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  eyePupil: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: Colors.subtle,
+  },
+  eyeSlash: {
+    position: 'absolute',
+    width: 23,
+    height: 1.6,
+    backgroundColor: Colors.subtle,
+    transform: [{ rotate: '-42deg' }],
   },
   button: {
     backgroundColor: Colors.primary,
