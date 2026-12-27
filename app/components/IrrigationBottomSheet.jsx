@@ -4,7 +4,6 @@ import {
   Alert,
   Pressable,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -775,7 +774,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         {mode === 'schedule' ? (
           <Section title={editingSchedule ? 'Επεξεργασία προγράμματος' : 'Νέο πρόγραμμα'}>
             <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
-            <Text style={styles.bodyText}>Σταθμός για την επιλεγμένη ώρα: {scheduleStation?.name ?? 'Δεν υπάρχει ενεργή ανάθεση'}</Text>
+            <Text style={styles.bodyText}>Σταθμός: {scheduleStation?.name ?? 'Δεν υπάρχει στατική σύνδεση'}</Text>
             <Text style={styles.label}>Ημερομηνία και ώρα έναρξης</Text>
             <View style={styles.dateActions}>
               <ActionButton label={scheduleAt.toLocaleDateString('el-GR')} secondary onPress={() => setDatePickerMode('date')} />
