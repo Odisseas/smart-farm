@@ -153,6 +153,7 @@ create table public.notifications (
   idempotency_key text not null,
   created_at timestamptz not null default pg_catalog.now(),
   read_at timestamptz,
+  constraint notifications_id_farm_unique unique (id, farm_id),
   constraint notifications_alert_same_farm foreign key (alert_id, farm_id)
     references public.alerts(id, farm_id) on delete restrict,
   constraint notifications_event_same_alert foreign key (alert_event_id, farm_id, alert_id)
