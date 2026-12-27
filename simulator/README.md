@@ -38,7 +38,8 @@ Set `SIMULATOR_SCENARIO` or pass `--scenario=name`.
 
 - `normal`: valid sensor readings and healthy controller reports.
 - `suspect_telemetry`: sensor readings marked suspect.
-- `stale_telemetry` / `delayed_telemetry`: old measurement timestamps.
+- `drop_telemetry`: emits no telemetry or health reports; existing evidence naturally ages into stale/unknown.
+- `delayed_telemetry`: sends a measurement with an older recorded timestamp.
 - `duplicate_reading`: retries the same source ID and exact payload to test idempotency.
 - `out_of_order`: emits a newer measurement before an older one.
 - `drop_telemetry`: emits no telemetry.
