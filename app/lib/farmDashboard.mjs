@@ -3,46 +3,46 @@ const RECENT_OPERATION_STATUSES = new Set(['completed', 'interrupted', 'failed']
 
 const ACTIVE_OPERATION_STATUSES = new Set(['starting', 'running', 'stop_pending', 'state_uncertain']);
 
-function effectiveAssignment(assignments = [], atMs = Date.now()) {
-  return assignments
-    .filter(row => {
-      const starts = validTime(row.starts_at);
-      const ends = row.ends_at ? validTime(row.ends_at) : null;
-      return starts !== null && starts <= atMs && (ends === null || ends > atMs);
-    })
-    .sort((a, b) => {
-      const typeOrder = (a.assignment_type === 'temporary' ? 0 : 1)
-        - (b.assignment_type === 'temporary' ? 0 : 1);
-      return typeOrder || (validTime(b.starts_at) ?? 0) - (validTime(a.starts_at) ?? 0);
-    })[0] ?? null;
-}
-
-function operationFieldId(station, schedules, acknowledgements) {
+function operationFieldId(station, schedules, preparationAcknowledgements, legacyAcknowledgements) {
   const operation = station?.operation?.record;
-  if (!operation || !ACTIVE_OPERATION_STATUSES.has(operation.status)) return null;
+  if (!operation || ![...ACTIVE_OPERATION_STATUSES, 'interrupted'].includes(operation.status)) return null;
+
   const segment = (station.activeSegments ?? []).find(row => row.operation_id === operation.id);
   if (segment) return segment.field_id;
-  const schedule = schedules.find(row => row.id === operation.schedule_id);
-  if (schedule) return schedule.field_id;
-  const acknowledgement = acknowledgements.find(row =>
+
+  const preparation = preparationAcknowledgements.find(row =>
     row.operation_id === operation.id && row.station_id === station.id
   );
-  return acknowledgement?.target_field_id ?? null;
+  if (preparation) return preparation.field_id;
+
+  const schedule = schedules.find(row => row.id === operation.schedule_id);
+  if (schedule) return schedule.field_id;
+
+  const legacyAcknowledgement = legacyAcknowledgements.find(row =>
+    row.operation_id === operation.id && row.station_id === station.id
+  );
+  return legacyAcknowledgement?.target_field_id ?? null;
 }
 
-function buildFieldIrrigation(field, stations, schedules, activeSchedules, acknowledgements, nowMs) {
-  const assignment = effectiveAssignment(field.assignments, nowMs);
-  const assignedStation = assignment ? stations.find(row => row.id === assignment.station_id) ?? null : null;
+function buildFieldIrrigation(
+  field, stations, schedules, activeSchedules,
+  preparationAcknowledgements, legacyAcknowledgements, nowMs
+) {
+  const assignedStation = field.station
+    ?? stations.find(row => row.id === field.station_id)
+    ?? null;
   const junctions = (field.junctions ?? [])
     .filter(row => !row.retired_at && (!assignedStation || row.station_id === assignedStation.id))
-    .sort((a, b) => (validTime(b.updated_at) ?? 0) - (validTime(a.updated_at) ?? 0));
-  const junction = junctions[0] ?? null;
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
   const fieldOperation = stations
     .map(station => ({
       station,
       operation: station.operation?.record ?? null,
-      fieldId: operationFieldId(station, activeSchedules, acknowledgements),
+      fieldId: operationFieldId(
+        station, [...activeSchedules, ...schedules],
+        preparationAcknowledgements, legacyAcknowledgements,
+      ),
     }))
     .find(item => item.fieldId === field.id) ?? null;
 
@@ -70,20 +70,19 @@ function buildFieldIrrigation(field, stations, schedules, activeSchedules, ackno
     status = nextSchedule.status === 'pending'
       ? (validTime(nextSchedule.scheduled_at) < nowMs ? 'overdue' : 'scheduled')
       : nextSchedule.status;
-  } else if (!assignment) {
+  } else if (!assignedStation) {
     status = 'unassigned';
-  } else if (!junction) {
+  } else if (!junctions.length) {
     status = 'junction_missing';
-  } else if (junction.reported_status !== 'on') {
-    status = 'junction_unknown';
   }
 
   return {
     status,
-    assignment,
+    assignment: null,
     station: fieldOperation?.station ?? assignedStation,
     assignedStation,
-    junction,
+    junction: junctions[0] ?? null,
+    junctions,
     operation: fieldOperation?.operation ?? null,
     busyOperation: fieldOperation ? null : busyOperation,
     operationFieldId: fieldOperation?.fieldId ?? null,
@@ -123,11 +122,13 @@ export function buildFarmDashboardModel(input, nowMs = Date.now(), scheduleWindo
       field: fieldsById.get(row.field_id) ?? null,
       station: stationsById.get(row.station_id) ?? null,
     }));
-  const acknowledgements = farm.routingAcknowledgements ?? [];
+  const preparationAcknowledgements = farm.preparationAcknowledgements ?? [];
+  const legacyAcknowledgements = farm.routingAcknowledgements ?? [];
   const fields = farm.fields.map(field => ({
     ...field,
     irrigation: buildFieldIrrigation(
-      field, farm.stations, schedules, activeSchedules, acknowledgements, nowMs,
+      field, farm.stations, schedules, activeSchedules,
+      preparationAcknowledgements, legacyAcknowledgements, nowMs,
     ),
   }));
 
