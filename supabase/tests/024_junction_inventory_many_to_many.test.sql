@@ -104,8 +104,8 @@ select throws_ok(
 
 select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000002',true);
 select throws_ok(
- $select public.create_farm_junction(
- '32000000-0000-0000-0000-000000000002','72000000-0000-0000-0000-000000000001','Cross farm valve',null)$,
+ $$select public.create_farm_junction(
+ '32000000-0000-0000-0000-000000000002','72000000-0000-0000-0000-000000000001','Cross farm valve',null)$$,
  '42501',null,'Manager cannot create a junction in another farm'
 );
 
