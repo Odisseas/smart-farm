@@ -265,6 +265,8 @@ reset role;
 
 update public.station_operations
 set status = 'interrupted',
+    started_at = pg_catalog.now() - interval '2 minutes',
+    start_received_at = pg_catalog.now() - interval '2 minutes',
     ended_at = pg_catalog.now() - interval '1 minute',
     end_received_at = pg_catalog.now() - interval '1 minute',
     end_reason = 'power_loss',
