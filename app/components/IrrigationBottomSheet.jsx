@@ -719,14 +719,24 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                   return (
                     <View key={schedule.id} style={styles.displacedSchedule}>
                       <Text style={styles.bodyText}>{fieldName} · {formatDateTime(schedule.scheduled_at)}</Text>
-                      <ActionButton
-                        label={movedAt ? `Νέα ώρα: ${formatDateTime(movedAt)}` : 'Επιλογή νέας ώρας'}
-                        secondary
-                        onPress={() => {
-                          setExtensionPickerScheduleId(schedule.id);
-                          setExtensionPickerMode('date');
-                        }}
-                      />
+                      <View style={styles.dateActions}>
+                        <ActionButton
+                          label={movedAt ? movedAt.toLocaleDateString('el-GR') : 'Νέα ημερομηνία'}
+                          secondary
+                          onPress={() => {
+                            setExtensionPickerScheduleId(schedule.id);
+                            setExtensionPickerMode('date');
+                          }}
+                        />
+                        <ActionButton
+                          label={movedAt ? movedAt.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'Νέα ώρα'}
+                          secondary
+                          onPress={() => {
+                            setExtensionPickerScheduleId(schedule.id);
+                            setExtensionPickerMode('time');
+                          }}
+                        />
+                      </View>
                     </View>
                   );
                 }) : null}
