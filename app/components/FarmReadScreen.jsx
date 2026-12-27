@@ -211,6 +211,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
 
   useEffect(() => {
     setLoading(true);
+    setModel({ fields: [], stations: [] });
     loadData();
   }, [loadData]);
 
