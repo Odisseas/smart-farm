@@ -1591,6 +1591,8 @@ begin
     where s.id = v_operation.schedule_id and s.farm_id = p_farm_id
     for update;
     if not found or v_current_schedule.status <> 'running'
+       or v_current_schedule.station_id <> p_station_id
+       or v_current_schedule.auto_restart_after_power_loss <> v_operation.auto_restart_after_power_loss
        or v_current_schedule.planned_duration_seconds <> v_operation.requested_duration_seconds
        or v_current_schedule.remaining_duration_seconds <> v_operation.remaining_duration_seconds then
       raise exception 'current_schedule_and_operation_duration_state_mismatch'
