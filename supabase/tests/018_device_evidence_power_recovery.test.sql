@@ -1,5 +1,33 @@
 begin;
 select no_plan();
+
+select has_table('public', 'actuator_evidence_events',
+  'trusted actuator evidence is retained as immutable history');
+select has_table('public', 'station_operation_recovery_attempts',
+  'automatic recovery decisions are retained as immutable history');
+select has_column('public', 'station_operations', 'stop_reason_code',
+  'system stop requests retain an explicit safety reason');
+select ok(has_function_privilege('service_role',
+  'public.ingest_sensor_reading(uuid,uuid,uuid,timestamptz,double precision,text,jsonb)',
+  'EXECUTE'), 'only the trusted service role can ingest sensor readings');
+select ok(has_function_privilege('service_role',
+  'public.record_actuator_evidence(uuid,uuid,uuid,text,text,timestamptz,uuid,jsonb)',
+  'EXECUTE'), 'only the trusted service role can ingest actuator evidence');
+select ok(has_function_privilege('service_role',
+  'public.attempt_automatic_operation_recovery(uuid,uuid,uuid,uuid)',
+  'EXECUTE'), 'only the trusted service role can attempt automatic recovery');
+select ok(not has_function_privilege('authenticated',
+  'public.record_actuator_evidence(uuid,uuid,uuid,text,text,timestamptz,uuid,jsonb)',
+  'EXECUTE'), 'farm clients cannot forge controller evidence');
+select ok(not has_table_privilege('authenticated',
+  'public.actuator_evidence_events', 'INSERT'),
+  'farm clients cannot insert actuator evidence directly');
+select ok(not has_table_privilege('authenticated',
+  'public.station_operation_recovery_attempts', 'INSERT'),
+  'farm clients cannot insert recovery decisions directly');
+select ok(not has_function_privilege('authenticated',
+  'public.station_power_is_stable(uuid,uuid,timestamptz)',
+  'EXECUTE'), 'farm clients cannot invoke internal power-safety checks');
 -- Synthetic farm with an Operator, two assigned fields and one ready station.
 insert into auth.users (id, email, email_confirmed_at) values
   ('17000000-0000-0000-0000-000000000001', 'operation017-owner@example.test', pg_catalog.now()),
@@ -143,7 +171,9 @@ insert into public.station_field_junctions (
 select ok(public.station_power_is_stable(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
-  pg_catalog.clock_timestamp() + interval '30 seconds'
+  (select r.received_at + interval '30 seconds' from public.sensor_readings r
+   where r.sensor_id = 'b7000000-0000-0000-0000-000000000001'
+     and r.source_reading_id = 'c7000000-0000-0000-0000-000000000001')
 ), 'fresh valid mains readings can establish a stable-power window');
 
 insert into public.sensor_readings (
@@ -158,7 +188,9 @@ insert into public.sensor_readings (
 select ok(not public.station_power_is_stable(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
-  pg_catalog.clock_timestamp() + interval '30 seconds'
+  (select r.received_at + interval '30 seconds' from public.sensor_readings r
+   where r.sensor_id = 'b7000000-0000-0000-0000-000000000001'
+     and r.source_reading_id = 'c7000000-0000-0000-000000000009')
 ), 'a suspect reading inside the stability window invalidates automatic recovery evidence');
 
 update public.sensor_readings
@@ -258,7 +290,7 @@ select is((public.record_actuator_evidence(
   '97000000-0000-0000-0000-000000000001',
   'a7000000-0000-0000-0000-000000000001',
   'f7000000-0000-0000-0000-000000000011',
-  'on', 'independent_feedback', pg_catalog.clock_timestamp(),
+  'on', 'independent_feedback', pg_catalog.now(),
   (select id from public.device_commands
    where operation_id = (select id from public.station_operations
      where idempotency_key = 'e7000000-0000-0000-0000-000000000011')
@@ -293,6 +325,27 @@ select ok(public.request_station_operation_stop(
 
 reset role;
 set local role service_role;
+
+select count(*) from public.claim_due_device_commands(
+  '97000000-0000-0000-0000-000000000001', 10
+) where operation_id = (select id from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000011')
+  and command_type = 'pump_stop';
+select is(public.acknowledge_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000011')
+     and command_type = 'pump_stop')
+), 'acknowledged', 'controller acknowledges the manual pause command');
+select is(public.complete_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000011')
+     and command_type = 'pump_stop'),
+  true, '{"accepted":true}'::jsonb, null
+), 'succeeded', 'controller command completion does not itself confirm the physical stop');
 
 select ok((public.record_actuator_evidence(
   '97000000-0000-0000-0000-000000000001',
@@ -431,7 +484,7 @@ select is((select status from public.station_operations
 select is((select stop_reason_code from public.station_operations
   where idempotency_key = 'e7000000-0000-0000-0000-000000000014'),
   'power_loss', 'power-loss safety stop records its system reason');
-select is((select status from public.station_power_state
+select is((select mains_status from public.station_power_state
   where station_id = '77000000-0000-0000-0000-000000000001'),
   'unavailable', 'trusted mains reading updates the station power projection');
 
