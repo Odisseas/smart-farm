@@ -171,6 +171,17 @@ export async function getFarmDashboardSnapshot(farmId, scheduleWindowHours = 12)
       end_at: schedule.scheduled_end_at,
     }));
 
+  const alerts = storedAlerts.map(alert => ({
+    id: alert.id,
+    message: alert.summary,
+    title: alert.title,
+    severity: alertSeverity(alert.severity),
+    stationId: alert.station_id,
+    stationName: stationsById.get(alert.station_id)?.name ?? 'Εκμετάλλευση',
+    category: alert.category,
+    occurredAt: alert.last_occurred_at,
+  }));
+
   for (const schedule of schedules) {
     if (storedAlerts.some(alert => alert.schedule_id === schedule.id)) continue;
     const station = stationsById.get(schedule.station_id);
@@ -228,17 +239,6 @@ export async function getFarmDashboardSnapshot(farmId, scheduleWindowHours = 12)
       fields: fieldsById.get(segment.field_id) ?? null,
     };
   });
-
-  const alerts = storedAlerts.map(alert => ({
-    id: alert.id,
-    message: alert.summary,
-    title: alert.title,
-    severity: alertSeverity(alert.severity),
-    stationId: alert.station_id,
-    stationName: stationsById.get(alert.station_id)?.name ?? 'Εκμετάλλευση',
-    category: alert.category,
-    occurredAt: alert.last_occurred_at,
-  }));
 
   for (const operation of operations) {
     const station = stationsById.get(operation.station_id);
