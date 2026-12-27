@@ -125,6 +125,7 @@ create table public.alert_acknowledgements (
   farm_id uuid not null,
   alert_id uuid not null,
   farm_member_id uuid not null,
+  acknowledged_by_user_id uuid not null references auth.users(id) on delete restrict,
   acknowledged_at timestamptz not null default pg_catalog.now(),
   note text,
   constraint alert_acknowledgements_alert_same_farm foreign key (alert_id, farm_id)
@@ -763,9 +764,9 @@ begin
   end if;
 
   insert into public.alert_acknowledgements (
-    farm_id, alert_id, farm_member_id, note
+    farm_id, alert_id, farm_member_id, acknowledged_by_user_id, note
   ) values (
-    v_farm_id, p_alert_id, v_membership_id, nullif(pg_catalog.btrim(p_note), '')
+    v_farm_id, p_alert_id, v_membership_id, v_actor, nullif(pg_catalog.btrim(p_note), '')
   )
   on conflict (alert_id, farm_member_id) do update
     set note = coalesce(excluded.note, public.alert_acknowledgements.note)
