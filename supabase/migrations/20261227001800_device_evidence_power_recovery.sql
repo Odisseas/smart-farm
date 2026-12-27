@@ -2853,7 +2853,7 @@ begin
   if v_reason is null then
     begin
       perform public.assert_irrigation_schedule_assignment(
-        p_farm_id, v_station_id, v_schedule.field_id, v_schedule.scheduled_at
+        p_farm_id, v_station_id, v_schedule.field_id, v_now
       );
     exception when check_violation then
       v_reason := 'field_station_assignment_no_longer_valid';
