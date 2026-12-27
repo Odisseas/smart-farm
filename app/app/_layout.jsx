@@ -114,6 +114,7 @@ function RootLayoutNav() {
       <Stack.Screen name="station/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="members" options={{ headerShown: false }} />
       <Stack.Screen name="structure/new" options={{ headerShown: false }} />
+      <Stack.Screen name="structure/link" options={{ headerShown: false }} />
     </Stack>
   );
 }
