@@ -235,6 +235,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             });
             if (error) throw error;
             await complete('Το αίτημα έναρξης καταχωρίστηκε. Η φυσική κατάσταση παραμένει μη επιβεβαιωμένη μέχρι να ληφθούν κατάλληλα στοιχεία.');
+            setPreparationConfirmed(false);
             setMode('overview');
           } catch (error) {
             Alert.alert('Δεν ήταν δυνατή η έναρξη', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
@@ -387,7 +388,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         p_idempotency_key: makeIdempotencyKey(),
         p_junction_ids: scheduleJunctions.map(junction => junction.id),
         p_operation_resolution: hasOperationConflict ? operationResolution : 'none',
-        p_note: 'Scheduled route acknowledged from Home field sheet',
+        p_note: 'Manual valve preparation acknowledged from Home field sheet',
       };
       const { error } = editingSchedule
         ? await supabase.rpc('edit_irrigation_schedule_with_preparation', {
@@ -398,8 +399,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       if (error) throw error;
 
       await complete(editingSchedule
-        ? 'Το πρόγραμμα ενημερώθηκε και η διαδρομή επιβεβαιώθηκε ατομικά για αυτή την έκδοση.'
-        : 'Το πρόγραμμα δημιουργήθηκε και η διαδρομή επιβεβαιώθηκε ατομικά.');
+        ? 'Το πρόγραμμα ενημερώθηκε και η προετοιμασία των βανών καταγράφηκε για αυτή την έκδοση.'
+        : 'Το πρόγραμμα δημιουργήθηκε και η προετοιμασία των βανών καταγράφηκε.');
       setMode('overview');
       setEditingSchedule(null);
     } catch (error) {
@@ -632,7 +633,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                     {startBlockers.map((blocker, index) => <Text key={index} style={styles.blockerText}>• {blocker}</Text>)}
                   </View>
                 ) : null}
-                <ActionButton label="Έναρξη τώρα" onPress={() => setMode('start')} disabled={!canStart || saving} />
+                <ActionButton label="Έναρξη τώρα" onPress={() => { setPreparationConfirmed(false); setMode('start'); }} disabled={!canStart || saving} />
               </Section>
             ) : (
               <Text style={styles.muted}>Προβολή μόνο. Η λειτουργία άρδευσης απαιτεί ρόλο Operator ή Manager.</Text>
