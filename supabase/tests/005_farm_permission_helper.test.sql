@@ -265,7 +265,7 @@ select is((
   )
 ), array[
   'farm.alerts.acknowledge', 'farm.archive', 'farm.audit.read', 'farm.delete',
-  'farm.hardware.manage', 'farm.invitations.manage', 'farm.invitations.read',
+  'farm.invitations.manage', 'farm.invitations.read',
   'farm.irrigation.operate', 'farm.irrigation.schedules.manage',
   'farm.members.manage_non_owner', 'farm.members.read', 'farm.owners.manage',
   'farm.ownership.transfer', 'farm.read', 'farm.restore'
