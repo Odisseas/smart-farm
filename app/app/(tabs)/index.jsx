@@ -394,6 +394,7 @@ export default function HomeScreen() {
         field={selectedField}
         dashboard={dashboard}
         onComplete={loadAll}
+        onClose={() => setSelectedFieldId(null)}
       />
     </SafeAreaView>
   );
