@@ -198,6 +198,7 @@ export default function HomeScreen() {
 
   const summary = dashboard.summary;
   const noFarmRecords = dashboard.fields.length === 0 && dashboard.stations.length === 0;
+  const showDashboardData = !error || Boolean(lastUpdated);
 
   if (loading) {
     return (
@@ -240,11 +241,11 @@ export default function HomeScreen() {
               <AlertCard key={alert.id} alert={alert} onPress={() => router.push(`/station/${alert.station_id}`)} />
             ))}
           </Section>
-        ) : !error ? (
+        ) : showDashboardData ? (
           <Section title="Ειδοποιήσεις"><EmptyCard>Δεν υπάρχουν ανοιχτές λειτουργικές ειδοποιήσεις.</EmptyCard></Section>
         ) : null}
 
-        {!error ? (
+        {showDashboardData ? (
           <Section title="Σταθμοί και επιβεβαιώσεις" count={dashboard.stations.length}>
             {dashboard.stations.length
               ? dashboard.stations.map(station => <StationCard key={station.id} station={station} onPress={() => router.push(`/station/${station.id}`)} />)
@@ -252,13 +253,13 @@ export default function HomeScreen() {
           </Section>
         ) : null}
 
-        {!error && dashboard.heldSchedules.length ? (
+        {showDashboardData && dashboard.heldSchedules.length ? (
           <Section title="Προγράμματα σε αναστολή" count={dashboard.heldSchedules.length}>
             {dashboard.heldSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind="held" onPress={() => router.push(`/field/${schedule.field_id}`)} />)}
           </Section>
         ) : null}
 
-        {!error && dashboard.pausedSchedules.length ? (
+        {showDashboardData && dashboard.pausedSchedules.length ? (
           <Section title="Προγράμματα σε παύση" count={dashboard.pausedSchedules.length}>
             {dashboard.pausedSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind="paused" onPress={() => router.push(`/field/${schedule.field_id}`)} />)}
           </Section>
@@ -272,13 +273,13 @@ export default function HomeScreen() {
           </Section>
         ) : null}
 
-        {dashboard.recentOperations.length ? (
+        {showDashboardData && dashboard.recentOperations.length ? (
           <Section title="Πρόσφατες λειτουργίες" count={dashboard.recentOperations.length}>
             {dashboard.recentOperations.map(operation => <RecentOperationCard key={operation.id} operation={operation} />)}
           </Section>
         ) : null}
 
-        {!error && noFarmRecords ? (
+        {showDashboardData && noFarmRecords ? (
           <View style={styles.emptyFarm}>
             <Text style={styles.emptyFarmIcon}>🌱</Text>
             <Text style={styles.emptyFarmTitle}>Η εκμετάλλευση είναι έτοιμη</Text>
