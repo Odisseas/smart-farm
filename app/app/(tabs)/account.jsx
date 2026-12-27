@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/auth';
+import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { Icons } from '../../constants/icons';
 import { Colors } from '../../constants/colors';
@@ -86,6 +87,7 @@ function InfoRow({ label, value, isLast }) {
 
 export default function AccountScreen() {
   const { user } = useAuth();
+  const { activeFarm } = useFarm();
   const { preferences, updatePreference } = useUserPreferences();
   const router = useRouter();
 
@@ -297,6 +299,24 @@ export default function AccountScreen() {
     </TouchableOpacity>
   </View>
 </Section>
+
+        {/* Active farm */}
+        <Section title="Εκμετάλλευση">
+          <View style={styles.taxisRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.taxisTitle}>{activeFarm?.name ?? 'Δεν έχει επιλεγεί εκμετάλλευση'}</Text>
+              <Text style={styles.taxisSubtitle}>
+                {activeFarm?.timezone ?? 'Επιλέξτε ή δημιουργήστε εκμετάλλευση'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.taxisButton}
+              onPress={() => router.push('/farms')}
+            >
+              <Text style={styles.taxisButtonText}>Αλλαγή</Text>
+            </TouchableOpacity>
+          </View>
+        </Section>
 
         {/* TAXIS */}
         <Section title="Στοιχεία TAXIS / ΑΑΔΕ">
