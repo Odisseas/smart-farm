@@ -63,16 +63,16 @@ function WeatherStrip({ weather, preferences }) {
       <View style={styles.weatherMain}>
         <TabIcon icon={Icons[getWeatherIcon(weather.weatherCode)]} size={54} />
         <View style={styles.weatherInfo}>
-          <Text style={styles.weatherTemp}>{weather.temperature}°C</Text>
+          {preferences.show_temperature ? <Text style={styles.weatherTemp}>{weather.temperature}°C</Text> : <Text style={styles.weatherTemp}>Καιρός</Text>}
           <Text style={styles.weatherSub}>{metrics.join('  ·  ')}</Text>
         </View>
         {preferences.show_rain && weather.maxRainProbability > 30 ? (
           <View style={styles.rainBadge}><Text style={styles.rainBadgeText}>🌧 {weather.maxRainProbability}%</Text></View>
         ) : null}
       </View>
-      {weather.warnings?.length ? (
+      {weather.warnings?.filter(warning => preferences.show_rain || warning.type !== 'rain').length ? (
         <View style={styles.weatherWarnings}>
-          {weather.warnings.map((warning, index) => (
+          {weather.warnings.filter(warning => preferences.show_rain || warning.type !== 'rain').map((warning, index) => (
             <Text key={`${warning.type}-${index}`} style={[
               styles.weatherWarning,
               { color: warning.severity === 'danger' ? Colors.danger : Colors.warning },
@@ -198,7 +198,6 @@ export default function HomeScreen() {
   }, [loadAll]);
 
   const summary = dashboard.summary;
-  const hasSchedules = dashboard.upcomingSchedules.length + dashboard.heldSchedules.length + dashboard.pausedSchedules.length > 0;
   const noFarmRecords = dashboard.fields.length === 0 && dashboard.stations.length === 0;
 
   if (loading) {
@@ -286,7 +285,6 @@ export default function HomeScreen() {
         ) : null}
 
         <Text style={styles.safetyNote}>Οι καταστάσεις εμφανίζονται μόνο όταν υποστηρίζονται από πρόσφατα στοιχεία. Η αποδοχή μιας εντολής ή μια αναφορά ελεγκτή δεν αποτελεί από μόνη της επιβεβαίωση της φυσικής κατάστασης αντλίας ή βαλβίδας.</Text>
-        {hasSchedules ? null : null}
       </ScrollView>
     </SafeAreaView>
   );
