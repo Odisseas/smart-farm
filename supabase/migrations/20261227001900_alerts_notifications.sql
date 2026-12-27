@@ -367,11 +367,12 @@ create policy notifications_service_delivery_read on public.notifications
 create policy notification_deliveries_service_access on public.notification_deliveries
   for all to service_role using (true) with check (true);
 create policy notifications_recipient_read on public.notifications
-  for select to authenticated using (recipient_user_id = auth.uid());
+  for select to authenticated
+  using (recipient_user_id = auth.uid() and public.is_active_farm_member(farm_id));
 create policy notifications_recipient_read_state on public.notifications
   for update to authenticated
-  using (recipient_user_id = auth.uid())
-  with check (recipient_user_id = auth.uid());
+  using (recipient_user_id = auth.uid() and public.is_active_farm_member(farm_id))
+  with check (recipient_user_id = auth.uid() and public.is_active_farm_member(farm_id));
 create policy user_notification_preferences_self on public.user_notification_preferences
   for all to authenticated
   using (user_id = auth.uid())
