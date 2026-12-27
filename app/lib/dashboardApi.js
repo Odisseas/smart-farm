@@ -184,6 +184,8 @@ export async function getFarmDashboardSnapshot(farmId, scheduleWindowHours = 12)
 
   for (const schedule of schedules) {
     if (storedAlerts.some(alert => alert.schedule_id === schedule.id)) continue;
+    const linkedOperation = operations.find(operation => operation.schedule_id === schedule.id);
+    if (linkedOperation) continue;
     const station = stationsById.get(schedule.station_id);
     if (schedule.status === 'pending' && new Date(schedule.scheduled_at) < now) {
       alerts.push({
@@ -208,6 +210,14 @@ export async function getFarmDashboardSnapshot(farmId, scheduleWindowHours = 12)
         stationId: schedule.station_id,
         stationName: station?.name ?? 'Σταθμός',
         message: 'Η προγραμματισμένη εκκίνηση αναμένει επιβεβαίωση.',
+      });
+    } else if (schedule.status === 'running') {
+      alerts.push({
+        id: `schedule-running-${schedule.id}`,
+        severity: 'danger',
+        stationId: schedule.station_id,
+        stationName: station?.name ?? 'Σταθμός',
+        message: 'Το πρόγραμμα αναφέρει λειτουργία χωρίς συνδεδεμένη επιβεβαιωμένη λειτουργία σταθμού.',
       });
     } else if (schedule.status === 'cancelling') {
       alerts.push({
