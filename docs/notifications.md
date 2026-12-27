@@ -237,7 +237,7 @@ Alerts are created from trusted, committed state/evidence history, not from user
 - Held schedules and failed scheduled starts are derived from `irrigation_schedule_history`, including a start that fails physical confirmation and leaves the schedule held.
 - Station mains-power loss/restoration is derived from validated `station_power_state` transitions backed by trusted sensor readings.
 - A start/stop request, queued command, command acknowledgement or controller-output report alone does not create an alert claiming physical actuation. Independent actuator feedback remains the evidence for confirmed pump state.
-- Alert-event source keys and recipient inbox idempotency keys prevent retries from duplicating events or inbox items. Replaying a source event does not inflate the incident occurrence count.
+- Schedule alerts are scoped to immutable schedule versions, so a later hold after rescheduling creates a fresh incident while the previous version's alert remains in history. Alert-event source keys and recipient inbox idempotency keys prevent retries from duplicating events or inbox items. Replaying a source event does not inflate the incident occurrence count.
 - Operational notifications are sent to active Managers and Operators by default. Manager inherits Operator eligibility; an Owner receives the operational stream only when also assigned Manager. Viewers are not included in the general operational stream by default.
 
 This is the initial operational slice, not a complete notification platform: explicit targeting for other event types, invitation inbox fan-out, push-token registration, provider selection, retry/backoff and external delivery execution remain future work.
