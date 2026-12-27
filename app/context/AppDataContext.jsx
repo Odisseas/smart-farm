@@ -145,6 +145,12 @@ export function AppDataProvider({ children }) {
       'station_power_state',
       'device_state',
       'actuator_state',
+      'station_safety_settings',
+      'devices',
+      'actuators',
+      'pump_stations',
+      'fields',
+      'station_field_junctions',
     ];
 
     for (const table of tables) {
