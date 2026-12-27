@@ -46,13 +46,12 @@ jobs:
 
       - name: Verify PostgreSQL major version
         run: |
-          psql -v ON_ERROR_STOP=1 -c 'DO $do$
-          BEGIN
-            IF current_setting(''server_version_num'')::integer / 10000 <> 17 THEN
-              RAISE EXCEPTION 'Expected PostgreSQL 17, found %', current_setting(''server_version'');
-            END IF;
-          END
-          $do$;'
+          version="$(psql -Atqc 'SHOW server_version_num')"
+          major="${version:0:2}"
+          if [ "$major" != "17" ]; then
+            echo "::error::Expected PostgreSQL 17, found $version"
+            exit 1
+          fi
 
       - name: Bootstrap isolated Auth compatibility fixture
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap.sql
