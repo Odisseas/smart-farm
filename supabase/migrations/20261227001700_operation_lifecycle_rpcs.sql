@@ -20,14 +20,14 @@ create function public.initialize_device_command_not_before()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $notbefore$
 begin
   if new.not_before is null then
     new.not_before := new.requested_at;
   end if;
   return new;
 end;
-$;
+$notbefore$;
 
 revoke all on function public.initialize_device_command_not_before()
   from public, anon, authenticated, service_role;
