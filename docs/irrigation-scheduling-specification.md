@@ -43,6 +43,58 @@ A station operation still has one pump lifecycle. Multiple field records do not 
 
 The parent station operation carries the optional schedule association. Field records retain their field attribution and preparation acknowledgement; they do not duplicate the schedule reference. Preserve requested/planned duration, actual pump start/end and the reason for any early stop, extension or interruption.
 
+## 3. Physical junction inventory and field preparation
+
+### 3.1 Physical model
+
+A junction is a physical valve owned by one pump station. It is opened or closed manually by the operator. Smart Farm does not operate the valve and does not independently verify its position.
+
+- A field is physically connected to at most one station.
+- A station may own many junctions and serve many fields.
+- A field may have multiple junctions attached.
+- A junction may be attached to multiple fields.
+- All junctions attached to one field must belong to that field's station.
+- Multiple valves may be open simultaneously. Do not model junction states as mutually exclusive or automatically mark other valves closed when one is opened.
+
+The junction catalogue identifies the valves that matter for a field. It does not define their current physical position or prove that water is flowing.
+
+### 3.2 Preparation acknowledgement
+
+Before a user starts irrigation for a field, show the complete active list of junctions attached to that field. Require an explicit acknowledgement that the relevant valves have been physically tended/prepared.
+
+Record:
+- the user and server timestamp;
+- farm, station and target field;
+- the operation or schedule occurrence;
+- the exact set of junction attachments shown to the user.
+
+This acknowledgement means only that the operator confirms they have tended to the relevant valves. It does not mean every listed valve is open, every other valve is closed, or the target field is receiving water. It is never sensor evidence or proof of valve position.
+
+A shared junction may appear in the preparation list for more than one field. The UI should identify the other fields attached to a shared junction so the operator is not surprised by its physical reach. Do not infer the actual set of watered fields from that attachment alone because the valve position is not observable.
+
+### 3.3 Changed attachments and scheduled starts
+
+A schedule occurrence may be prepared in advance. Its acknowledgement is tied to the exact schedule version and junction attachment set shown at acknowledgement time.
+
+If the field's station connection or active junction attachment set changes after acknowledgement, the acknowledgement is stale. At due time, hold the schedule and do not start the pump until an authorized user explicitly prepares the current configuration.
+
+A material schedule change requires a new acknowledgement. A missing acknowledgement must never be inferred from the existence of junction records.
+
+## 4. Starting irrigation
+
+A manual start identifies the target field and resolves its station from the field's static physical station connection. Before issuing the pump start request:
+
+1. authorize the member and validate the active farm, station and field;
+2. load and display all active junctions attached to the target field, including a note when a junction is shared with other fields;
+3. require the operator's explicit preparation acknowledgement;
+4. run station availability, cooldown, power/telemetry and hardware safety checks;
+5. create the idempotent command and station operation atomically with the acknowledgement record;
+6. report the pump as running only after the required controller acknowledgement and independent physical evidence.
+
+A database write or queued command is not proof that the pump started. A preparation acknowledgement is not proof that water reached the target field.
+
+A single station operation may involve multiple fields if the operator's manual valve configuration routes water to them. The data model must not enforce one active field record per station, and the UI must not claim exact water distribution based only on the junction attachment list.
+
 ## 5. Scheduling rules and conflict detection
 
 ### 5.1 Station-based time constraints
