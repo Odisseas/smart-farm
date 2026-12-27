@@ -115,14 +115,19 @@ create table public.station_operation_action_requests (
     references public.station_operations(id, farm_id, station_id) on delete restrict,
   constraint station_operation_action_requests_action_valid
     check (action_type in (
-      'manual_start', 'manual_stop', 'manual_pause', 'field_switch'
+      'manual_start', 'manual_stop', 'manual_pause', 'schedule_replacement', 'field_switch'
     ))
 );
+
+grant select (stop_intent, stop_requested_at, stop_requested_by)
+  on public.station_operations to authenticated;
 
 alter table public.station_operation_action_requests enable row level security;
 revoke all on public.station_operation_action_requests
   from public, anon, authenticated, service_role;
 
+-- The reported relay output is only a controller/actuator state signal; it is not
+-- represented as independent proof that the pump physically changed state.
 -- Common fail-closed checks for a cloud-initiated manual start.
 create function public.assert_station_manual_start_ready(
   p_farm_id uuid,
@@ -442,7 +447,7 @@ declare
 begin
   if v_actor is null then raise exception 'authentication_required' using errcode = '28000'; end if;
   if p_farm_id is null or p_station_id is null or p_operation_id is null
-     or p_action not in ('stop', 'pause', 'schedule_replacement')
+     or p_action is null or p_action not in ('stop', 'pause', 'schedule_replacement')
      or p_reason is null or pg_catalog.length(pg_catalog.btrim(p_reason)) not between 1 and 500
      or p_idempotency_key is null then
     raise exception 'invalid_station_operation_stop_request' using errcode = '22023';
@@ -538,7 +543,7 @@ begin
       completed_at = v_now
   where c.farm_id = p_farm_id and c.station_id = p_station_id
     and c.operation_id = p_operation_id and c.command_type = 'pump_start'
-    and c.status in ('queued', 'delivered', 'acknowledged');
+    and c.status in ('queued', 'delivered');
 
   insert into public.device_command_events (
     farm_id, station_id, command_id, event_type, previous_status,
