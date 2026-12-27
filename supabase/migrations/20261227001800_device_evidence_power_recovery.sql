@@ -760,6 +760,7 @@ declare
   v_sensor public.sensors%rowtype;
   v_reading_id uuid;
   v_received_at timestamptz;
+  v_existing_reading public.sensor_readings%rowtype;
   v_previous_power_status text;
   v_new_power_status text;
   v_operation_id uuid;
@@ -802,11 +803,19 @@ begin
   returning id, received_at into v_reading_id, v_received_at;
 
   if v_reading_id is null then
-    select r.id into v_reading_id
+    select r.* into v_existing_reading
     from public.sensor_readings r
     where r.sensor_id = p_sensor_id
       and r.source_reading_id = p_source_reading_id;
-    return v_reading_id;
+    if not found
+       or v_existing_reading.recorded_at is distinct from p_recorded_at
+       or v_existing_reading.value is distinct from p_value
+       or v_existing_reading.quality is distinct from p_quality
+       or v_existing_reading.metadata is distinct from p_metadata then
+      raise exception 'sensor_source_reading_id_reused_with_different_payload'
+        using errcode = '23505';
+    end if;
+    return v_existing_reading.id;
   end if;
 
   if v_sensor.measurement_type = 'mains_power_present' and p_quality = 'valid' then
@@ -972,7 +981,7 @@ begin
     select c.*
     from public.device_commands c
     where c.device_id = p_device_id
-      and c.status = 'queued'
+      and c.status in ('queued', 'delivered')
       and c.not_before <= v_now
       and c.expires_at > v_now
       and not exists (
@@ -986,18 +995,20 @@ begin
     limit p_limit
     for update skip locked
   loop
-    update public.device_commands c
-    set status = 'delivered', delivered_at = v_now
-    where c.id = v_command.id
-    returning c.* into v_command;
+    if v_command.status = 'queued' then
+      update public.device_commands c
+      set status = 'delivered', delivered_at = v_now
+      where c.id = v_command.id
+      returning c.* into v_command;
 
-    insert into public.device_command_events (
-      farm_id, station_id, command_id, event_type, previous_status,
-      new_status, actor_type, actor_device_id, occurred_at
-    ) values (
-      v_command.farm_id, v_command.station_id, v_command.id,
-      'delivered', 'queued', 'delivered', 'device', p_device_id, v_now
-    );
+      insert into public.device_command_events (
+        farm_id, station_id, command_id, event_type, previous_status,
+        new_status, actor_type, actor_device_id, occurred_at
+      ) values (
+        v_command.farm_id, v_command.station_id, v_command.id,
+        'delivered', 'queued', 'delivered', 'device', p_device_id, v_now
+      );
+    end if;
 
     command_id := v_command.id;
     farm_id := v_command.farm_id;
@@ -1113,8 +1124,13 @@ begin
 
   v_new_status := case when p_succeeded then 'succeeded' else 'failed' end;
   if v_command.status in ('succeeded', 'failed') then
-    if v_command.status = v_new_status then return v_command.status; end if;
-    raise exception 'device_command_already_completed_differently' using errcode = '23505';
+    if v_command.status = v_new_status
+       and v_command.result is not distinct from p_result
+       and v_command.failure_reason is not distinct from
+         case when p_succeeded then null else pg_catalog.btrim(p_failure_reason) end then
+      return v_command.status;
+    end if;
+    raise exception 'device_command_completion_replay_mismatch' using errcode = '23505';
   end if;
   if v_command.status <> 'acknowledged' then
     raise exception 'device_command_not_acknowledged' using errcode = '55000';
@@ -1800,6 +1816,7 @@ declare
   v_operation_id uuid;
   v_received_at timestamptz := pg_catalog.now();
   v_reconciliation jsonb;
+  v_late_command_evidence boolean := false;
 begin
   if p_device_id is null or p_actuator_id is null or p_source_event_id is null
      or p_reported_state is null or p_reported_state not in ('on', 'off', 'fault')
@@ -1829,7 +1846,7 @@ begin
     where c.id = p_command_id and c.farm_id = v_device.farm_id
       and c.station_id = v_device.station_id and c.device_id = v_device.id
       and c.actuator_id = p_actuator_id
-      and c.status in ('delivered', 'acknowledged', 'succeeded', 'failed');
+      and c.status in ('queued', 'delivered', 'acknowledged', 'succeeded', 'failed', 'expired', 'superseded');
     if not found then raise exception 'actuator_evidence_command_mismatch' using errcode = '23514'; end if;
   end if;
 
@@ -1855,6 +1872,11 @@ begin
     and o.status in ('starting', 'running', 'stop_pending', 'state_uncertain')
   order by o.created_at desc limit 1;
 
+  if p_command_id is not null and v_command.operation_id is distinct from v_operation_id then
+    v_operation_id := v_command.operation_id;
+    v_late_command_evidence := true;
+  end if;
+
   insert into public.actuator_evidence_events (
     farm_id, station_id, device_id, actuator_id, operation_id,
     command_id, source_event_id, reported_state, evidence_type,
@@ -1865,7 +1887,7 @@ begin
     p_evidence_type, p_reported_at, v_received_at, p_metadata
   ) returning * into v_event;
 
-  insert into public.actuator_state (
+  insert into public.actuator_state as current_state (
     farm_id, actuator_id, desired_state, last_command_id,
     reported_state, evidence_type, reported_at, received_at
   ) values (
@@ -1873,11 +1895,19 @@ begin
     p_reported_state, p_evidence_type, p_reported_at, v_received_at
   )
   on conflict (actuator_id) do update
-  set last_command_id = coalesce(excluded.last_command_id, public.actuator_state.last_command_id),
+  set last_command_id = coalesce(excluded.last_command_id, current_state.last_command_id),
       reported_state = excluded.reported_state,
       evidence_type = excluded.evidence_type,
       reported_at = excluded.reported_at,
       received_at = excluded.received_at;
+
+  if v_late_command_evidence then
+    return pg_catalog.jsonb_build_object(
+      'decision', 'late_command_evidence_recorded',
+      'operation_id', v_operation_id,
+      'evidence_event_id', v_event.id
+    );
+  end if;
 
   v_reconciliation := public.reconcile_station_operation_from_actuator_evidence(
     v_device.farm_id, v_device.station_id, v_actuator.id,
