@@ -44,16 +44,47 @@ test('running without complete start evidence becomes uncertain', () => {
   assert.equal(buildFarmReadModel(input, farm, now).stations[0].operation.status, 'uncertain');
 });
 
-test('only fresh independent actuator feedback is confirmed', () => {
+test('running with both evidence timestamps is mapped as confirmed running', () => {
+  const input = empty();
+  input.stations = [{ id: 's', farm_id: farm }];
+  input.operations = [{
+    id: 'op', farm_id: farm, station_id: 's', status: 'running',
+    started_at: '2026-12-27T11:59:00Z', start_received_at: '2026-12-27T11:59:01Z',
+    created_at: '2026-12-27T11:58:00Z',
+  }];
+  assert.equal(buildFarmReadModel(input, farm, now).stations[0].operation.status, 'confirmed_running');
+});
+
+test('controller output is not independent physical confirmation', () => {
   const input = empty();
   input.stations = [{ id: 's', farm_id: farm }];
   input.devices = [{ id: 'd', farm_id: farm, station_id: 's' }];
   input.actuators = [{ id: 'a', farm_id: farm, device_id: 'd', station_id: 's', enabled: true }];
-  input.actuatorStates = [{ actuator_id: 'a', farm_id: farm, desired_state: 'on', reported_state: 'on', evidence_type: 'controller_output', reported_at: '2026-12-27T11:59:50Z' }];
+  input.actuatorStates = [{
+    actuator_id: 'a', farm_id: farm, desired_state: 'on', reported_state: 'on',
+    evidence_type: 'controller_output', reported_at: '2026-12-27T11:59:50Z',
+  }];
   input.safetySettings = [{ farm_id: farm, station_id: 's', telemetry_max_age_seconds: 60 }];
   const actuator = buildFarmReadModel(input, farm, now).stations[0].actuators[0];
   assert.equal(actuator.state.reportedState, 'on');
   assert.equal(actuator.state.independentlyConfirmed, false);
+});
+
+test('fresh independent feedback is confirmed, but stale feedback is not', () => {
+  const input = empty();
+  input.stations = [{ id: 's', farm_id: farm }];
+  input.devices = [{ id: 'd', farm_id: farm, station_id: 's' }];
+  input.actuators = [{ id: 'a', farm_id: farm, device_id: 'd', station_id: 's', enabled: true }];
+  input.actuatorStates = [{
+    actuator_id: 'a', farm_id: farm, desired_state: 'off', reported_state: 'off',
+    evidence_type: 'independent_feedback', reported_at: '2026-12-27T11:59:50Z',
+  }];
+  input.safetySettings = [{ farm_id: farm, station_id: 's', telemetry_max_age_seconds: 60 }];
+  const model = buildFarmReadModel(input, farm, now);
+  assert.equal(model.stations[0].actuators[0].state.independentlyConfirmed, true);
+  input.actuatorStates[0].reported_at = '2026-12-27T11:58:00Z';
+  const stale = buildFarmReadModel(input, farm, now);
+  assert.equal(stale.stations[0].actuators[0].state.independentlyConfirmed, false);
 });
 
 test('suspect readings are never presented as fresh', () => {
@@ -64,4 +95,18 @@ test('suspect readings are never presented as fresh', () => {
   input.readings = [{ id: 'r', farm_id: farm, sensor_id: 'sensor', quality: 'suspect', recorded_at: '2026-12-27T11:59:50Z' }];
   input.safetySettings = [{ farm_id: farm, station_id: 's', telemetry_max_age_seconds: 60 }];
   assert.equal(buildFarmReadModel(input, farm, now).fields[0].sensors[0].freshness, 'suspect');
+});
+
+test('latest telemetry is selected per sensor without mixing farm records', () => {
+  const input = empty();
+  input.fields = [{ id: 'f', farm_id: farm }];
+  input.devices = [{ id: 'd', farm_id: farm, station_id: 's' }];
+  input.sensors = [{ id: 'sensor', farm_id: farm, device_id: 'd', field_id: 'f', enabled: true }];
+  input.readings = [
+    { id: 'old', farm_id: farm, sensor_id: 'sensor', quality: 'valid', recorded_at: '2026-12-27T11:50:00Z' },
+    { id: 'new', farm_id: farm, sensor_id: 'sensor', quality: 'valid', recorded_at: '2026-12-27T11:59:00Z' },
+    { id: 'foreign', farm_id: 'farm-b', sensor_id: 'sensor', quality: 'valid', recorded_at: '2026-12-27T11:59:59Z' },
+  ];
+  input.safetySettings = [{ farm_id: farm, station_id: 's', telemetry_max_age_seconds: 120 }];
+  assert.equal(buildFarmReadModel(input, farm, now).fields[0].sensors[0].latestReading.id, 'new');
 });
