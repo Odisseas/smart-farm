@@ -51,3 +51,48 @@ export async function getFarmReadModel(farmId) {
   collections.readings = readings;
   return buildFarmReadModel(collections, farmId);
 }
+
+
+export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
+  if (!farmId) throw new Error('An active farm is required to load dashboard data.');
+
+  const now = new Date();
+  const windowEnd = new Date(now.getTime() + Math.max(1, Number(scheduleWindowHours) || 12) * 60 * 60 * 1000);
+
+  const [farmReadModel, scheduleResult, alertResult, operationResult] = await Promise.all([
+    getFarmReadModel(farmId),
+    supabase
+      .from('irrigation_schedules')
+      .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,status,version,hold_reason,held_at,created_at,updated_at')
+      .eq('farm_id', farmId)
+      .in('status', ['pending', 'held', 'paused'])
+      .order('scheduled_at', { ascending: true })
+      .limit(100),
+    supabase
+      .from('alerts')
+      .select('id,farm_id,station_id,schedule_id,operation_id,category,severity,status,title,summary,first_occurred_at,last_occurred_at,occurrence_count,created_at')
+      .eq('farm_id', farmId)
+      .eq('status', 'open')
+      .order('last_occurred_at', { ascending: false })
+      .limit(25),
+    supabase
+      .from('station_operations')
+      .select('id,farm_id,station_id,source,status,requested_duration_seconds,remaining_duration_seconds,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at,updated_at')
+      .eq('farm_id', farmId)
+      .not('ended_at', 'is', null)
+      .order('end_received_at', { ascending: false })
+      .limit(20),
+  ]);
+
+  if (scheduleResult.error) throw new Error(`Unable to load irrigation schedules: ${scheduleResult.error.message}`);
+  if (alertResult.error) throw new Error(`Unable to load farm alerts: ${alertResult.error.message}`);
+  if (operationResult.error) throw new Error(`Unable to load recent station operations: ${operationResult.error.message}`);
+
+  const { buildFarmDashboardModel } = await import('./farmDashboard.mjs');
+  return buildFarmDashboardModel({
+    farmReadModel,
+    schedules: scheduleResult.data ?? [],
+    alerts: alertResult.data ?? [],
+    recentOperations: operationResult.data ?? [],
+  }, now.getTime(), scheduleWindowHours);
+}
