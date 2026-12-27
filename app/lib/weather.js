@@ -1,54 +1,64 @@
 const BASE_URL = 'https://api.open-meteo.com/v1/forecast';
+const weatherCache = new Map();
+const CACHE_DURATION = 10 * 60 * 1000;
 
-// CACHING UTILITIES
-let weatherCache = null;
-let weatherCacheTime = null;
-const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes
+export async function fetchWeather(latitude, longitude, timezone = 'UTC') {
+  if (!Number.isFinite(Number(latitude)) || !Number.isFinite(Number(longitude))) {
+    return null;
+  }
 
-// Fixed coordinates for now — will come from station/field location later
-const DEFAULT_LAT = 40.960070;
-const DEFAULT_LNG = 25.139109;
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  const cacheKey = `${lat.toFixed(4)}:${lng.toFixed(4)}:${timezone}`;
+  const cached = weatherCache.get(cacheKey);
 
-export async function fetchWeather(lat = DEFAULT_LAT, lng = DEFAULT_LNG) {
-  // Return cached data if fresh
-  if (weatherCache && weatherCacheTime && Date.now() - weatherCacheTime < CACHE_DURATION) {
-    return weatherCache;
+  if (cached && Date.now() - cached.savedAt < CACHE_DURATION) {
+    return cached.data;
   }
 
   try {
-    const url = `${BASE_URL}?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation,weather_code&hourly=precipitation_probability,wind_speed_10m,temperature_2m&timezone=Europe%2FAthens&forecast_days=1`;
+    const params = new URLSearchParams({
+      latitude: String(lat),
+      longitude: String(lng),
+      current: 'temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation,weather_code',
+      hourly: 'precipitation_probability,wind_speed_10m,temperature_2m',
+      timezone,
+      forecast_days: '1',
+    });
+    const response = await fetch(`${BASE_URL}?${params.toString()}`);
+    if (!response.ok) throw new Error(`Weather request failed: HTTP ${response.status}`);
 
-    const response = await fetch(url);
     const data = await response.json();
+    if (!data.current || !data.hourly) throw new Error('Weather response is incomplete');
 
-    const current = data.current;
-    const hourly = data.hourly;
-
-    // Get next 6 hours of data
-    const currentHourIndex = new Date().getHours();
+    const currentHour = String(data.current.time ?? '').slice(0, 13);
+    const foundIndex = data.hourly.time?.findIndex(time => time.startsWith(currentHour)) ?? -1;
+    const currentHourIndex = foundIndex >= 0 ? foundIndex : 0;
     const next6Hours = {
-      precipitation_probability: hourly.precipitation_probability.slice(currentHourIndex, currentHourIndex + 6),
-      wind_speed: hourly.wind_speed_10m.slice(currentHourIndex, currentHourIndex + 6),
-      temperature: hourly.temperature_2m.slice(currentHourIndex, currentHourIndex + 6),
+      precipitation_probability: data.hourly.precipitation_probability.slice(currentHourIndex, currentHourIndex + 6),
+      wind_speed: data.hourly.wind_speed_10m.slice(currentHourIndex, currentHourIndex + 6),
+      temperature: data.hourly.temperature_2m.slice(currentHourIndex, currentHourIndex + 6),
     };
 
-    const maxRainProbability = Math.max(...next6Hours.precipitation_probability);
-    const maxWind = Math.max(...next6Hours.wind_speed);
-
-    return {
-      temperature: Math.round(current.temperature_2m),
-      humidity: Math.round(current.relative_humidity_2m),
-      windSpeed: Math.round(current.wind_speed_10m),
-      precipitation: current.precipitation,
-      weatherCode: current.weather_code,
+    const maxRainProbability = Math.max(0, ...next6Hours.precipitation_probability);
+    const maxWind = Math.max(0, ...next6Hours.wind_speed);
+    const result = {
+      temperature: Math.round(data.current.temperature_2m),
+      humidity: Math.round(data.current.relative_humidity_2m),
+      windSpeed: Math.round(data.current.wind_speed_10m),
+      precipitation: data.current.precipitation,
+      weatherCode: data.current.weather_code,
       next6Hours,
       maxRainProbability,
       maxWind,
-      warnings: generateWeatherWarnings(current, maxRainProbability, maxWind),
+      warnings: generateWeatherWarnings(data.current, maxRainProbability, maxWind),
     };
+
+    weatherCache.set(cacheKey, { data: result, savedAt: Date.now() });
+    return result;
   } catch (error) {
     console.log('fetchWeather error:', error);
-    return weatherCache; // Return stale cache on error rather than null
+    return cached?.data ?? null;
   }
 }
 
@@ -89,7 +99,6 @@ function generateWeatherWarnings(current, maxRainProbability, maxWind) {
 }
 
 export function getWeatherIcon(code) {
-  // WMO Weather Code mapping
   if (code === 0) return 'w1';
   if (code <= 2) return 'w2';
   if (code <= 3) return 'w3';
