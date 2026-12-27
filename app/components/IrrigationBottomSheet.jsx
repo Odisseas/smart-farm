@@ -351,6 +351,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   });
   const extensionSafety = currentOperationStation?.safetySettings;
   const extensionRelay = currentOperationStation?.actuators?.find(actuator => actuator.actuator_type === 'pump_relay');
+  const extensionController = currentOperationStation?.devices?.find(device => device.device_role === 'station_controller' && device.enabled && !device.retired_at);
+  const extensionPickerSchedule = stationSchedules.find(schedule => schedule.id === extensionPickerScheduleId);
+  const extensionPickerValue = extensionMoveTimes[extensionPickerScheduleId]
+    ?? (extensionPickerSchedule ? new Date(extensionPickerSchedule.scheduled_at) : new Date());
   const extensionReady = permissions.operate
     && currentOperation?.status === 'running'
     && currentOperationStation?.operation?.status === 'start_confirmed_recent'
@@ -358,9 +362,12 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     && Boolean(extensionSafety)
     && currentOperationStation?.power?.freshness === 'fresh'
     && currentOperationStation?.power?.status === 'available'
+    && extensionController?.state?.freshness === 'fresh'
+    && extensionController?.state?.reportedHealth === 'healthy'
     && extensionRelay?.state?.freshness === 'fresh'
     && extensionRelay?.state?.reportedState === 'on'
     && extensionValid
+    && !loadingExtensionSchedules
     && currentOperation.requested_duration_seconds + extensionSeconds <= (extensionSafety?.maximum_runtime_seconds ?? 0)
     && !extensionLockedConflicts.length
     && (!extensionConflicts.length
@@ -556,6 +563,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                     ? <Text style={styles.evidenceNote}>Η έναρξη επιβεβαιώθηκε πρόσφατα· αυτό δεν αποτελεί συνεχή επιβεβαίωση ροής νερού.</Text>
                     : <Text style={styles.evidenceNote}>Η τρέχουσα φυσική κατάσταση δεν μπορεί να θεωρηθεί επιβεβαιωμένη από παλαιότερη ή ελλιπή ένδειξη.</Text>}
                   {permissions.operate ? (
+                    <>
                     <ActionButton
                       label={currentOperation.status === 'starting' || currentOperation.status === 'running' ? 'Αίτημα διακοπής τώρα' : 'Διακοπή μη διαθέσιμη'}
                       onPress={requestStop}
@@ -563,6 +571,15 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                       danger
                       loading={saving}
                     />
+                    {currentOperation.status === 'running' ? (
+                      <ActionButton
+                        label="Παράταση διάρκειας"
+                        secondary
+                        onPress={openExtensionEditor}
+                        disabled={!extensionReady || saving}
+                      />
+                    ) : null}
+                    </>
                   ) : <Text style={styles.muted}>Χρειάζεται δικαίωμα Operator ή Manager για αίτημα διακοπής.</Text>}
                 </View>
               ) : irrigation.status === 'station_busy' ? (
@@ -656,6 +673,90 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             </View>
             <Text style={styles.muted}>Η αυτόματη επανεκκίνηση είναι απενεργοποιημένη εξ ορισμού και απαιτεί ρητή επιλογή.</Text>
             <ActionButton label="Αποστολή αιτήματος έναρξης" onPress={startNow} disabled={!canStart || saving} loading={saving} />
+            <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
+          </Section>
+        ) : null}
+
+
+        {mode === 'extend' ? (
+          <Section title="Παράταση τρέχουσας λειτουργίας">
+            <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
+            <Text style={styles.bodyText}>Σταθμός: {currentOperationStation?.name ?? '—'}</Text>
+            <Text style={styles.bodyText}>Τρέχον προγραμματισμένο όριο: {formatDateTime(currentOperation?.stop_deadline_at)}</Text>
+            <Text style={styles.label}>Πρόσθετη διάρκεια (λεπτά)</Text>
+            <TextInput value={extensionMinutes} onChangeText={value => {
+              setExtensionMinutes(value);
+              setExtensionResolution('none');
+            }} keyboardType="number-pad" style={styles.input} />
+            {extensionSafety ? (
+              <Text style={styles.muted}>Μέγιστη συνολική διάρκεια σταθμού: {formatDuration(extensionSafety.maximum_runtime_seconds)}.</Text>
+            ) : <Text style={styles.warningText}>Δεν υπάρχει προφίλ ασφαλείας για τον σταθμό.</Text>}
+            {loadingExtensionSchedules ? (
+              <View style={styles.loading}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Έλεγχος συγκρούσεων προγραμμάτων…</Text></View>
+            ) : null}
+            {extensionLockedConflicts.length ? (
+              <View style={styles.blockers}>
+                <Text style={styles.blockerTitle}>Υπάρχει μη επεξεργάσιμο πρόγραμμα στο διάστημα παράτασης.</Text>
+                {extensionLockedConflicts.map(schedule => <Text key={schedule.id} style={styles.blockerText}>{formatDateTime(schedule.scheduled_at)} · {schedule.status}</Text>)}
+              </View>
+            ) : null}
+            {extensionConflicts.length ? (
+              <View style={styles.conflictBox}>
+                <Text style={styles.blockerTitle}>Η παράταση συγκρούεται με επερχόμενα προγράμματα.</Text>
+                <ChoiceRow
+                  label="Διατήρηση των επερχόμενων προγραμμάτων — να μη γίνει παράταση"
+                  selected={extensionResolution === 'keep_upcoming'}
+                  onPress={() => setExtensionResolution('keep_upcoming')}
+                />
+                <ChoiceRow
+                  label="Προτεραιότητα στην τρέχουσα λειτουργία και ορισμός νέας ώρας για κάθε πρόγραμμα"
+                  selected={extensionResolution === 'prioritize_current'}
+                  onPress={() => setExtensionResolution('prioritize_current')}
+                />
+                {extensionResolution === 'prioritize_current' ? extensionConflicts.map(schedule => {
+                  const movedAt = extensionMoveTimes[schedule.id];
+                  const fieldName = dashboard?.fields?.find(item => item.id === schedule.field_id)?.name ?? 'Άλλο χωράφι';
+                  return (
+                    <View key={schedule.id} style={styles.displacedSchedule}>
+                      <Text style={styles.bodyText}>{fieldName} · {formatDateTime(schedule.scheduled_at)}</Text>
+                      <ActionButton
+                        label={movedAt ? `Νέα ώρα: ${formatDateTime(movedAt)}` : 'Επιλογή νέας ώρας'}
+                        secondary
+                        onPress={() => {
+                          setExtensionPickerScheduleId(schedule.id);
+                          setExtensionPickerMode('date');
+                        }}
+                      />
+                    </View>
+                  );
+                }) : null}
+                {extensionResolution === 'prioritize_current' && !extensionMovesComplete ? (
+                  <Text style={styles.warningText}>Ορίστε νέα ώρα μετά το νέο όριο λειτουργίας για κάθε πρόγραμμα. Δεν γίνεται αυτόματη μετατόπιση.</Text>
+                ) : null}
+              </View>
+            ) : null}
+            {extensionPickerMode && extensionPickerSchedule ? (
+              <DateTimePicker
+                value={extensionPickerValue}
+                mode={extensionPickerMode}
+                display="default"
+                onChange={(event, selected) => {
+                  setExtensionPickerMode(null);
+                  if (event.type === 'set' && selected) {
+                    const next = new Date(extensionPickerValue);
+                    if (extensionPickerMode === 'date') next.setFullYear(selected.getFullYear(), selected.getMonth(), selected.getDate());
+                    else next.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
+                    setExtensionMoveTimes(current => ({ ...current, [extensionPickerScheduleId]: next }));
+                  }
+                }}
+              />
+            ) : null}
+            <ActionButton
+              label={extensionResolution === 'keep_upcoming' ? 'Διατήρηση προγραμμάτων — χωρίς παράταση' : 'Εφαρμογή παράτασης'}
+              onPress={saveExtension}
+              disabled={!extensionReady || saving || loadingExtensionSchedules}
+              loading={saving}
+            />
             <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
           </Section>
         ) : null}
@@ -760,6 +861,7 @@ const styles = StyleSheet.create({
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 12 },
   dateActions: { flexDirection: 'row', gap: 8 },
   conflictBox: { backgroundColor: Colors.warning + '18', borderRadius: 11, padding: 12, marginTop: 12 },
+  displacedSchedule: { borderTopWidth: 1, borderTopColor: Colors.white, paddingTop: 9, marginTop: 8 },
   choiceRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 9 },
   choiceSelected: { opacity: 1 },
   disabledChoice: { opacity: 0.4 },
