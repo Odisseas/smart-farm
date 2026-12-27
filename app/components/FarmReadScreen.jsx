@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import { Colors } from '../constants/colors';
 import { useFarm } from '../context/FarmContext';
@@ -269,12 +269,13 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     }
   }, [farmId]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     setLoading(true);
     setModel({ fields: [], stations: [] });
     setLastLoadedAt(null);
     loadData();
-  }, [loadData]);
+    return undefined;
+  }, [loadData]));
 
   useEffect(() => {
     const interval = setInterval(() => setClockNow(Date.now()), 10_000);
@@ -350,7 +351,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         </View>
         <Text style={styles.muted}>Last fetched: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Pull down to refresh</Text>
         <View style={styles.notice}>
-          <Text style={styles.noticeText}>Read-only view. Pull down to refresh; evidence freshness ages locally. Live database updates are not enabled for these tables. Operational controls remain unavailable until the new command and evidence workflow is connected.</Text>
+          <Text style={styles.noticeText}>Telemetry and operational state are read-only here. Pull down to refresh; evidence freshness ages locally. Live database updates are not enabled for these tables. Irrigation controls remain unavailable until the command and evidence workflow is connected.</Text>
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Summary items={summary} />
