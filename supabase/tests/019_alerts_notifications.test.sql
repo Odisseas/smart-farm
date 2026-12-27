@@ -209,6 +209,158 @@ select ok(public.acknowledge_farm_alert(
 ) is not null, 'Viewer can acknowledge an alert');
 reset role;
 
+
+-- A held scheduled occurrence creates one shared alert; a later explicit
+-- reschedule records a second event and resolves that alert.
+insert into public.fields (id, farm_id, name) values
+  ('69000000-0000-0000-0000-000000000001',
+   '39000000-0000-0000-0000-000000000001', 'Alerts Field');
+
+insert into public.irrigation_schedules (
+  id, farm_id, station_id, field_id, scheduled_at, scheduled_end_at,
+  planned_duration_seconds, remaining_duration_seconds,
+  auto_restart_after_power_loss, status, version, hold_reason, held_at,
+  created_by, updated_by
+) values (
+  '9a000000-0000-0000-0000-000000000001',
+  '39000000-0000-0000-0000-000000000001',
+  '79000000-0000-0000-0000-000000000001',
+  '69000000-0000-0000-0000-000000000001',
+  pg_catalog.clock_timestamp() + interval '1 hour',
+  pg_catalog.clock_timestamp() + interval '1 hour 10 minutes',
+  600, 600, false, 'held', 1, 'routing_acknowledgement_required',
+  pg_catalog.clock_timestamp(),
+  '19000000-0000-0000-0000-000000000001',
+  '19000000-0000-0000-0000-000000000001'
+);
+
+insert into public.irrigation_schedule_versions (
+  id, farm_id, schedule_id, version, station_id, field_id,
+  scheduled_at, planned_duration_seconds, auto_restart_after_power_loss,
+  changed_by, change_reason
+) values (
+  '9b000000-0000-0000-0000-000000000001',
+  '39000000-0000-0000-0000-000000000001',
+  '9a000000-0000-0000-0000-000000000001',
+  1, '79000000-0000-0000-0000-000000000001',
+  '69000000-0000-0000-0000-000000000001',
+  pg_catalog.clock_timestamp() + interval '1 hour', 600, false,
+  '19000000-0000-0000-0000-000000000001', 'Initial held schedule'
+);
+
+insert into public.irrigation_schedule_history (
+  farm_id, schedule_id, schedule_version_id, event_type,
+  previous_status, new_status, actor_type, reason, metadata, occurred_at
+) values (
+  '39000000-0000-0000-0000-000000000001',
+  '9a000000-0000-0000-0000-000000000001',
+  '9b000000-0000-0000-0000-000000000001',
+  'held_before_start', 'pending', 'held', 'scheduler',
+  'routing_acknowledgement_required', '{}'::jsonb,
+  pg_catalog.clock_timestamp()
+);
+
+select is((select status from public.alerts
+  where deduplication_key = 'schedule:9a000000-0000-0000-0000-000000000001'),
+  'open', 'a scheduled start held for routing creates an open alert');
+
+insert into public.irrigation_schedule_history (
+  farm_id, schedule_id, schedule_version_id, event_type,
+  previous_status, new_status, actor_type, actor_user_id, reason, metadata, occurred_at
+) values (
+  '39000000-0000-0000-0000-000000000001',
+  '9a000000-0000-0000-0000-000000000001',
+  '9b000000-0000-0000-0000-000000000001',
+  'held_rescheduled', 'held', 'pending', 'user',
+  '19000000-0000-0000-0000-000000000003',
+  'Rescheduled after routing review', '{}'::jsonb,
+  pg_catalog.clock_timestamp()
+);
+
+select is((select status from public.alerts
+  where deduplication_key = 'schedule:9a000000-0000-0000-0000-000000000001'),
+  'resolved', 'explicit held-schedule resolution closes its shared alert');
+
+-- Trusted mains telemetry opens a station power alert and a later confirmed
+-- restoration resolves that same incident.
+insert into public.devices (
+  id, farm_id, station_id, device_role, device_type, name, enabled
+) values (
+  '97000000-0000-0000-0000-000000000001',
+  '39000000-0000-0000-0000-000000000001',
+  '79000000-0000-0000-0000-000000000001',
+  'station_controller', 'raspberry_pi', 'Alerts Controller', true
+);
+
+insert into public.sensors (
+  id, farm_id, device_id, code, measurement_type, unit, enabled
+) values (
+  'b7000000-0000-0000-0000-000000000001',
+  '39000000-0000-0000-0000-000000000001',
+  '97000000-0000-0000-0000-000000000001',
+  'mains', 'mains_power_present', 'boolean', true
+);
+
+insert into public.sensor_readings (
+  farm_id, sensor_id, source_reading_id, recorded_at, value, quality
+) values (
+  '39000000-0000-0000-0000-000000000001',
+  'b7000000-0000-0000-0000-000000000001',
+  'c7000000-0000-0000-0000-000000000001',
+  pg_catalog.clock_timestamp(), 0, 'valid'
+);
+
+insert into public.station_power_state (farm_id, station_id)
+values ('39000000-0000-0000-0000-000000000001',
+        '79000000-0000-0000-0000-000000000001')
+on conflict (station_id) do nothing;
+
+update public.station_power_state
+set mains_status = 'unavailable',
+    device_id = '97000000-0000-0000-0000-000000000001',
+    sensor_id = 'b7000000-0000-0000-0000-000000000001',
+    source_reading_id = 'c7000000-0000-0000-0000-000000000001',
+    reported_at = (select recorded_at from public.sensor_readings
+      where sensor_id = 'b7000000-0000-0000-0000-000000000001'
+        and source_reading_id = 'c7000000-0000-0000-0000-000000000001'),
+    received_at = (select received_at from public.sensor_readings
+      where sensor_id = 'b7000000-0000-0000-0000-000000000001'
+        and source_reading_id = 'c7000000-0000-0000-0000-000000000001')
+where station_id = '79000000-0000-0000-0000-000000000001';
+
+select is((select status from public.alerts
+  where source_type = 'station' and category = 'power'),
+  'open', 'trusted mains-power loss creates a station-level alert');
+
+insert into public.sensor_readings (
+  farm_id, sensor_id, source_reading_id, recorded_at, value, quality
+) values (
+  '39000000-0000-0000-0000-000000000001',
+  'b7000000-0000-0000-0000-000000000001',
+  'c7000000-0000-0000-0000-000000000002',
+  pg_catalog.clock_timestamp(), 1, 'valid'
+);
+
+update public.station_power_state
+set mains_status = 'available',
+    source_reading_id = 'c7000000-0000-0000-0000-000000000002',
+    reported_at = (select recorded_at from public.sensor_readings
+      where sensor_id = 'b7000000-0000-0000-0000-000000000001'
+        and source_reading_id = 'c7000000-0000-0000-0000-000000000002'),
+    received_at = (select received_at from public.sensor_readings
+      where sensor_id = 'b7000000-0000-0000-0000-000000000002'
+        and source_reading_id = 'c7000000-0000-0000-0000-000000000002')
+where station_id = '79000000-0000-0000-0000-000000000001';
+
+select is((select status from public.alerts
+  where source_type = 'station' and category = 'power'),
+  'resolved', 'trusted mains-power restoration resolves the original station alert');
+select is((select count(*)::integer from public.alert_events
+  where event_type in ('mains_power_lost', 'mains_power_restored')), 2,
+  'power loss and restoration are preserved as separate alert events');
+select is((select count(*)::integer from public.notification_deliveries), 0,
+  'power and schedule alerts still do not imply external delivery');
+
 select throws_ok(
   'update public.alert_events set summary = ''tampered''',
   '23514', 'alert_event_is_immutable',
