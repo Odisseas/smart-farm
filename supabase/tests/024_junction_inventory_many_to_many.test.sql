@@ -168,7 +168,7 @@ insert into public.field_preparation_acknowledgements (
 set local role authenticated;
 select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000002',true);
 select throws_ok(
- $select public.detach_junction_from_field(
+ $$select public.detach_junction_from_field(
  '32000000-0000-0000-0000-000000000001',
  current_setting('test.link_one')::uuid,
  'must wait until irrigation finishes')$,
