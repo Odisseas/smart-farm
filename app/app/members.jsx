@@ -337,7 +337,11 @@ export default function MembersScreen() {
                   );
                 })}
               </View>
-              {member.roles.length === 0 ? <Text style={styles.muted}>No active role assignment.</Text> : null}
+              <Text style={styles.roleDescription}>
+                {member.roles.length
+                  ? member.roles.map(role => ROLE_DESCRIPTIONS[role]).join(' ')
+                  : 'No active role assignment.'}
+              </Text>
               {permissions['farm.owners.manage'] && !member.roles.includes('owner') ? (
                 <Pressable
                   style={styles.transferButton}
@@ -418,6 +422,7 @@ const styles = StyleSheet.create({
   memberIdentity: { flex: 1 },
   memberName: { color: Colors.text, fontSize: 15, fontWeight: '700', marginBottom: 2 },
   rolesWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 14 },
+  roleDescription: { color: Colors.subtle, fontSize: 11, lineHeight: 16, marginTop: 8 },
   roleChip: { borderWidth: 1, borderColor: Colors.offline, borderRadius: 18, paddingHorizontal: 11, paddingVertical: 7, backgroundColor: Colors.background },
   roleChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   roleChipDisabled: { opacity: 0.9 },
