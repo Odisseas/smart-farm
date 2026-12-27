@@ -264,7 +264,6 @@ select ok(public.acknowledge_scheduled_routing(
 ) is not null, 'Manager explicitly acknowledges the exact schedule route');
 
 reset role;
-set local role service_role;
 
 select ok(public.publish_station_device_plan(
   '37000000-0000-0000-0000-000000000001',
@@ -282,7 +281,7 @@ select is((select count(*)::integer from public.device_plan_items
     where station_id = '77000000-0000-0000-0000-000000000001'
     order by version desc limit 1)),
   1, 'published plan contains the exact current schedule version');
-set local role service_role;
+reset role;
 select is(pg_catalog.jsonb_array_length(
   public.get_latest_station_device_plan('97000000-0000-0000-0000-000000000001')->'items'
 ), 1, 'controller plan retrieval returns its immutable schedule items');
@@ -305,7 +304,7 @@ select is((select status from public.irrigation_schedules
     where idempotency_key = 'e7000000-0000-0000-0000-000000000019')),
   'starting', 'claimed schedule enters starting only with its operation and command');
 
-set local role service_role;
+reset role;
 select is((select count(*)::integer
   from public.claim_due_device_commands(
     '97000000-0000-0000-0000-000000000001', 10
@@ -363,7 +362,6 @@ select ok(public.request_station_operation_stop(
 ) is not null, 'Operator can stop the scheduled operation');
 
 reset role;
-set local role service_role;
 select * from public.claim_due_device_commands(
   '97000000-0000-0000-0000-000000000001', 10
 ) where operation_id = (select id from public.station_operations
@@ -414,7 +412,6 @@ select ok(public.start_manual_irrigation(
 ) is not null, 'Operator can request a guarded manual start');
 
 reset role;
-set local role service_role;
 
 select is((select count(*)::integer
   from public.claim_due_device_commands(
@@ -486,7 +483,6 @@ select ok(public.request_station_operation_stop(
 ) is not null, 'Operator can request a manual pause');
 
 reset role;
-set local role service_role;
 
 select count(*) from public.claim_due_device_commands(
   '97000000-0000-0000-0000-000000000001', 10
@@ -576,7 +572,6 @@ select ok(public.start_manual_irrigation(
 ) is not null, 'Operator can start the second manual operation');
 
 reset role;
-set local role service_role;
 
 select public.claim_due_device_commands('97000000-0000-0000-0000-000000000001', 10);
 select public.acknowledge_device_command(
@@ -647,7 +642,6 @@ select ok(public.switch_operation_field(
 ) is not null, 'Operator can acknowledge the field switch before power loss');
 
 reset role;
-set local role service_role;
 
 select public.ingest_sensor_reading(
   '97000000-0000-0000-0000-000000000001',
@@ -852,7 +846,7 @@ insert into public.station_operations (
   'e7000000-0000-0000-0000-000000000017'
 );
 
-set local role service_role;
+reset role;
 select is((public.attempt_automatic_operation_recovery(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
