@@ -61,13 +61,12 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
 
   const now = new Date();
   const boundedWindowHours = Math.min(168, Math.max(1, Number(scheduleWindowHours) || 12));
-  const windowEnd = new Date(now.getTime() + boundedWindowHours * 60 * 60 * 1000);
 
   const [farmReadModel, pendingResult, overdueResult, heldResult, pausedResult, activeScheduleResult, alertResult, operationResult] = await Promise.all([
     getFarmReadModel(farmId),
     supabase
       .from('irrigation_schedules')
-      .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,status,version,hold_reason,held_at,created_at,updated_at')
+      .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,auto_restart_after_power_loss,status,version,hold_reason,held_at,created_at,updated_at')
       .eq('farm_id', farmId)
       .eq('status', 'pending')
       .gte('scheduled_at', now.toISOString())
@@ -75,7 +74,7 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
       .limit(100),
     supabase
       .from('irrigation_schedules')
-      .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,status,version,hold_reason,held_at,created_at,updated_at')
+      .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,auto_restart_after_power_loss,status,version,hold_reason,held_at,created_at,updated_at')
       .eq('farm_id', farmId)
       .eq('status', 'pending')
       .lt('scheduled_at', now.toISOString())
@@ -83,7 +82,7 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
       .limit(20),
     supabase
       .from('irrigation_schedules')
-      .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,status,version,hold_reason,held_at,created_at,updated_at')
+      .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,auto_restart_after_power_loss,status,version,hold_reason,held_at,created_at,updated_at')
       .eq('farm_id', farmId)
       .eq('status', 'held')
       .order('updated_at', { ascending: false })
