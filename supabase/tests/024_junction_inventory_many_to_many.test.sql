@@ -1,0 +1,122 @@
+begin;
+
+select plan(18);
+
+insert into auth.users (id,email,email_confirmed_at) values
+ ('12000000-0000-0000-0000-000000000001','junction-owner@example.test',now()),
+ ('12000000-0000-0000-0000-000000000002','junction-manager@example.test',now()),
+ ('12000000-0000-0000-0000-000000000003','junction-operator@example.test',now()),
+ ('12000000-0000-0000-0000-000000000004','junction-other@example.test',now());
+
+insert into public.farms (id,name,timezone,country_code,created_by) values
+ ('32000000-0000-0000-0000-000000000001','Junction Farm','Europe/Athens','GR','12000000-0000-0000-0000-000000000001'),
+ ('32000000-0000-0000-0000-000000000002','Other Junction Farm','Europe/Athens','GR','12000000-0000-0000-0000-000000000004');
+
+insert into public.farm_members (id,farm_id,user_id,created_by) values
+ ('42000000-0000-0000-0000-000000000001','32000000-0000-0000-0000-000000000001','12000000-0000-0000-0000-000000000001','12000000-0000-0000-0000-000000000001'),
+ ('42000000-0000-0000-0000-000000000002','32000000-0000-0000-0000-000000000001','12000000-0000-0000-0000-000000000002','12000000-0000-0000-0000-000000000001'),
+ ('42000000-0000-0000-0000-000000000003','32000000-0000-0000-0000-000000000001','12000000-0000-0000-0000-000000000003','12000000-0000-0000-0000-000000000001'),
+ ('42000000-0000-0000-0000-000000000004','32000000-0000-0000-0000-000000000002','12000000-0000-0000-0000-000000000004','12000000-0000-0000-0000-000000000004');
+
+insert into public.farm_member_roles (farm_member_id,role,assigned_by) values
+ ('42000000-0000-0000-0000-000000000001','owner','12000000-0000-0000-0000-000000000001'),
+ ('42000000-0000-0000-0000-000000000002','manager','12000000-0000-0000-0000-000000000001'),
+ ('42000000-0000-0000-0000-000000000003','operator','12000000-0000-0000-0000-000000000001'),
+ ('42000000-0000-0000-0000-000000000004','owner','12000000-0000-0000-0000-000000000004');
+
+select ok(has_function_privilege('authenticated','public.create_farm_junction(uuid,uuid,text,text)','EXECUTE'),
+  'authenticated users can call junction creation');
+select ok(has_function_privilege('authenticated','public.attach_junction_to_field(uuid,uuid,uuid,text)','EXECUTE'),
+  'authenticated users can attach a junction to a field');
+select ok(has_function_privilege('authenticated','public.detach_junction_from_field(uuid,uuid,text)','EXECUTE'),
+  'authenticated users can detach a junction from a field');
+select ok(not has_function_privilege('anon','public.create_farm_junction(uuid,uuid,text,text)','EXECUTE'),
+  'anonymous users cannot create junctions');
+select ok(not has_table_privilege('authenticated','public.junctions','INSERT'),
+  'authenticated users cannot write junction inventory directly');
+
+insert into public.fields (id,farm_id,name)
+values
+ ('62000000-0000-0000-0000-000000000001','32000000-0000-0000-0000-000000000001','Field One'),
+ ('62000000-0000-0000-0000-000000000002','32000000-0000-0000-0000-000000000001','Field Two');
+
+insert into public.pump_stations (id,farm_id,name)
+values
+ ('72000000-0000-0000-0000-000000000001','32000000-0000-0000-0000-000000000001','Station One'),
+ ('72000000-0000-0000-0000-000000000002','32000000-0000-0000-0000-000000000001','Station Two');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000002',true);
+
+select set_config('test.junction_one',public.create_farm_junction(
+ '32000000-0000-0000-0000-000000000001','72000000-0000-0000-0000-000000000001','North valve',null)::text,true);
+select set_config('test.junction_two',public.create_farm_junction(
+ '32000000-0000-0000-0000-000000000001','72000000-0000-0000-0000-000000000001','South valve',null)::text,true);
+select set_config('test.junction_other_station',public.create_farm_junction(
+ '32000000-0000-0000-0000-000000000001','72000000-0000-0000-0000-000000000002','Other station valve',null)::text,true);
+
+select set_config('test.link_one',public.attach_junction_to_field(
+ '32000000-0000-0000-0000-000000000001',
+ current_setting('test.junction_one')::uuid,
+ '62000000-0000-0000-0000-000000000001',
+ 'first attachment')::text,true);
+select lives_ok(
+ $$select public.attach_junction_to_field(
+ '32000000-0000-0000-0000-000000000001',
+ current_setting('test.junction_one')::uuid,
+ '62000000-0000-0000-0000-000000000002',
+ 'same valve serves another field')$$,
+ 'one physical junction can be attached to multiple fields'
+);
+select lives_ok(
+ $$select public.attach_junction_to_field(
+ '32000000-0000-0000-0000-000000000001',
+ current_setting('test.junction_two')::uuid,
+ '62000000-0000-0000-0000-000000000001',
+ 'second valve serves first field')$$,
+ 'one field can have multiple junctions'
+);
+select is((select station_id from public.fields
+  where id='62000000-0000-0000-0000-000000000001'),
+  '72000000-0000-0000-0000-000000000001'::uuid,
+  'first attached junction establishes the field physical station');
+select throws_ok(
+ $$select public.attach_junction_to_field(
+ '32000000-0000-0000-0000-000000000001',
+ current_setting('test.junction_other_station')::uuid,
+ '62000000-0000-0000-0000-000000000001',
+ 'must not connect a field to a second station')$$,
+ '23514','junction_station_does_not_match_field_station',
+ 'a field cannot attach a junction belonging to another station'
+);
+select is((select count(*)::integer from public.junction_field_links
+  where farm_id='32000000-0000-0000-0000-000000000001' and detached_at is null),
+  3,'many-to-many links are retained as separate active attachments');
+
+select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000003',true);
+select throws_ok(
+ $$select public.create_farm_junction(
+ '32000000-0000-0000-0000-000000000001','72000000-0000-0000-0000-000000000001','Operator valve',null)$$,
+ '42501',null,'Operator cannot create junction inventory'
+);
+
+select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000001',true);
+select throws_ok(
+ $$select public.create_farm_junction(
+ '32000000-0000-0000-0000-000000000001','72000000-0000-0000-0000-000000000001','Owner only valve',null)$$,
+ '42501',null,'Owner without Manager cannot create junction inventory'
+);
+
+select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000002',true);
+select ok(public.detach_junction_from_field(
+ '32000000-0000-0000-0000-000000000001',
+ current_setting('test.link_one')::uuid,
+ 'removed from field one'),
+ 'Manager can detach a junction from a field');
+select is((select count(*)::integer from public.junction_field_links
+  where id=current_setting('test.link_one')::uuid and detached_at is not null),
+  1,'detachment preserves the historical attachment record');
+
+reset role;
+select * from finish();
+rollback;
