@@ -69,6 +69,9 @@ create index alerts_farm_status_time_idx
 create index alerts_station_status_time_idx
   on public.alerts (farm_id, station_id, status, last_occurred_at desc)
   where station_id is not null;
+create index alerts_schedule_status_time_idx
+  on public.alerts (farm_id, schedule_id, status, last_occurred_at desc)
+  where schedule_id is not null;
 
 create table public.alert_events (
   id uuid primary key default pg_catalog.gen_random_uuid(),
