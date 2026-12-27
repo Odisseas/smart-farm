@@ -67,7 +67,8 @@ insert into public.station_operations (
   id, farm_id, station_id, source, status, requested_by_user_id,
   auto_restart_after_power_loss, requested_duration_seconds,
   remaining_duration_seconds, stop_deadline_at, started_at,
-  start_received_at, ended_at, end_received_at, end_reason, idempotency_key
+  start_received_at, ended_at, end_received_at, end_reason,
+  stop_intent, stop_requested_at, stop_requested_by, stop_reason_code, idempotency_key
 ) values
   ('89000000-0000-0000-0000-000000000001',
    '39000000-0000-0000-0000-000000000001',
@@ -78,7 +79,8 @@ insert into public.station_operations (
    pg_catalog.clock_timestamp() - interval '10 minutes',
    pg_catalog.clock_timestamp() - interval '5 minutes',
    pg_catalog.clock_timestamp() - interval '5 minutes',
-   'power_loss', '99000000-0000-0000-0000-000000000001'),
+   'power_loss', null, null, null, null,
+   '99000000-0000-0000-0000-000000000001'),
   ('89000000-0000-0000-0000-000000000002',
    '39000000-0000-0000-0000-000000000001',
    '79000000-0000-0000-0000-000000000001',
@@ -88,7 +90,9 @@ insert into public.station_operations (
    pg_catalog.clock_timestamp() - interval '10 minutes',
    pg_catalog.clock_timestamp() - interval '5 minutes',
    pg_catalog.clock_timestamp() - interval '5 minutes',
-   'manual_pause', '99000000-0000-0000-0000-000000000002');
+   'manual_pause', 'manual_pause', pg_catalog.clock_timestamp() - interval '5 minutes',
+   '19000000-0000-0000-0000-000000000002', 'manual_pause',
+   '99000000-0000-0000-0000-000000000002');
 
 insert into public.station_operation_history (
   farm_id, station_id, operation_id, event_type, previous_status,
@@ -136,6 +140,9 @@ select is((select count(*)::integer from public.alerts
 select is((select status from public.alerts
   where category = 'irrigation'), 'resolved',
   'confirmed manual pause remains visible as a resolved informational alert');
+select is((select resolved_by from public.alerts
+  where category = 'irrigation'), '19000000-0000-0000-0000-000000000002'::uuid,
+  'confirmed manual pause preserves the Operator who requested it');
 
 -- All active farm roles can view shared alerts, but inbox access is recipient-only.
 set local role authenticated;
