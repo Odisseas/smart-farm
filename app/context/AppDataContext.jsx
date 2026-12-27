@@ -110,11 +110,17 @@ export function AppDataProvider({ children }) {
     const data = await fetchWeather(
       weatherCoordinates.latitude,
       weatherCoordinates.longitude,
-      activeFarm.timezone
+      activeFarm.timezone,
+      {
+        windThreshold: preferences?.alert_wind_threshold,
+        rainThresholdMm: preferences?.alert_rain_mm,
+      }
     );
     setWeather(data);
   }, [
     preferences?.weather_enabled,
+    preferences?.alert_wind_threshold,
+    preferences?.alert_rain_mm,
     weatherCoordinates?.latitude,
     weatherCoordinates?.longitude,
     activeFarm?.timezone,
