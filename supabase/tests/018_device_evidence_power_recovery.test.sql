@@ -167,6 +167,42 @@ insert into public.station_field_junctions (
    'off', '17000000-0000-0000-0000-000000000001',
    '17000000-0000-0000-0000-000000000001');
 
+-- Build a realistic, server-received stable-power window for start checks.
+update public.sensor_readings
+set received_at = pg_catalog.clock_timestamp() - interval '60 seconds'
+where sensor_id = 'b7000000-0000-0000-0000-000000000001'
+  and source_reading_id = 'c7000000-0000-0000-0000-000000000001';
+
+select public.ingest_sensor_reading(
+  '97000000-0000-0000-0000-000000000001',
+  'b7000000-0000-0000-0000-000000000001',
+  'c7000000-0000-0000-0000-000000000007',
+  pg_catalog.now(), 1, 'valid', '{}'::jsonb
+);
+update public.sensor_readings
+set received_at = pg_catalog.clock_timestamp() - interval '30 seconds'
+where sensor_id = 'b7000000-0000-0000-0000-000000000001'
+  and source_reading_id = 'c7000000-0000-0000-0000-000000000007';
+
+select public.ingest_sensor_reading(
+  '97000000-0000-0000-0000-000000000001',
+  'b7000000-0000-0000-0000-000000000001',
+  'c7000000-0000-0000-0000-000000000008',
+  pg_catalog.now(), 1, 'valid', '{}'::jsonb
+);
+
+update public.station_power_state
+set received_at = (select r.received_at from public.sensor_readings r
+  where r.sensor_id = 'b7000000-0000-0000-0000-000000000001'
+    and r.source_reading_id = 'c7000000-0000-0000-0000-000000000008')
+where station_id = '77000000-0000-0000-0000-000000000001';
+
+update public.actuator_state
+set reported_state = 'off',
+    evidence_type = 'independent_feedback',
+    reported_at = pg_catalog.now()
+where actuator_id = 'a7000000-0000-0000-0000-000000000001';
+
 -- The initial trusted power evidence spans the stability window.
 select ok(public.station_power_is_stable(
   '37000000-0000-0000-0000-000000000001',
@@ -207,7 +243,7 @@ select ok(public.create_irrigation_schedule_with_operation_resolution(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
   '67000000-0000-0000-0000-000000000001',
-  pg_catalog.now() + interval '1 hour',
+  pg_catalog.now(),
   600, true, 'Controller plan test',
   'e7000000-0000-0000-0000-000000000010',
   'none'
@@ -234,6 +270,115 @@ select is((select count(*)::integer from public.device_plan_items
 select is(pg_catalog.jsonb_array_length(
   public.get_latest_station_device_plan('97000000-0000-0000-0000-000000000001')->'items'
 ), 1, 'controller plan retrieval returns its immutable schedule items');
+
+select is((
+  with claimed as (
+    select * from public.claim_due_irrigation_schedules(10, 60)
+  )
+  select public.start_claimed_irrigation_schedule(
+    '37000000-0000-0000-0000-000000000001',
+    claimed.schedule_id, claimed.claim_token,
+    'e7000000-0000-0000-0000-000000000019'
+  )->>'decision'
+  from claimed
+), 'started', 'scheduler claim is consumed into a guarded scheduled operation and start command');
+
+select is((select status from public.irrigation_schedules
+  where id = (select schedule_id from public.irrigation_schedules
+    where farm_id = '37000000-0000-0000-0000-000000000001'
+    order by created_at desc limit 1)),
+  'starting', 'claimed schedule enters starting only with its operation and command');
+
+select is((select count(*)::integer
+  from public.claim_due_device_commands(
+    '97000000-0000-0000-0000-000000000001', 10
+  )
+  where operation_id = (select id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000019')),
+  1, 'scheduled pump start is available through the controller command queue');
+
+select is(public.acknowledge_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000019')
+     and command_type = 'pump_start')
+), 'acknowledged', 'controller acknowledges the scheduled start command');
+select is(public.complete_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000019')
+     and command_type = 'pump_start'),
+  true, '{"accepted":true}'::jsonb, null
+), 'succeeded', 'controller completes the scheduled start request');
+
+select is((public.record_actuator_evidence(
+  '97000000-0000-0000-0000-000000000001',
+  'a7000000-0000-0000-0000-000000000001',
+  'f7000000-0000-0000-0000-000000000019',
+  'on', 'independent_feedback', pg_catalog.now(),
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000019')
+     and command_type = 'pump_start'),
+  '{}'::jsonb
+)->>'decision'), 'running',
+  'independent feedback confirms the scheduled pump start');
+
+select is((select status from public.irrigation_schedules
+  where id = (select schedule_id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000019')),
+  'running', 'scheduled record becomes running only after independent actuator feedback');
+
+reset role;
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '17000000-0000-0000-0000-000000000002', true);
+
+select ok(public.request_station_operation_stop(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  (select id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000019'),
+  'stop', pg_catalog.now(), 'Finish scheduled test operation',
+  'e7000000-0000-0000-0000-000000000020'
+) is not null, 'Operator can stop the scheduled operation');
+
+reset role;
+set local role service_role;
+select * from public.claim_due_device_commands(
+  '97000000-0000-0000-0000-000000000001', 10
+) where operation_id = (select id from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000019')
+  and command_type = 'pump_stop';
+select is(public.acknowledge_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000019')
+     and command_type = 'pump_stop')
+), 'acknowledged', 'controller acknowledges the scheduled stop command');
+select is(public.complete_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000019')
+     and command_type = 'pump_stop'),
+  true, '{"accepted":true}'::jsonb, null
+), 'succeeded', 'controller completes the scheduled stop request');
+select is((public.record_actuator_evidence(
+  '97000000-0000-0000-0000-000000000001',
+  'a7000000-0000-0000-0000-000000000001',
+  'f7000000-0000-0000-0000-000000000020',
+  'off', 'independent_feedback', pg_catalog.clock_timestamp(),
+  null, '{}'::jsonb
+)->>'decision'), 'completed',
+  'independent feedback confirms the scheduled operation has stopped');
+select is((select status from public.irrigation_schedules
+  where id = (select schedule_id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000019')),
+  'cancelled', 'confirmed manual stop cancels the scheduled occurrence');
 
 -- A manual start is not considered running until independent feedback confirms it.
 reset role;
