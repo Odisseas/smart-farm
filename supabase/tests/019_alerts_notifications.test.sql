@@ -355,7 +355,7 @@ set mains_status = 'available',
       where sensor_id = 'b7000000-0000-0000-0000-000000000001'
         and source_reading_id = 'c7000000-0000-0000-0000-000000000002'),
     received_at = (select received_at from public.sensor_readings
-      where sensor_id = 'b7000000-0000-0000-0000-000000000002'
+      where sensor_id = 'b7000000-0000-0000-0000-000000000001'
         and source_reading_id = 'c7000000-0000-0000-0000-000000000002')
 where station_id = '79000000-0000-0000-0000-000000000001';
 
