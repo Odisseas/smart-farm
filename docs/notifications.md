@@ -1,6 +1,6 @@
 # Smart Farm — alerts and notifications
 
-**Status:** confirmed product behaviour and logical design; implementation/schema details remain to be completed.  
+**Status:** confirmed product behaviour; v1 database implementation is in draft PR #13. Push/email provider integration remains deferred.  
 **Branch:** `development`  
 **Purpose:** define the difference between shared farm incidents and personal notifications, including role eligibility and per-user controls.
 
@@ -207,7 +207,42 @@ These are not reasons to weaken the confirmed behaviour; they are details to set
 8. Exact delivery retry/backoff and provider selection.
 9. Whether informational notifications are batched or summarized.
 
-## 10. Related specifications
+
+## 10. V1 database implementation choices
+
+Migration 019 implements the first operational-alert and personal-inbox slice.
+
+### Data and access boundaries
+
+- `alerts` stores one shared farm-scoped incident; `alert_events` records immutable event history and idempotent source-event keys.
+- `alert_acknowledgements` stores one acknowledgement per alert and membership period, including the acting user. Acknowledgement does not resolve an alert.
+- `notifications` stores a separate inbox item for each recipient and event. Read state is personal and independent of acknowledgement.
+- Active farm members can read shared alerts and acknowledgement history. A recipient can read/update their own inbox item only while their farm membership remains active; ending membership revokes that farm's inbox and alert access immediately.
+- Notification preferences and quiet-hours settings are global personal settings, not farm-managed settings. A user can never change another member's preferences.
+- Invitation lifecycle events remain in the existing invitation-specific outbox. Migration 019 does not repurpose that outbox or yet unify non-operational invitation notifications.
+
+### Defaults and personal controls
+
+- Missing preference rows mean **in-app enabled** and **push/email disabled**.
+- Category/channel preferences are independently stored per user. An explicit in-app category opt-out suppresses that user's inbox item; it does not hide or resolve the shared alert and does not affect another recipient.
+- Silent mode and quiet hours are stored with the user's IANA timezone. They do not suppress eligible in-app inbox items.
+- Push/email delivery is not configured. The delivery table is provider-ready, but no delivery jobs/attempts are created and no external delivery is claimed until a trusted provider-backed worker exists.
+- Critical categories remain subject to the same personal opt-out rules; there is no mandatory critical-notification bypass.
+
+### Operational event sources
+
+Alerts are created from trusted, committed state/evidence history, not from user intent or raw telemetry:
+
+- Confirmed operation interruptions, stop failures, confirmed stops and recovery outcomes are derived from `station_operation_history`.
+- Held schedules and failed scheduled starts are derived from `irrigation_schedule_history`, including a start that fails physical confirmation and leaves the schedule held.
+- Station mains-power loss/restoration is derived from validated `station_power_state` transitions backed by trusted sensor readings.
+- Ordinary start/stop requests, queued commands, command acknowledgements and controller-output reports do not claim physical actuation. A safety-stop request can create a critical **confirmation pending** alert; failure to queue that stop or independent feedback that still reports the pump on also creates a critical safety alert. Independent actuator feedback remains the evidence for a confirmed pump state. Repeated pump-on evidence updates the same incident; only the first such report fans out a new inbox item.
+- Schedule alerts are scoped to immutable schedule versions, so a later hold after rescheduling creates a fresh incident while the previous version's alert remains in history. Alert-event source keys and recipient inbox idempotency keys prevent retries from duplicating events or inbox items. Replaying a source event does not inflate the incident occurrence count.
+- Operational notifications are sent to active Managers and Operators by default. Manager inherits Operator eligibility; an Owner receives the operational stream only when also assigned Manager. Viewers are not included in the general operational stream by default.
+
+This is the initial operational slice, not a complete notification platform: explicit targeting for other event types, invitation inbox fan-out, push-token registration, provider selection, retry/backoff and external delivery execution remain future work.
+
+## 11. Related specifications
 
 - [Architecture](architecture.md)
 - [Irrigation state machine](irrigation-state-machine.md)
