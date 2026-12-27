@@ -54,13 +54,14 @@ function EmptyCard({ children }) {
 
 const FIELD_IRRIGATION_LABELS = {
   starting: 'Έναρξη σε αναμονή',
+  running: 'Πρόγραμμα σε εξέλιξη',
+  cancelling: 'Ακύρωση σε εξέλιξη',
   start_confirmed_recent: 'Έναρξη επιβεβαιώθηκε',
   start_evidence_stale: 'Στοιχεία έναρξης παλιά',
   stop_pending: 'Διακοπή σε αναμονή',
   state_uncertain: 'Κατάσταση αβέβαιη',
   uncertain: 'Κατάσταση αβέβαιη',
   station_busy: 'Σταθμός απασχολημένος',
-  starting: 'Έναρξη σε αναμονή',
   scheduled: 'Προγραμματισμένο',
   overdue: 'Εκπρόθεσμο πρόγραμμα',
   held: 'Σε αναστολή',
