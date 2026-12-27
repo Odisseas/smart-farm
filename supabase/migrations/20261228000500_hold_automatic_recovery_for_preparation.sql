@@ -37,8 +37,9 @@ begin
 end;
 $$;
 
+-- Preserve any existing trusted worker grants while preventing public/client calls.
 revoke all on function public.attempt_automatic_operation_recovery(uuid,uuid,uuid,uuid)
-  from public, anon, authenticated, service_role;
+  from public, anon, authenticated;
 
 comment on function public.attempt_automatic_operation_recovery(uuid,uuid,uuid,uuid) is
   'Fails closed: automatic restart is held until the workflow can obtain a fresh human preparation acknowledgement for the interrupted operation.';
