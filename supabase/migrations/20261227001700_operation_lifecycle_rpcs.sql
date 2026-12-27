@@ -141,7 +141,7 @@ create table public.station_operation_action_requests (
     references public.station_operations(id, farm_id, station_id) on delete restrict,
   constraint station_operation_action_requests_action_valid
     check (action_type in (
-      'manual_start', 'manual_resume', 'manual_stop', 'manual_pause', 'schedule_replacement', 'field_switch'
+      'manual_start', 'manual_resume', 'manual_stop', 'manual_pause', 'schedule_replacement', 'field_switch', 'extension'
     ))
 );
 
@@ -1413,6 +1413,441 @@ revoke all on function public.edit_irrigation_schedule_with_operation_resolution
 ) from public, anon, authenticated, service_role;
 grant execute on function public.edit_irrigation_schedule_with_operation_resolution(
   uuid, uuid, uuid, uuid, timestamptz, integer, boolean, text, uuid, text
+) to authenticated;
+
+
+-- Extend a running session only after explicitly resolving every overlapping
+-- upcoming schedule. Displaced schedules require user-supplied new start times.
+create function public.extend_station_operation(
+  p_farm_id uuid,
+  p_station_id uuid,
+  p_operation_id uuid,
+  p_additional_seconds integer,
+  p_conflict_resolution text,
+  p_displaced_schedule_times jsonb,
+  p_reason text,
+  p_idempotency_key uuid
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $operation_extension$
+declare
+  v_actor uuid := auth.uid();
+  v_operation public.station_operations%rowtype;
+  v_safety public.station_safety_settings%rowtype;
+  v_current_schedule public.irrigation_schedules%rowtype;
+  v_displaced_schedule public.irrigation_schedules%rowtype;
+  v_existing public.station_operation_action_requests%rowtype;
+  v_item record;
+  v_conflict_ids uuid[];
+  v_conflict_count integer := 0;
+  v_requested_count integer := 0;
+  v_requested_unique integer := 0;
+  v_original_states jsonb;
+  v_original_status text;
+  v_original_hold_reason text;
+  v_original_held_at timestamptz;
+  v_new_requested integer;
+  v_new_remaining integer;
+  v_new_deadline timestamptz;
+  v_new_version integer;
+  v_new_version_id uuid;
+  v_current_version_id uuid;
+  v_now timestamptz := pg_catalog.now();
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode = '28000'; end if;
+  if p_farm_id is null or p_station_id is null or p_operation_id is null
+     or p_additional_seconds is null or p_additional_seconds <= 0
+     or p_conflict_resolution is null
+     or p_conflict_resolution not in ('none', 'keep_upcoming', 'prioritize_current')
+     or p_displaced_schedule_times is null
+     or pg_catalog.jsonb_typeof(p_displaced_schedule_times) <> 'array'
+     or p_reason is null or pg_catalog.length(pg_catalog.btrim(p_reason)) not between 1 and 500
+     or p_idempotency_key is null then
+    raise exception 'invalid_station_operation_extension_request' using errcode = '22023';
+  end if;
+
+  perform 1 from public.farms f
+  where f.id = p_farm_id and f.archived_at is null for update;
+  if not found then raise exception 'farm_not_found_or_archived' using errcode = 'P0002'; end if;
+  if not public.has_farm_permission(p_farm_id, 'farm.irrigation.operate') then
+    raise exception 'insufficient_farm_permissions' using errcode = '42501';
+  end if;
+  perform 1 from public.pump_stations ps
+  where ps.id = p_station_id and ps.farm_id = p_farm_id
+    and ps.archived_at is null for update;
+  if not found then raise exception 'station_not_found_or_archived' using errcode = 'P0002'; end if;
+
+  select r.* into v_existing
+  from public.station_operation_action_requests r
+  where r.farm_id = p_farm_id and r.actor_user_id = v_actor
+    and r.idempotency_key = p_idempotency_key for update;
+  if found then
+    if v_existing.action_type <> 'extension'
+       or v_existing.station_id <> p_station_id
+       or v_existing.operation_id <> p_operation_id then
+      raise exception 'idempotency_key_reused_for_different_operation_action'
+        using errcode = '23505';
+    end if;
+    return v_existing.operation_id;
+  end if;
+
+  select o.* into v_operation
+  from public.station_operations o
+  where o.id = p_operation_id and o.farm_id = p_farm_id
+    and o.station_id = p_station_id for update;
+  if not found then raise exception 'station_operation_not_found' using errcode = 'P0002'; end if;
+  if v_operation.status <> 'running' or v_operation.stop_intent is not null
+     or v_operation.stop_deadline_at <= v_now then
+    raise exception 'only_a_confirmed_running_operation_can_be_extended'
+      using errcode = '55000';
+  end if;
+
+  select ss.* into v_safety
+  from public.station_safety_settings ss
+  where ss.farm_id = p_farm_id and ss.station_id = p_station_id;
+  if not found then raise exception 'station_safety_profile_missing' using errcode = '23514'; end if;
+
+  v_new_requested := v_operation.requested_duration_seconds + p_additional_seconds;
+  v_new_remaining := v_operation.remaining_duration_seconds + p_additional_seconds;
+  v_new_deadline := v_operation.stop_deadline_at
+    + pg_catalog.make_interval(secs => p_additional_seconds);
+
+  if v_new_requested > v_safety.maximum_runtime_seconds then
+    raise exception 'extended_runtime_exceeds_station_safety_limit'
+      using errcode = '23514';
+  end if;
+
+  if v_operation.schedule_id is not null then
+    select s.* into v_current_schedule
+    from public.irrigation_schedules s
+    where s.id = v_operation.schedule_id and s.farm_id = p_farm_id
+    for update;
+    if not found or v_current_schedule.status <> 'running'
+       or v_current_schedule.planned_duration_seconds <> v_operation.requested_duration_seconds
+       or v_current_schedule.remaining_duration_seconds <> v_operation.remaining_duration_seconds then
+      raise exception 'current_schedule_and_operation_duration_state_mismatch'
+        using errcode = '55000';
+    end if;
+  end if;
+
+  if exists (
+    select 1 from public.irrigation_schedules s
+    where s.farm_id = p_farm_id and s.station_id = p_station_id
+      and s.id is distinct from v_operation.schedule_id
+      and s.status in ('starting', 'running', 'cancelling')
+      and pg_catalog.tstzrange(s.scheduled_at, s.scheduled_end_at, '[)')
+          && pg_catalog.tstzrange(v_operation.stop_deadline_at, v_new_deadline, '[)')
+  ) then
+    raise exception 'extension_conflicts_with_noneditable_schedule'
+      using errcode = '23P01';
+  end if;
+
+  select coalesce(pg_catalog.array_agg(s.id order by s.id), '{}'::uuid[])
+    into v_conflict_ids
+  from public.irrigation_schedules s
+  where s.farm_id = p_farm_id and s.station_id = p_station_id
+    and s.id is distinct from v_operation.schedule_id
+    and s.status in ('pending', 'held')
+    and pg_catalog.tstzrange(s.scheduled_at, s.scheduled_end_at, '[)')
+        && pg_catalog.tstzrange(v_operation.stop_deadline_at, v_new_deadline, '[)');
+
+  v_conflict_count := pg_catalog.cardinality(v_conflict_ids);
+
+  if v_conflict_count = 0 then
+    if p_conflict_resolution <> 'none'
+       or pg_catalog.jsonb_array_length(p_displaced_schedule_times) <> 0 then
+      raise exception 'extension_conflict_resolution_not_needed'
+        using errcode = '22023';
+    end if;
+  elsif p_conflict_resolution = 'none' then
+    raise exception 'extension_conflict_requires_user_resolution'
+      using errcode = 'P0001';
+  elsif p_conflict_resolution = 'keep_upcoming' then
+    if pg_catalog.jsonb_array_length(p_displaced_schedule_times) <> 0 then
+      raise exception 'keep_upcoming_must_not_include_displacement_times'
+        using errcode = '22023';
+    end if;
+
+    insert into public.station_operation_history (
+      farm_id, station_id, operation_id, event_type, previous_status,
+      new_status, actor_type, actor_user_id, reason, metadata, occurred_at
+    ) values (
+      p_farm_id, p_station_id, p_operation_id,
+      'extension_declined_to_preserve_upcoming_schedules',
+      'running', 'running', 'user', v_actor, pg_catalog.btrim(p_reason),
+      pg_catalog.jsonb_build_object(
+        'additional_seconds_requested', p_additional_seconds,
+        'preserved_schedule_ids', to_jsonb(v_conflict_ids)
+      ), v_now
+    );
+
+    insert into public.station_operation_action_requests (
+      farm_id, actor_user_id, station_id, idempotency_key, action_type, operation_id
+    ) values (
+      p_farm_id, v_actor, p_station_id, p_idempotency_key, 'extension', p_operation_id
+    );
+    return p_operation_id;
+  elsif p_conflict_resolution = 'prioritize_current' then
+    if pg_catalog.jsonb_array_length(p_displaced_schedule_times) <> v_conflict_count then
+      raise exception 'every_conflicting_schedule_requires_an_explicit_new_time'
+        using errcode = '22023';
+    end if;
+
+    select count(*)::integer, count(distinct x.schedule_id)::integer
+      into v_requested_count, v_requested_unique
+    from pg_catalog.jsonb_to_recordset(p_displaced_schedule_times)
+      as x(schedule_id uuid, scheduled_at timestamptz);
+
+    if v_requested_count <> v_conflict_count
+       or v_requested_unique <> v_conflict_count
+       or exists (
+         select 1 from unnest(v_conflict_ids) as c(schedule_id)
+         where not exists (
+           select 1 from pg_catalog.jsonb_to_recordset(p_displaced_schedule_times)
+             as x(schedule_id uuid, scheduled_at timestamptz)
+           where x.schedule_id = c.schedule_id
+         )
+       )
+       or exists (
+         select 1 from pg_catalog.jsonb_to_recordset(p_displaced_schedule_times)
+           as x(schedule_id uuid, scheduled_at timestamptz)
+         where not (x.schedule_id = any(v_conflict_ids))
+       ) then
+      raise exception 'displaced_schedule_ids_must_match_all_conflicts_exactly'
+        using errcode = '22023';
+    end if;
+
+    if exists (
+      with moved as (
+        select x.schedule_id, x.scheduled_at,
+          s.planned_duration_seconds,
+          x.scheduled_at + pg_catalog.make_interval(secs => s.planned_duration_seconds) as new_end
+        from pg_catalog.jsonb_to_recordset(p_displaced_schedule_times)
+          as x(schedule_id uuid, scheduled_at timestamptz)
+        join public.irrigation_schedules s
+          on s.id = x.schedule_id and s.farm_id = p_farm_id
+      )
+      select 1 from moved m
+      where m.scheduled_at is null or m.scheduled_at < v_new_deadline
+    ) then
+      raise exception 'displaced_schedules_must_start_after_extended_operation_deadline'
+        using errcode = '23514';
+    end if;
+
+    if exists (
+      with moved as (
+        select x.schedule_id, x.scheduled_at,
+          s.planned_duration_seconds,
+          x.scheduled_at + pg_catalog.make_interval(secs => s.planned_duration_seconds) as new_end
+        from pg_catalog.jsonb_to_recordset(p_displaced_schedule_times)
+          as x(schedule_id uuid, scheduled_at timestamptz)
+        join public.irrigation_schedules s
+          on s.id = x.schedule_id and s.farm_id = p_farm_id
+      )
+      select 1 from moved a
+      join moved b on a.schedule_id < b.schedule_id
+      where pg_catalog.tstzrange(a.scheduled_at, a.new_end, '[)')
+        && pg_catalog.tstzrange(b.scheduled_at, b.new_end, '[)')
+    ) then
+      raise exception 'displaced_schedules_overlap_each_other'
+        using errcode = '23P01';
+    end if;
+
+    if exists (
+      with moved as (
+        select x.schedule_id, x.scheduled_at,
+          s.planned_duration_seconds,
+          x.scheduled_at + pg_catalog.make_interval(secs => s.planned_duration_seconds) as new_end
+        from pg_catalog.jsonb_to_recordset(p_displaced_schedule_times)
+          as x(schedule_id uuid, scheduled_at timestamptz)
+        join public.irrigation_schedules s
+          on s.id = x.schedule_id and s.farm_id = p_farm_id
+      )
+      select 1 from moved m
+      join public.irrigation_schedules other
+        on other.farm_id = p_farm_id and other.station_id = p_station_id
+       and other.id <> all(v_conflict_ids)
+       and other.id is distinct from v_operation.schedule_id
+       and other.status in ('pending', 'held', 'starting', 'running', 'cancelling')
+       and pg_catalog.tstzrange(m.scheduled_at, m.new_end, '[)')
+         && pg_catalog.tstzrange(other.scheduled_at, other.scheduled_end_at, '[)')
+    ) then
+      raise exception 'displaced_schedule_time_conflicts_with_another_schedule'
+        using errcode = '23P01';
+    end if;
+
+    for v_item in
+      select x.schedule_id, x.scheduled_at
+      from pg_catalog.jsonb_to_recordset(p_displaced_schedule_times)
+        as x(schedule_id uuid, scheduled_at timestamptz)
+      order by x.schedule_id
+    loop
+      select s.* into v_displaced_schedule
+      from public.irrigation_schedules s
+      where s.id = v_item.schedule_id and s.farm_id = p_farm_id
+        and s.station_id = p_station_id and s.status in ('pending', 'held')
+      for update;
+      if not found then
+        raise exception 'displaced_schedule_changed_during_extension'
+          using errcode = '40001';
+      end if;
+      perform public.assert_irrigation_schedule_assignment(
+        p_farm_id, p_station_id, v_displaced_schedule.field_id, v_item.scheduled_at
+      );
+    end loop;
+
+    select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+      'id', s.id, 'status', s.status,
+      'hold_reason', s.hold_reason, 'held_at', s.held_at
+    ))
+    into v_original_states
+    from public.irrigation_schedules s
+    where s.id = any(v_conflict_ids) and s.farm_id = p_farm_id;
+
+    update public.irrigation_schedules
+    set status = 'held',
+        hold_reason = 'temporarily_rescheduling_for_operation_extension',
+        held_at = v_now,
+        updated_by = v_actor
+    where id = any(v_conflict_ids) and farm_id = p_farm_id
+      and status = 'pending';
+
+    for v_item in
+      select x.schedule_id, x.scheduled_at
+      from pg_catalog.jsonb_to_recordset(p_displaced_schedule_times)
+        as x(schedule_id uuid, scheduled_at timestamptz)
+      order by x.schedule_id
+    loop
+      select s.* into v_displaced_schedule
+      from public.irrigation_schedules s
+      where s.id = v_item.schedule_id and s.farm_id = p_farm_id
+      for update;
+
+      select e->>'status', e->>'hold_reason',
+        nullif(e->>'held_at', '')::timestamptz
+      into v_original_status, v_original_hold_reason, v_original_held_at
+      from pg_catalog.jsonb_array_elements(v_original_states) e
+      where e->>'id' = v_item.schedule_id::text;
+
+      v_new_version := v_displaced_schedule.version + 1;
+      update public.irrigation_schedules
+      set scheduled_at = v_item.scheduled_at,
+          status = v_original_status,
+          version = v_new_version,
+          hold_reason = v_original_hold_reason,
+          held_at = v_original_held_at,
+          claim_token = null,
+          claimed_at = null,
+          claim_expires_at = null,
+          updated_by = v_actor
+      where id = v_displaced_schedule.id and farm_id = p_farm_id;
+
+      insert into public.irrigation_schedule_versions (
+        farm_id, schedule_id, version, station_id, field_id, scheduled_at,
+        planned_duration_seconds, auto_restart_after_power_loss, changed_by, change_reason
+      ) values (
+        p_farm_id, v_displaced_schedule.id, v_new_version,
+        v_displaced_schedule.station_id, v_displaced_schedule.field_id,
+        v_item.scheduled_at, v_displaced_schedule.planned_duration_seconds,
+        v_displaced_schedule.auto_restart_after_power_loss,
+        v_actor, pg_catalog.btrim(p_reason)
+      ) returning id into v_new_version_id;
+
+      insert into public.irrigation_schedule_history (
+        farm_id, schedule_id, schedule_version_id, event_type,
+        previous_status, new_status, actor_type, actor_user_id, reason, metadata
+      ) values (
+        p_farm_id, v_displaced_schedule.id, v_new_version_id,
+        'rescheduled_for_operation_extension',
+        v_original_status, v_original_status, 'user', v_actor,
+        pg_catalog.btrim(p_reason),
+        pg_catalog.jsonb_build_object(
+          'operation_id', p_operation_id,
+          'previous_scheduled_at', v_displaced_schedule.scheduled_at,
+          'new_scheduled_at', v_item.scheduled_at,
+          'previous_version', v_displaced_schedule.version,
+          'new_version', v_new_version
+        )
+      );
+    end loop;
+  end if;
+
+  if v_operation.schedule_id is not null then
+    v_new_version := v_current_schedule.version + 1;
+    update public.irrigation_schedules
+    set planned_duration_seconds = v_current_schedule.planned_duration_seconds + p_additional_seconds,
+        remaining_duration_seconds = v_current_schedule.remaining_duration_seconds + p_additional_seconds,
+        version = v_new_version,
+        updated_by = v_actor
+    where id = v_current_schedule.id and farm_id = p_farm_id;
+
+    insert into public.irrigation_schedule_versions (
+      farm_id, schedule_id, version, station_id, field_id, scheduled_at,
+      planned_duration_seconds, auto_restart_after_power_loss, changed_by, change_reason
+    ) values (
+      p_farm_id, v_current_schedule.id, v_new_version,
+      v_current_schedule.station_id, v_current_schedule.field_id,
+      v_current_schedule.scheduled_at,
+      v_current_schedule.planned_duration_seconds + p_additional_seconds,
+      v_current_schedule.auto_restart_after_power_loss,
+      v_actor, pg_catalog.btrim(p_reason)
+    ) returning id into v_current_version_id;
+
+    insert into public.irrigation_schedule_history (
+      farm_id, schedule_id, schedule_version_id, event_type,
+      previous_status, new_status, actor_type, actor_user_id, reason, metadata
+    ) values (
+      p_farm_id, v_current_schedule.id, v_current_version_id,
+      'extended', 'running', 'running', 'user', v_actor,
+      pg_catalog.btrim(p_reason),
+      pg_catalog.jsonb_build_object(
+        'operation_id', p_operation_id,
+        'additional_seconds', p_additional_seconds,
+        'previous_version', v_current_schedule.version,
+        'new_version', v_new_version
+      )
+    );
+  end if;
+
+  update public.station_operations
+  set requested_duration_seconds = v_new_requested,
+      remaining_duration_seconds = v_new_remaining,
+      stop_deadline_at = v_new_deadline
+  where id = p_operation_id and farm_id = p_farm_id;
+
+  insert into public.station_operation_history (
+    farm_id, station_id, operation_id, event_type, previous_status,
+    new_status, actor_type, actor_user_id, reason, metadata, occurred_at
+  ) values (
+    p_farm_id, p_station_id, p_operation_id, 'extended',
+    'running', 'running', 'user', v_actor, pg_catalog.btrim(p_reason),
+    pg_catalog.jsonb_build_object(
+      'additional_seconds', p_additional_seconds,
+      'new_requested_duration_seconds', v_new_requested,
+      'new_remaining_duration_seconds', v_new_remaining,
+      'new_stop_deadline_at', v_new_deadline,
+      'displaced_schedule_ids', to_jsonb(v_conflict_ids)
+    ), v_now
+  );
+
+  insert into public.station_operation_action_requests (
+    farm_id, actor_user_id, station_id, idempotency_key, action_type, operation_id
+  ) values (
+    p_farm_id, v_actor, p_station_id, p_idempotency_key, 'extension', p_operation_id
+  );
+
+  return p_operation_id;
+end;
+$operation_extension$;
+
+revoke all on function public.extend_station_operation(
+  uuid, uuid, uuid, integer, text, jsonb, text, uuid
+) from public, anon, authenticated, service_role;
+grant execute on function public.extend_station_operation(
+  uuid, uuid, uuid, integer, text, jsonb, text, uuid
 ) to authenticated;
 
 commit;
