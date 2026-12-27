@@ -111,6 +111,37 @@ insert into public.station_operation_history (
    'manual_pause', '{}'::jsonb,
    pg_catalog.clock_timestamp());
 
+
+-- A request is intent, not confirmation; it must not create an operational alert.
+insert into public.station_operations (
+  id, farm_id, station_id, source, status, requested_by_user_id,
+  auto_restart_after_power_loss, requested_duration_seconds,
+  remaining_duration_seconds, stop_deadline_at, idempotency_key
+) values (
+  '89000000-0000-0000-0000-000000000003',
+  '39000000-0000-0000-0000-000000000001',
+  '79000000-0000-0000-0000-000000000001',
+  'manual', 'starting', '19000000-0000-0000-0000-000000000002',
+  false, 600, 600, pg_catalog.clock_timestamp() + interval '10 minutes',
+  '99000000-0000-0000-0000-000000000003'
+);
+
+insert into public.station_operation_history (
+  farm_id, station_id, operation_id, event_type, previous_status,
+  new_status, actor_type, actor_user_id, reason, metadata, occurred_at
+) values (
+  '39000000-0000-0000-0000-000000000001',
+  '79000000-0000-0000-0000-000000000001',
+  '89000000-0000-0000-0000-000000000003',
+  'start_requested', null, 'starting', 'user',
+  '19000000-0000-0000-0000-000000000002',
+  'Manual start requested', '{}'::jsonb, pg_catalog.clock_timestamp()
+);
+
+select is((select count(*)::integer from public.alerts
+  where farm_id = '39000000-0000-0000-0000-000000000001'), 2,
+  'a start request alone does not create an operational alert');
+
 select is((select count(*)::integer from public.alerts
   where farm_id = '39000000-0000-0000-0000-000000000001'), 2,
   'confirmed operation interruptions create shared farm alerts');
