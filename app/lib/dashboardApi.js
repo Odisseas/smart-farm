@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 
 const ACTIVE_OPERATION_STATUSES = ['starting', 'running', 'stop_pending', 'state_uncertain'];
-const ACTIVE_SCHEDULE_STATUSES = ['pending', 'held', 'paused'];
+const ACTIVE_SCHEDULE_STATUSES = ['pending', 'held', 'starting', 'running', 'paused', 'cancelling'];
 
 async function read(query, label) {
   const { data, error } = await query;
@@ -170,6 +170,44 @@ export async function getFarmDashboardSnapshot(farmId, scheduleWindowHours = 12)
       duration_minutes: Math.ceil(schedule.planned_duration_seconds / 60),
       end_at: schedule.scheduled_end_at,
     }));
+
+  for (const schedule of schedules) {
+    if (storedAlerts.some(alert => alert.schedule_id === schedule.id)) continue;
+    const station = stationsById.get(schedule.station_id);
+    if (schedule.status === 'pending' && new Date(schedule.scheduled_at) < now) {
+      alerts.push({
+        id: `schedule-overdue-${schedule.id}`,
+        severity: 'warning',
+        stationId: schedule.station_id,
+        stationName: station?.name ?? 'Σταθμός',
+        message: 'Η προγραμματισμένη ώρα πέρασε χωρίς επιβεβαιωμένη έναρξη.',
+      });
+    } else if (schedule.status === 'held') {
+      alerts.push({
+        id: `schedule-held-${schedule.id}`,
+        severity: 'warning',
+        stationId: schedule.station_id,
+        stationName: station?.name ?? 'Σταθμός',
+        message: 'Το πρόγραμμα βρίσκεται σε αναμονή και χρειάζεται επίλυση.',
+      });
+    } else if (schedule.status === 'starting') {
+      alerts.push({
+        id: `schedule-starting-${schedule.id}`,
+        severity: 'warning',
+        stationId: schedule.station_id,
+        stationName: station?.name ?? 'Σταθμός',
+        message: 'Η προγραμματισμένη εκκίνηση αναμένει επιβεβαίωση.',
+      });
+    } else if (schedule.status === 'cancelling') {
+      alerts.push({
+        id: `schedule-cancelling-${schedule.id}`,
+        severity: 'warning',
+        stationId: schedule.station_id,
+        stationName: station?.name ?? 'Σταθμός',
+        message: 'Η ακύρωση του προγράμματος εκκρεμεί επιβεβαίωση.',
+      });
+    }
+  }
 
   const paused = schedules
     .filter(schedule => schedule.status === 'paused')
