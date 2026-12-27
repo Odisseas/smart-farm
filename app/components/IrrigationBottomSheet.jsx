@@ -115,6 +115,13 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [editingSchedule, setEditingSchedule] = useState(null);
   const [operationResolution, setOperationResolution] = useState('none');
   const [datePickerMode, setDatePickerMode] = useState(null);
+  const [extensionMinutes, setExtensionMinutes] = useState('30');
+  const [stationSchedules, setStationSchedules] = useState([]);
+  const [loadingExtensionSchedules, setLoadingExtensionSchedules] = useState(false);
+  const [extensionResolution, setExtensionResolution] = useState('none');
+  const [extensionMoveTimes, setExtensionMoveTimes] = useState({});
+  const [extensionPickerScheduleId, setExtensionPickerScheduleId] = useState(null);
+  const [extensionPickerMode, setExtensionPickerMode] = useState(null);
 
   const irrigation = field?.irrigation ?? {};
   const assignedStation = irrigation.assignedStation ?? null;
@@ -322,6 +329,45 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const scheduleCanSave = permissions.schedules && permissions.operate && scheduleValid && !scheduleConflictBlocked
     && (!hasOperationConflict || operationResolution !== 'none');
 
+  const extensionSeconds = Number(extensionMinutes) * 60;
+  const extensionCurrentDeadline = Date.parse(currentOperation?.stop_deadline_at);
+  const extensionNewDeadline = extensionCurrentDeadline + extensionSeconds * 1000;
+  const extensionValid = Number.isInteger(Number(extensionMinutes)) && Number(extensionMinutes) > 0
+    && Number.isFinite(extensionCurrentDeadline) && Number.isFinite(extensionNewDeadline);
+  const extensionConflicts = stationSchedules.filter(schedule =>
+    ['pending', 'held'].includes(schedule.status)
+    && Date.parse(schedule.scheduled_at) < extensionNewDeadline
+    && Date.parse(schedule.scheduled_end_at) > extensionCurrentDeadline
+  );
+  const extensionLockedConflicts = stationSchedules.filter(schedule =>
+    ['starting', 'running', 'cancelling'].includes(schedule.status)
+    && schedule.id !== currentOperation?.schedule_id
+    && Date.parse(schedule.scheduled_at) < extensionNewDeadline
+    && Date.parse(schedule.scheduled_end_at) > extensionCurrentDeadline
+  );
+  const extensionMovesComplete = extensionConflicts.every(schedule => {
+    const value = extensionMoveTimes[schedule.id];
+    return value instanceof Date && Number.isFinite(value.getTime()) && value.getTime() >= extensionNewDeadline;
+  });
+  const extensionSafety = currentOperationStation?.safetySettings;
+  const extensionRelay = currentOperationStation?.actuators?.find(actuator => actuator.actuator_type === 'pump_relay');
+  const extensionReady = permissions.operate
+    && currentOperation?.status === 'running'
+    && currentOperationStation?.operation?.status === 'start_confirmed_recent'
+    && !currentOperation?.stop_intent
+    && Boolean(extensionSafety)
+    && currentOperationStation?.power?.freshness === 'fresh'
+    && currentOperationStation?.power?.status === 'available'
+    && extensionRelay?.state?.freshness === 'fresh'
+    && extensionRelay?.state?.reportedState === 'on'
+    && extensionValid
+    && currentOperation.requested_duration_seconds + extensionSeconds <= (extensionSafety?.maximum_runtime_seconds ?? 0)
+    && !extensionLockedConflicts.length
+    && (!extensionConflicts.length
+      ? extensionResolution === 'none'
+      : extensionResolution === 'keep_upcoming'
+        || (extensionResolution === 'prioritize_current' && extensionMovesComplete));
+
   const saveSchedule = async () => {
     if (!scheduleCanSave || saving) return;
     const durationSeconds = scheduleMinutes * 60;
@@ -369,6 +415,68 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       setEditingSchedule(null);
     } catch (error) {
       Alert.alert('Δεν ήταν δυνατή η αποθήκευση προγράμματος', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+
+  const openExtensionEditor = async () => {
+    if (!currentOperation || !currentOperationStation || !permissions.operate) return;
+    setMode('extend');
+    setExtensionResolution('none');
+    setExtensionMoveTimes({});
+    setStationSchedules([]);
+    setLoadingExtensionSchedules(true);
+    try {
+      const { data, error } = await supabase
+        .from('irrigation_schedules')
+        .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,status')
+        .eq('farm_id', farmId)
+        .eq('station_id', currentOperationStation.id)
+        .in('status', ['pending', 'held', 'starting', 'running', 'cancelling'])
+        .order('scheduled_at', { ascending: true })
+        .limit(100);
+      if (error) throw error;
+      setStationSchedules(data ?? []);
+    } catch (error) {
+      Alert.alert('Δεν ήταν δυνατή η φόρτωση προγραμμάτων σταθμού', error.message || 'Δοκιμάστε ξανά.');
+      setMode('overview');
+    } finally {
+      setLoadingExtensionSchedules(false);
+    }
+  };
+
+  const saveExtension = async () => {
+    if (!extensionReady || saving || loadingExtensionSchedules) return;
+    const displaced = extensionResolution === 'prioritize_current'
+      ? extensionConflicts.map(schedule => ({
+          schedule_id: schedule.id,
+          scheduled_at: extensionMoveTimes[schedule.id].toISOString(),
+        }))
+      : [];
+    const resolution = extensionConflicts.length ? extensionResolution : 'none';
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc('extend_station_operation', {
+        p_farm_id: farmId,
+        p_station_id: currentOperationStation.id,
+        p_operation_id: currentOperation.id,
+        p_additional_seconds: extensionSeconds,
+        p_conflict_resolution: resolution,
+        p_displaced_schedule_times: displaced,
+        p_reason: 'Operation duration change requested from Home field sheet',
+        p_idempotency_key: makeIdempotencyKey(),
+      });
+      if (error) throw error;
+      if (resolution === 'keep_upcoming') {
+        await complete('Η επερχόμενη προγραμματισμένη άρδευση διατηρήθηκε. Η τρέχουσα λειτουργία δεν παρατάθηκε.');
+      } else {
+        await complete('Το αίτημα παράτασης καταχωρίστηκε. Η νέα προθεσμία δεν αποτελεί επιβεβαίωση φυσικής ροής νερού.');
+      }
+      setMode('overview');
+    } catch (error) {
+      Alert.alert('Δεν ήταν δυνατή η παράταση', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
     } finally {
       setSaving(false);
     }
