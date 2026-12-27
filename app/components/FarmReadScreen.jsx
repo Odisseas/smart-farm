@@ -155,6 +155,26 @@ function StationCard({ station }) {
           );
         }) : <Text style={styles.muted}>No registered devices for this station.</Text>}
       </Section>
+      <Section title={`Sensor telemetry · ${station.sensors.length}`}>
+        {station.sensors.length ? station.sensors.map(sensor => {
+          const reading = sensor.latestReading;
+          return (
+            <View key={sensor.id} style={styles.row}>
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>{sensor.code || sensor.measurement_type}</Text>
+                <Text style={styles.muted}>{sensor.measurement_type} · {sensor.placement || 'Placement not set'}</Text>
+                <Text style={styles.muted}>{reading ? `Recorded: ${formatTime(reading.recorded_at)}` : 'No telemetry received yet'}</Text>
+              </View>
+              <View style={styles.right}>
+                <Text style={styles.value}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
+                <Text style={[styles.small, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>
+                  {SENSOR_LABELS[sensor.freshness] ?? 'Unknown'}
+                </Text>
+              </View>
+            </View>
+          );
+        }) : <Text style={styles.muted}>No enabled sensors attached to this station.</Text>}
+      </Section>
       <Section title={`Actuators · ${station.actuators.length}`}>
         {station.actuators.length ? station.actuators.map(actuator => {
           const state = actuator.state;
