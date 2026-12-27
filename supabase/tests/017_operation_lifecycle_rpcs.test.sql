@@ -294,39 +294,125 @@ select is((select status from public.station_operations
   where idempotency_key = 'e7000000-0000-0000-0000-000000000001'),
   'running', 'field switch keeps the continuous station operation running');
 
-select is(public.request_station_operation_stop(
+-- A deliberate pause is represented by a confirmed interruption. Resuming it
+-- requires an explicit authenticated action and creates a linked new operation.
+reset role;
+update public.field_irrigation_segments
+set end_source = 'system', end_reason = 'manual_pause',
+    ended_at = pg_catalog.now(), end_received_at = pg_catalog.now()
+where operation_id = (
+  select id from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000001'
+) and ended_at is null;
+
+update public.station_operations
+set status = 'interrupted',
+    ended_at = pg_catalog.now(),
+    end_received_at = pg_catalog.now(),
+    end_reason = 'manual_pause',
+    remaining_duration_seconds = 300
+where idempotency_key = 'e7000000-0000-0000-0000-000000000001';
+
+update public.actuator_state
+set reported_at = pg_catalog.now()
+where actuator_id = 'a7000000-0000-0000-0000-000000000001';
+
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '17000000-0000-0000-0000-000000000002', true);
+
+select ok(public.resume_station_operation(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
   (select id from public.station_operations
    where idempotency_key = 'e7000000-0000-0000-0000-000000000001'),
+  '67000000-0000-0000-0000-000000000002',
+  'd7000000-0000-0000-0000-000000000002',
+  'Resume after deliberate pause',
+  'e7000000-0000-0000-0000-000000000005'
+) is not null, 'Operator can explicitly resume an interrupted manual operation');
+
+select is((select source from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  'manual_resume', 'manual resume creates a new operation with manual_resume source');
+select is((select resumed_from_operation_id from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  (select id from public.station_operations
+   where idempotency_key = 'e7000000-0000-0000-0000-000000000001'),
+  'manual resume preserves the parent operation lineage');
+select is((select requested_duration_seconds from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  300, 'manual resume uses exactly the retained remaining duration');
+select is(public.resume_station_operation(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  (select id from public.station_operations
+   where idempotency_key = 'e7000000-0000-0000-0000-000000000001'),
+  '67000000-0000-0000-0000-000000000002',
+  'd7000000-0000-0000-0000-000000000002',
+  'Retry manual resume',
+  'e7000000-0000-0000-0000-000000000005'
+), (select id from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  'manual resume retry returns the original continuation');
+
+reset role;
+update public.station_operations
+set status = 'running',
+    started_at = pg_catalog.now() - interval '5 seconds',
+    start_received_at = pg_catalog.now() - interval '5 seconds'
+where idempotency_key = 'e7000000-0000-0000-0000-000000000005';
+
+insert into public.field_irrigation_segments (
+  farm_id, station_id, operation_id, field_id, routing_acknowledgement_id,
+  start_source, start_reason, started_at, started_by_user_id
+)
+select o.farm_id, o.station_id, o.id, '67000000-0000-0000-0000-000000000002',
+       ra.id, 'resume', 'Controller confirmed resumed start',
+       pg_catalog.now() - interval '3 seconds',
+       '17000000-0000-0000-0000-000000000002'
+from public.station_operations o
+join public.routing_acknowledgements ra
+  on ra.operation_id = o.id and ra.acknowledgement_type = 'manual_start'
+where o.idempotency_key = 'e7000000-0000-0000-0000-000000000005';
+
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '17000000-0000-0000-0000-000000000002', true);
+
+select is(public.request_station_operation_stop(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  (select id from public.station_operations
+   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
   'schedule_replacement',
   pg_catalog.now() + interval '30 seconds',
   'Upcoming schedule boundary',
   'e7000000-0000-0000-0000-000000000004'
 ), (select id from public.station_operations
-  where idempotency_key = 'e7000000-0000-0000-0000-000000000001'),
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
   'authorized deferred stop request is recorded against the current operation');
 
 select is((select status from public.station_operations
-  where idempotency_key = 'e7000000-0000-0000-0000-000000000001'),
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
   'stop_pending', 'deferred stop keeps the station occupied in stop_pending');
 select ok((select not_before > requested_at and expires_at = 'infinity'::timestamptz
   from public.device_commands
   where operation_id = (
     select id from public.station_operations
-    where idempotency_key = 'e7000000-0000-0000-0000-000000000001'
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000005'
   ) and command_type = 'pump_stop'),
   'deferred stop command cannot be executed before its boundary and has no invented expiry');
 select is((select count(*)::integer from public.device_commands
   where operation_id = (
     select id from public.station_operations
-    where idempotency_key = 'e7000000-0000-0000-0000-000000000001'
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000005'
   ) and command_type = 'pump_start' and status = 'queued'),
   0, 'stop request supersedes a queued start request');
 select is((select status from public.device_commands
   where operation_id = (
     select id from public.station_operations
-    where idempotency_key = 'e7000000-0000-0000-0000-000000000001'
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000005'
   ) and command_type = 'pump_start'),
   'superseded', 'the original queued start is retained as superseded');
 
@@ -334,18 +420,18 @@ select is(public.request_station_operation_stop(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
   (select id from public.station_operations
-   where idempotency_key = 'e7000000-0000-0000-0000-000000000001'),
+   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
   'schedule_replacement',
   pg_catalog.now() + interval '30 seconds',
   'Retry same boundary',
   'e7000000-0000-0000-0000-000000000004'
 ), (select id from public.station_operations
-  where idempotency_key = 'e7000000-0000-0000-0000-000000000001'),
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
   'retrying a deferred stop with the same key returns the original operation');
 select is((select count(*)::integer from public.device_commands
   where operation_id = (
     select id from public.station_operations
-    where idempotency_key = 'e7000000-0000-0000-0000-000000000001'
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000005'
   ) and command_type = 'pump_stop'),
   1, 'deferred stop retry does not enqueue a duplicate command');
 
