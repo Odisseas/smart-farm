@@ -324,7 +324,7 @@ where operation_id = (
 
 update public.field_irrigation_segments
 set end_source = 'system', end_reason = 'manual_pause',
-    ended_at = pg_catalog.now(), end_received_at = pg_catalog.now()
+    ended_at = pg_catalog.clock_timestamp(), end_received_at = pg_catalog.clock_timestamp()
 where operation_id = (
   select id from public.station_operations
   where idempotency_key = 'e7000000-0000-0000-0000-000000000001'
