@@ -462,6 +462,29 @@ select is((select status from public.station_operations
   'state_uncertain',
   'a safety-stop alert does not falsely mark the pump as stopped');
 
+
+insert into public.station_operation_history (
+  farm_id, station_id, operation_id, event_type, previous_status,
+  new_status, actor_type, reason, metadata, occurred_at
+) values (
+  '39000000-0000-0000-0000-000000000001',
+  '79000000-0000-0000-0000-000000000001',
+  '89000000-0000-0000-0000-000000000003',
+  'independent_feedback_reports_pump_on',
+  'state_uncertain', 'state_uncertain', 'system',
+  'Independent feedback still reports pump on',
+  '{"evidence":"independent_feedback"}'::jsonb,
+  pg_catalog.clock_timestamp()
+);
+
+select is((select occurrence_count from public.alerts
+  where operation_id = '89000000-0000-0000-0000-000000000003'),
+  2, 'repeated independent pump-on evidence updates the same safety incident');
+select is((select count(*)::integer from public.notifications
+  where alert_id = (select id from public.alerts
+    where operation_id = '89000000-0000-0000-0000-000000000003')),
+  2, 'repeated pump-on evidence does not spam members with duplicate inbox items');
+
 select throws_ok(
   'update public.alert_events set summary = ''tampered''',
   '23514', 'alert_event_is_immutable',
