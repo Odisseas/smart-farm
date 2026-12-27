@@ -1385,12 +1385,26 @@ begin
     end;
   elsif p_end_reason in ('manual_pause', 'power_loss') then
     v_new_status := 'interrupted';
-    v_remaining := v_operation.remaining_duration_seconds;
+    v_remaining := greatest(
+      0,
+      least(
+        v_operation.remaining_duration_seconds,
+        v_operation.requested_duration_seconds
+          - floor(extract(epoch from (p_reported_at - v_operation.started_at)))::integer
+      )
+    );
     v_hold_reason := null;
     v_new_schedule_status := 'paused';
   else
     v_new_status := 'interrupted';
-    v_remaining := v_operation.remaining_duration_seconds;
+    v_remaining := greatest(
+      0,
+      least(
+        v_operation.remaining_duration_seconds,
+        v_operation.requested_duration_seconds
+          - floor(extract(epoch from (p_reported_at - v_operation.started_at)))::integer
+      )
+    );
     v_hold_reason := p_end_reason;
     v_new_schedule_status := 'held';
   end if;
