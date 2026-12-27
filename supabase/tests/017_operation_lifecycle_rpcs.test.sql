@@ -506,23 +506,29 @@ select is(public.extend_station_operation(
   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
   'extension retry returns the original operation without extending twice');
 
+with target as materialized (
+  select id from public.irrigation_schedules
+  where station_id = '77000000-0000-0000-0000-000000000001'
+    and field_id = '67000000-0000-0000-0000-000000000002'
+    and scheduled_at = pg_catalog.now() + interval '500 seconds'
+)
 select is(public.edit_irrigation_schedule_with_operation_resolution(
   '37000000-0000-0000-0000-000000000001',
-  (select id from public.irrigation_schedules
-   where station_id = '77000000-0000-0000-0000-000000000001'
-     and field_id = '67000000-0000-0000-0000-000000000002'
-     and scheduled_at = pg_catalog.now() + interval '500 seconds'),
+  (select id from target),
   '77000000-0000-0000-0000-000000000001',
   '67000000-0000-0000-0000-000000000002',
   pg_catalog.now() + interval '700 seconds',
   120, true, 'Move the displaced schedule later',
   'e7000000-0000-0000-0000-000000000012',
   'none'
-), (select id from public.irrigation_schedules
+), (select id from target),
+  'schedule edit wrapper safely edits a schedule outside the active operation window');
+
+select is((select count(*)::integer from public.irrigation_schedules
   where station_id = '77000000-0000-0000-0000-000000000001'
     and field_id = '67000000-0000-0000-0000-000000000002'
     and scheduled_at = pg_catalog.now() + interval '700 seconds'),
-  'schedule edit wrapper safely edits a schedule outside the active operation window');
+  1, 'schedule edit commits the explicitly requested new start time');
 
 select throws_ok($q$select public.create_irrigation_schedule_with_operation_resolution(
   '37000000-0000-0000-0000-000000000001',
