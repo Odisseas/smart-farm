@@ -36,6 +36,17 @@ select ok(
 );
 drop table public.rls_auto_enable_regression_probe;
 
+select polname, pg_get_expr(polqual, polrelid) as using_expression
+from pg_policy
+where (polrelid, polname) in (
+  ('public.profiles'::regclass, 'profiles_update_self'),
+  ('public.notifications'::regclass, 'notifications_recipient_read'),
+  ('public.notifications'::regclass, 'notifications_recipient_read_state'),
+  ('public.user_notification_preferences'::regclass, 'user_notification_preferences_self'),
+  ('public.user_notification_settings'::regclass, 'user_notification_settings_self')
+)
+order by polname;
+
 select ok(position('select auth.uid()' in lower((
   select pg_get_expr(polqual, polrelid) from pg_policy
   where polrelid = 'public.profiles'::regclass and polname = 'profiles_update_self'
