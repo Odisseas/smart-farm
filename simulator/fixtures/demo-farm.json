@@ -1,0 +1,59 @@
+{
+  "farmId": "00000000-0000-4000-8000-000000000001",
+  "devices": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "farm_id": "00000000-0000-4000-8000-000000000001",
+      "station_id": "20000000-0000-4000-8000-000000000001",
+      "device_role": "station_controller",
+      "device_type": "simulated_controller",
+      "name": "Demo controller",
+      "enabled": true,
+      "firmware_version": "simulator-1.0"
+    }
+  ],
+  "sensors": [
+    {
+      "id": "30000000-0000-4000-8000-000000000001",
+      "farm_id": "00000000-0000-4000-8000-000000000001",
+      "device_id": "10000000-0000-4000-8000-000000000001",
+      "field_id": "40000000-0000-4000-8000-000000000001",
+      "code": "soil",
+      "measurement_type": "soil_moisture",
+      "unit": "percent",
+      "enabled": true
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000002",
+      "farm_id": "00000000-0000-4000-8000-000000000001",
+      "device_id": "10000000-0000-4000-8000-000000000001",
+      "field_id": null,
+      "code": "mains",
+      "measurement_type": "mains_power_present",
+      "unit": "boolean",
+      "enabled": true
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000003",
+      "farm_id": "00000000-0000-4000-8000-000000000001",
+      "device_id": "10000000-0000-4000-8000-000000000001",
+      "field_id": null,
+      "code": "temperature",
+      "measurement_type": "air_temperature_c",
+      "unit": "°C",
+      "enabled": true
+    }
+  ],
+  "actuators": [
+    {
+      "id": "50000000-0000-4000-8000-000000000001",
+      "farm_id": "00000000-0000-4000-8000-000000000001",
+      "device_id": "10000000-0000-4000-8000-000000000001",
+      "station_id": "20000000-0000-4000-8000-000000000001",
+      "actuator_type": "pump_relay",
+      "code": "pump",
+      "name": "Pump relay",
+      "enabled": true
+    }
+  ]
+}
