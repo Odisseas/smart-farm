@@ -471,6 +471,9 @@ declare
   v_intent text;
   v_expected_action text;
   v_schedule public.irrigation_schedules%rowtype;
+  v_schedule_version_id uuid;
+  v_new_schedule_version integer;
+  v_shortened_duration integer;
 begin
   if v_actor is null then raise exception 'authentication_required' using errcode = '28000'; end if;
   if p_farm_id is null or p_station_id is null or p_operation_id is null
@@ -596,21 +599,91 @@ begin
     select s.* into v_schedule from public.irrigation_schedules s
     where s.id = v_operation.schedule_id and s.farm_id = p_farm_id for update;
     if found and v_schedule.status in ('running', 'starting') then
-      update public.irrigation_schedules
-      set status = 'cancelling', updated_by = v_actor
-      where id = v_schedule.id and farm_id = p_farm_id;
-      insert into public.irrigation_schedule_history (
-        farm_id, schedule_id, schedule_version_id, event_type,
-        previous_status, new_status, actor_type, actor_user_id, reason, metadata
-      ) values (
-        p_farm_id, v_schedule.id,
-        (select sv.id from public.irrigation_schedule_versions sv
-         where sv.schedule_id = v_schedule.id and sv.farm_id = p_farm_id
-           and sv.version = v_schedule.version),
-        'stop_requested', v_schedule.status, 'cancelling', 'user', v_actor,
-        pg_catalog.btrim(p_reason),
-        pg_catalog.jsonb_build_object('operation_id', p_operation_id, 'execute_at', v_execute_at)
-      );
+      if p_action = 'schedule_replacement'
+         and v_execute_at < v_schedule.scheduled_end_at then
+        v_shortened_duration := greatest(
+          1,
+          floor(extract(epoch from (v_execute_at - v_schedule.scheduled_at)))
+        )::integer;
+
+        if v_shortened_duration < v_schedule.planned_duration_seconds then
+          v_new_schedule_version := v_schedule.version + 1;
+          update public.irrigation_schedules
+          set planned_duration_seconds = v_shortened_duration,
+              remaining_duration_seconds = least(
+                remaining_duration_seconds, v_shortened_duration
+              ),
+              status = 'cancelling',
+              version = v_new_schedule_version,
+              hold_reason = null,
+              held_at = null,
+              claim_token = null,
+              claimed_at = null,
+              claim_expires_at = null,
+              updated_by = v_actor
+          where id = v_schedule.id and farm_id = p_farm_id;
+
+          insert into public.irrigation_schedule_versions (
+            farm_id, schedule_id, version, station_id, field_id, scheduled_at,
+            planned_duration_seconds, auto_restart_after_power_loss,
+            changed_by, change_reason
+          ) values (
+            p_farm_id, v_schedule.id, v_new_schedule_version,
+            v_schedule.station_id, v_schedule.field_id, v_schedule.scheduled_at,
+            v_shortened_duration, v_schedule.auto_restart_after_power_loss,
+            v_actor, pg_catalog.btrim(p_reason)
+          ) returning id into v_schedule_version_id;
+
+          insert into public.irrigation_schedule_history (
+            farm_id, schedule_id, schedule_version_id, event_type,
+            previous_status, new_status, actor_type, actor_user_id, reason, metadata
+          ) values (
+            p_farm_id, v_schedule.id, v_schedule_version_id,
+            'shortened_for_replacement', v_schedule.status, 'cancelling',
+            'user', v_actor, pg_catalog.btrim(p_reason),
+            pg_catalog.jsonb_build_object(
+              'operation_id', p_operation_id,
+              'execute_at', v_execute_at,
+              'previous_version', v_schedule.version,
+              'new_version', v_new_schedule_version
+            )
+          );
+        else
+          update public.irrigation_schedules
+          set status = 'cancelling', updated_by = v_actor
+          where id = v_schedule.id and farm_id = p_farm_id;
+
+          insert into public.irrigation_schedule_history (
+            farm_id, schedule_id, schedule_version_id, event_type,
+            previous_status, new_status, actor_type, actor_user_id, reason, metadata
+          ) values (
+            p_farm_id, v_schedule.id,
+            (select sv.id from public.irrigation_schedule_versions sv
+             where sv.schedule_id = v_schedule.id and sv.farm_id = p_farm_id
+               and sv.version = v_schedule.version),
+            'stop_requested', v_schedule.status, 'cancelling', 'user', v_actor,
+            pg_catalog.btrim(p_reason),
+            pg_catalog.jsonb_build_object('operation_id', p_operation_id, 'execute_at', v_execute_at)
+          );
+        end if;
+      else
+        update public.irrigation_schedules
+        set status = 'cancelling', updated_by = v_actor
+        where id = v_schedule.id and farm_id = p_farm_id;
+
+        insert into public.irrigation_schedule_history (
+          farm_id, schedule_id, schedule_version_id, event_type,
+          previous_status, new_status, actor_type, actor_user_id, reason, metadata
+        ) values (
+          p_farm_id, v_schedule.id,
+          (select sv.id from public.irrigation_schedule_versions sv
+           where sv.schedule_id = v_schedule.id and sv.farm_id = p_farm_id
+             and sv.version = v_schedule.version),
+          'stop_requested', v_schedule.status, 'cancelling', 'user', v_actor,
+          pg_catalog.btrim(p_reason),
+          pg_catalog.jsonb_build_object('operation_id', p_operation_id, 'execute_at', v_execute_at)
+        );
+      end if;
     end if;
   end if;
 
