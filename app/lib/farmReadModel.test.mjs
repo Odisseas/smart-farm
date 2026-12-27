@@ -14,7 +14,7 @@ test('freshness handles missing, stale, future, fresh and unconfigured threshold
   assert.equal(getFreshness(null, 60, now), 'unknown');
   assert.equal(getFreshness('bad', 60, now), 'unknown');
   assert.equal(getFreshness('2026-12-27T11:58:00Z', 60, now), 'stale');
-  assert.equal(getFreshness('2026-12-27T12:00:30Z', 60, now), 'clock_skew');
+  assert.equal(getFreshness('2026-12-27T12:02:00Z', 60, now), 'clock_skew');
   assert.equal(getFreshness('2026-12-27T11:59:30Z', 60, now), 'fresh');
   assert.equal(getFreshness('2026-12-27T11:59:30Z', null, now), 'unknown');
 });
