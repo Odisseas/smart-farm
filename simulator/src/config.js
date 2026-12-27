@@ -26,7 +26,7 @@ function parseConfig(env = process.env, args = []) {
   if (!Number.isInteger(intervalMs) || intervalMs < 1_000) {
     throw new Error('SIMULATOR_INTERVAL_MS must be an integer of at least 1000.');
   }
-  if (mode === 'apply' && intervalMs < 30_000) {
+  if (mode === 'apply' && cli.watch && intervalMs < 30_000) {
     throw new Error('Apply mode requires SIMULATOR_INTERVAL_MS to be at least 30000.');
   }
 
