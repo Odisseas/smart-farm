@@ -73,20 +73,20 @@ Requirements: a supported Node.js installation and the platform tooling needed f
 The simulator is a development aid for the current farm/device/sensor schema; it is not station firmware and does not represent a physical controller.
 
 1. Open a terminal in `simulator/`.
-2. Install dependencies:
+2. Install dependencies and run the tests:
 
    ```bash
-   npm install
+   npm ci
+   npm test
    ```
 
-3. Create a local `.env` file containing the simulator's required `SUPABASE_URL` and `SUPABASE_KEY` values.
-4. Run:
+3. Run the default offline dry-run:
 
    ```bash
    npm start
    ```
 
-The default interval is five minutes. The simulator writes synthetic records to the legacy `sensor_readings` table. Use only a disposable development database and never commit local environment files or credentials.
+Apply mode is separately gated and requires the development Supabase URL, a service-role key kept only in the local ignored `simulator/.env`, an explicit confirmation string, and a farm ID. It writes through the trusted ingestion RPCs, not directly to operational tables. The simulator does not create farms or inventory. See the [Development Guide](docs/development-guide.md) before enabling apply mode.
 
 The simulator and the migrated Home/Fields/Network read paths use the current farm-scoped schema. Some remaining app screens and operational workflows are still being migrated; consult the roadmap and implementation notes before assuming a feature is complete.
 
