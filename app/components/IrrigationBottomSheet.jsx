@@ -398,11 +398,11 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         p_note: 'Scheduled route acknowledged from Home field sheet',
       };
       const { error } = editingSchedule
-        ? await supabase.rpc('edit_irrigation_schedule_with_operation_resolution_and_routing', {
+        ? await supabase.rpc('edit_irrigation_schedule_with_routing', {
             ...common,
             p_schedule_id: editingSchedule.id,
           })
-        : await supabase.rpc('create_irrigation_schedule_with_operation_resolution_and_routing', common);
+        : await supabase.rpc('create_irrigation_schedule_with_routing', common);
       if (error) throw error;
 
       await complete(editingSchedule
