@@ -5,7 +5,15 @@ set local search_path = pg_catalog, public;
 
 -- This function is invoked by the database event trigger, not by application RPC.
 -- Keep execution available to trusted database roles only.
-revoke all on function public.rls_auto_enable() from public, anon, authenticated;
+do $migration$
+begin
+  -- Supabase's hosted database installs this platform event-trigger helper.
+  -- The local Supabase PostgreSQL test image does not necessarily include it.
+  if to_regprocedure('public.rls_auto_enable()') is not null then
+    execute 'revoke all on function public.rls_auto_enable() from public, anon, authenticated';
+  end if;
+end
+$migration$;
 
 drop policy profiles_update_self on public.profiles;
 create policy profiles_update_self on public.profiles
