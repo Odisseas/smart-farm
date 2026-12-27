@@ -1,4 +1,4 @@
-const COLLECTIONS = ['fields','stations','sensors','readings','devices','deviceStates','actuators','actuatorStates','powerStates','operations','segments','junctions','safetySettings'];
+const COLLECTIONS = ['fields','stations','sensors','readings','devices','deviceStates','actuators','actuatorStates','powerStates','operations','segments','junctions','assignments','routingAcknowledgements','safetySettings'];
 const time = value => {
   if (!value) return null;
   const parsed = Date.parse(value);
@@ -120,6 +120,12 @@ export function buildFarmReadModel(input, farmId, nowMs = Date.now()) {
     junctionsByField.get(junction.field_id).push(junction);
   }
 
+  const assignmentsByField = new Map();
+  for (const assignment of rows.assignments) {
+    if (!assignmentsByField.has(assignment.field_id)) assignmentsByField.set(assignment.field_id, []);
+    assignmentsByField.get(assignment.field_id).push(assignment);
+  }
+
   const sensorsByField = new Map();
   const sensorsByStation = new Map();
   for (const sensor of rows.sensors.filter(row => row.enabled && !row.retired_at)) {
@@ -137,11 +143,18 @@ export function buildFarmReadModel(input, farmId, nowMs = Date.now()) {
     }
   }
 
-  const fields = rows.fields.filter(row => !row.archived_at).map(field => ({
-    ...field,
-    sensors: sensorsByField.get(field.id) ?? [],
-    stations: (junctionsByField.get(field.id) ?? []).map(link => rows.stations.find(station => station.id === link.station_id)).filter(Boolean),
-  }));
+  const fields = rows.fields.filter(row => !row.archived_at).map(field => {
+    const junctions = (junctionsByField.get(field.id) ?? [])
+      .slice().sort((a, b) => time(b.updated_at) - time(a.updated_at));
+    const stationIds = [...new Set(junctions.map(link => link.station_id))];
+    return {
+      ...field,
+      sensors: sensorsByField.get(field.id) ?? [],
+      junctions,
+      assignments: assignmentsByField.get(field.id) ?? [],
+      stations: stationIds.map(stationId => rows.stations.find(station => station.id === stationId)).filter(Boolean),
+    };
+  });
 
   const stations = rows.stations.filter(row => !row.archived_at).map(station => {
     const maxAge = safety.get(station.id)?.telemetry_max_age_seconds;
@@ -160,7 +173,12 @@ export function buildFarmReadModel(input, farmId, nowMs = Date.now()) {
     };
   });
 
-  return { farmId, fields, stations };
+  return {
+    farmId,
+    fields,
+    stations,
+    routingAcknowledgements: rows.routingAcknowledgements,
+  };
 }
 
 

@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
@@ -12,6 +12,7 @@ import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import { getWeatherIcon } from '../../lib/weather';
 import TabIcon from '../../components/TabIcon';
 import { Icons } from '../../constants/icons';
+import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -49,6 +50,76 @@ function Section({ title, count, children }) {
 
 function EmptyCard({ children }) {
   return <View style={styles.emptyCard}><Text style={styles.emptyText}>{children}</Text></View>;
+}
+
+const FIELD_IRRIGATION_LABELS = {
+  starting: 'Έναρξη σε αναμονή',
+  running: 'Πρόγραμμα σε εξέλιξη',
+  cancelling: 'Ακύρωση σε εξέλιξη',
+  start_confirmed_recent: 'Έναρξη επιβεβαιώθηκε',
+  start_evidence_stale: 'Στοιχεία έναρξης παλιά',
+  stop_pending: 'Διακοπή σε αναμονή',
+  state_uncertain: 'Κατάσταση αβέβαιη',
+  uncertain: 'Κατάσταση αβέβαιη',
+  station_busy: 'Σταθμός απασχολημένος',
+  scheduled: 'Προγραμματισμένο',
+  overdue: 'Εκπρόθεσμο πρόγραμμα',
+  held: 'Σε αναστολή',
+  paused: 'Σε παύση',
+  unassigned: 'Χωρίς ανάθεση',
+  junction_missing: 'Χωρίς διακλάδωση',
+  junction_unknown: 'Διακλάδωση άγνωστη',
+  idle: 'Χωρίς ενεργό πότισμα',
+};
+
+function FieldCard({ field, onPress, onIrrigationPress }) {
+  const irrigation = field.irrigation ?? {};
+  const status = irrigation.status ?? 'unknown';
+  const station = irrigation.assignedStation ?? irrigation.station;
+  const statusColor = ['start_confirmed_recent'].includes(status) ? Colors.success
+    : ['starting', 'running', 'cancelling', 'scheduled'].includes(status) ? Colors.info
+      : ['held', 'paused', 'overdue', 'stop_pending', 'state_uncertain', 'start_evidence_stale', 'uncertain', 'station_busy'].includes(status)
+        ? Colors.warning : Colors.subtle;
+  return (
+    <Pressable style={({ pressed }) => [styles.fieldCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
+      <View style={styles.cardHeader}>
+        <Text style={styles.cardTitle}>{field.name}</Text>
+        <Text style={styles.linkText}>Λεπτομέρειες ›</Text>
+      </View>
+      <Text style={styles.cardMeta}>
+        {field.crop_type || 'Καλλιέργεια μη καταχωρισμένη'}
+        {field.seed_variety ? ` · ${field.seed_variety}` : ''}
+        {field.area_stremma != null ? ` · ${field.area_stremma} στρ.` : ''}
+      </Text>
+      <View style={styles.fieldInfoRow}>
+        <View style={styles.fieldInfo}>
+          <Text style={styles.fieldInfoLabel}>Σταθμός</Text>
+          <Text style={styles.fieldInfoValue}>{station?.name ?? 'Δεν έχει ανατεθεί'}</Text>
+        </View>
+        <Pressable
+          style={({ pressed }) => [
+            styles.irrigationPill,
+            { borderColor: statusColor, backgroundColor: statusColor + '14' },
+            pressed && { opacity: 0.7 },
+          ]}
+          onPress={event => {
+            event.stopPropagation();
+            onIrrigationPress();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`Κατάσταση άρδευσης ${FIELD_IRRIGATION_LABELS[status] ?? 'Άγνωστη'} για ${field.name}. Άνοιγμα ελέγχου.`}
+        >
+          <Text style={[styles.irrigationPillText, { color: statusColor }]}>
+            {FIELD_IRRIGATION_LABELS[status] ?? 'Κατάσταση άγνωστη'} · Άρδευση
+          </Text>
+        </Pressable>
+      </View>
+      <View style={styles.fieldPills}>
+        {field.irrigation_type ? <Text style={styles.fieldMetaPill}>{field.irrigation_type}</Text> : null}
+        <Text style={styles.fieldMetaPill}>{field.is_rented === true ? 'Ενοικιαζόμενο' : field.is_rented === false ? 'Ιδιόκτητο' : 'Ιδιοκτησία μη ορισμένη'}</Text>
+      </View>
+    </Pressable>
+  );
 }
 
 function WeatherStrip({ weather, preferences }) {
@@ -178,6 +249,13 @@ export default function HomeScreen() {
   const { dashboard, weather, loading, error, lastUpdated, loadAll } = useAppData();
   const [refreshing, setRefreshing] = useState(false);
   const [userName, setUserName] = useState('');
+  const [selectedFieldId, setSelectedFieldId] = useState(null);
+  const irrigationSheetRef = useRef(null);
+  const selectedField = dashboard.fields.find(field => field.id === selectedFieldId) ?? null;
+
+  useEffect(() => {
+    if (selectedFieldId) irrigationSheetRef.current?.snapToIndex(0);
+  }, [selectedFieldId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -233,6 +311,21 @@ export default function HomeScreen() {
             <Text style={styles.errorText}>{error}</Text>
             <Pressable style={styles.retryButton} onPress={loadAll}><Text style={styles.retryText}>Δοκιμή ξανά</Text></Pressable>
           </View>
+        ) : null}
+
+        {showDashboardData ? (
+          <Section title="Χωράφια" count={dashboard.fields.length}>
+            {dashboard.fields.length
+              ? dashboard.fields.map(field => (
+                <FieldCard
+                  key={field.id}
+                  field={field}
+                  onPress={() => router.push(`/field/${field.id}`)}
+                  onIrrigationPress={() => setSelectedFieldId(field.id)}
+                />
+              ))
+              : <EmptyCard>Δεν έχουν καταχωριστεί χωράφια σε αυτή την εκμετάλλευση.</EmptyCard>}
+          </Section>
         ) : null}
 
         {dashboard.alerts.length ? (
@@ -296,6 +389,14 @@ export default function HomeScreen() {
 
         <Text style={styles.safetyNote}>Οι καταστάσεις εμφανίζονται μόνο όταν υποστηρίζονται από πρόσφατα στοιχεία. Η αποδοχή μιας εντολής ή μια αναφορά ελεγκτή δεν αποτελεί από μόνη της επιβεβαίωση της φυσικής κατάστασης αντλίας ή βαλβίδας.</Text>
       </ScrollView>
+      <IrrigationBottomSheet
+        sheetRef={irrigationSheetRef}
+        farmId={activeFarm?.id}
+        field={selectedField}
+        dashboard={dashboard}
+        onComplete={async () => { await loadAll(); setSelectedFieldId(null); }}
+        onClose={() => setSelectedFieldId(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -334,6 +435,15 @@ const styles = StyleSheet.create({
   alertSeverity: { fontSize: 9, fontWeight: '900' },
   alertSummary: { color: Colors.text, fontSize: 12, lineHeight: 18, marginTop: 5 },
   stationCard: { backgroundColor: Colors.white, borderRadius: 13, padding: 14, marginBottom: 8 },
+  fieldCard: { backgroundColor: Colors.white, borderRadius: 13, padding: 14, marginBottom: 8 },
+  fieldInfoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 10 },
+  fieldInfo: { flex: 1 },
+  fieldInfoLabel: { color: Colors.subtle, fontSize: 10, fontWeight: '700' },
+  fieldInfoValue: { color: Colors.text, fontSize: 12, fontWeight: '700', marginTop: 2 },
+  irrigationPill: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 8, maxWidth: '62%' },
+  irrigationPillText: { fontSize: 10, fontWeight: '800', textAlign: 'center' },
+  fieldPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  fieldMetaPill: { color: Colors.subtle, fontSize: 9, fontWeight: '700', backgroundColor: Colors.background, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   cardTitle: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '800' },
   linkText: { color: Colors.primary, fontSize: 11, fontWeight: '700' },

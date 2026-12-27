@@ -1,332 +1,874 @@
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, Platform } from 'react-native';
-import { useCallback, useRef, useMemo, useState } from 'react';
-import BottomSheet, { BottomSheetView, BottomSheetBackdrop } from '@gorhom/bottom-sheet';
-// import DateTimePicker from '@react-native-community/datetimepicker';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
-// import { setRelayState } from '../lib/api';
-// import { supabase } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 
-// export default function IrrigationBottomSheet({ sheetRef, station, fields, currentFieldId, onComplete }) {
-//   const snapPoints = useMemo(() => ['50%', '85%'], []);
-//   const [selectedFieldId, setSelectedFieldId] = useState(currentFieldId ?? null);
-//   const [mode, setMode] = useState('select'); // 'select' | 'schedule'
-//   const [startDate, setStartDate] = useState(new Date());
-//   const [stopDate, setStopDate] = useState(new Date(Date.now() + 2 * 60 * 60 * 1000)); // 2hrs from now
-//   const [showStartPicker, setShowStartPicker] = useState(false);
-//   const [showStopPicker, setShowStopPicker] = useState(false);
-//   const [loading, setLoading] = useState(false);
+const ACTIVE_OPERATION_STATUSES = new Set(['starting', 'running', 'stop_pending', 'state_uncertain']);
 
-//   const renderBackdrop = useCallback(
-//     props => <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} />,
-//     []
-//   );
+function makeIdempotencyKey() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
+    const random = Math.floor(Math.random() * 16);
+    return (character === 'x' ? random : (random & 0x3) | 0x8).toString(16);
+  });
+}
 
-//   async function handleStartNow() {
-//     if (!selectedFieldId) return;
-//     setLoading(true);
-//     const success = await setRelayState(station.id, selectedFieldId, true);
-//     setLoading(false);
-//     if (success) {
-//       sheetRef.current?.close();
-//       onComplete?.();
-//     }
-//   }
+function assignmentAt(assignments = [], date = new Date()) {
+  const time = date.getTime();
+  return assignments
+    .filter(row => {
+      const start = Date.parse(row.starts_at);
+      const end = row.ends_at ? Date.parse(row.ends_at) : Infinity;
+      return Number.isFinite(start) && start <= time && end > time;
+    })
+    .sort((a, b) => {
+      const priority = (a.assignment_type === 'temporary' ? 0 : 1)
+        - (b.assignment_type === 'temporary' ? 0 : 1);
+      return priority || Date.parse(b.starts_at) - Date.parse(a.starts_at);
+    })[0] ?? null;
+}
 
-//   async function handleSchedule() {
-//     if (!selectedFieldId) return;
-//     setLoading(true);
+function formatDateTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+    : '—';
+}
 
-//     const { error } = await supabase
-//       .from('irrigation_schedules')
-//       .insert({
-//         field_id: selectedFieldId,
-//         station_id: station.id,
-//         scheduled_at: startDate.toISOString(),
-//         duration_minutes: Math.round((stopDate - startDate) / 60000),
-//         repeat: 'none',
-//         active: true,
-//       });
+function formatDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '—';
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours}ω ${minutes % 60}λ` : `${minutes}λ`;
+}
 
-//     setLoading(false);
-//     if (!error) {
-//       sheetRef.current?.close();
-//       onComplete?.();
-//     }
-//   }
+function operationLabel(operation, status) {
+  if (!operation) return 'Δεν υπάρχει ενεργή λειτουργία';
+  const labels = {
+    starting: 'Έναρξη σε αναμονή επιβεβαίωσης',
+    start_confirmed_recent: 'Η έναρξη επιβεβαιώθηκε πρόσφατα',
+    start_evidence_stale: 'Η επιβεβαίωση έναρξης έχει λήξει',
+    stop_pending: 'Το αίτημα διακοπής εκκρεμεί',
+    state_uncertain: 'Η κατάσταση είναι αβέβαιη',
+    uncertain: 'Δεν υπάρχουν επαρκή στοιχεία έναρξης',
+  };
+  return labels[status] ?? labels[operation.status] ?? 'Άγνωστη κατάσταση λειτουργίας';
+}
 
-//   function formatDateTime(date) {
-//     return date.toLocaleString([], {
-//       month: 'short',
-//       day: 'numeric',
-//       hour: '2-digit',
-//       minute: '2-digit',
-//     });
-//   }
+function Section({ title, children }) {
+  return <View style={styles.section}><Text style={styles.sectionTitle}>{title}</Text>{children}</View>;
+}
 
-//   return (
-//     <BottomSheet
-//       ref={sheetRef}
-//       index={-1}
-//       snapPoints={snapPoints}
-//       enablePanDownToClose
-//       backdropComponent={renderBackdrop}
-//       backgroundStyle={{ backgroundColor: Colors.white }}
-//       handleIndicatorStyle={{ backgroundColor: Colors.subtle }}
-//     >
-//       <BottomSheetView style={styles.container}>
+function ActionButton({ label, onPress, disabled, secondary, danger, loading }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled || loading}
+      style={({ pressed }) => [
+        styles.actionButton,
+        secondary && styles.secondaryButton,
+        danger && styles.dangerButton,
+        (disabled || loading) && styles.disabledButton,
+        pressed && !disabled && !loading && styles.pressed,
+      ]}
+    >
+      {loading ? <ActivityIndicator color={secondary ? Colors.primary : Colors.white} /> : (
+        <Text style={[styles.actionText, secondary && styles.secondaryText]}>{label}</Text>
+      )}
+    </Pressable>
+  );
+}
 
-//         {/* Header */}
-//         <Text style={styles.title}>💧 Irrigation Control</Text>
-//         <Text style={styles.subtitle}>
-//           Station: {station?.name ?? 'Unknown'}
-//         </Text>
+function ChoiceRow({ label, selected, onPress, disabled }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} style={[styles.choiceRow, selected && styles.choiceSelected, disabled && styles.disabledChoice]}>
+      <View style={[styles.radio, selected && styles.radioSelected]} />
+      <Text style={styles.choiceText}>{label}</Text>
+    </Pressable>
+  );
+}
 
-//         {/* Mode Toggle */}
-//         <View style={styles.modeRow}>
-//           <TouchableOpacity
-//             style={[styles.modeButton, mode === 'select' && styles.modeButtonActive]}
-//             onPress={() => setMode('select')}
-//           >
-//             <Text style={[styles.modeButtonText, mode === 'select' && styles.modeButtonTextActive]}>
-//               Start Now
-//             </Text>
-//           </TouchableOpacity>
-//           <TouchableOpacity
-//             style={[styles.modeButton, mode === 'schedule' && styles.modeButtonActive]}
-//             onPress={() => setMode('schedule')}
-//           >
-//             <Text style={[styles.modeButtonText, mode === 'schedule' && styles.modeButtonTextActive]}>
-//               Schedule
-//             </Text>
-//           </TouchableOpacity>
-//         </View>
+export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, onComplete, onClose }) {
+  const snapPoints = useMemo(() => ['72%', '92%'], []);
+  const [permissions, setPermissions] = useState({ operate: false, schedules: false });
+  const [checkingPermissions, setCheckingPermissions] = useState(true);
+  const [mode, setMode] = useState('overview');
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [durationMinutes, setDurationMinutes] = useState('60');
+  const [scheduleAt, setScheduleAt] = useState(() => new Date(Date.now() + 15 * 60 * 1000));
+  const [scheduleDurationMinutes, setScheduleDurationMinutes] = useState('60');
+  const [autoRestart, setAutoRestart] = useState(false);
+  const [scheduleAutoRestart, setScheduleAutoRestart] = useState(false);
+  const [editingSchedule, setEditingSchedule] = useState(null);
+  const [operationResolution, setOperationResolution] = useState('none');
+  const [datePickerMode, setDatePickerMode] = useState(null);
+  const [extensionMinutes, setExtensionMinutes] = useState('30');
+  const [stationSchedules, setStationSchedules] = useState([]);
+  const [loadingExtensionSchedules, setLoadingExtensionSchedules] = useState(false);
+  const [extensionResolution, setExtensionResolution] = useState('none');
+  const [extensionMoveTimes, setExtensionMoveTimes] = useState({});
+  const [extensionPickerScheduleId, setExtensionPickerScheduleId] = useState(null);
+  const [extensionPickerMode, setExtensionPickerMode] = useState(null);
 
-//         {/* Field Selection */}
-//         <Text style={styles.sectionLabel}>Which field is the hose pointed at?</Text>
-//         <FlatList
-//           data={fields}
-//           keyExtractor={f => f.id}
-//           scrollEnabled={false}
-//           renderItem={({ item }) => (
-//             <TouchableOpacity
-//               style={[styles.fieldRow, selectedFieldId === item.id && styles.fieldRowSelected]}
-//               onPress={() => setSelectedFieldId(item.id)}
-//             >
-//               <View style={[styles.fieldRadio, selectedFieldId === item.id && styles.fieldRadioSelected]} />
-//               <View>
-//                 <Text style={styles.fieldName}>{item.name}</Text>
-//                 <Text style={styles.fieldCrop}>{item.crop_type}</Text>
-//               </View>
-//             </TouchableOpacity>
-//           )}
-//         />
+  const irrigation = field?.irrigation ?? {};
+  const assignedStation = irrigation.assignedStation ?? null;
+  const assignedJunctions = (field?.junctions ?? [])
+    .filter(row => !row.retired_at && assignedStation && row.station_id === assignedStation.id)
+    .sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0));
+  const latestAssignedJunction = assignedJunctions[0] ?? null;
+  const onJunction = latestAssignedJunction?.reported_status === 'on' ? latestAssignedJunction : null;
+  const currentOperation = irrigation.operation ?? null;
+  const currentOperationStation = irrigation.station ?? assignedStation;
+  const activeStationOperation = assignedStation?.operation?.record
+    && ACTIVE_OPERATION_STATUSES.has(assignedStation.operation.record.status)
+    ? assignedStation.operation.record
+    : null;
+  const allSchedules = [
+    ...(irrigation.schedules ?? []),
+    ...(irrigation.currentSchedule ? [irrigation.currentSchedule] : []),
+  ].filter((row, index, list) => list.findIndex(item => item.id === row.id) === index)
+    .sort((a, b) => (Date.parse(a.scheduled_at) || 0) - (Date.parse(b.scheduled_at) || 0));
 
-//         {/* Schedule Options */}
-//         {mode === 'schedule' && (
-//           <View style={styles.scheduleSection}>
-//             <TouchableOpacity
-//               style={styles.dateRow}
-//               onPress={() => setShowStartPicker(true)}
-//             >
-//               <Text style={styles.dateLabel}>🕐 Start</Text>
-//               <Text style={styles.dateValue}>{formatDateTime(startDate)}</Text>
-//             </TouchableOpacity>
+  const controller = assignedStation?.devices?.find(device =>
+    device.device_role === 'station_controller' && device.enabled && !device.retired_at
+  );
+  const pumpRelay = assignedStation?.actuators?.find(actuator =>
+    actuator.actuator_type === 'pump_relay' && actuator.enabled && !actuator.retired_at
+  );
+  const startBlockers = [];
+  if (!irrigation.assignment) startBlockers.push('Δεν υπάρχει ενεργή ανάθεση σταθμού σε αυτό το χωράφι.');
+  if (!assignedStation) startBlockers.push('Δεν έχει οριστεί ενεργός σταθμός.');
+  if (!onJunction) startBlockers.push('Η φυσική βάνα/διακλάδωση δεν έχει πρόσφατη επιβεβαίωση ON.');
+  if (assignedStation && !assignedStation.safetySettings) startBlockers.push('Δεν έχει ρυθμιστεί προφίλ ασφαλείας για τον σταθμό.');
+  if (assignedStation && assignedStation.power?.freshness !== 'fresh') startBlockers.push('Η αναφορά τροφοδοσίας δεν είναι πρόσφατη.');
+  else if (assignedStation && assignedStation.power?.status !== 'available') startBlockers.push('Η διαθέσιμη τροφοδοσία δεν έχει επιβεβαιωθεί.');
+  if (!controller || controller.state?.freshness !== 'fresh' || controller.state?.reportedHealth !== 'healthy') {
+    startBlockers.push('Ο ελεγκτής δεν έχει πρόσφατη αναφορά υγείας healthy.');
+  }
+  if (!pumpRelay || !pumpRelay.state?.independentlyConfirmed || pumpRelay.state?.reportedState !== 'off') {
+    startBlockers.push('Η αντλία δεν έχει πρόσφατη ανεξάρτητη επιβεβαίωση OFF.');
+  }
+  if (activeStationOperation) startBlockers.push('Ο σταθμός έχει ήδη ενεργή ή αβέβαιη λειτουργία.');
+  if (currentOperation) startBlockers.push('Το χωράφι έχει ήδη ενεργή λειτουργία από άλλον σταθμό ή προηγούμενη ανάθεση.');
+  const canStart = permissions.operate && startBlockers.length === 0;
 
-//             <TouchableOpacity
-//               style={styles.dateRow}
-//               onPress={() => setShowStopPicker(true)}
-//             >
-//               <Text style={styles.dateLabel}>🛑 Stop</Text>
-//               <Text style={styles.dateValue}>{formatDateTime(stopDate)}</Text>
-//             </TouchableOpacity>
+  useEffect(() => {
+    let cancelled = false;
+    async function loadPermissions() {
+      if (!farmId) {
+        setPermissions({ operate: false, schedules: false });
+        setCheckingPermissions(false);
+        return;
+      }
+      setCheckingPermissions(true);
+      try {
+        const [operateResult, scheduleResult] = await Promise.all([
+          supabase.rpc('has_farm_permission', { p_farm_id: farmId, p_permission: 'farm.irrigation.operate' }),
+          supabase.rpc('has_farm_permission', { p_farm_id: farmId, p_permission: 'farm.irrigation.schedules.manage' }),
+        ]);
+        if (operateResult.error) throw operateResult.error;
+        if (scheduleResult.error) throw scheduleResult.error;
+        if (!cancelled) setPermissions({
+          operate: Boolean(operateResult.data),
+          schedules: Boolean(scheduleResult.data),
+        });
+      } catch {
+        if (!cancelled) setPermissions({ operate: false, schedules: false });
+      } finally {
+        if (!cancelled) setCheckingPermissions(false);
+      }
+    }
+    loadPermissions();
+    return () => { cancelled = true; };
+  }, [farmId, field?.id]);
 
-//             {showStartPicker && (
-//               <DateTimePicker
-//                 value={startDate}
-//                 mode="datetime"
-//                 onChange={(e, date) => { setShowStartPicker(false); if (date) setStartDate(date); }}
-//               />
-//             )}
+  useEffect(() => {
+    setMode('overview');
+    setNotice(null);
+    setEditingSchedule(null);
+    setOperationResolution('none');
+    setScheduleAt(new Date(Date.now() + 15 * 60 * 1000));
+  }, [field?.id]);
 
-//             {showStopPicker && (
-//               <DateTimePicker
-//                 value={stopDate}
-//                 mode="datetime"
-//                 onChange={(e, date) => { setShowStopPicker(false); if (date) setStopDate(date); }}
-//               />
-//             )}
-//           </View>
-//         )}
+  const renderBackdrop = useCallback(props => (
+    <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} pressBehavior="close" />
+  ), []);
 
-//         {/* Action Button */}
-//         <TouchableOpacity
-//           style={[
-//             styles.actionButton,
-//             !selectedFieldId && styles.actionButtonDisabled
-//           ]}
-//           onPress={mode === 'schedule' ? handleSchedule : handleStartNow}
-//           disabled={!selectedFieldId || loading}
-//         >
-//           <Text style={styles.actionButtonText}>
-//             {loading ? 'Please wait...' : mode === 'schedule' ? '📅 Save Schedule' : '💧 Start Irrigation'}
-//           </Text>
-//         </TouchableOpacity>
+  const complete = useCallback(async message => {
+    setNotice(message);
+    await onComplete?.();
+  }, [onComplete]);
 
-//       </BottomSheetView>
-//     </BottomSheet>
-//   );
-// }
+  const startNow = () => {
+    const minutes = Number(durationMinutes);
+    if (!Number.isInteger(minutes) || minutes <= 0) {
+      Alert.alert('Μη έγκυρη διάρκεια', 'Η διάρκεια πρέπει να είναι θετικός ακέραιος αριθμός λεπτών.');
+      return;
+    }
+    const maximum = assignedStation?.safetySettings?.maximum_runtime_seconds;
+    if (Number.isFinite(maximum) && minutes * 60 > maximum) {
+      Alert.alert('Υπέρβαση ορίου', `Το όριο ασφαλείας του σταθμού είναι ${formatDuration(maximum)}.`);
+      return;
+    }
+    Alert.alert(
+      'Έναρξη ποτίσματος;',
+      `Θα σταλεί αίτημα έναρξης για «${field?.name}» μέσω ${assignedStation?.name}. Η αποδοχή του αιτήματος δεν επιβεβαιώνει φυσική ροή νερού.`,
+      [
+        { text: 'Ακύρωση', style: 'cancel' },
+        { text: 'Αποστολή αιτήματος', onPress: async () => {
+          setSaving(true);
+          try {
+            const { error } = await supabase.rpc('start_manual_irrigation', {
+              p_farm_id: farmId,
+              p_station_id: assignedStation.id,
+              p_field_id: field.id,
+              p_duration_seconds: minutes * 60,
+              p_auto_restart_after_power_loss: autoRestart,
+              p_junction_id: onJunction.id,
+              p_reason: 'Manual irrigation requested from Home field sheet',
+              p_idempotency_key: makeIdempotencyKey(),
+            });
+            if (error) throw error;
+            await complete('Το αίτημα έναρξης καταχωρίστηκε. Η φυσική κατάσταση παραμένει μη επιβεβαιωμένη μέχρι να ληφθούν κατάλληλα στοιχεία.');
+            setMode('overview');
+          } catch (error) {
+            Alert.alert('Δεν ήταν δυνατή η έναρξη', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+          } finally {
+            setSaving(false);
+          }
+        } },
+      ],
+    );
+  };
 
-export default function IrrigationBottomSheet({ sheetRef }) {
-  const snapPoints = useMemo(() => ['50%'], []);
+  const requestStop = () => {
+    if (!currentOperation || !currentOperationStation || !permissions.operate) return;
+    if (!['starting', 'running'].includes(currentOperation.status)) {
+      Alert.alert('Η διακοπή δεν είναι διαθέσιμη', 'Η λειτουργία δεν βρίσκεται σε κατάσταση που δέχεται νέο αίτημα διακοπής. Ελέγξτε πρώτα την κατάσταση του σταθμού.');
+      return;
+    }
+    Alert.alert(
+      'Αίτημα διακοπής;',
+      'Θα ζητηθεί διακοπή τώρα. Αυτό δεν σημαίνει ότι η αντλία έχει ήδη σταματήσει.',
+      [
+        { text: 'Ακύρωση', style: 'cancel' },
+        { text: 'Αίτημα διακοπής', style: 'destructive', onPress: async () => {
+          setSaving(true);
+          try {
+            const { error } = await supabase.rpc('request_station_operation_stop', {
+              p_farm_id: farmId,
+              p_station_id: currentOperationStation.id,
+              p_operation_id: currentOperation.id,
+              p_action: 'stop',
+              p_execute_at: null,
+              p_reason: 'Stop requested from Home field sheet',
+              p_idempotency_key: makeIdempotencyKey(),
+            });
+            if (error) throw error;
+            await complete('Το αίτημα διακοπής καταχωρίστηκε. Δεν θα εμφανιστεί ως σταματημένο μέχρι να ληφθεί επιβεβαίωση λήξης.');
+          } catch (error) {
+            Alert.alert('Δεν ήταν δυνατή η διακοπή', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+          } finally {
+            setSaving(false);
+          }
+        } },
+      ],
+    );
+  };
+
+  const openScheduleEditor = schedule => {
+    setEditingSchedule(schedule ?? null);
+    setScheduleAt(schedule ? new Date(schedule.scheduled_at) : new Date(Date.now() + 15 * 60 * 1000));
+    setScheduleDurationMinutes(String(Math.max(1, Math.round((schedule?.planned_duration_seconds ?? 3600) / 60))));
+    setScheduleAutoRestart(Boolean(schedule?.auto_restart_after_power_loss));
+    setOperationResolution('none');
+    setMode('schedule');
+  };
+
+  const scheduleAssignment = assignmentAt(field?.assignments, scheduleAt);
+  const scheduleStation = scheduleAssignment
+    ? (dashboard?.stations ?? []).find(station => station.id === scheduleAssignment.station_id) ?? null
+    : null;
+  const latestScheduleJunction = (field?.junctions ?? [])
+    .filter(junction => !junction.retired_at && junction.station_id === scheduleStation?.id)
+    .sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0))[0] ?? null;
+  const scheduleJunction = latestScheduleJunction?.reported_status === 'on' ? latestScheduleJunction : null;
+  const scheduleMinutes = Number(scheduleDurationMinutes);
+  const scheduleValid = Number.isInteger(scheduleMinutes) && scheduleMinutes > 0
+    && scheduleAt instanceof Date && Number.isFinite(scheduleAt.getTime())
+    && scheduleAt.getTime() > Date.now()
+    && Boolean(scheduleAssignment && scheduleStation && scheduleJunction);
+  const scheduleEnd = scheduleAt.getTime() + (Number.isFinite(scheduleMinutes) ? scheduleMinutes * 60_000 : 0);
+  const candidateOperation = scheduleStation?.operation?.record;
+  const hasOperationConflict = Boolean(
+    candidateOperation &&
+    ACTIVE_OPERATION_STATUSES.has(candidateOperation.status) &&
+    Date.parse(candidateOperation.stop_deadline_at) > scheduleAt.getTime() &&
+    scheduleEnd > Date.now() &&
+    candidateOperation.id !== editingSchedule?.operation_id
+  );
+  const conflictCanResolve = hasOperationConflict
+    && ['starting', 'running'].includes(candidateOperation.status);
+  const deferredStopAllowed = conflictCanResolve
+    && candidateOperation.status === 'running'
+    && scheduleStation?.operation?.status === 'start_confirmed_recent';
+  const scheduleConflictBlocked = hasOperationConflict && !conflictCanResolve;
+  const scheduleCanSave = permissions.schedules && permissions.operate && scheduleValid && !scheduleConflictBlocked
+    && (!hasOperationConflict || operationResolution !== 'none');
+
+  const extensionSeconds = Number(extensionMinutes) * 60;
+  const extensionCurrentDeadline = Date.parse(currentOperation?.stop_deadline_at);
+  const extensionNewDeadline = extensionCurrentDeadline + extensionSeconds * 1000;
+  const extensionValid = Number.isInteger(Number(extensionMinutes)) && Number(extensionMinutes) > 0
+    && Number.isFinite(extensionCurrentDeadline) && Number.isFinite(extensionNewDeadline);
+  const extensionConflicts = stationSchedules.filter(schedule =>
+    ['pending', 'held'].includes(schedule.status)
+    && Date.parse(schedule.scheduled_at) < extensionNewDeadline
+    && Date.parse(schedule.scheduled_end_at) > extensionCurrentDeadline
+  );
+  const extensionLockedConflicts = stationSchedules.filter(schedule =>
+    ['starting', 'running', 'cancelling'].includes(schedule.status)
+    && schedule.id !== currentOperation?.schedule_id
+    && Date.parse(schedule.scheduled_at) < extensionNewDeadline
+    && Date.parse(schedule.scheduled_end_at) > extensionCurrentDeadline
+  );
+  const extensionMovesComplete = extensionConflicts.every(schedule => {
+    const value = extensionMoveTimes[schedule.id];
+    return value instanceof Date && Number.isFinite(value.getTime()) && value.getTime() >= extensionNewDeadline;
+  });
+  const extensionSafety = currentOperationStation?.safetySettings;
+  const extensionRelay = currentOperationStation?.actuators?.find(actuator => actuator.actuator_type === 'pump_relay');
+  const extensionController = currentOperationStation?.devices?.find(device => device.device_role === 'station_controller' && device.enabled && !device.retired_at);
+  const extensionPickerSchedule = stationSchedules.find(schedule => schedule.id === extensionPickerScheduleId);
+  const extensionPickerValue = extensionMoveTimes[extensionPickerScheduleId]
+    ?? (extensionPickerSchedule ? new Date(extensionPickerSchedule.scheduled_at) : new Date());
+  const extensionReady = permissions.operate
+    && currentOperation?.status === 'running'
+    && currentOperationStation?.operation?.status === 'start_confirmed_recent'
+    && !currentOperation?.stop_intent
+    && Boolean(extensionSafety)
+    && currentOperationStation?.power?.freshness === 'fresh'
+    && currentOperationStation?.power?.status === 'available'
+    && extensionController?.state?.freshness === 'fresh'
+    && extensionController?.state?.reportedHealth === 'healthy'
+    && extensionRelay?.state?.freshness === 'fresh'
+    && extensionRelay?.state?.reportedState === 'on'
+    && extensionValid
+    && !loadingExtensionSchedules
+    && currentOperation.requested_duration_seconds + extensionSeconds <= (extensionSafety?.maximum_runtime_seconds ?? 0)
+    && !extensionLockedConflicts.length
+    && (!extensionConflicts.length
+      ? extensionResolution === 'none'
+      : extensionResolution === 'keep_upcoming'
+        || (extensionResolution === 'prioritize_current' && extensionMovesComplete));
+
+  const saveSchedule = async () => {
+    if (!scheduleCanSave || saving) return;
+    const durationSeconds = scheduleMinutes * 60;
+    const maximum = scheduleStation?.safetySettings?.maximum_runtime_seconds;
+    if (Number.isFinite(maximum) && durationSeconds > maximum) {
+      Alert.alert('Υπέρβαση ορίου', `Το όριο ασφαλείας του σταθμού είναι ${formatDuration(maximum)}.`);
+      return;
+    }
+    setSaving(true);
+    try {
+      const common = {
+        p_farm_id: farmId,
+        p_station_id: scheduleStation.id,
+        p_field_id: field.id,
+        p_scheduled_at: scheduleAt.toISOString(),
+        p_planned_duration_seconds: durationSeconds,
+        p_auto_restart_after_power_loss: scheduleAutoRestart,
+        p_reason: editingSchedule ? 'Schedule edited from Home field sheet' : 'Schedule created from Home field sheet',
+        p_idempotency_key: makeIdempotencyKey(),
+        p_junction_id: scheduleJunction.id,
+        p_operation_resolution: hasOperationConflict ? operationResolution : 'none',
+        p_note: 'Scheduled route acknowledged from Home field sheet',
+      };
+      const { error } = editingSchedule
+        ? await supabase.rpc('edit_irrigation_schedule_with_routing', {
+            ...common,
+            p_schedule_id: editingSchedule.id,
+          })
+        : await supabase.rpc('create_irrigation_schedule_with_routing', common);
+      if (error) throw error;
+
+      await complete(editingSchedule
+        ? 'Το πρόγραμμα ενημερώθηκε και η διαδρομή επιβεβαιώθηκε ατομικά για αυτή την έκδοση.'
+        : 'Το πρόγραμμα δημιουργήθηκε και η διαδρομή επιβεβαιώθηκε ατομικά.');
+      setMode('overview');
+      setEditingSchedule(null);
+    } catch (error) {
+      Alert.alert('Δεν ήταν δυνατή η αποθήκευση προγράμματος', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+
+  const openExtensionEditor = async () => {
+    if (!currentOperation || !currentOperationStation || !permissions.operate) return;
+    setMode('extend');
+    setExtensionResolution('none');
+    setExtensionMoveTimes({});
+    setStationSchedules([]);
+    setLoadingExtensionSchedules(true);
+    try {
+      const { data, error } = await supabase
+        .from('irrigation_schedules')
+        .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,status')
+        .eq('farm_id', farmId)
+        .eq('station_id', currentOperationStation.id)
+        .in('status', ['pending', 'held', 'starting', 'running', 'cancelling'])
+        .order('scheduled_at', { ascending: true })
+        .limit(100);
+      if (error) throw error;
+      setStationSchedules(data ?? []);
+    } catch (error) {
+      Alert.alert('Δεν ήταν δυνατή η φόρτωση προγραμμάτων σταθμού', error.message || 'Δοκιμάστε ξανά.');
+      setMode('overview');
+    } finally {
+      setLoadingExtensionSchedules(false);
+    }
+  };
+
+  const saveExtension = async () => {
+    if (!extensionReady || saving || loadingExtensionSchedules) return;
+    const displaced = extensionResolution === 'prioritize_current'
+      ? extensionConflicts.map(schedule => ({
+          schedule_id: schedule.id,
+          scheduled_at: extensionMoveTimes[schedule.id].toISOString(),
+        }))
+      : [];
+    const resolution = extensionConflicts.length ? extensionResolution : 'none';
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc('extend_station_operation', {
+        p_farm_id: farmId,
+        p_station_id: currentOperationStation.id,
+        p_operation_id: currentOperation.id,
+        p_additional_seconds: extensionSeconds,
+        p_conflict_resolution: resolution,
+        p_displaced_schedule_times: displaced,
+        p_reason: 'Operation duration change requested from Home field sheet',
+        p_idempotency_key: makeIdempotencyKey(),
+      });
+      if (error) throw error;
+      if (resolution === 'keep_upcoming') {
+        await complete('Η επερχόμενη προγραμματισμένη άρδευση διατηρήθηκε. Η τρέχουσα λειτουργία δεν παρατάθηκε.');
+      } else {
+        await complete('Το αίτημα παράτασης καταχωρίστηκε. Η νέα προθεσμία δεν αποτελεί επιβεβαίωση φυσικής ροής νερού.');
+      }
+      setMode('overview');
+    } catch (error) {
+      Alert.alert('Δεν ήταν δυνατή η παράταση', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancelSchedule = schedule => {
+    Alert.alert(
+      'Ακύρωση προγράμματος;',
+      `Θέλετε να ακυρώσετε το πρόγραμμα για ${field?.name};`,
+      [
+        { text: 'Όχι', style: 'cancel' },
+        { text: 'Ακύρωση προγράμματος', style: 'destructive', onPress: async () => {
+          setSaving(true);
+          try {
+            const { error } = await supabase.rpc('cancel_irrigation_schedule', {
+              p_farm_id: farmId,
+              p_schedule_id: schedule.id,
+              p_reason: 'Schedule cancelled from Home field sheet',
+              p_idempotency_key: makeIdempotencyKey(),
+            });
+            if (error) throw error;
+            await complete('Το πρόγραμμα ακυρώθηκε.');
+          } catch (error) {
+            Alert.alert('Δεν ήταν δυνατή η ακύρωση', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+          } finally {
+            setSaving(false);
+          }
+        } },
+      ],
+    );
+  };
+
+  if (!field) return null;
 
   return (
     <BottomSheet
       ref={sheetRef}
-      index={0}
+      index={-1}
       snapPoints={snapPoints}
       enablePanDownToClose
-      backgroundStyle={{ backgroundColor: 'yellow' }}
-      style={{ zIndex: 999 }}
+      backdropComponent={renderBackdrop}
+      backgroundStyle={styles.sheetBackground}
+      handleIndicatorStyle={styles.handle}
+      keyboardBehavior="interactive"
+      keyboardBlurBehavior="restore"
+      onClose={onClose}
     >
-      <View style={{ 
-        flex: 1, 
-        backgroundColor: 'yellow',
-        padding: 24,
-        zIndex: 999,
-      }}>
-        <Text style={{ fontSize: 24, color: 'black' }}>HELLO</Text>
-      </View>
+      <BottomSheetScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text style={styles.title}>Άρδευση · {field.name}</Text>
+            <Text style={styles.subtitle}>
+              {assignedStation ? `Σταθμός: ${assignedStation.name}` : 'Δεν υπάρχει ενεργή ανάθεση σταθμού'}
+            </Text>
+          </View>
+          <Pressable onPress={() => sheetRef.current?.close()} style={styles.closeButton}>
+            <Text style={styles.closeText}>×</Text>
+          </Pressable>
+        </View>
+
+        {notice ? <View style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
+        {checkingPermissions ? (
+          <View style={styles.loading}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Έλεγχος δικαιωμάτων…</Text></View>
+        ) : null}
+
+        {mode === 'overview' ? (
+          <>
+            <Section title="Τρέχουσα κατάσταση">
+              {currentOperation ? (
+                <View style={styles.statusCard}>
+                  <Text style={styles.statusTitle}>{operationLabel(currentOperation, currentOperationStation?.operation?.status)}</Text>
+                  <Text style={styles.bodyText}>Σταθμός: {currentOperationStation?.name ?? 'Άγνωστος'}</Text>
+                  <Text style={styles.bodyText}>Έναρξη: {formatDateTime(currentOperation.started_at)}</Text>
+                  <Text style={styles.bodyText}>Λήξη ασφαλείας/προγραμματισμένο όριο: {formatDateTime(currentOperation.stop_deadline_at)}</Text>
+                  {currentOperation.schedule_id ? <Text style={styles.muted}>Προέλευση: προγραμματισμένο πότισμα</Text> : <Text style={styles.muted}>Προέλευση: χειροκίνητο αίτημα</Text>}
+                  {currentOperation.status === 'running' && currentOperationStation?.operation?.status === 'start_confirmed_recent'
+                    ? <Text style={styles.evidenceNote}>Η έναρξη επιβεβαιώθηκε πρόσφατα· αυτό δεν αποτελεί συνεχή επιβεβαίωση ροής νερού.</Text>
+                    : <Text style={styles.evidenceNote}>Η τρέχουσα φυσική κατάσταση δεν μπορεί να θεωρηθεί επιβεβαιωμένη από παλαιότερη ή ελλιπή ένδειξη.</Text>}
+                  {permissions.operate ? (
+                    <>
+                    <ActionButton
+                      label={currentOperation.status === 'starting' || currentOperation.status === 'running' ? 'Αίτημα διακοπής τώρα' : 'Διακοπή μη διαθέσιμη'}
+                      onPress={requestStop}
+                      disabled={!['starting', 'running'].includes(currentOperation.status) || saving}
+                      danger
+                      loading={saving}
+                    />
+                    {currentOperation.status === 'running' ? (
+                      <ActionButton
+                        label="Παράταση διάρκειας"
+                        secondary
+                        onPress={openExtensionEditor}
+                        disabled={!extensionReady || saving}
+                      />
+                    ) : null}
+                    </>
+                  ) : <Text style={styles.muted}>Χρειάζεται δικαίωμα Operator ή Manager για αίτημα διακοπής.</Text>}
+                </View>
+              ) : irrigation.status === 'station_busy' ? (
+                <View style={styles.statusCard}>
+                  <Text style={styles.statusTitle}>Ο σταθμός χρησιμοποιείται από άλλο χωράφι</Text>
+                  <Text style={styles.bodyText}>Δεν είναι ασφαλές να ξεκινήσει δεύτερη λειτουργία στον ίδιο σταθμό.</Text>
+                </View>
+              ) : (
+                <View style={styles.statusCard}>
+                  <Text style={styles.statusTitle}>
+                    {irrigation.status === 'unassigned' ? 'Δεν έχει ανατεθεί σταθμός στο χωράφι'
+                      : irrigation.status === 'junction_unknown' ? 'Η φυσική διακλάδωση δεν έχει επιβεβαιωθεί ON'
+                        : irrigation.status === 'junction_missing' ? 'Δεν υπάρχει ενεργή φυσική διακλάδωση'
+                          : irrigation.status === 'scheduled' ? 'Υπάρχει προγραμματισμένο πότισμα'
+                            : irrigation.status === 'starting' ? 'Το πρόγραμμα έχει ζητήσει έναρξη — αναμονή στοιχείων επιβεβαίωσης'
+                              : irrigation.status === 'running' ? 'Το πρόγραμμα εμφανίζεται σε εξέλιξη, αλλά δεν υπάρχει διαθέσιμη εγγραφή λειτουργίας για επιβεβαίωση'
+                                : irrigation.status === 'cancelling' ? 'Η ακύρωση του προγράμματος βρίσκεται σε εξέλιξη'
+                                  : irrigation.status === 'held' ? 'Το πρόγραμμα βρίσκεται σε αναστολή'
+                                    : irrigation.status === 'paused' ? 'Το πρόγραμμα βρίσκεται σε παύση'
+                                      : 'Δεν υπάρχει ενεργή λειτουργία'}
+                  </Text>
+                  {assignedStation ? <Text style={styles.bodyText}>Σταθμός: {assignedStation.name}</Text> : null}
+                  {irrigation.status === 'unassigned' && field.junctions?.length ? (
+                    <Text style={styles.muted}>Η φυσική σύνδεση σταθμού–χωραφιού είναι ξεχωριστή από την ενεργή ανάθεση άρδευσης. Η μία δεν δημιουργεί αυτόματα την άλλη.</Text>
+                  ) : null}
+                  {irrigation.nextSchedule ? <Text style={styles.bodyText}>Επόμενο πρόγραμμα: {formatDateTime(irrigation.nextSchedule.scheduled_at)}</Text> : null}
+                  {irrigation.nextSchedule?.hold_reason ? <Text style={styles.muted}>Αιτία αναστολής: {irrigation.nextSchedule.hold_reason}</Text> : null}
+                </View>
+              )}
+            </Section>
+
+            <Section title="Προγράμματα χωραφιού">
+              {allSchedules.length ? allSchedules.map(schedule => (
+                <View key={schedule.id} style={styles.scheduleCard}>
+                  <View style={styles.scheduleHeader}>
+                    <Text style={styles.scheduleTitle}>
+                      {schedule.status === 'held' ? 'Σε αναστολή'
+                        : schedule.status === 'paused' ? 'Σε παύση'
+                          : schedule.status === 'starting' ? 'Έναρξη σε εξέλιξη'
+                            : schedule.status === 'running' ? 'Έναρξη επιβεβαιωμένη'
+                              : schedule.status === 'cancelling' ? 'Ακύρωση σε εξέλιξη'
+                                : 'Προγραμματισμένο'}
+                    </Text>
+                    <Text style={styles.scheduleTime}>{formatDateTime(schedule.scheduled_at)}</Text>
+                  </View>
+                  <Text style={styles.bodyText}>{schedule.station?.name ?? 'Σταθμός'} · {formatDuration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)}</Text>
+                  {schedule.hold_reason ? <Text style={styles.muted}>Αιτία: {schedule.hold_reason}</Text> : null}
+                  {permissions.schedules && ['pending', 'held'].includes(schedule.status) ? (
+                    <View style={styles.scheduleActions}>
+                      <Pressable onPress={() => openScheduleEditor(schedule)} disabled={saving}>
+                        <Text style={styles.linkAction}>Επεξεργασία</Text>
+                      </Pressable>
+                      <Pressable onPress={() => cancelSchedule(schedule)} disabled={saving}>
+                        <Text style={styles.cancelAction}>Ακύρωση</Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </View>
+              )) : <Text style={styles.muted}>Δεν υπάρχουν ενεργά ή επόμενα προγράμματα για αυτό το χωράφι.</Text>}
+            </Section>
+
+            {permissions.operate ? (
+              <Section title="Χειροκίνητη λειτουργία">
+                <Text style={styles.muted}>Η εκκίνηση ελέγχεται ξανά από τον διακομιστή με βάση το προφίλ ασφαλείας, την τροφοδοσία, τον ελεγκτή, την ανάδραση αντλίας και τη φυσική διαδρομή.</Text>
+                {startBlockers.length ? (
+                  <View style={styles.blockers}>
+                    <Text style={styles.blockerTitle}>Δεν είναι διαθέσιμη η εκκίνηση</Text>
+                    {startBlockers.map((blocker, index) => <Text key={index} style={styles.blockerText}>• {blocker}</Text>)}
+                  </View>
+                ) : null}
+                <ActionButton label="Έναρξη τώρα" onPress={() => setMode('start')} disabled={!canStart || saving} />
+              </Section>
+            ) : (
+              <Text style={styles.muted}>Προβολή μόνο. Η λειτουργία άρδευσης απαιτεί ρόλο Operator ή Manager.</Text>
+            )}
+
+            {permissions.schedules ? (
+              <ActionButton label="Νέο πρόγραμμα" secondary onPress={() => openScheduleEditor(null)} disabled={saving} />
+            ) : (
+              <Text style={styles.muted}>Η διαχείριση προγραμμάτων απαιτεί δικαίωμα διαχείρισης άρδευσης.</Text>
+            )}
+          </>
+        ) : null}
+
+        {mode === 'start' ? (
+          <Section title="Έναρξη ποτίσματος">
+            <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
+            <Text style={styles.bodyText}>Σταθμός: {assignedStation?.name ?? '—'}</Text>
+            <Text style={styles.label}>Διάρκεια (λεπτά)</Text>
+            <TextInput value={durationMinutes} onChangeText={setDurationMinutes} keyboardType="number-pad" style={styles.input} />
+            <View style={styles.switchRow}>
+              <Text style={styles.bodyText}>Αυτόματη επανεκκίνηση μετά από απώλεια ρεύματος</Text>
+              <Switch value={autoRestart} onValueChange={setAutoRestart} />
+            </View>
+            <Text style={styles.muted}>Η αυτόματη επανεκκίνηση είναι απενεργοποιημένη εξ ορισμού και απαιτεί ρητή επιλογή.</Text>
+            <ActionButton label="Αποστολή αιτήματος έναρξης" onPress={startNow} disabled={!canStart || saving} loading={saving} />
+            <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
+          </Section>
+        ) : null}
+
+
+        {mode === 'extend' ? (
+          <Section title="Παράταση τρέχουσας λειτουργίας">
+            <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
+            <Text style={styles.bodyText}>Σταθμός: {currentOperationStation?.name ?? '—'}</Text>
+            <Text style={styles.bodyText}>Τρέχον προγραμματισμένο όριο: {formatDateTime(currentOperation?.stop_deadline_at)}</Text>
+            <Text style={styles.label}>Πρόσθετη διάρκεια (λεπτά)</Text>
+            <TextInput value={extensionMinutes} onChangeText={value => {
+              setExtensionMinutes(value);
+              setExtensionResolution('none');
+            }} keyboardType="number-pad" style={styles.input} />
+            {extensionSafety ? (
+              <Text style={styles.muted}>Μέγιστη συνολική διάρκεια σταθμού: {formatDuration(extensionSafety.maximum_runtime_seconds)}.</Text>
+            ) : <Text style={styles.warningText}>Δεν υπάρχει προφίλ ασφαλείας για τον σταθμό.</Text>}
+            {loadingExtensionSchedules ? (
+              <View style={styles.loading}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Έλεγχος συγκρούσεων προγραμμάτων…</Text></View>
+            ) : null}
+            {extensionLockedConflicts.length ? (
+              <View style={styles.blockers}>
+                <Text style={styles.blockerTitle}>Υπάρχει μη επεξεργάσιμο πρόγραμμα στο διάστημα παράτασης.</Text>
+                {extensionLockedConflicts.map(schedule => <Text key={schedule.id} style={styles.blockerText}>{formatDateTime(schedule.scheduled_at)} · {schedule.status}</Text>)}
+              </View>
+            ) : null}
+            {extensionConflicts.length ? (
+              <View style={styles.conflictBox}>
+                <Text style={styles.blockerTitle}>Η παράταση συγκρούεται με επερχόμενα προγράμματα.</Text>
+                <ChoiceRow
+                  label="Διατήρηση των επερχόμενων προγραμμάτων — να μη γίνει παράταση"
+                  selected={extensionResolution === 'keep_upcoming'}
+                  onPress={() => setExtensionResolution('keep_upcoming')}
+                />
+                <ChoiceRow
+                  label="Προτεραιότητα στην τρέχουσα λειτουργία και ορισμός νέας ώρας για κάθε πρόγραμμα"
+                  selected={extensionResolution === 'prioritize_current'}
+                  onPress={() => setExtensionResolution('prioritize_current')}
+                />
+                {extensionResolution === 'prioritize_current' ? extensionConflicts.map(schedule => {
+                  const movedAt = extensionMoveTimes[schedule.id];
+                  const fieldName = dashboard?.fields?.find(item => item.id === schedule.field_id)?.name ?? 'Άλλο χωράφι';
+                  return (
+                    <View key={schedule.id} style={styles.displacedSchedule}>
+                      <Text style={styles.bodyText}>{fieldName} · {formatDateTime(schedule.scheduled_at)}</Text>
+                      <View style={styles.dateActions}>
+                        <ActionButton
+                          label={movedAt ? movedAt.toLocaleDateString('el-GR') : 'Νέα ημερομηνία'}
+                          secondary
+                          onPress={() => {
+                            setExtensionPickerScheduleId(schedule.id);
+                            setExtensionPickerMode('date');
+                          }}
+                        />
+                        <ActionButton
+                          label={movedAt ? movedAt.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'Νέα ώρα'}
+                          secondary
+                          onPress={() => {
+                            setExtensionPickerScheduleId(schedule.id);
+                            setExtensionPickerMode('time');
+                          }}
+                        />
+                      </View>
+                    </View>
+                  );
+                }) : null}
+                {extensionResolution === 'prioritize_current' && !extensionMovesComplete ? (
+                  <Text style={styles.warningText}>Ορίστε νέα ώρα μετά το νέο όριο λειτουργίας για κάθε πρόγραμμα. Δεν γίνεται αυτόματη μετατόπιση.</Text>
+                ) : null}
+              </View>
+            ) : null}
+            {extensionPickerMode && extensionPickerSchedule ? (
+              <DateTimePicker
+                value={extensionPickerValue}
+                mode={extensionPickerMode}
+                display="default"
+                onChange={(event, selected) => {
+                  setExtensionPickerMode(null);
+                  if (event.type === 'set' && selected) {
+                    const next = new Date(extensionPickerValue);
+                    if (extensionPickerMode === 'date') next.setFullYear(selected.getFullYear(), selected.getMonth(), selected.getDate());
+                    else next.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
+                    setExtensionMoveTimes(current => ({ ...current, [extensionPickerScheduleId]: next }));
+                  }
+                }}
+              />
+            ) : null}
+            <ActionButton
+              label={extensionResolution === 'keep_upcoming' ? 'Διατήρηση προγραμμάτων — χωρίς παράταση' : 'Εφαρμογή παράτασης'}
+              onPress={saveExtension}
+              disabled={!extensionReady || saving || loadingExtensionSchedules}
+              loading={saving}
+            />
+            <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
+          </Section>
+        ) : null}
+
+        {mode === 'schedule' ? (
+          <Section title={editingSchedule ? 'Επεξεργασία προγράμματος' : 'Νέο πρόγραμμα'}>
+            <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
+            <Text style={styles.bodyText}>Σταθμός για την επιλεγμένη ώρα: {scheduleStation?.name ?? 'Δεν υπάρχει ενεργή ανάθεση'}</Text>
+            <Text style={styles.label}>Ημερομηνία και ώρα έναρξης</Text>
+            <View style={styles.dateActions}>
+              <ActionButton label={scheduleAt.toLocaleDateString('el-GR')} secondary onPress={() => setDatePickerMode('date')} />
+              <ActionButton label={scheduleAt.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false })} secondary onPress={() => setDatePickerMode('time')} />
+            </View>
+            {datePickerMode ? (
+              <DateTimePicker
+                value={scheduleAt}
+                mode={datePickerMode}
+                display="default"
+                onChange={(event, selected) => {
+                  setDatePickerMode(null);
+                  if (event.type === 'set' && selected) {
+                    const next = new Date(scheduleAt);
+                    if (datePickerMode === 'date') next.setFullYear(selected.getFullYear(), selected.getMonth(), selected.getDate());
+                    else next.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
+                    setScheduleAt(next);
+                    setOperationResolution('none');
+                  }
+                }}
+              />
+            ) : null}
+            <Text style={styles.label}>Διάρκεια (λεπτά)</Text>
+            <TextInput value={scheduleDurationMinutes} onChangeText={setScheduleDurationMinutes} keyboardType="number-pad" style={styles.input} />
+            <View style={styles.switchRow}>
+              <Text style={styles.bodyText}>Αυτόματη επανεκκίνηση μετά από απώλεια ρεύματος</Text>
+              <Switch value={scheduleAutoRestart} onValueChange={setScheduleAutoRestart} />
+            </View>
+            {!scheduleAssignment ? <Text style={styles.warningText}>Δεν υπάρχει ενεργή ανάθεση σταθμού για την επιλεγμένη ώρα.</Text> : null}
+            {!scheduleJunction ? <Text style={styles.warningText}>Η φυσική διακλάδωση του σταθμού δεν έχει επιβεβαιωθεί ON. Το πρόγραμμα δεν μπορεί να αποκτήσει έγκυρη επιβεβαίωση διαδρομής.</Text> : null}
+            {scheduleStation && !scheduleStation.safetySettings ? (
+              <Text style={styles.warningText}>Δεν υπάρχει προφίλ ασφαλείας. Το πρόγραμμα μπορεί να αποθηκευτεί, αλλά ο scheduler θα το θέσει σε αναστολή όταν φτάσει η ώρα εκτέλεσης.</Text>
+            ) : null}
+            {hasOperationConflict ? (
+              <View style={styles.conflictBox}>
+                <Text style={styles.blockerTitle}>Το πρόγραμμα συμπίπτει με ενεργή λειτουργία του σταθμού.</Text>
+                <Text style={styles.bodyText}>Πρέπει να επιλέξετε πότε θα ζητηθεί η διακοπή της τρέχουσας λειτουργίας.</Text>
+                <ChoiceRow label="Διακοπή τώρα" selected={operationResolution === 'stop_now'} onPress={() => setOperationResolution('stop_now')} />
+                {deferredStopAllowed ? (
+                  <ChoiceRow label="Συνέχιση μέχρι την έναρξη του νέου προγράμματος" selected={operationResolution === 'stop_at_schedule_start'} onPress={() => setOperationResolution('stop_at_schedule_start')} />
+                ) : null}
+                {scheduleConflictBlocked ? <Text style={styles.warningText}>Η τρέχουσα κατάσταση δεν υποστηρίζει ασφαλή αυτόματη επίλυση αυτής της σύγκρουσης. Ελέγξτε πρώτα τον σταθμό.</Text> : null}
+              </View>
+            ) : null}
+            <ActionButton label={editingSchedule ? 'Αποθήκευση αλλαγών' : 'Δημιουργία προγράμματος'} onPress={saveSchedule} disabled={!scheduleCanSave || saving} loading={saving} />
+            <ActionButton label="Πίσω" secondary onPress={() => { setMode('overview'); setEditingSchedule(null); }} />
+          </Section>
+        ) : null}
+      </BottomSheetScrollView>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 24,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: Colors.text,
-    marginBottom: 4,
-  },
-  subtitle: {
-    fontSize: 13,
-    color: Colors.subtle,
-    marginBottom: 20,
-  },
-  modeRow: {
-    flexDirection: 'row',
-    backgroundColor: Colors.background,
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 20,
-  },
-  modeButton: {
-    flex: 1,
-    padding: 10,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  modeButtonActive: {
-    backgroundColor: Colors.white,
-    shadowColor: Colors.text,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  modeButtonText: {
-    fontSize: 14,
-    color: Colors.subtle,
-    fontWeight: '600',
-  },
-  modeButtonTextActive: {
-    color: Colors.primary,
-  },
-  sectionLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.subtle,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 12,
-  },
-  fieldRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 12,
-    marginBottom: 8,
-    backgroundColor: Colors.background,
-    gap: 12,
-  },
-  fieldRowSelected: {
-    backgroundColor: Colors.card,
-    borderWidth: 1.5,
-    borderColor: Colors.primary,
-  },
-  fieldRadio: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: Colors.subtle,
-  },
-  fieldRadioSelected: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primary,
-  },
-  fieldName: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  fieldCrop: {
-    fontSize: 12,
-    color: Colors.subtle,
-    marginTop: 2,
-  },
-  scheduleSection: {
-    marginTop: 16,
-    backgroundColor: Colors.background,
-    borderRadius: 12,
-    overflow: 'hidden',
-    marginBottom: 8,
-  },
-  dateRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.white,
-  },
-  dateLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  dateValue: {
-    fontSize: 14,
-    color: Colors.primary,
-    fontWeight: '600',
-  },
-  actionButton: {
-    backgroundColor: Colors.primary,
-    borderRadius: 14,
-    padding: 18,
-    alignItems: 'center',
-    marginTop: 20,
-  },
-  actionButtonDisabled: {
-    opacity: 0.4,
-  },
-  actionButtonText: {
-    color: Colors.white,
-    fontWeight: '700',
-    fontSize: 16,
-  },
+  sheetBackground: { backgroundColor: Colors.white },
+  handle: { backgroundColor: Colors.subtle },
+  content: { paddingHorizontal: 18, paddingBottom: 36 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 14 },
+  headerText: { flex: 1 },
+  title: { color: Colors.text, fontSize: 20, fontWeight: '800' },
+  subtitle: { color: Colors.subtle, fontSize: 12, marginTop: 4 },
+  closeButton: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.background },
+  closeText: { color: Colors.text, fontSize: 24, lineHeight: 27 },
+  section: { marginBottom: 18 },
+  sectionTitle: { color: Colors.text, fontSize: 14, fontWeight: '800', marginBottom: 9 },
+  statusCard: { backgroundColor: Colors.background, borderRadius: 13, padding: 14, gap: 6 },
+  statusTitle: { color: Colors.text, fontSize: 14, fontWeight: '800' },
+  bodyText: { color: Colors.text, fontSize: 12, lineHeight: 18 },
+  muted: { color: Colors.subtle, fontSize: 11, lineHeight: 16, marginTop: 4 },
+  evidenceNote: { color: Colors.warning, fontSize: 11, lineHeight: 16, marginTop: 4 },
+  notice: { backgroundColor: Colors.info + '18', borderRadius: 10, padding: 11, marginBottom: 12 },
+  noticeText: { color: Colors.text, fontSize: 12, lineHeight: 18 },
+  loading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  scheduleCard: { borderWidth: 1, borderColor: Colors.background, borderRadius: 11, padding: 12, marginBottom: 8 },
+  scheduleHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  scheduleTitle: { color: Colors.text, fontSize: 12, fontWeight: '800', flex: 1 },
+  scheduleTime: { color: Colors.subtle, fontSize: 10 },
+  scheduleActions: { flexDirection: 'row', gap: 18, marginTop: 10 },
+  linkAction: { color: Colors.primary, fontSize: 12, fontWeight: '800' },
+  cancelAction: { color: Colors.danger, fontSize: 12, fontWeight: '800' },
+  blockers: { backgroundColor: Colors.warning + '18', borderRadius: 10, padding: 11, marginTop: 10, marginBottom: 10 },
+  blockerTitle: { color: Colors.text, fontSize: 12, fontWeight: '800', marginBottom: 4 },
+  blockerText: { color: Colors.text, fontSize: 11, lineHeight: 16, marginTop: 3 },
+  warningText: { color: Colors.danger, fontSize: 11, lineHeight: 16, marginTop: 8 },
+  actionButton: { backgroundColor: Colors.primary, borderRadius: 11, paddingVertical: 13, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', minHeight: 44, marginTop: 8 },
+  secondaryButton: { backgroundColor: Colors.background },
+  dangerButton: { backgroundColor: Colors.danger },
+  actionText: { color: Colors.white, fontSize: 12, fontWeight: '800' },
+  secondaryText: { color: Colors.primary },
+  disabledButton: { opacity: 0.42 },
+  pressed: { opacity: 0.78 },
+  label: { color: Colors.text, fontSize: 11, fontWeight: '800', marginTop: 12, marginBottom: 5 },
+  input: { borderWidth: 1, borderColor: Colors.offline, borderRadius: 10, padding: 12, color: Colors.text, fontSize: 14, backgroundColor: Colors.white },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 12 },
+  dateActions: { flexDirection: 'row', gap: 8 },
+  conflictBox: { backgroundColor: Colors.warning + '18', borderRadius: 11, padding: 12, marginTop: 12 },
+  displacedSchedule: { borderTopWidth: 1, borderTopColor: Colors.white, paddingTop: 9, marginTop: 8 },
+  choiceRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 9 },
+  choiceSelected: { opacity: 1 },
+  disabledChoice: { opacity: 0.4 },
+  radio: { width: 17, height: 17, borderRadius: 9, borderWidth: 1.5, borderColor: Colors.subtle },
+  radioSelected: { borderColor: Colors.primary, backgroundColor: Colors.primary },
+  choiceText: { color: Colors.text, fontSize: 12, flex: 1 },
 });
