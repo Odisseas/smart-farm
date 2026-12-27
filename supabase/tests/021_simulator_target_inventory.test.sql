@@ -1,6 +1,6 @@
 begin;
 
-select plan(14);
+select plan(13);
 
 select ok(to_regprocedure('public.get_simulator_targets(uuid)') is not null,
   'simulator target inventory function exists');
