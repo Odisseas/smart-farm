@@ -1,179 +1,194 @@
 # Smart Farm — development guide
 
-**Status:** repository-verified setup notes for the current `development` branch.  
-**Scope:** local development of the existing Expo app and legacy-schema simulator. This is not a production deployment guide.
+**Status:** verified against the current `development` branch on 2026-12-27.  
+**Scope:** local Expo app development and the evidence-aware simulator against the isolated development Supabase project. This is not a production deployment guide.
 
-## 1. Before you start
+## 1. Current development environment
 
-The repository currently contains two runnable JavaScript projects:
+- Repository: `Odisseas/smart-farm`
+- Active branch: `development`
+- Mobile app: Expo SDK 54 / React Native 0.81 / React 19.
+- Simulator: Node.js, using the current farm/device/sensor schema.
+- Development Supabase project: `czrzabklbaqtivgjkyno`, region `eu-west-1`.
+- Versioned database migrations 001–021 are applied to that project.
+- The development database currently has no Auth users, farms or hardware inventory. A test account and farm must be created before simulator apply mode can produce data.
 
-- `app/`: Expo SDK 54 / React Native 0.81 application.
-- `simulator/`: Node.js process that writes synthetic readings to the legacy Supabase schema.
+Do not use `main` for active work. Do not point the app or simulator at production. There is no production project configured for this reconstruction.
 
-There is no root-level application package. The root `package.json` is effectively empty; install and run dependencies from the relevant subdirectory.
+## 2. Windows: safely update an existing checkout
 
-You need:
+The previously used local checkout was `E:\DEV PROJECTS\smart-farm`. There was also an isolated worktree at `E:\DEV PROJECTS\smart-farm-pr3`. Those folders may contain local changes; inspect them rather than assuming either is current.
 
-- Git.
-- Node.js and npm compatible with the installed Expo SDK and dependencies. The repository does not currently pin a Node.js version in `.nvmrc`, `.node-version` or `engines`; use a currently supported LTS release and record/pin the tested version when the team verifies it.
-- A Supabase project matching the **legacy schema** for the current app/simulator workflows.
-- Expo Go or a suitable development build for device testing. Android/iOS native tooling is needed only for the corresponding native workflows.
+In PowerShell, open the checkout you intend to keep:
 
-Do not assume the proposed replacement schema is available. It is still a design draft and there are no checked-in Supabase migrations for it.
+```powershell
+cd 'E:\DEV PROJECTS\smart-farm'
+git status --short
+git branch --show-current
+git fetch origin
+```
 
-## 2. Clone and select the working branch
+If `git status --short` shows changes, inspect them before switching or pulling. Commit or stash anything you want to preserve. In particular, the last recorded local development checkout had changes to `app/package.json` and `app/package-lock.json`; do not overwrite those blindly.
 
-```bash
-git clone https://github.com/Odisseas/smart-farm.git
-cd smart-farm
+Once the working tree is clean (or your changes are safely preserved):
+
+```powershell
 git switch development
-git pull
+git pull --ff-only origin development
+git status --short
+git log -1 --oneline
 ```
 
-Keep reconstruction work on `development`. Do not merge to `main` without review and testing.
+The current development head includes PR #20. Keep the local branch on `development`; leave `main` untouched.
 
-## 3. Run the mobile app
+## 3. Install and run the mobile app
 
-Open a terminal in `app/`:
+From the repository root:
 
-```bash
+```powershell
 cd app
-npm install
+npm ci
 ```
 
-Create `app/.env` from the checked-in example:
+Create the local environment file from the example if it does not exist:
 
-```bash
-# Windows PowerShell
+```powershell
 Copy-Item .env.example .env
-
-# macOS / Linux
-cp .env.example .env
 ```
 
-Set the two variables in `app/.env`:
+Set these two values in `app/.env`:
 
 ```dotenv
-EXPO_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-EXPO_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
+EXPO_PUBLIC_SUPABASE_URL=https://czrzabklbaqtivgjkyno.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=YOUR_DEVELOPMENT_PUBLISHABLE_KEY
 ```
 
-The client reads these exact names in `app/lib/supabase.js`. Missing values cause the app to throw during Supabase client initialization.
+Get the publishable key from the development Supabase project's API keys page. A legacy anon key also works, but prefer the publishable key. The app reads these exact environment variable names in `app/lib/supabase.js`.
+
+**Never put a Supabase service-role/secret key in `app/.env` or any mobile app configuration.** The `EXPO_PUBLIC_` prefix makes values part of the client bundle.
 
 Start Expo:
 
-```bash
-npx expo start
+```powershell
+npx expo start --tunnel
 ```
 
-The package also defines:
+Open the QR code with Expo Go on the phone. Use an Expo Go version compatible with SDK 54. If Expo reports that this project requires a development build, stop there rather than changing native dependencies; the EAS development profile exists, but its signing/build workflow still needs to be verified.
 
-```bash
-npm run android
-npm run ios
-npm run web
-```
+The tunnel solves the phone-to-Metro development connection only. It does not fix a paused/unreachable Supabase project or incorrect environment values. The development project is currently active.
 
-Use the Expo CLI output/QR code to open the app on a compatible device or simulator. The repository has an EAS configuration with development, preview and production build profiles, but the existence of those profiles does not mean that credentials, signing, submissions or a release pipeline have been configured and verified.
+### First account and farm
 
-### App configuration notes
+The development Auth database is currently empty. On the phone:
 
-- Expo project configuration is in `app/app.json`.
-- Expo Router is the application entry point.
-- Supabase Auth sessions use an Expo Secure Store adapter.
-- The configured Supabase key is exposed to the client by the `EXPO_PUBLIC_` prefix. It must be a publishable/anon key protected by correctly configured database policies. **Never put a service-role key or other privileged secret in the app.**
-- The current app queries the legacy tables and columns described in the database audit. A new/empty Supabase project will not work merely by adding its URL and key.
+1. Use the app's sign-up option to create a dedicated Smart Farm development account.
+2. Complete email confirmation if Supabase Auth requests it, then sign in.
+3. The app will direct you to farm setup. Create a clearly named test farm, for example `Smart Farm Test Lab`, with timezone `Europe/Athens` and country code `GR`.
 
-## 4. Run the sensor simulator
+Farm creation uses the authenticated `create_farm` RPC, which creates the farm, membership and initial Owner role atomically. Do not create a farm by inserting directly into the tables.
 
-The simulator is separate from the Expo app. Open another terminal in `simulator/`:
+At this point you can smoke-test sign-up, login, farm creation, navigation and the empty dashboard. For a useful sensor/dashboard test, register the simulated inventory and run the simulator as described in the current [roadmap](roadmap.md). The simulator intentionally does not create farms or hardware inventory.
 
-```bash
-cd simulator
-npm install
-```
+## 4. Run the evidence-aware simulator
 
-Create `simulator/.env`:
+The simulator is separate from the Expo app. Open another PowerShell terminal:
 
-```dotenv
-SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-SUPABASE_KEY=YOUR_DEVELOPMENT_KEY
-```
-
-The simulator reads these exact names through `dotenv` in `simulator/index.js`. The key required depends on the legacy project's access policies. Inspect those policies and use the least-privileged credential that can perform the required reads/inserts. Do not copy a service-role key into the mobile app. Keep simulator credentials local and use a disposable development project only.
-
-Run it:
-
-```bash
+```powershell
+cd 'E:\DEV PROJECTS\smart-farm\simulator'
+npm ci
+npm test
 npm start
 ```
 
-The current implementation:
-- fetches all rows from `pump_stations`;
-- generates one synthetic reading per station;
-- inserts into `sensor_readings`;
-- runs immediately at startup and then every five minutes.
+The default `npm start` is an offline dry-run. It does not connect to Supabase or write data.
 
-**Known issue:** `simulator/package.json` defines a `fast` script that sets `INTERVAL_MS=10000`, but `simulator/index.js` currently hardcodes the interval to five minutes and never reads `process.env.INTERVAL_MS`. Therefore `npm run fast` does not currently change the interval. Do not rely on it for testing until the code is fixed.
+### Development apply mode
 
-The simulator is not firmware, does not communicate with physical sensors, and does not model a real pump controller. Its generated readings must never be confused with real measurements.
+Apply mode requires:
+- `SIMULATOR_MODE=apply`
+- `SIMULATOR_CONFIRM=I_ACCEPT_DEVELOPMENT_DATABASE_WRITES`
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `SIMULATOR_FARM_ID`
 
-## 5. Working safely with Supabase
+Create `simulator/.env` locally with the URL and service-role key. Obtain the service-role key from the development project's API settings. Keep it only in this ignored local file; never commit it, put it in the Expo app, or share it in chat.
 
-Until the replacement database and authorization model are implemented:
+Only use the known development project ref `czrzabklbaqtivgjkyno`. The simulator validates its target URL and obtains inventory through the restricted service-only `get_simulator_targets` RPC. It writes through `ingest_sensor_reading`, `record_device_health` and `record_actuator_evidence`; it does not directly write operational tables.
 
-1. Use a separate development Supabase project for experiments.
-2. Keep any production project credentials out of local test configuration.
-3. Do not point the simulator at production. It inserts synthetic readings.
-4. Do not apply `database/legacy_schema_snapshot.sql` as a migration. It is a historical structural reference, not a complete deployable schema.
-5. Do not assume the current app's legacy access policies provide the intended multi-tenant isolation. The multi-farm model and its RLS design are not yet implemented.
-6. Do not run ad-hoc SQL against a live farm database without a reviewed backup and rollback plan.
+After the test farm's simulated inventory has been registered, set the farm ID and explicit apply confirmation in PowerShell:
 
-## 6. Useful code locations
+```powershell
+$env:SIMULATOR_MODE = 'apply'
+$env:SIMULATOR_CONFIRM = 'I_ACCEPT_DEVELOPMENT_DATABASE_WRITES'
+$env:SIMULATOR_FARM_ID = 'YOUR_TEST_FARM_UUID'
+npm start
+```
 
-| Path | Responsibility |
-|---|---|
-| `app/app/` | Expo Router screens and routes |
-| `app/components/` | Reusable UI, including irrigation controls |
-| `app/context/auth.jsx` | Supabase Auth session state |
-| `app/context/AppDataContext.jsx` | Dashboard data and Realtime subscriptions |
-| `app/context/UserPreferencesContext.jsx` | User preference loading/saving |
-| `app/lib/supabase.js` | Supabase client configuration |
-| `app/lib/api.js` | Legacy database queries and irrigation operations |
-| `app/lib/weather.js` | Open-Meteo weather integration |
-| `simulator/index.js` | Synthetic telemetry generator |
-| `database/legacy_schema_snapshot.sql` | Historical schema reference only |
-| `docs/irrigation-workflow-audit.md` | Legacy irrigation behaviour to preserve |
-| `docs/irrigation-state-machine.md` | Target irrigation lifecycle and safety invariants |
+The default is one tick. Continuous mode requires the explicit `--watch` argument and has a minimum 30-second interval in apply mode:
 
-## 7. Tests and validation
+```powershell
+$env:SIMULATOR_INTERVAL_MS = '60000'
+npm start -- --watch
+```
 
-At the time this guide was written:
+Begin with `normal`. Do not enable the operation-transition or safety-stop scenario flags during initial setup. The `independent_feedback_on/off` scenarios can change operation lifecycle; `power_loss` and `device_fault` can trigger safety stops. They are reserved for isolated, explicitly gated tests.
 
-- `app/package.json` has start/platform scripts but no test, lint, type-check or build-validation script.
-- `simulator/package.json` has start/fast scripts but no automated test script.
-- No CI workflow or automated regression suite was identified in the repository tree.
-- The TypeScript configuration exists, but the application source is primarily JavaScript/JSX; its presence is not proof of type-check coverage.
+### Available scenarios
 
-For changes to irrigation behaviour, manual happy-path testing is not enough. The eventual regression suite must cover at least start, stop, schedule due/stop, conflict handling, pause/resume, remaining duration, power loss, stale telemetry, duplicate processing, reconnect/reconciliation and concurrent member actions. The detailed expected behaviour is in the state-machine specification.
+- `normal`
+- `suspect_telemetry`
+- `delayed_telemetry`
+- `duplicate_reading`
+- `out_of_order`
+- `drop_telemetry`
+- `controller_output_only`
+- `independent_feedback_on` / `independent_feedback_off`
+- `power_loss`
+- `device_fault`
+
+Set a one-off scenario with `npm start -- --scenario=suspect_telemetry` (or set `SIMULATOR_SCENARIO`). Unknown sensor measurement types are skipped rather than guessed.
+
+The simulator is synthetic test instrumentation, not firmware. It does not communicate with physical sensors or control a real pump, relay or valve.
+
+## 5. Tests and validation
+
+From `app/`:
+
+```powershell
+npm test
+npx expo export --platform android
+```
+
+From `simulator/`:
+
+```powershell
+npm test
+```
+
+GitHub Actions also runs the app model tests and Android JavaScript bundle export. Database migrations are validated against PostgreSQL 17 in CI.
+
+## 6. Environment separation and secrets
+
+- Mobile app: development Supabase URL + publishable/anon key only.
+- Simulator: development Supabase URL + service-role key, only in local ignored `simulator/.env`.
+- Never commit `.env`, tokens, service-role keys, database backups or personal data.
+- Never point synthetic simulator writes at a real farm or production database.
+- Do not apply `database/legacy_schema_snapshot.sql`; it is a historical reference, not a migration.
+- Do not reset the hosted development database. It contains the applied migration history and is the shared test environment.
+
+## 7. Current implementation boundaries
+
+- Home, Fields and Network have farm-scoped read paths. Home uses the evidence-aware dashboard model.
+- The app is not yet a complete operational client. Some legacy/detail UI and operational controls still require migration and lifecycle validation.
+- The simulator exercises trusted evidence ingestion but is not a controller.
+- No Raspberry Pi firmware, physical sensor integration, relay wiring, local offline execution or hardware interlocks are implemented or validated.
+- A controller's report or a command acceptance is not proof of physical actuation. Missing, stale, delayed or contradictory evidence remains unknown/unconfirmed.
+- Hardware selection, electrical design, physical commissioning and cost-bearing infrastructure choices require explicit review.
 
 ## 8. Git workflow
 
 - Pull before starting a work session.
 - Keep local changes committed or stashed before pulling GitHub-side edits.
 - Do not edit the same file locally and through GitHub at the same time.
-- Review the diff before committing.
-- Push to `development`; leave `main` untouched until an explicit release/review decision.
-
-## 9. Known gaps
-
-This guide intentionally does not invent a production setup. The following still need to be established and tested:
-
-- A pinned Node.js/npm toolchain.
-- A reproducible legacy development database setup or sanitized seed.
-- A replacement Supabase migration system and clean-database bootstrap.
-- Automated tests, linting and CI.
-- Verified EAS credentials/build/release steps.
-- A safe, least-privilege simulator credential and policy.
-- A working configurable simulator interval.
-- A real station controller and hardware commissioning procedure.
+- Use feature branches and PRs into `development`.
+- Review and merge into `development`; never merge to `main` without an explicit release decision.
