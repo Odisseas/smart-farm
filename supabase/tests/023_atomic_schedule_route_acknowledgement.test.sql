@@ -164,9 +164,9 @@ select ok(exists (
 select is((select stop_intent from public.station_operations
   where id = 'a6000000-0000-0000-0000-000000000001'),
   'schedule_replacement', 'successful creation schedules the explicitly selected deferred stop');
-select is((select stop_deadline_at::text from public.station_operations
+select is((select stop_deadline_at from public.station_operations
   where id = 'a6000000-0000-0000-0000-000000000001'),
-  current_setting('test.schedule_at'), 'deferred stop deadline matches the new schedule start');
+  current_setting('test.schedule_at')::timestamptz, 'deferred stop deadline matches the new schedule start');
 
 reset role;
 update public.station_field_junctions
@@ -199,9 +199,9 @@ reset role;
 select is((select version from public.irrigation_schedules
   where id = current_setting('test.schedule_id')::uuid), 1,
   'failed atomic edit leaves schedule version unchanged');
-select is((select scheduled_at::text from public.irrigation_schedules
+select is((select scheduled_at from public.irrigation_schedules
   where id = current_setting('test.schedule_id')::uuid),
-  current_setting('test.schedule_at'), 'failed atomic edit leaves original scheduled time');
+  current_setting('test.schedule_at')::timestamptz, 'failed atomic edit leaves original scheduled time');
 
 update public.station_field_junctions
 set reported_status = 'on',
@@ -236,5 +236,6 @@ select ok(exists (
     and ra.junction_id = '96000000-0000-0000-0000-000000000001'
 ), 'successful atomic edit acknowledges the new schedule version');
 
+reset role;
 select * from finish();
 rollback;
