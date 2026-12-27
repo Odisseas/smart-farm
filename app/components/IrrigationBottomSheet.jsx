@@ -45,6 +45,7 @@ function operationLabel(operation, status) {
     start_evidence_stale: 'Η επιβεβαίωση έναρξης έχει λήξει',
     stop_pending: 'Το αίτημα διακοπής εκκρεμεί',
     state_uncertain: 'Η κατάσταση είναι αβέβαιη',
+    interrupted: 'Η λειτουργία διακόπηκε · απαιτείται νέα προετοιμασία για συνέχιση',
     uncertain: 'Δεν υπάρχουν επαρκή στοιχεία έναρξης',
   };
   return labels[status] ?? labels[operation.status] ?? 'Άγνωστη κατάσταση λειτουργίας';
