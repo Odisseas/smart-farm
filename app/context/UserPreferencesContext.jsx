@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { supabase } from '../lib/supabase';
+import * as SecureStore from 'expo-secure-store';
 import { useAuth } from './auth';
 
 const defaultPreferences = {
@@ -18,6 +18,9 @@ const defaultPreferences = {
   cooldown_seconds: 45,
 };
 
+function storageKey(userId) {
+  return `smart-farm-preferences:${userId}`;
+}
 
 const UserPreferencesContext = createContext({
   preferences: defaultPreferences,
@@ -31,43 +34,40 @@ export function UserPreferencesProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user?.id) return;
-    loadPreferences();
-  }, [user]);
-
-  async function loadPreferences() {
-    const { data, error } = await supabase
-      .from('user_preferences')
-      .select('*')
-      .eq('user_id', user.id)
-      .maybeSingle();
-
-    if (data) {
-      setPreferences({ ...defaultPreferences, ...data });
+    let cancelled = false;
+    async function load() {
+      if (!user?.id) {
+        setPreferences(defaultPreferences);
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      try {
+        const stored = await SecureStore.getItemAsync(storageKey(user.id));
+        if (!cancelled) {
+          const parsed = stored ? JSON.parse(stored) : {};
+          setPreferences({ ...defaultPreferences, ...(parsed && typeof parsed === 'object' ? parsed : {}) });
+        }
+      } catch {
+        if (!cancelled) setPreferences(defaultPreferences);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }
-    setLoading(false);
-  }
+    load();
+    return () => { cancelled = true; };
+  }, [user?.id]);
 
   const updatePreference = useCallback(async (key, value) => {
-    // Update locally immediately
-    setPreferences(prev => ({ ...prev, [key]: value }));
-
-    // Save to Supabase
-    const { error } = await supabase
-      .from('user_preferences')
-      .upsert({
-        user_id: user.id,
-        ...preferences,
-        [key]: value,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'user_id' });
-
-    if (error) {
-      console.log('updatePreference error:', JSON.stringify(error));
-      // Revert on error
-      setPreferences(prev => ({ ...prev, [key]: preferences[key] }));
+    const next = { ...preferences, [key]: value };
+    setPreferences(next);
+    if (!user?.id) return;
+    try {
+      await SecureStore.setItemAsync(storageKey(user.id), JSON.stringify(next));
+    } catch (error) {
+      console.warn('Unable to persist this device preference:', error?.message);
     }
-  }, [user, preferences]);
+  }, [preferences, user?.id]);
 
   return (
     <UserPreferencesContext.Provider value={{ preferences, loading, updatePreference }}>
