@@ -265,7 +265,7 @@ export default function HomeScreen() {
           </Section>
         ) : null}
 
-        {!error ? (
+        {showDashboardData ? (
           <Section title={`Επόμενα προγράμματα · ${preferences.schedule_window_hours} ώρες`} count={dashboard.upcomingSchedules.length}>
             {dashboard.upcomingSchedules.length
               ? dashboard.upcomingSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind="upcoming" onPress={() => router.push(`/field/${schedule.field_id}`)} />)
