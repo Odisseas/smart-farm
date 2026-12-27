@@ -58,16 +58,34 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
   if (!farmId) throw new Error('An active farm is required to load dashboard data.');
 
   const now = new Date();
+  const boundedWindowHours = Math.min(168, Math.max(1, Number(scheduleWindowHours) || 12));
+  const windowEnd = new Date(now.getTime() + boundedWindowHours * 60 * 60 * 1000);
 
-  const [farmReadModel, scheduleResult, alertResult, operationResult] = await Promise.all([
+  const [farmReadModel, pendingResult, heldResult, pausedResult, alertResult, operationResult] = await Promise.all([
     getFarmReadModel(farmId),
     supabase
       .from('irrigation_schedules')
       .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,status,version,hold_reason,held_at,created_at,updated_at')
       .eq('farm_id', farmId)
-      .in('status', ['pending', 'held', 'paused'])
+      .eq('status', 'pending')
+      .gte('scheduled_at', now.toISOString())
+      .lte('scheduled_at', windowEnd.toISOString())
       .order('scheduled_at', { ascending: true })
-      .limit(100),
+      .limit(50),
+    supabase
+      .from('irrigation_schedules')
+      .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,status,version,hold_reason,held_at,created_at,updated_at')
+      .eq('farm_id', farmId)
+      .eq('status', 'held')
+      .order('updated_at', { ascending: false })
+      .limit(50),
+    supabase
+      .from('irrigation_schedules')
+      .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,status,version,hold_reason,held_at,created_at,updated_at')
+      .eq('farm_id', farmId)
+      .eq('status', 'paused')
+      .order('updated_at', { ascending: false })
+      .limit(50),
     supabase
       .from('alerts')
       .select('id,farm_id,station_id,schedule_id,operation_id,category,severity,status,title,summary,first_occurred_at,last_occurred_at,occurrence_count,created_at')
@@ -84,14 +102,16 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
       .limit(20),
   ]);
 
-  if (scheduleResult.error) throw new Error(`Unable to load irrigation schedules: ${scheduleResult.error.message}`);
+  if (pendingResult.error) throw new Error(`Unable to load pending irrigation schedules: ${pendingResult.error.message}`);
+  if (heldResult.error) throw new Error(`Unable to load held irrigation schedules: ${heldResult.error.message}`);
+  if (pausedResult.error) throw new Error(`Unable to load paused irrigation schedules: ${pausedResult.error.message}`);
   if (alertResult.error) throw new Error(`Unable to load farm alerts: ${alertResult.error.message}`);
   if (operationResult.error) throw new Error(`Unable to load recent station operations: ${operationResult.error.message}`);
 
   return buildFarmDashboardModel({
     farmReadModel,
-    schedules: scheduleResult.data ?? [],
+    schedules: [...(pendingResult.data ?? []), ...(heldResult.data ?? []), ...(pausedResult.data ?? [])],
     alerts: alertResult.data ?? [],
     recentOperations: operationResult.data ?? [],
-  }, now.getTime(), scheduleWindowHours);
+  }, now.getTime(), boundedWindowHours);
 }
