@@ -153,8 +153,14 @@ export function buildFarmReadModel(input, farmId, nowMs = Date.now()) {
     const junctions = (linksByField.get(field.id) ?? [])
       .map(link => {
         const junction = junctionsById.get(link.junction_id);
+        const sharedWithFields = (linksByJunction.get(link.junction_id) ?? [])
+          .filter(otherLink => otherLink.field_id !== field.id)
+          .map(otherLink => rows.fields.find(otherField => otherField.id === otherLink.field_id))
+          .filter(otherField => otherField && !otherField.archived_at)
+          .map(otherField => ({ id: otherField.id, name: otherField.name }))
+          .sort((a, b) => String(a.name).localeCompare(String(b.name)));
         return junction && !junction.retired_at
-          ? { ...junction, link_id: link.id, attached_at: link.attached_at, attached_by: link.attached_by, attachment_reason: link.reason }
+          ? { ...junction, link_id: link.id, attached_at: link.attached_at, attached_by: link.attached_by, attachment_reason: link.reason, sharedWithFields }
           : null;
       })
       .filter(Boolean)
