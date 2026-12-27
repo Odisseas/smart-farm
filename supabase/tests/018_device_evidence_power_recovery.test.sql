@@ -213,9 +213,7 @@ where actuator_id = 'a7000000-0000-0000-0000-000000000001';
 select ok(public.station_power_is_stable(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
-  (select r.received_at + interval '30 seconds' from public.sensor_readings r
-   where r.sensor_id = 'b7000000-0000-0000-0000-000000000001'
-     and r.source_reading_id = 'c7000000-0000-0000-0000-000000000001')
+  pg_catalog.clock_timestamp()
 ), 'fresh valid mains readings can establish a stable-power window');
 
 insert into public.sensor_readings (
