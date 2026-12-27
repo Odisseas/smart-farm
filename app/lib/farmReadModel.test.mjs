@@ -123,9 +123,36 @@ test('fresh sensor evidence ages into stale without another backend read', () =>
     id: 'r', farm_id: farm, sensor_id: 'sensor', quality: 'valid',
     recorded_at: '2026-12-27T11:59:50Z',
   }];
+  input.deviceStates = [{
+    device_id: 'd', farm_id: farm, reported_health: 'healthy',
+    last_received_at: '2026-12-27T11:59:50Z',
+  }];
+  input.actuators = [{ id: 'a', farm_id: farm, device_id: 'd', station_id: 's', enabled: true }];
+  input.actuatorStates = [{
+    actuator_id: 'a', farm_id: farm, desired_state: 'on', reported_state: 'on',
+    evidence_type: 'independent_feedback', reported_at: '2026-12-27T11:59:50Z',
+  }];
+  input.powerStates = [{
+    station_id: 's', farm_id: farm, mains_status: 'available',
+    reported_at: '2026-12-27T11:59:50Z', received_at: '2026-12-27T11:59:51Z',
+  }];
+  input.operations = [{
+    id: 'op', farm_id: farm, station_id: 's', status: 'running',
+    started_at: '2026-12-27T11:59:50Z', start_received_at: '2026-12-27T11:59:51Z',
+    created_at: '2026-12-27T11:59:00Z',
+  }];
   input.safetySettings = [{ farm_id: farm, station_id: 's', telemetry_max_age_seconds: 60 }];
   const initial = buildFarmReadModel(input, farm, now);
   assert.equal(initial.fields[0].sensors[0].freshness, 'fresh');
+  assert.equal(initial.stations[0].devices[0].state.health, 'healthy');
+  assert.equal(initial.stations[0].actuators[0].state.independentlyConfirmed, true);
+  assert.equal(initial.stations[0].power.status, 'available');
+  assert.equal(initial.stations[0].operation.status, 'start_confirmed_recent');
+
   const later = refreshFarmReadModelFreshness(initial, now + 61_000);
   assert.equal(later.fields[0].sensors[0].freshness, 'stale');
+  assert.equal(later.stations[0].devices[0].state.health, 'unknown');
+  assert.equal(later.stations[0].actuators[0].state.independentlyConfirmed, false);
+  assert.equal(later.stations[0].power.status, 'unknown');
+  assert.equal(later.stations[0].operation.status, 'start_evidence_stale');
 });
