@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { useFarm } from '../../context/FarmContext';
 import { supabase } from '../../lib/supabase';
@@ -31,7 +31,7 @@ export default function ManageFieldJunctionsScreen() {
     .sort((a, b) => a.name.localeCompare(b.name));
   const unattachedJunctions = availableJunctions.filter(junction => !attachedIds.has(junction.id));
 
-  async function load() {
+  const load = useCallback(async () => {
     if (!activeFarm?.id) { setLoading(false); return; }
     const [permission, fieldResult, stationResult, junctionResult, linkResult] = await Promise.all([
       supabase.rpc('has_farm_permission', { p_farm_id: activeFarm.id, p_permission: 'farm.structure.manage' }),
@@ -55,22 +55,20 @@ export default function ManageFieldJunctionsScreen() {
       if (initialFieldId && (fieldResult.data ?? []).some(field => field.id === initialFieldId)) return initialFieldId;
       return (fieldResult.data ?? []).find(field => !initialStationId || !field.station_id || field.station_id === initialStationId)?.id ?? null;
     });
-  }
+  }, [activeFarm?.id, initialFieldId, initialStationId]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let cancelled = false;
-    async function initialLoad() {
-      try {
-        await load();
-      } catch (error) {
+    setLoading(true);
+    load()
+      .catch(error => {
         if (!cancelled) Alert.alert('Could not load junctions', error.message || 'Please try again.');
-      } finally {
+      })
+      .finally(() => {
         if (!cancelled) setLoading(false);
-      }
-    }
-    initialLoad();
+      });
     return () => { cancelled = true; };
-  }, [activeFarm?.id]);
+  }, [load]));
 
   const attach = async junction => {
     if (!canManage || !activeFarm?.id || !fieldId || savingId) return;
@@ -190,7 +188,7 @@ export default function ManageFieldJunctionsScreen() {
                 ) : null}
               </View>
               {!stationId ? <Text style={styles.muted}>Choose the field's pump station first.</Text> : null}
-              {unattachedJunctions.map(junction => (
+              {stationId ? unattachedJunctions.map(junction => (
                 <View key={junction.id} style={styles.attachment}>
                   <View style={styles.flex}>
                     <Text style={styles.optionText}>{junction.name}</Text>
@@ -200,7 +198,7 @@ export default function ManageFieldJunctionsScreen() {
                     {savingId === junction.id ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.attachText}>Attach</Text>}
                   </Pressable>
                 </View>
-              ))}
+              )) : null}
               {stationId && !unattachedJunctions.length ? <Text style={styles.muted}>No unattached valves are available for this station. Add a valve above.</Text> : null}
             </View>
           </>
