@@ -357,18 +357,6 @@ export default function AccountScreen() {
             onValueChange={(val) => updatePreference('show_wind', val)}
           />
           <SettingRow
-            switchIcon='waterPressure'
-            label="Πίεση Νερού"
-            value={preferences.show_water_pressure}
-            onValueChange={(val) => updatePreference('show_water_pressure', val)}
-          />
-          <SettingRow
-            switchIcon='soilMoisture'
-            label="Υγρασία Εδάφους"
-            value={preferences.show_soil_moisture}
-            onValueChange={(val) => updatePreference('show_soil_moisture', val)}
-          />
-          <SettingRow
             switchIcon='rain'
             label="Βροχή"
             value={preferences.show_rain}
@@ -376,45 +364,18 @@ export default function AccountScreen() {
           />
         </Section>
 
-        {/* Alert Thresholds */}
-        <Section title="Όρια Ειδοποιήσεων">
+        {/* Dashboard window */}
+        <Section title="Παράθυρο προγραμμάτων">
           <View style={styles.thresholdRow}>
-            <Text style={styles.thresholdLabel}>💨 Άνεμος (km/h)</Text>
-            <ThresholdInput
-            value={preferences.alert_wind_threshold}
-            onSave={(val) => updatePreference('alert_wind_threshold', val)}
-          />
-          </View>
-          <View style={[styles.thresholdRow, styles.infoRowBorder]}>
-            <Text style={styles.thresholdLabel}>💧 Πίεση αντλίας (bar)</Text>
-            <ThresholdInput
-            value={preferences.alert_pressure_low}
-            onSave={(val) => updatePreference('alert_pressure_low', val)}
-            decimal={true}  // ← allows 1.5, 2.3 etc
-          />
-          </View>
-          <View style={[styles.thresholdRow, styles.infoRowBorder]}>
-            <Text style={styles.thresholdLabel}>🌧️ Βροχή (mm)</Text>
-            <ThresholdInput
-              value={preferences.alert_rain_mm}
-              onSave={(val) => updatePreference('alert_rain_mm', val)}
-              decimal={true}
-            />
-          </View>
-          <View style={[styles.thresholdRow, styles.infoRowBorder]}>
-            <Text style={styles.thresholdLabel}>⏱ Cooldown αντλίας (δευτ.)</Text>
-            <ThresholdInput
-              value={preferences.cooldown_seconds}
-              onSave={(val) => updatePreference('cooldown_seconds', val)}
-            />
-          </View>
-          <View style={[styles.thresholdRow, styles.infoRowBorder]}>
-            <Text style={styles.thresholdLabel}>📅 Εύρος προγράμματος (ώρες)</Text>
+            <Text style={styles.thresholdLabel}>Επόμενα προγράμματα (ώρες)</Text>
             <ThresholdInput
               value={preferences.schedule_window_hours}
-              onSave={(val) => updatePreference('schedule_window_hours', val)}
+              onSave={(val) => updatePreference('schedule_window_hours', Math.min(168, val))}
             />
           </View>
+          <Text style={{ color: Colors.subtle, fontSize: 11, lineHeight: 16, paddingHorizontal: 14, paddingBottom: 13 }}>
+            Οι προσωπικές ρυθμίσεις αποθηκεύονται σε αυτή τη συσκευή. Τα όρια ασφαλείας και οι κανόνες λειτουργίας ορίζονται ξεχωριστά σε επίπεδο σταθμού.
+          </Text>
         </Section>
 
         {/* Weather */}
