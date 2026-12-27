@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFarmReadModel, getFreshness } from './farmReadModel.mjs';
+import { buildFarmReadModel, getFreshness, refreshFarmReadModelFreshness } from './farmReadModel.mjs';
 
 const farm = 'farm-a';
 const now = Date.parse('2026-12-27T12:00:00.000Z');
@@ -112,4 +112,20 @@ test('latest telemetry is selected per sensor without mixing farm records', () =
   ];
   input.safetySettings = [{ farm_id: farm, station_id: 's', telemetry_max_age_seconds: 120 }];
   assert.equal(buildFarmReadModel(input, farm, now).fields[0].sensors[0].latestReading.id, 'new');
+});
+
+test('fresh sensor evidence ages into stale without another backend read', () => {
+  const input = empty();
+  input.fields = [{ id: 'f', farm_id: farm }];
+  input.devices = [{ id: 'd', farm_id: farm, station_id: 's' }];
+  input.sensors = [{ id: 'sensor', farm_id: farm, device_id: 'd', field_id: 'f', enabled: true }];
+  input.readings = [{
+    id: 'r', farm_id: farm, sensor_id: 'sensor', quality: 'valid',
+    recorded_at: '2026-12-27T11:59:50Z',
+  }];
+  input.safetySettings = [{ farm_id: farm, station_id: 's', telemetry_max_age_seconds: 60 }];
+  const initial = buildFarmReadModel(input, farm, now);
+  assert.equal(initial.fields[0].sensors[0].freshness, 'fresh');
+  const later = refreshFarmReadModelFreshness(initial, now + 61_000);
+  assert.equal(later.fields[0].sensors[0].freshness, 'stale');
 });
