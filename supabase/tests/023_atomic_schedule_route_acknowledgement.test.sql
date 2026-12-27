@@ -125,10 +125,15 @@ select is((select count(*)::integer from public.field_preparation_acknowledgemen
   where farm_id = '33000000-0000-0000-0000-000000000001'),
   1, 'successful schedule creation records one preparation acknowledgement');
 
+reset role;
 update public.junction_field_links
 set detached_at = pg_catalog.clock_timestamp(),
     detached_by = '23000000-0000-0000-0000-000000000002'
 where id = '83000000-0000-0000-0000-000000000002';
+
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '23000000-0000-0000-0000-000000000002', true);
 
 select throws_ok(
   $$select public.edit_irrigation_schedule_with_preparation(
