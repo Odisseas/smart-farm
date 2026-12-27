@@ -514,7 +514,7 @@ begin
           claim_token = null,
           claimed_at = null,
           claim_expires_at = null,
-          updated_by = null
+          updated_by = coalesce(auth.uid(), v_schedule.updated_by)
       where id = v_schedule.id and farm_id = p_farm_id;
 
       if v_schedule.status <> 'cancelling' then
@@ -964,7 +964,7 @@ begin
             update public.irrigation_schedules
             set status = 'held', hold_reason = 'start_command_expired',
                 held_at = v_now, claim_token = null, claimed_at = null,
-                claim_expires_at = null, updated_by = null
+                claim_expires_at = null, updated_by = coalesce(auth.uid(), v_schedule.updated_by)
             where id = v_schedule.id and farm_id = v_schedule.farm_id;
 
             insert into public.irrigation_schedule_history (
@@ -1191,7 +1191,7 @@ begin
           update public.irrigation_schedules
           set status = 'held', hold_reason = 'start_command_failed',
               held_at = v_now, claim_token = null, claimed_at = null,
-              claim_expires_at = null, updated_by = null
+              claim_expires_at = null, updated_by = coalesce(auth.uid(), v_schedule.updated_by)
           where id = v_schedule.id and farm_id = v_schedule.farm_id;
 
           insert into public.irrigation_schedule_history (
@@ -1470,7 +1470,7 @@ begin
           claim_token = null,
           claimed_at = null,
           claim_expires_at = null,
-          updated_by = null
+          updated_by = coalesce(auth.uid(), v_schedule.updated_by)
       where id = v_schedule.id and farm_id = p_farm_id;
 
       if v_schedule.status is distinct from v_new_schedule_status then
@@ -1722,7 +1722,7 @@ begin
 
       if v_operation.schedule_id is not null then
         update public.irrigation_schedules
-        set status = 'running', updated_by = null
+        set status = 'running', updated_by = coalesce(auth.uid(), v_schedule.updated_by)
         where id = v_schedule.id and farm_id = p_farm_id;
 
         insert into public.irrigation_schedule_history (
@@ -2571,7 +2571,7 @@ begin
         claim_token = null,
         claimed_at = null,
         claim_expires_at = null,
-        updated_by = null
+        updated_by = coalesce(auth.uid(), v_schedule.updated_by)
     where id = v_schedule.id and farm_id = p_farm_id;
 
     insert into public.irrigation_schedule_versions (
@@ -2954,7 +2954,7 @@ begin
     update public.irrigation_schedules
     set status = 'held', hold_reason = v_reason, held_at = v_now,
         claim_token = null, claimed_at = null, claim_expires_at = null,
-        updated_by = null
+        updated_by = coalesce(auth.uid(), v_schedule.updated_by)
     where id = p_schedule_id and farm_id = p_farm_id;
 
     insert into public.irrigation_schedule_history (
@@ -2997,7 +2997,7 @@ begin
   update public.irrigation_schedules
   set status = 'starting', hold_reason = null, held_at = null,
       claim_token = null, claimed_at = null, claim_expires_at = null,
-      updated_by = null
+      updated_by = coalesce(auth.uid(), v_schedule.updated_by)
   where id = p_schedule_id and farm_id = p_farm_id;
 
   insert into public.device_commands (
