@@ -108,10 +108,10 @@ Apply mode requires:
 - `SIMULATOR_MODE=apply`
 - `SIMULATOR_CONFIRM=I_ACCEPT_DEVELOPMENT_DATABASE_WRITES`
 - `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY`
+- `SUPABASE_SECRET_KEY` (new Supabase secret key; legacy `SUPABASE_SERVICE_ROLE_KEY` is also accepted)
 - `SIMULATOR_FARM_ID`
 
-Create `simulator/.env` locally with the URL and service-role key. Obtain the service-role key from the development project's API settings. Keep it only in this ignored local file; never commit it, put it in the Expo app, or share it in chat.
+Create `simulator/.env` locally with the URL and secret key. Obtain the default **Secret key** from the development project's API Keys settings and set it as `SUPABASE_SECRET_KEY`. The simulator also accepts the legacy `SUPABASE_SERVICE_ROLE_KEY` variable. Keep the key only in this ignored local file; never commit it, put it in the Expo app, or share it in chat.
 
 Only use the known development project ref `czrzabklbaqtivgjkyno`. The simulator validates its target URL and obtains inventory through the restricted service-only `get_simulator_targets` RPC. It writes through `ingest_sensor_reading`, `record_device_health` and `record_actuator_evidence`; it does not directly write operational tables.
 
@@ -170,7 +170,7 @@ GitHub Actions also runs the app model tests and Android JavaScript bundle expor
 ## 6. Environment separation and secrets
 
 - Mobile app: development Supabase URL + publishable/anon key only.
-- Simulator: development Supabase URL + service-role key, only in local ignored `simulator/.env`.
+- Simulator: development Supabase URL + secret key (or legacy service-role key), only in local ignored `simulator/.env`.
 - Never commit `.env`, tokens, service-role keys, database backups or personal data.
 - Never point synthetic simulator writes at a real farm or production database.
 - Do not apply `database/legacy_schema_snapshot.sql`; it is a historical reference, not a migration.

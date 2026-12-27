@@ -38,7 +38,7 @@ function parseConfig(env = process.env, args = []) {
     watch: cli.watch,
     farmId: env.SIMULATOR_FARM_ID || null,
     supabaseUrl: env.SUPABASE_URL || null,
-    serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY || null,
+    serviceRoleKey: env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || null,
     allowOperationTransitions: env.SIMULATOR_ALLOW_OPERATION_TRANSITIONS === 'true',
     allowSafetyStopTriggers: env.SIMULATOR_ALLOW_SAFETY_STOP_TRIGGERS === 'true',
   };
@@ -49,7 +49,7 @@ function parseConfig(env = process.env, args = []) {
     }
     if (!config.farmId) throw new Error('SIMULATOR_FARM_ID is required in apply mode.');
     if (!config.supabaseUrl || !config.serviceRoleKey) {
-      throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required in apply mode.');
+      throw new Error('SUPABASE_URL and SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY) are required in apply mode.');
     }
 
     let target;

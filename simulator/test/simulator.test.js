@@ -89,6 +89,29 @@ test('apply mode is dry-run by default and requires explicit dev confirmation', 
   assert.equal(config.mode, 'apply');
 });
 
+test('apply mode accepts the current Supabase secret key variable', () => {
+  const config = parseConfig({
+    SIMULATOR_MODE: 'apply',
+    SIMULATOR_CONFIRM: APPLY_CONFIRMATION,
+    SUPABASE_URL: 'https://czrzabklbaqtivgjkyno.supabase.co',
+    SUPABASE_SECRET_KEY: 'sb_secret_test',
+    SIMULATOR_FARM_ID: demoFarm.farmId,
+  });
+  assert.equal(config.serviceRoleKey, 'sb_secret_test');
+});
+
+test('new Supabase secret key takes precedence when both key variables are present', () => {
+  const config = parseConfig({
+    SIMULATOR_MODE: 'apply',
+    SIMULATOR_CONFIRM: APPLY_CONFIRMATION,
+    SUPABASE_URL: 'https://czrzabklbaqtivgjkyno.supabase.co',
+    SUPABASE_SECRET_KEY: 'sb_secret_new',
+    SUPABASE_SERVICE_ROLE_KEY: 'legacy_test',
+    SIMULATOR_FARM_ID: demoFarm.farmId,
+  });
+  assert.equal(config.serviceRoleKey, 'sb_secret_new');
+});
+
 test('apply mode refuses an unexpected Supabase project', () => {
   assert.throws(() => parseConfig({
     SIMULATOR_MODE: 'apply',
