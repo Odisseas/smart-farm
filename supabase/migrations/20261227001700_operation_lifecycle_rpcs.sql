@@ -626,6 +626,7 @@ declare
   v_schedule public.irrigation_schedules%rowtype;
   v_junction public.station_field_junctions%rowtype;
   v_existing public.station_operation_action_requests%rowtype;
+  v_existing_parent_id uuid;
   v_operation_id uuid;
   v_command_id uuid;
   v_command_key uuid := pg_catalog.gen_random_uuid();
@@ -659,8 +660,13 @@ begin
     and r.idempotency_key = p_idempotency_key for update;
   if found then
     if v_existing.action_type <> 'manual_resume'
-       or v_existing.station_id <> p_station_id
-       or v_existing.operation_id = p_parent_operation_id then
+       or v_existing.station_id <> p_station_id then
+      raise exception 'idempotency_key_reused_for_different_operation_action'
+        using errcode = '23505';
+    end if;
+    select o.resumed_from_operation_id into v_existing_parent_id
+    from public.station_operations o where o.id = v_existing.operation_id;
+    if v_existing_parent_id is distinct from p_parent_operation_id then
       raise exception 'idempotency_key_reused_for_different_operation_action'
         using errcode = '23505';
     end if;
