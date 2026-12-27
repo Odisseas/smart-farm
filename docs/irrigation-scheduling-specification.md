@@ -7,7 +7,7 @@
 
 This document consolidates decisions made during the Smart Farm design discussion. It supplements [the irrigation state machine](irrigation-state-machine.md), which defines the wider operational lifecycle including power loss, pause/resume and offline execution. If a legacy behaviour conflicts with an accepted rule here, the accepted target behaviour wins; record the difference rather than silently preserving a defect.
 
-**Important:** Accepted behaviour is not a claim of implementation. The current repository does not yet provide the complete target controller, transactional scheduler, physical relay feedback or manual-junction workflow. No SQL migration or live database change is authorized by this document.
+**Important:** Accepted behaviour is not a claim of complete implementation. The repository has partial transactional irrigation and simulator infrastructure, but the field-preparation workflow and final junction model are still being implemented. This specification does not authorize hardware commissioning or physical valve control.
 
 ## 1. Core model: station operation, field intent and schedule
 
@@ -116,7 +116,7 @@ The workflow must distinguish:
 - a **time conflict**: the station is already reserved/operating during the requested interval;
 - a **field-preparation reminder**: the target field has one or more attached manual valves that the operator must tend/check.
 
-A routing reminder is not a time conflict. A time conflict is not automatically solved by changing the field indicator.
+A field-preparation reminder is not a time conflict. A time conflict is not solved by changing the junction inventory.
 
 When a schedule is submitted:
 1. validate the field's static station connection and requested interval;
@@ -193,7 +193,7 @@ An authorized user must choose one of exactly three recovery routes:
 2. **Reschedule:** choose a new date/time. Revalidate station availability and all schedule overlaps transactionally. Material schedule changes require a new routing acknowledgement for the new occurrence.
 3. **Cancel:** cancel the held schedule without stopping or changing an unrelated active irrigation.
 
-There is no automatic catch-up start. The system must not silently start a held schedule when the indicator changes, a notification is delivered/read, or the station becomes idle.
+There is no automatic catch-up start. The system must not silently start a held schedule when the junction attachment set changes, a notification is delivered/read, or the station becomes idle.
 
 ### 7.3 Notifications
 
@@ -231,9 +231,9 @@ Do not rewrite planned duration to match actual duration; preserve both.
 Before extending a running irrigation:
 - identify the active station operation and field segment;
 - check station-level upcoming schedules and time conflicts;
-- check whether the requested target field changes;
-- if the user requests a real-time field change, use the hot-swap workflow in section 4.2;
-- do not offer a future hot-swap;
+- check whether the requested field target set changes;
+- if the user changes the recorded field target set, show the new field-preparation checklist and require a fresh acknowledgement before recording that change;
+- do not infer actual valve positions or water distribution from the target change;
 - do not silently modify or displace another schedule.
 
 ### 8.4 Extension conflicts with an upcoming schedule
@@ -287,9 +287,9 @@ The target logical model will need to represent, at minimum:
 - field-irrigation segments (field-specific intervals within an operation);
 - schedules and schedule versions/occurrences;
 - held/intervention-required schedule state and explicit recovery actions;
-- manual junction reported status per station/field connection;
-- junction status change history (actor/time);
-- routing reminder acknowledgements tied to a specific operation or schedule occurrence;
+- station-owned physical junction inventory;
+- historical many-to-many junction/field attachments;
+- preparation acknowledgements tied to a specific operation or schedule occurrence, including an exact snapshot of the attached junction set;
 - commands and controller acknowledgements;
 - audit events for stop, start, field switch, extension, reschedule, cancellation and recovery;
 - notifications/alerts with recipient preferences and per-member acknowledgement as already specified.
@@ -302,13 +302,14 @@ The companion [irrigation regression test plan](irrigation-regression-test-plan.
 - station-level overlap across different fields; exact back-to-back boundaries;
 - concurrent schedule creation and conflict resolution;
 - pre-save dialog choices and no mutation on cancel;
-- no future hot-swap or automatic field redirection;
-- manual junction indicator exclusivity and actor/time audit;
-- indicator never treated as proof and never suppressing reminder;
-- routing acknowledgement independent of indicator, with advance preparation supported;
+- one field may have multiple junctions, and one junction may serve multiple fields;
+- multiple valves may be open simultaneously; no mutually exclusive valve-state assumption;
+- shared junctions are visible in every affected field's preparation checklist;
+- acknowledgement snapshots the exact attachment set and is never treated as physical proof;
+- attachment changes invalidate prior scheduled preparation acknowledgement;
 - held schedule when acknowledgement is absent; no automatic catch-up;
 - Start now / Reschedule / Cancel recovery;
-- realtime hot-swap with two field segments and one continuous station operation;
+- multiple operator-attributed field records may coexist under one continuous station operation;
 - safe valve-sequence acknowledgement and inability to verify physical position;
 - normal completion, early stop and extension;
 - extension versus upcoming schedule, explicit new time and no automatic shift;
@@ -323,7 +324,7 @@ The following require technical design/testing and must not be guessed:
 3. How to represent planned schedule duration versus remaining duration after partial execution/hold.
 4. How a schedule's planned duration and remaining duration are represented across hold, partial execution and recovery.
 5. Exact UI placement for advance routing acknowledgement and how an occurrence is presented to multiple authorized operators.
-6. How ad-hoc hot-swap segments are attributed to the parent operation and the operator/routing acknowledgements.
+6. How multiple field-target records are attributed to one parent station operation without claiming independently verified water flow.
 7. Controller acknowledgement timeout, event-time reconciliation and stop-confirmation policy.
 8. Hydraulic engineering limits and safe manual valve sequence for each actual installation; the app must not assume one sequence is safe for all farms.
 9. Exact notification templates and rate-limiting/deduplication rules.
