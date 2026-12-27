@@ -1,9 +1,31 @@
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform, Image } from 'react-native';
+import {
+  View, Text, TextInput, TouchableOpacity, StyleSheet, Alert,
+  KeyboardAvoidingView, Platform, Image,
+} from 'react-native';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { supabase } from '../lib/supabase';
-import {  Icons } from '../constants/icons';
+import { AUTH_REDIRECT_URL } from '../lib/auth-callback.mjs';
+import { Icons } from '../constants/icons';
 import { Colors } from '../constants/colors';
+
+function PasswordVisibilityToggle({ visible, onPress, label }) {
+  return (
+    <TouchableOpacity
+      style={styles.visibilityButton}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={visible ? `Hide ${label}` : `Show ${label}`}
+      accessibilityHint="Toggles password visibility"
+      hitSlop={10}
+    >
+      <View style={styles.eye}>
+        <View style={styles.eyePupil} />
+        {!visible ? <View style={styles.eyeSlash} /> : null}
+      </View>
+    </TouchableOpacity>
+  );
+}
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -11,33 +33,64 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function handleAuth() {
-    if (!email || !password) {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !password) {
       Alert.alert('Error', 'Please enter your email and password');
       return;
     }
 
     setLoading(true);
+    try {
+      if (isSignUp) {
+        const { error } = await supabase.auth.signUp({
+          email: normalizedEmail,
+          password,
+          options: { emailRedirectTo: AUTH_REDIRECT_URL },
+        });
+        if (error) throw error;
 
-    if (isSignUp) {
-      const { error } = await supabase.auth.signUp({ email, password });
-      if (error) {
-        Alert.alert('Sign up failed', error.message);
-      } else {
-        Alert.alert('Success', 'Account created! You can now log in.');
+        Alert.alert(
+          'Check your email',
+          'We sent you a confirmation link. Open it on this device to return to Smart Farm and finish signing in.'
+        );
         setIsSignUp(false);
-      }
-    } else {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) {
-        Alert.alert('Login failed', error.message);
       } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
+          password,
+        });
+        if (error) throw error;
         router.replace('/');
       }
+    } catch (error) {
+      Alert.alert(isSignUp ? 'Sign up failed' : 'Login failed', error.message || 'Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handlePasswordReset() {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) {
+      Alert.alert('Email required', 'Enter your email address above, then tap Forgot password.');
+      return;
     }
 
-    setLoading(false);
+    setLoading(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+        redirectTo: AUTH_REDIRECT_URL,
+      });
+      if (error) throw error;
+      Alert.alert('Check your email', 'If an account exists for this address, a password reset link has been sent.');
+    } catch (error) {
+      Alert.alert('Password reset failed', error.message || 'Please try again.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -46,14 +99,9 @@ export default function LoginScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <View style={styles.content}>
-
-        {/* Logo / Title */}
         <View style={styles.header}>
           <Text style={styles.logo}>
-            <Image
-              source={Icons.logo}
-              resizeMode="contain"
-            />
+            <Image source={Icons.logo} resizeMode="contain" />
           </Text>
           <Text style={styles.title}>Smart Farm</Text>
           <Text style={styles.subtitle}>
@@ -61,7 +109,6 @@ export default function LoginScreen() {
           </Text>
         </View>
 
-        {/* Form */}
         <View style={styles.form}>
           <Text style={styles.label}>Email</Text>
           <TextInput
@@ -71,18 +118,29 @@ export default function LoginScreen() {
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
+            autoCorrect={false}
             keyboardType="email-address"
+            autoComplete="email"
           />
 
           <Text style={styles.label}>Password</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="••••••••"
-            placeholderTextColor={Colors.subtle}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-          />
+          <View style={styles.passwordInputWrapper}>
+            <TextInput
+              style={[styles.input, styles.passwordInput]}
+              placeholder="••••••••"
+              placeholderTextColor={Colors.subtle}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+              autoComplete={isSignUp ? 'new-password' : 'current-password'}
+              autoCapitalize="none"
+            />
+            <PasswordVisibilityToggle
+              visible={showPassword}
+              onPress={() => setShowPassword(value => !value)}
+              label="password"
+            />
+          </View>
 
           <TouchableOpacity
             style={[styles.button, loading && styles.buttonDisabled]}
@@ -94,9 +152,23 @@ export default function LoginScreen() {
             </Text>
           </TouchableOpacity>
 
+          {!isSignUp ? (
+            <TouchableOpacity
+              style={styles.switchButton}
+              onPress={handlePasswordReset}
+              disabled={loading}
+            >
+              <Text style={styles.switchText}>Forgot password?</Text>
+            </TouchableOpacity>
+          ) : null}
+
           <TouchableOpacity
             style={styles.switchButton}
-            onPress={() => setIsSignUp(!isSignUp)}
+            onPress={() => {
+              setIsSignUp(value => !value);
+              setShowPassword(false);
+            }}
+            disabled={loading}
           >
             <Text style={styles.switchText}>
               {isSignUp
@@ -105,7 +177,6 @@ export default function LoginScreen() {
             </Text>
           </TouchableOpacity>
         </View>
-
       </View>
     </KeyboardAvoidingView>
   );
@@ -159,6 +230,44 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.card,
     marginBottom: 8,
+  },
+  passwordInputWrapper: {
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  passwordInput: {
+    paddingRight: 56,
+  },
+  visibilityButton: {
+    position: 'absolute',
+    right: 16,
+    top: 0,
+    bottom: 8,
+    width: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  eye: {
+    width: 19,
+    height: 13,
+    borderWidth: 1.6,
+    borderColor: Colors.subtle,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  eyePupil: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: Colors.subtle,
+  },
+  eyeSlash: {
+    position: 'absolute',
+    width: 23,
+    height: 1.6,
+    backgroundColor: Colors.subtle,
+    transform: [{ rotate: '-42deg' }],
   },
   button: {
     backgroundColor: Colors.primary,

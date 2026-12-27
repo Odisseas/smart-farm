@@ -1,13 +1,16 @@
+import { Alert, Linking } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AuthProvider, useAuth } from '../context/auth';
 import { UserPreferencesProvider } from '../context/UserPreferencesContext';
 import { AppDataProvider } from '../context/AppDataContext';
 import { FarmProvider, useFarm } from '../context/FarmContext';
 import { Colors } from '../constants/colors';
+import { supabase } from '../lib/supabase';
+import { parseAuthCallbackUrl } from '../lib/auth-callback.mjs';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -16,15 +19,84 @@ function RootLayoutNav() {
   const { activeFarm, loading: farmsLoading } = useFarm();
   const router = useRouter();
   const segments = useSegments();
+  const handledAuthUrls = useRef(new Set());
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function handleAuthUrl(rawUrl) {
+      const callback = parseAuthCallbackUrl(rawUrl);
+      if (!callback || handledAuthUrls.current.has(rawUrl)) return;
+
+      handledAuthUrls.current.add(rawUrl);
+
+      try {
+        if (callback.error) {
+          throw new Error(callback.errorDescription || callback.error);
+        }
+
+        let error = null;
+
+        if (callback.accessToken && callback.refreshToken) {
+          ({ error } = await supabase.auth.setSession({
+            access_token: callback.accessToken,
+            refresh_token: callback.refreshToken,
+          }));
+        } else if (callback.tokenHash && callback.type) {
+          ({ error } = await supabase.auth.verifyOtp({
+            token_hash: callback.tokenHash,
+            type: callback.type,
+          }));
+        } else if (callback.code) {
+          ({ error } = await supabase.auth.exchangeCodeForSession(callback.code));
+        } else {
+          throw new Error('The confirmation link did not contain a valid authentication code.');
+        }
+
+        if (error) throw error;
+        if (mounted) router.replace(callback.type === 'recovery' ? '/reset-password' : '/');
+      } catch (error) {
+        if (mounted) {
+          router.replace('/login');
+          Alert.alert('Authentication link failed', error.message || 'The link may have expired. Please request a new one.');
+        }
+      }
+    }
+
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      void handleAuthUrl(url);
+    });
+
+    Linking.getInitialURL()
+      .then(url => {
+        if (mounted && url) return handleAuthUrl(url);
+        return null;
+      })
+      .catch(() => {
+        if (mounted) {
+          Alert.alert('Authentication link failed', 'Smart Farm could not read the link. Please request a new email and try again.');
+        }
+      });
+
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, [router]);
 
   useEffect(() => {
     if (loading || (user && farmsLoading)) return;
-    const inAuthGroup = segments[0] === 'login';
-    const inFarmSelection = segments[0] === 'farms';
 
-    if (!user && !inAuthGroup) router.replace('/login');
-    else if (user && inAuthGroup) router.replace(activeFarm ? '/' : '/farms');
-    else if (user && !activeFarm && !inFarmSelection) router.replace('/farms');
+    const inLogin = segments[0] === 'login';
+    const inFarmSelection = segments[0] === 'farms';
+    const inAuthCallback = segments[0] === 'auth';
+    const inPasswordRecovery = segments[0] === 'reset-password';
+
+    if (!user && !inLogin && !inAuthCallback) router.replace('/login');
+    else if (user && inLogin) router.replace(activeFarm ? '/' : '/farms');
+    else if (user && !activeFarm && !inFarmSelection && !inPasswordRecovery && !inAuthCallback) {
+      router.replace('/farms');
+    }
   }, [user, loading, farmsLoading, activeFarm?.id, segments[0]]);
 
   useEffect(() => {
@@ -35,6 +107,8 @@ function RootLayoutNav() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="login" options={{ headerShown: false }} />
       <Stack.Screen name="farms" options={{ headerShown: false }} />
+      <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
+      <Stack.Screen name="reset-password" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="field/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="station/[id]" options={{ headerShown: false }} />
@@ -46,15 +120,15 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: Colors.background }}>
       <StatusBar style="dark" backgroundColor={Colors.background} />
-        <AuthProvider>
-          <FarmProvider>
-            <UserPreferencesProvider>
-              <AppDataProvider>
-                <RootLayoutNav />
-              </AppDataProvider>
-            </UserPreferencesProvider>
-          </FarmProvider>
-        </AuthProvider>
+      <AuthProvider>
+        <FarmProvider>
+          <UserPreferencesProvider>
+            <AppDataProvider>
+              <RootLayoutNav />
+            </AppDataProvider>
+          </UserPreferencesProvider>
+        </FarmProvider>
+      </AuthProvider>
     </GestureHandlerRootView>
   );
 }
