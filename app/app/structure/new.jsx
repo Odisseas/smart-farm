@@ -207,7 +207,7 @@ export default function CreateStructureScreen() {
       </View>
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Manager permission required</Text>
-        <Text style={styles.muted}>Creating fields and stations requires the Manager role. Owner status alone does not grant this permission.</Text>
+        <Text style={styles.muted}>Creating fields, stations and manual valves requires the Manager role. Owner status alone does not grant this permission.</Text>
       </View>
     </SafeAreaView>;
   }
@@ -240,7 +240,7 @@ export default function CreateStructureScreen() {
             <Text style={styles.muted}>Pump station: {stationName || 'Station not found'}</Text>
           )}
           <Field label="Notes" value={values.notes} onChangeText={v => set('notes', v)} multiline />
-          <Pressable style={[styles.saveButton, saving && styles.disabled]} onPress={save} disabled={saving || (isJunction && !stationName)}>
+          <Pressable style={[styles.saveButton, (saving || (isJunction && !stationName)) && styles.disabled]} onPress={save} disabled={saving || (isJunction && !stationName)}>
             {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.saveText}>Create {isField ? 'field' : isStation ? 'station' : 'valve'}</Text>}
           </Pressable>
         </View>
