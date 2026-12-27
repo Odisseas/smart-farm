@@ -292,11 +292,17 @@ export async function getFarmDashboardSnapshot(farmId, scheduleWindowHours = 12)
       reasons.push('Η κατάσταση του ελεγκτή είναι άγνωστη ή παλιά.');
     }
 
-    if (!powerState || powerState.mains_status !== 'available'
-      || !isFresh(powerState.received_at, maximumAge)) {
-      reasons.push(powerState?.mains_status === 'unavailable'
-        ? 'Δεν υπάρχει επιβεβαιωμένη παροχή ρεύματος.'
-        : 'Η παροχή ρεύματος δεν έχει επιβεβαιωθεί πρόσφατα.');
+    if (!station.power_source) {
+      reasons.push('Δεν έχει οριστεί πηγή τροφοδοσίας.');
+    } else if (station.power_source === 'grid') {
+      if (!powerState || powerState.mains_status !== 'available'
+        || !isFresh(powerState.received_at, maximumAge)) {
+        reasons.push(powerState?.mains_status === 'unavailable'
+          ? 'Δεν υπάρχει επιβεβαιωμένη παροχή δικτύου.'
+          : 'Η παροχή δικτύου δεν έχει επιβεβαιωθεί πρόσφατα.');
+      }
+    } else if (!['generator', 'solar'].includes(station.power_source)) {
+      reasons.push('Ο τύπος τροφοδοσίας δεν έχει υποστηριζόμενη επιβεβαίωση κατάστασης.');
     }
 
     if (stationActuators.length === 0) {
