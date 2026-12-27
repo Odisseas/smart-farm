@@ -29,19 +29,31 @@ export async function getFarmReadModel(farmId) {
   }));
   const collections = Object.fromEntries(results);
 
-  const activeOperationIds = (collections.operations ?? [])
-    .filter(operation => ['starting', 'running', 'stop_pending', 'state_uncertain'].includes(operation.status))
+  const relevantOperationIds = (collections.operations ?? [])
+    .filter(operation => ['starting', 'running', 'stop_pending', 'state_uncertain', 'interrupted'].includes(operation.status))
     .map(operation => operation.id);
-  if (activeOperationIds.length) {
+  if (relevantOperationIds.length) {
     const { data, error } = await supabase
       .from('routing_acknowledgements')
       .select('id,farm_id,schedule_id,operation_id,station_id,target_field_id,acknowledgement_type,acknowledged_at')
       .eq('farm_id', farmId)
-      .in('operation_id', activeOperationIds);
+      .in('operation_id', relevantOperationIds);
     if (error) throw new Error(`Unable to load active routing acknowledgements: ${error.message}`);
     collections.routingAcknowledgements = data ?? [];
   } else {
     collections.routingAcknowledgements = [];
+  }
+
+  if (relevantOperationIds.length) {
+    const { data, error } = await supabase
+      .from('field_preparation_acknowledgements')
+      .select('id,farm_id,station_id,field_id,schedule_id,schedule_version_id,operation_id,acknowledgement_type,junction_ids,junction_snapshot,acknowledged_by,acknowledged_at,note')
+      .eq('farm_id', farmId)
+      .in('operation_id', relevantOperationIds);
+    if (error) throw new Error(`Unable to load operation preparation acknowledgements: ${error.message}`);
+    collections.preparationAcknowledgements = data ?? [];
+  } else {
+    collections.preparationAcknowledgements = [];
   }
 
   // Fetch one latest reading per enabled sensor. A global row limit could hide
