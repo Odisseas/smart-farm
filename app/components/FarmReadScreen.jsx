@@ -267,8 +267,8 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   useEffect(() => {
     if (!farmId) return undefined;
     const tables = mode === 'fields'
-      ? ['fields','sensors','sensor_readings','station_field_junctions','devices','station_safety_settings']
-      : ['pump_stations','devices','device_state','actuators','actuator_state','station_power_state','station_operations','field_irrigation_segments','station_safety_settings'];
+      ? ['fields','pump_stations','sensors','sensor_readings','station_field_junctions','devices','station_safety_settings']
+      : ['pump_stations','fields','devices','device_state','sensors','sensor_readings','actuators','actuator_state','station_power_state','station_operations','field_irrigation_segments','station_safety_settings'];
     const channel = supabase.channel(`farm-read-${mode}-${farmId}`);
     tables.forEach(table => channel.on('postgres_changes', {
       event: '*', schema: 'public', table, filter: `farm_id=eq.${farmId}`,
