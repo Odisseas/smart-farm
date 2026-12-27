@@ -154,6 +154,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     startBlockers.push('Η αντλία δεν έχει πρόσφατη ανεξάρτητη επιβεβαίωση OFF.');
   }
   if (activeStationOperation) startBlockers.push('Ο σταθμός έχει ήδη ενεργή ή αβέβαιη λειτουργία.');
+  if (currentOperation) startBlockers.push('Το χωράφι έχει ήδη ενεργή λειτουργία από άλλον σταθμό ή προηγούμενη ανάθεση.');
   const canStart = permissions.operate && startBlockers.length === 0;
 
   useEffect(() => {
@@ -316,7 +317,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     && candidateOperation.status === 'running'
     && scheduleStation?.operation?.status === 'start_confirmed_recent';
   const scheduleConflictBlocked = hasOperationConflict && !conflictCanResolve;
-  const scheduleCanSave = permissions.schedules && scheduleValid && !scheduleConflictBlocked
+  const scheduleCanSave = permissions.schedules && permissions.operate && scheduleValid && !scheduleConflictBlocked
     && (!hasOperationConflict || operationResolution !== 'none');
 
   const saveSchedule = async () => {
