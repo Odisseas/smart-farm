@@ -59,6 +59,25 @@ values ('66000000-0000-0000-0000-000000000001', '36000000-0000-0000-0000-0000000
 insert into public.pump_stations (id, farm_id, name)
 values ('76000000-0000-0000-0000-000000000001', '36000000-0000-0000-0000-000000000001', 'Station One');
 
+insert into public.devices (
+  id, farm_id, station_id, device_role, device_type, name, enabled
+) values (
+  '87000000-0000-0000-0000-000000000001',
+  '36000000-0000-0000-0000-000000000001',
+  '76000000-0000-0000-0000-000000000001',
+  'station_controller', 'simulated_controller', 'Station Controller', true
+);
+
+insert into public.actuators (
+  id, farm_id, device_id, station_id, actuator_type, code, name, enabled
+) values (
+  '88000000-0000-0000-0000-000000000001',
+  '36000000-0000-0000-0000-000000000001',
+  '87000000-0000-0000-0000-000000000001',
+  '76000000-0000-0000-0000-000000000001',
+  'pump_relay', 'pump', 'Pump Relay', true
+);
+
 insert into public.field_station_assignments (
   id, farm_id, field_id, station_id, assignment_type, starts_at, created_by, reason
 ) values (
@@ -83,7 +102,7 @@ insert into public.station_field_junctions (
 );
 
 insert into public.station_operations (
-  id, farm_id, station_id, source, status, requested_by_user_id,
+  id, farm_id, station_id, source, status, requested_by_user_id, controller_device_id,
   auto_restart_after_power_loss, requested_duration_seconds,
   remaining_duration_seconds, stop_deadline_at, started_at,
   start_received_at, idempotency_key
@@ -92,6 +111,7 @@ insert into public.station_operations (
   '36000000-0000-0000-0000-000000000001',
   '76000000-0000-0000-0000-000000000001',
   'manual', 'running', '16000000-0000-0000-0000-000000000002',
+  '87000000-0000-0000-0000-000000000001',
   false, 14400, 10800, pg_catalog.now() + interval '3 hours',
   pg_catalog.now() - interval '1 hour',
   pg_catalog.now() - interval '59 minutes 59 seconds',
