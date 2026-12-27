@@ -146,6 +146,18 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   if (currentOperation) startBlockers.push('Το χωράφι έχει ήδη ενεργή λειτουργία από άλλον σταθμό ή προηγούμενη ανάθεση.');
   const canStart = permissions.operate && startBlockers.length === 0;
   const canSubmitStart = canStart && preparationConfirmed && assignedJunctions.length > 0;
+  const resumeBlockers = [];
+  if (!assignedStation) resumeBlockers.push('Δεν έχει οριστεί η φυσική σύνδεση του χωραφιού με σταθμό.');
+  if (!assignedJunctions.length) resumeBlockers.push('Δεν υπάρχουν ενεργές βάνες συνδεδεμένες με αυτό το χωράφι.');
+  if (assignedStation && !assignedStation.safetySettings) resumeBlockers.push('Δεν έχει ρυθμιστεί προφίλ ασφαλείας για τον σταθμό.');
+  if (assignedStation && assignedStation.power?.freshness !== 'fresh') resumeBlockers.push('Η αναφορά τροφοδοσίας δεν είναι πρόσφατη.');
+  else if (assignedStation && assignedStation.power?.status !== 'available') resumeBlockers.push('Η διαθέσιμη τροφοδοσία δεν έχει επιβεβαιωθεί.');
+  if (!controller || controller.state?.freshness !== 'fresh' || controller.state?.reportedHealth !== 'healthy') resumeBlockers.push('Ο ελεγκτής δεν έχει πρόσφατη αναφορά υγείας healthy.');
+  if (!pumpRelay || !pumpRelay.state?.independentlyConfirmed || pumpRelay.state?.reportedState !== 'off') resumeBlockers.push('Η αντλία δεν έχει πρόσφατη ανεξάρτητη επιβεβαίωση OFF.');
+  if (activeStationOperation) resumeBlockers.push('Ο σταθμός έχει άλλη ενεργή ή αβέβαιη λειτουργία.');
+  const canResume = permissions.operate && currentOperation?.status === 'interrupted'
+    && Number(currentOperation.remaining_duration_seconds) > 0 && resumeBlockers.length === 0;
+  const canSubmitResume = canResume && preparationConfirmed && assignedJunctions.length > 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -239,6 +251,42 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             setMode('overview');
           } catch (error) {
             Alert.alert('Δεν ήταν δυνατή η έναρξη', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+          } finally {
+            setSaving(false);
+          }
+        } },
+      ],
+    );
+  };
+
+  const resumeNow = () => {
+    if (!canSubmitResume || !currentOperation?.id) {
+      Alert.alert('Απαιτείται νέα προετοιμασία', 'Ελέγξτε όλες τις συνδεδεμένες βάνες και επιβεβαιώστε ότι τις έχετε προετοιμάσει φυσικά πριν από τη συνέχιση.');
+      return;
+    }
+    Alert.alert(
+      'Συνέχιση ποτίσματος;',
+      `Θα ζητηθεί συνέχιση για «${field?.name}» με τον υπόλοιπο χρόνο ${formatDuration(currentOperation.remaining_duration_seconds)}. Η αποδοχή του αιτήματος δεν επιβεβαιώνει φυσική ροή νερού.`,
+      [
+        { text: 'Ακύρωση', style: 'cancel' },
+        { text: 'Αποστολή αιτήματος', onPress: async () => {
+          setSaving(true);
+          try {
+            const { error } = await supabase.rpc('resume_station_operation_with_preparation', {
+              p_farm_id: farmId,
+              p_station_id: assignedStation.id,
+              p_parent_operation_id: currentOperation.id,
+              p_field_id: field.id,
+              p_junction_ids: assignedJunctions.map(junction => junction.id),
+              p_reason: 'Manual resume requested from Home field sheet',
+              p_idempotency_key: makeIdempotencyKey(),
+            });
+            if (error) throw error;
+            await complete('Το αίτημα συνέχισης καταχωρίστηκε με νέα επιβεβαίωση προετοιμασίας. Η φυσική κατάσταση παραμένει μη επιβεβαιωμένη μέχρι να ληφθούν κατάλληλα στοιχεία.');
+            setPreparationConfirmed(false);
+            setMode('overview');
+          } catch (error) {
+            Alert.alert('Δεν ήταν δυνατή η συνέχιση', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
           } finally {
             setSaving(false);
           }
@@ -639,12 +687,55 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               <Text style={styles.muted}>Προβολή μόνο. Η λειτουργία άρδευσης απαιτεί ρόλο Operator ή Manager.</Text>
             )}
 
+            {currentOperation?.status === 'interrupted' && permissions.operate ? (
+              <Section title="Διακοπείσα λειτουργία">
+                <Text style={styles.muted}>Απομένουν {formatDuration(currentOperation.remaining_duration_seconds)}. Η συνέχιση δημιουργεί νέα λειτουργία και απαιτεί νέα φυσική προετοιμασία όλων των συνδεδεμένων βανών.</Text>
+                {resumeBlockers.length ? (
+                  <View style={styles.blockers}>
+                    <Text style={styles.blockerTitle}>Δεν είναι διαθέσιμη η συνέχιση</Text>
+                    {resumeBlockers.map((blocker, index) => <Text key={index} style={styles.blockerText}>• {blocker}</Text>)}
+                  </View>
+                ) : null}
+                <ActionButton label="Συνέχιση με νέα προετοιμασία" onPress={() => { setPreparationConfirmed(false); setMode('resume'); }} disabled={!canResume || saving} />
+              </Section>
+            ) : null}
+
             {permissions.schedules ? (
               <ActionButton label="Νέο πρόγραμμα" secondary onPress={() => openScheduleEditor(null)} disabled={saving} />
             ) : (
               <Text style={styles.muted}>Η διαχείριση προγραμμάτων απαιτεί δικαίωμα διαχείρισης άρδευσης.</Text>
             )}
           </>
+        ) : null}
+
+        {mode === 'resume' ? (
+          <Section title="Συνέχιση ποτίσματος">
+            <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
+            <Text style={styles.bodyText}>Σταθμός: {assignedStation?.name ?? '—'}</Text>
+            <Text style={styles.bodyText}>Υπόλοιπος χρόνος: {formatDuration(currentOperation?.remaining_duration_seconds)}</Text>
+            <Text style={styles.label}>Βάνες που πρέπει να προετοιμαστούν ξανά</Text>
+            <View style={styles.preparationList}>
+              {assignedJunctions.map(junction => (
+                <View key={junction.id} style={styles.preparationValve}>
+                  <Text style={styles.preparationValveName}>{junction.name}</Text>
+                  <Text style={styles.muted}>Χειροκίνητη βάνα · χωρίς ηλεκτρονική επιβεβαίωση θέσης</Text>
+                </View>
+              ))}
+            </View>
+            <Pressable
+              onPress={() => setPreparationConfirmed(value => !value)}
+              disabled={!assignedJunctions.length || saving}
+              style={[styles.preparationConfirm, preparationConfirmed && styles.preparationConfirmSelected]}
+            >
+              <View style={[styles.preparationCheck, preparationConfirmed && styles.preparationCheckSelected]}>
+                {preparationConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
+              </View>
+              <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει ξανά φυσικά όλες τις παραπάνω βάνες για τη συνέχιση.</Text>
+            </Pressable>
+            <Text style={styles.muted}>Η προηγούμενη επιβεβαίωση δεν επαναχρησιμοποιείται μετά από διακοπή. Η νέα δήλωση δεν αποτελεί μέτρηση ή απόδειξη της πραγματικής θέσης τους.</Text>
+            <ActionButton label="Αποστολή αιτήματος συνέχισης" onPress={resumeNow} disabled={!canSubmitResume || saving} loading={saving} />
+            <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
+          </Section>
         ) : null}
 
         {mode === 'start' ? (
