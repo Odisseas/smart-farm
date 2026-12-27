@@ -167,6 +167,9 @@ create table public.notifications (
   constraint notifications_recipient_reason_valid check (
     recipient_reason in ('operator_operational', 'manager_operational', 'explicit_target')
   ),
+  constraint notifications_idempotency_key_length check (
+    pg_catalog.length(pg_catalog.btrim(idempotency_key)) between 1 and 200
+  ),
   constraint notifications_title_length check (
     pg_catalog.length(pg_catalog.btrim(title)) between 1 and 160
   ),
@@ -329,6 +332,10 @@ create policy alert_events_active_farm_read on public.alert_events
   for select to authenticated using (public.is_active_farm_member(farm_id));
 create policy alert_acknowledgements_active_farm_read on public.alert_acknowledgements
   for select to authenticated using (public.is_active_farm_member(farm_id));
+create policy notifications_service_delivery_read on public.notifications
+  for select to service_role using (true);
+create policy notification_deliveries_service_access on public.notification_deliveries
+  for all to service_role using (true) with check (true);
 create policy notifications_recipient_read on public.notifications
   for select to authenticated using (recipient_user_id = auth.uid());
 create policy notifications_recipient_read_state on public.notifications
@@ -351,7 +358,7 @@ revoke all on public.alerts, public.alert_events, public.alert_acknowledgements,
 
 grant select on public.alerts, public.alert_events, public.alert_acknowledgements
   to authenticated;
-grant select on public.notifications to authenticated;
+grant select on public.notifications to authenticated, service_role;
 grant update (read_at) on public.notifications to authenticated;
 grant select, insert, update, delete on public.user_notification_preferences
   to authenticated;
