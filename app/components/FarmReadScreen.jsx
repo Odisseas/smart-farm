@@ -384,7 +384,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
               </Pressable>
               {mode === 'network' ? (
                 <Pressable style={styles.secondaryAddButton} onPress={() => router.push('/structure/link')}>
-                  <Text style={styles.secondaryAddButtonText}>+ Junction</Text>
+                  <Text style={styles.secondaryAddButtonText}>Manage valves</Text>
                 </Pressable>
               ) : null}
             </View>
