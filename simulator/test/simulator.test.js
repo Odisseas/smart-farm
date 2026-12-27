@@ -141,5 +141,5 @@ test('apply mode enforces a minimum telemetry interval', () => {
     SUPABASE_SERVICE_ROLE_KEY: 'test',
     SIMULATOR_FARM_ID: demoFarm.farmId,
     SIMULATOR_INTERVAL_MS: '1000',
-  }), /at least 30000/);
+  }, ['--watch']), /at least 30000/);
 });
