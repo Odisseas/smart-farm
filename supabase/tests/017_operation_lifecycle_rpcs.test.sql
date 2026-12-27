@@ -35,6 +35,9 @@ select ok(has_function_privilege('authenticated',
 select ok(has_function_privilege('authenticated',
   'public.switch_operation_field(uuid,uuid,uuid,uuid,uuid,uuid,text,uuid)',
   'EXECUTE'), 'authenticated members can request an acknowledged field switch');
+select ok(has_function_privilege('authenticated',
+  'public.resume_station_operation(uuid,uuid,uuid,uuid,uuid,text,uuid)',
+  'EXECUTE'), 'authenticated members can explicitly resume an interrupted operation');
 select ok(not has_function_privilege('service_role',
   'public.start_manual_irrigation(uuid,uuid,uuid,integer,boolean,uuid,text,uuid)',
   'EXECUTE'), 'service role cannot impersonate a human manual start');
