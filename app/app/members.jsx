@@ -439,6 +439,7 @@ const styles = StyleSheet.create({
   revokeButton: { alignSelf: 'flex-start', marginTop: 7, paddingVertical: 7, paddingHorizontal: 11, borderRadius: 8, backgroundColor: '#FCE8E8' },
   revokeText: { color: '#A12A2A', fontSize: 12, fontWeight: '700' },
   emptyCard: { backgroundColor: Colors.white, padding: 16, borderRadius: 12, marginBottom: 12 },
+  cardTitle: { color: Colors.text, fontSize: 15, fontWeight: '700', marginBottom: 5 },
   noticeCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginTop: 18, gap: 5 },
   noticeTitle: { color: Colors.text, fontWeight: '800', fontSize: 14 },
   errorCard: { padding: 14, backgroundColor: '#FCE8E8', borderRadius: 12, marginBottom: 12 },
