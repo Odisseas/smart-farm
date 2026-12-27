@@ -427,7 +427,7 @@ as $$
 declare
   v_alert_id uuid;
   v_event_id uuid;
-  v_status text;
+  v_created boolean := false;
 begin
   if p_farm_id is null or p_source_type not in ('station', 'schedule', 'operation')
      or p_category not in ('power', 'irrigation', 'safety', 'connectivity', 'device_health', 'administration')
@@ -439,28 +439,64 @@ begin
     raise exception using errcode = '22023', message = 'invalid_operational_alert_event';
   end if;
 
-  select a.id into v_alert_id
-  from public.alerts a
-  where a.farm_id = p_farm_id
-    and a.deduplication_key = p_deduplication_key
-  for update;
+  -- Fast idempotency check. The unique event key is authoritative even when
+  -- a source retries after the alert projection has already been updated.
+  select ae.alert_id into v_alert_id
+  from public.alert_events ae
+  where ae.farm_id = p_farm_id
+    and ae.source_event_key = p_source_event_key;
+  if found then
+    return v_alert_id;
+  end if;
 
-  if not found then
-    v_status := case when p_resolve then 'resolved' else 'open' end;
-    insert into public.alerts (
-      farm_id, station_id, schedule_id, operation_id, source_type,
-      category, severity, status, deduplication_key, title, summary,
-      first_occurred_at, last_occurred_at, context,
-      resolved_at, resolved_by, resolved_reason
-    ) values (
-      p_farm_id, p_station_id, p_schedule_id, p_operation_id, p_source_type,
-      p_category, p_severity, v_status, p_deduplication_key, p_title, p_summary,
-      p_occurred_at, p_occurred_at, coalesce(p_context, '{}'::jsonb),
-      case when p_resolve then p_occurred_at else null end,
-      case when p_resolve then nullif(coalesce(p_context, '{}'::jsonb)->>'actor_user_id', '')::uuid else null end,
-      case when p_resolve then p_event_type else null end
-    ) returning id into v_alert_id;
+  insert into public.alerts (
+    farm_id, station_id, schedule_id, operation_id, source_type,
+    category, severity, status, deduplication_key, title, summary,
+    first_occurred_at, last_occurred_at, context,
+    resolved_at, resolved_by, resolved_reason
+  ) values (
+    p_farm_id, p_station_id, p_schedule_id, p_operation_id, p_source_type,
+    p_category, p_severity,
+    case when p_resolve then 'resolved' else 'open' end,
+    p_deduplication_key, p_title, p_summary,
+    p_occurred_at, p_occurred_at, coalesce(p_context, '{}'::jsonb),
+    case when p_resolve then p_occurred_at else null end,
+    case when p_resolve then nullif(coalesce(p_context, '{}'::jsonb)->>'actor_user_id', '')::uuid else null end,
+    case when p_resolve then p_event_type else null end
+  )
+  on conflict (farm_id, deduplication_key) do nothing
+  returning id into v_alert_id;
+
+  if found then
+    v_created := true;
   else
+    select a.id into v_alert_id
+    from public.alerts a
+    where a.farm_id = p_farm_id
+      and a.deduplication_key = p_deduplication_key
+    for update;
+    if not found then
+      raise exception using errcode = '40001', message = 'operational_alert_concurrent_insert_retry';
+    end if;
+  end if;
+
+  insert into public.alert_events (
+    farm_id, alert_id, source_event_key, source_event_id,
+    event_type, summary, occurred_at, context
+  ) values (
+    p_farm_id, v_alert_id, p_source_event_key, p_source_event_id,
+    p_event_type, p_summary, p_occurred_at, coalesce(p_context, '{}'::jsonb)
+  )
+  on conflict (farm_id, source_event_key) do nothing
+  returning id into v_event_id;
+
+  if v_event_id is null then
+    return v_alert_id;
+  end if;
+
+  -- Only a newly recorded event advances an existing alert's projection.
+  -- Replayed source events therefore cannot inflate occurrence_count.
+  if not v_created then
     update public.alerts
     set last_occurred_at = greatest(last_occurred_at, p_occurred_at),
         occurrence_count = occurrence_count + 1,
@@ -476,20 +512,6 @@ begin
         ) else resolved_by end,
         resolved_reason = case when p_resolve then p_event_type else resolved_reason end
     where id = v_alert_id;
-  end if;
-
-  insert into public.alert_events (
-    farm_id, alert_id, source_event_key, source_event_id,
-    event_type, summary, occurred_at, context
-  ) values (
-    p_farm_id, v_alert_id, p_source_event_key, p_source_event_id,
-    p_event_type, p_summary, p_occurred_at, coalesce(p_context, '{}'::jsonb)
-  )
-  on conflict (farm_id, source_event_key) do nothing
-  returning id into v_event_id;
-
-  if v_event_id is null then
-    return v_alert_id;
   end if;
 
   -- Manager inherits operational eligibility; Owner receives this stream only
