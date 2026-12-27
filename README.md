@@ -4,7 +4,7 @@ Smart Farm is a multi-tenant farm monitoring and irrigation-management applicati
 
 A farm can have multiple members—such as owners, managers, operators and viewers—and a user may belong to more than one farm.
 
-> **Project status:** active design and reconstruction. The existing mobile application and simulator are being audited while the target architecture and database are documented. The new schema is still a design draft. No production-ready hardware controller or offline irrigation implementation is currently present.
+> **Project status (2026-12-27):** the multi-tenant database foundation (migrations 001–021), evidence-aware simulator, and farm-scoped read-only Home/Fields/Network data paths are implemented on `development`. The next milestone is a registered test farm with simulator-fed telemetry, followed by operation/evidence lifecycle integration tests and first meaningful phone testing. The development database is currently empty of users and farm inventory. No production-ready hardware controller, physical relay control or offline irrigation implementation exists.
 
 ## What the project is intended to do
 
@@ -22,24 +22,25 @@ The existing irrigation behaviour is being preserved as a requirement during rec
 | Path | Contents |
 |---|---|
 | `app/` | Expo / React Native application using Expo Router |
-| `simulator/` | Node.js simulator that generates synthetic sensor readings for the legacy Supabase schema |
+| `simulator/` | Node.js simulator for farm-scoped telemetry, device health and actuator evidence |
 | `docs/` | Audits, behaviour specifications and operational/design documentation |
-| `database/` | Legacy schema snapshot, proposed schema design and logical ER diagram |
+| `database/` | Legacy schema snapshot, schema design reference and logical ER diagram |
+| `supabase/migrations/` | Versioned tenant, hardware, telemetry, scheduling, operations, alerts and security migrations |
 
 There is currently no checked-in `firmware/` implementation. Hardware mentioned in older notes or prototypes must not be assumed to have been purchased, installed or connected.
 
 ## Technology currently present
 
 - **Mobile application:** Expo SDK 54, React Native 0.81, React 19 and Expo Router.
-- **Backend currently used by the app:** Supabase (PostgreSQL, Auth and Realtime).
+- **Backend currently used by the migrated app data paths:** Supabase (PostgreSQL and Auth); farm-scoped reads use the current schema.
 - **App data client:** Supabase JavaScript client.
-- **Simulator:** Node.js and Supabase JavaScript client.
+- **Simulator:** Node.js and Supabase JavaScript client; dry-run by default, with explicitly gated development apply mode.
 
 These describe the checked-in project, not an irrevocable choice of the final production architecture. The proposed design is documented separately.
 
 ## Development setup
 
-For the repository-verified setup, environment variables, simulator instructions and current tooling limitations, see the [Development Guide](docs/development-guide.md).
+For the current milestone sequence, see the [development roadmap](docs/roadmap.md). For repository-verified local setup, environment variables, phone testing and simulator instructions, see the [Development Guide](docs/development-guide.md).
 
 ### Mobile application
 
@@ -69,7 +70,7 @@ Requirements: a supported Node.js installation and the platform tooling needed f
 
 ### Sensor simulator
 
-The simulator is a development aid for the legacy schema; it is not station firmware and does not represent a physical controller.
+The simulator is a development aid for the current farm/device/sensor schema; it is not station firmware and does not represent a physical controller.
 
 1. Open a terminal in `simulator/`.
 2. Install dependencies:
@@ -87,7 +88,7 @@ The simulator is a development aid for the legacy schema; it is not station firm
 
 The default interval is five minutes. The simulator writes synthetic records to the legacy `sensor_readings` table. Use only a disposable development database and never commit local environment files or credentials.
 
-The current simulator and app depend on the legacy schema. They are not yet compatible with the proposed replacement schema.
+The simulator and the migrated Home/Fields/Network read paths use the current farm-scoped schema. Some remaining app screens and operational workflows are still being migrated; consult the roadmap and implementation notes before assuming a feature is complete.
 
 ## Documentation guide
 
@@ -140,11 +141,12 @@ Read these documents in order when becoming familiar with the project:
 
 ## Current limitations and cautions
 
-- The proposed multi-tenant schema is not yet implemented as Supabase migrations.
+- The current multi-tenant schema is implemented in migrations 001–021 on the development Supabase project; it has not been deployed to a production project.
 - The existing database documentation describes a legacy schema and is known to be inaccurate in places.
-- The current app's legacy database policies are not a safe multi-tenant security model.
-- The simulator generates synthetic readings and must not be treated as real sensor data.
+- Remaining legacy app paths must not be assumed to provide the target multi-tenant security model.
+- The simulator generates synthetic telemetry and evidence and must never be treated as real sensor data or physical actuator feedback.
 - The target Raspberry Pi station-controller architecture, offline plan execution, hardware interlocks and physical relay control are not implemented or validated.
+- The current development database has no test Auth users or farm inventory; create a test account/farm before simulator apply testing.
 - Do not apply `database/legacy_schema_snapshot.sql` to a live database.
 - Do not commit database backups, credentials, service-role keys, tokens or local `.env` files.
 
