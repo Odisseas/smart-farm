@@ -1210,4 +1210,691 @@ revoke all on function public.complete_device_command(uuid,uuid,boolean,jsonb,te
 grant execute on function public.complete_device_command(uuid,uuid,boolean,jsonb,text)
   to service_role;
 
+
+alter table public.station_operations
+  drop constraint station_operations_stop_reason_code_valid,
+  add constraint station_operations_stop_reason_code_valid
+    check (
+      stop_reason_code is null
+      or stop_reason_code in (
+        'manual_stop', 'manual_pause', 'schedule_replacement',
+        'power_loss', 'controller_fault', 'safety_interlock', 'unexpected_stop'
+      )
+    );
+
+alter table public.station_operations
+  drop constraint station_operations_stop_request_consistency,
+  add constraint station_operations_stop_request_consistency
+    check (
+      (
+        stop_intent is null and stop_requested_at is null
+        and stop_requested_by is null and stop_reason_code is null
+      )
+      or
+      (
+        stop_intent in ('manual_stop', 'manual_pause', 'schedule_replacement')
+        and stop_requested_at is not null
+        and stop_requested_by is not null
+        and stop_reason_code = stop_intent
+      )
+      or
+      (
+        stop_intent = 'safety_stop'
+        and stop_requested_at is not null
+        and stop_requested_by is null
+        and stop_reason_code in (
+          'power_loss', 'controller_fault', 'safety_interlock', 'unexpected_stop'
+        )
+      )
+    );
+
+create table public.actuator_evidence_events (
+  id uuid primary key default pg_catalog.gen_random_uuid(),
+  farm_id uuid not null,
+  station_id uuid not null,
+  device_id uuid not null,
+  actuator_id uuid not null,
+  operation_id uuid,
+  command_id uuid,
+  source_event_id uuid not null,
+  reported_state text not null,
+  evidence_type text not null,
+  reported_at timestamptz not null,
+  received_at timestamptz not null default pg_catalog.now(),
+  metadata jsonb not null default '{}'::jsonb,
+  constraint actuator_evidence_events_device_same_farm
+    foreign key (device_id, farm_id)
+    references public.devices(id, farm_id) on delete restrict,
+  constraint actuator_evidence_events_actuator_same_station
+    foreign key (actuator_id, farm_id, station_id)
+    references public.actuators(id, farm_id, station_id) on delete restrict,
+  constraint actuator_evidence_events_operation_same_station
+    foreign key (operation_id, farm_id, station_id)
+    references public.station_operations(id, farm_id, station_id) on delete restrict,
+  constraint actuator_evidence_events_command_same_station
+    foreign key (command_id, farm_id, station_id)
+    references public.device_commands(id, farm_id, station_id) on delete restrict,
+  constraint actuator_evidence_events_source_unique
+    unique (device_id, source_event_id),
+  constraint actuator_evidence_events_state_valid
+    check (reported_state in ('on', 'off', 'fault')),
+  constraint actuator_evidence_events_type_valid
+    check (evidence_type in ('controller_output', 'independent_feedback')),
+  constraint actuator_evidence_events_metadata_object
+    check (
+      pg_catalog.jsonb_typeof(metadata) = 'object'
+      and pg_catalog.pg_column_size(metadata) <= 2048
+    )
+);
+
+create index actuator_evidence_events_station_time_idx
+  on public.actuator_evidence_events (farm_id, station_id, received_at desc);
+
+alter table public.actuator_evidence_events enable row level security;
+create policy actuator_evidence_events_audit_read
+  on public.actuator_evidence_events
+  for select to authenticated
+  using (public.has_farm_permission(farm_id, 'farm.audit.read'));
+
+revoke all on public.actuator_evidence_events
+  from public, anon, authenticated, service_role;
+grant select on public.actuator_evidence_events to authenticated;
+grant select, insert on public.actuator_evidence_events to service_role;
+
+create function public.guard_immutable_actuator_evidence_event()
+returns trigger
+language plpgsql
+set search_path = ''
+as $actuator_evidence_guard$
+begin
+  raise exception using
+    errcode = '23514',
+    message = 'actuator_evidence_event_is_immutable';
+end;
+$actuator_evidence_guard$;
+
+revoke all on function public.guard_immutable_actuator_evidence_event()
+  from public, anon, authenticated, service_role;
+
+create trigger actuator_evidence_events_immutable
+before update or delete on public.actuator_evidence_events
+for each row execute function public.guard_immutable_actuator_evidence_event();
+
+create function public.finalize_station_operation_from_feedback(
+  p_farm_id uuid,
+  p_station_id uuid,
+  p_operation_id uuid,
+  p_reported_at timestamptz,
+  p_received_at timestamptz,
+  p_evidence_event_id uuid,
+  p_end_reason text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $finalize_operation_feedback$
+declare
+  v_operation public.station_operations%rowtype;
+  v_schedule public.irrigation_schedules%rowtype;
+  v_segment public.field_irrigation_segments%rowtype;
+  v_new_status text;
+  v_new_schedule_status text;
+  v_remaining integer;
+  v_hold_reason text;
+  v_now timestamptz := pg_catalog.now();
+begin
+  select o.* into v_operation
+  from public.station_operations o
+  where o.id = p_operation_id and o.farm_id = p_farm_id
+    and o.station_id = p_station_id
+  for update;
+  if not found then raise exception 'station_operation_not_found' using errcode = 'P0002'; end if;
+
+  if v_operation.started_at is null then
+    v_new_status := 'failed';
+    v_new_schedule_status := 'held';
+    v_remaining := v_operation.remaining_duration_seconds;
+    v_hold_reason := 'start_not_confirmed';
+    p_end_reason := 'start_not_confirmed';
+  elsif p_end_reason in ('manual_stop', 'schedule_replacement') then
+    v_new_status := 'completed';
+    v_remaining := 0;
+    v_hold_reason := null;
+    v_new_schedule_status := case
+      when p_end_reason = 'manual_stop' then 'cancelled'
+      else 'completed'
+    end;
+  elsif p_end_reason in ('manual_pause', 'power_loss') then
+    v_new_status := 'interrupted';
+    v_remaining := v_operation.remaining_duration_seconds;
+    v_hold_reason := null;
+    v_new_schedule_status := 'paused';
+  else
+    v_new_status := 'interrupted';
+    v_remaining := v_operation.remaining_duration_seconds;
+    v_hold_reason := p_end_reason;
+    v_new_schedule_status := 'held';
+  end if;
+
+  select s.* into v_segment
+  from public.field_irrigation_segments s
+  where s.farm_id = p_farm_id and s.station_id = p_station_id
+    and s.operation_id = p_operation_id and s.ended_at is null
+  order by s.started_at desc
+  limit 1
+  for update;
+
+  if found then
+    if p_reported_at <= v_segment.started_at then
+      return pg_catalog.jsonb_build_object(
+        'decision', 'state_uncertain',
+        'reason', 'actuator_reported_stop_time_precedes_segment_start',
+        'operation_id', p_operation_id
+      );
+    end if;
+
+    update public.field_irrigation_segments
+    set ended_at = p_reported_at,
+        end_received_at = p_received_at,
+        end_source = 'controller',
+        end_reason = p_end_reason
+    where id = v_segment.id;
+  end if;
+
+  if v_operation.started_at is not null and p_reported_at <= v_operation.started_at then
+    return pg_catalog.jsonb_build_object(
+      'decision', 'state_uncertain',
+      'reason', 'actuator_reported_stop_time_precedes_operation_start',
+      'operation_id', p_operation_id
+    );
+  end if;
+
+  update public.station_operations
+  set status = v_new_status,
+      remaining_duration_seconds = v_remaining,
+      ended_at = p_reported_at,
+      end_received_at = p_received_at,
+      end_reason = p_end_reason
+  where id = p_operation_id and farm_id = p_farm_id;
+
+  if v_operation.schedule_id is not null then
+    select s.* into v_schedule
+    from public.irrigation_schedules s
+    where s.id = v_operation.schedule_id and s.farm_id = p_farm_id
+    for update;
+
+    if found then
+      update public.irrigation_schedules
+      set status = v_new_schedule_status,
+          remaining_duration_seconds = v_remaining,
+          hold_reason = case when v_new_schedule_status = 'held' then v_hold_reason else null end,
+          held_at = case when v_new_schedule_status = 'held' then v_now else null end,
+          claim_token = null,
+          claimed_at = null,
+          claim_expires_at = null,
+          updated_by = null
+      where id = v_schedule.id and farm_id = p_farm_id;
+
+      if v_schedule.status is distinct from v_new_schedule_status then
+        insert into public.irrigation_schedule_history (
+          farm_id, schedule_id, schedule_version_id, event_type,
+          previous_status, new_status, actor_type, reason, metadata, occurred_at
+        ) values (
+          p_farm_id, v_schedule.id, v_operation.schedule_version_id,
+          'operation_stop_confirmed', v_schedule.status, v_new_schedule_status,
+          'system', p_end_reason,
+          pg_catalog.jsonb_build_object(
+            'operation_id', p_operation_id,
+            'remaining_duration_seconds', v_remaining,
+            'evidence_event_id', p_evidence_event_id
+          ), v_now
+        );
+      end if;
+    end if;
+  end if;
+
+  insert into public.station_operation_history (
+    farm_id, station_id, operation_id, event_type, previous_status,
+    new_status, actor_type, reason, metadata, occurred_at
+  ) values (
+    p_farm_id, p_station_id, p_operation_id,
+    case when v_new_status = 'failed' then 'start_not_confirmed'
+      when v_new_status = 'completed' then 'stop_confirmed'
+      else 'operation_interrupted' end,
+    v_operation.status, v_new_status, 'system', p_end_reason,
+    pg_catalog.jsonb_build_object(
+      'end_reason', p_end_reason,
+      'remaining_duration_seconds', v_remaining,
+      'evidence_event_id', p_evidence_event_id
+    ), v_now
+  );
+
+  return pg_catalog.jsonb_build_object(
+    'decision', v_new_status,
+    'operation_id', p_operation_id,
+    'remaining_duration_seconds', v_remaining,
+    'end_reason', p_end_reason
+  );
+end;
+$finalize_operation_feedback$;
+
+revoke all on function public.finalize_station_operation_from_feedback(uuid,uuid,uuid,timestamptz,timestamptz,uuid,text)
+  from public, anon, authenticated, service_role;
+
+create function public.reconcile_station_operation_from_actuator_evidence(
+  p_farm_id uuid,
+  p_station_id uuid,
+  p_actuator_id uuid,
+  p_reported_state text,
+  p_evidence_type text,
+  p_reported_at timestamptz,
+  p_received_at timestamptz,
+  p_evidence_event_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $reconcile_actuator$
+declare
+  v_operation public.station_operations%rowtype;
+  v_schedule public.irrigation_schedules%rowtype;
+  v_ack public.routing_acknowledgements%rowtype;
+  v_parent_segment public.field_irrigation_segments%rowtype;
+  v_field_id uuid;
+  v_ack_id uuid;
+  v_started_by uuid;
+  v_segment_source text;
+  v_power_status text;
+  v_reason_code text;
+  v_end_reason text;
+  v_route_current boolean;
+  v_now timestamptz := pg_catalog.now();
+begin
+  select o.* into v_operation
+  from public.station_operations o
+  where o.farm_id = p_farm_id and o.station_id = p_station_id
+    and o.status in ('starting', 'running', 'stop_pending', 'state_uncertain')
+  order by o.created_at desc
+  limit 1
+  for update;
+
+  if not found then
+    return pg_catalog.jsonb_build_object('decision', 'no_active_operation');
+  end if;
+
+  if p_evidence_type = 'controller_output' then
+    if p_reported_state = 'fault' then
+      perform public.queue_station_safety_stop(
+        p_farm_id, p_station_id, v_operation.id,
+        'safety_interlock', 'Controller output reported an actuator fault'
+      );
+      return pg_catalog.jsonb_build_object(
+        'decision', 'state_uncertain',
+        'reason', 'controller_output_fault',
+        'operation_id', v_operation.id
+      );
+    end if;
+
+    insert into public.station_operation_history (
+      farm_id, station_id, operation_id, event_type, previous_status,
+      new_status, actor_type, reason, metadata, occurred_at
+    ) values (
+      p_farm_id, p_station_id, v_operation.id,
+      'controller_output_reported', v_operation.status, v_operation.status,
+      'system', 'Controller output is not independent physical feedback',
+      pg_catalog.jsonb_build_object(
+        'reported_state', p_reported_state,
+        'evidence_event_id', p_evidence_event_id
+      ), v_now
+    );
+
+    return pg_catalog.jsonb_build_object(
+      'decision', 'telemetry_only',
+      'operation_id', v_operation.id,
+      'operation_status', v_operation.status
+    );
+  end if;
+
+  if p_reported_state = 'fault' then
+    perform public.queue_station_safety_stop(
+      p_farm_id, p_station_id, v_operation.id,
+      'safety_interlock', 'Independent actuator feedback reported a fault'
+    );
+    return pg_catalog.jsonb_build_object(
+      'decision', 'state_uncertain',
+      'reason', 'independent_actuator_fault',
+      'operation_id', v_operation.id
+    );
+  end if;
+
+  if p_reported_state = 'on' then
+    if v_operation.status = 'starting' and v_operation.stop_intent is null then
+      if v_operation.source = 'automatic_power_recovery' then
+        select s.* into v_parent_segment
+        from public.field_irrigation_segments s
+        where s.farm_id = p_farm_id and s.station_id = p_station_id
+          and s.operation_id = v_operation.resumed_from_operation_id
+          and s.ended_at is not null
+        order by s.started_at desc
+        limit 1;
+
+        if not found then
+          perform public.queue_station_safety_stop(
+            p_farm_id, p_station_id, v_operation.id,
+            'safety_interlock', 'Automatic recovery has no closed parent field segment'
+          );
+          return pg_catalog.jsonb_build_object(
+            'decision', 'state_uncertain',
+            'reason', 'recovery_parent_segment_missing',
+            'operation_id', v_operation.id
+          );
+        end if;
+
+        v_ack_id := v_parent_segment.routing_acknowledgement_id;
+        v_field_id := v_parent_segment.field_id;
+        v_segment_source := 'automatic_power_recovery';
+      elsif v_operation.source = 'scheduled' then
+        select a.* into v_ack
+        from public.routing_acknowledgements a
+        where a.farm_id = p_farm_id
+          and a.acknowledgement_type = 'scheduled_start'
+          and a.schedule_id = v_operation.schedule_id
+          and a.schedule_version_id = v_operation.schedule_version_id
+        order by a.acknowledged_at desc limit 1;
+        v_ack_id := v_ack.id;
+        v_field_id := v_ack.target_field_id;
+        v_segment_source := 'scheduled';
+      elsif v_operation.source in ('manual', 'manual_resume') then
+        select a.* into v_ack
+        from public.routing_acknowledgements a
+        where a.farm_id = p_farm_id
+          and a.acknowledgement_type = 'manual_start'
+          and a.operation_id = v_operation.id
+        order by a.acknowledged_at desc limit 1;
+        v_ack_id := v_ack.id;
+        v_field_id := v_ack.target_field_id;
+        v_started_by := v_ack.acknowledged_by;
+        v_segment_source := case when v_operation.source = 'manual_resume' then 'resume' else 'manual' end;
+      else
+        raise exception 'unsupported_operation_start_source' using errcode = '23514';
+      end if;
+
+      v_route_current := public.routing_acknowledgement_snapshot_is_current(
+        p_farm_id, p_station_id, v_ack_id
+      );
+      if not coalesce(v_route_current, false) then
+        perform public.queue_station_safety_stop(
+          p_farm_id, p_station_id, v_operation.id,
+          'safety_interlock', 'Routing junction snapshot changed before start confirmation'
+        );
+        return pg_catalog.jsonb_build_object(
+          'decision', 'state_uncertain',
+          'reason', 'routing_acknowledgement_snapshot_stale',
+          'operation_id', v_operation.id
+        );
+      end if;
+
+      if p_reported_at < v_operation.created_at then
+        return pg_catalog.jsonb_build_object(
+          'decision', 'state_uncertain',
+          'reason', 'actuator_start_timestamp_precedes_operation_request',
+          'operation_id', v_operation.id
+        );
+      end if;
+
+      update public.station_operations
+      set status = 'running',
+          started_at = p_reported_at,
+          start_received_at = p_received_at
+      where id = v_operation.id and farm_id = p_farm_id;
+
+      insert into public.field_irrigation_segments (
+        farm_id, station_id, operation_id, field_id,
+        routing_acknowledgement_id, start_source, started_by_user_id,
+        started_at, start_received_at
+      ) values (
+        p_farm_id, p_station_id, v_operation.id, v_field_id,
+        v_ack_id, v_segment_source, v_started_by,
+        p_reported_at, p_received_at
+      );
+
+      if v_operation.schedule_id is not null then
+        select s.* into v_schedule
+        from public.irrigation_schedules s
+        where s.id = v_operation.schedule_id and s.farm_id = p_farm_id
+        for update;
+
+        if found and v_schedule.status = 'starting' then
+          update public.irrigation_schedules
+          set status = 'running', updated_by = null
+          where id = v_schedule.id and farm_id = p_farm_id;
+
+          insert into public.irrigation_schedule_history (
+            farm_id, schedule_id, schedule_version_id, event_type,
+            previous_status, new_status, actor_type, reason, metadata, occurred_at
+          ) values (
+            p_farm_id, v_schedule.id, v_operation.schedule_version_id,
+            'operation_start_confirmed', 'starting', 'running', 'system',
+            'Independent actuator feedback confirmed pump start',
+            pg_catalog.jsonb_build_object(
+              'operation_id', v_operation.id,
+              'evidence_event_id', p_evidence_event_id
+            ), v_now
+          );
+        end if;
+      end if;
+
+      insert into public.station_operation_history (
+        farm_id, station_id, operation_id, event_type, previous_status,
+        new_status, actor_type, reason, metadata, occurred_at
+      ) values (
+        p_farm_id, p_station_id, v_operation.id,
+        'operation_start_confirmed', v_operation.status, 'running',
+        'system', 'Independent actuator feedback confirmed pump start',
+        pg_catalog.jsonb_build_object(
+          'field_id', v_field_id,
+          'routing_acknowledgement_id', v_ack_id,
+          'evidence_event_id', p_evidence_event_id
+        ), v_now
+      );
+
+      return pg_catalog.jsonb_build_object(
+        'decision', 'running',
+        'operation_id', v_operation.id,
+        'field_id', v_field_id
+      );
+    end if;
+
+    insert into public.station_operation_history (
+      farm_id, station_id, operation_id, event_type, previous_status,
+      new_status, actor_type, reason, metadata, occurred_at
+    ) values (
+      p_farm_id, p_station_id, v_operation.id,
+      'independent_feedback_reports_pump_on',
+      v_operation.status, v_operation.status, 'system',
+      'Pump remains physically on while an operation is not in a start-confirmable state',
+      pg_catalog.jsonb_build_object('evidence_event_id', p_evidence_event_id), v_now
+    );
+
+    return pg_catalog.jsonb_build_object(
+      'decision', 'state_uncertain',
+      'reason', 'pump_on_after_stop_or_uncertain_state',
+      'operation_id', v_operation.id
+    );
+  end if;
+
+  if p_reported_state = 'off' then
+    if v_operation.status = 'starting' and v_operation.stop_intent is null then
+      return public.finalize_station_operation_from_feedback(
+        p_farm_id, p_station_id, v_operation.id,
+        p_reported_at, p_received_at, p_evidence_event_id,
+        'start_not_confirmed'
+      );
+    end if;
+
+    if v_operation.stop_intent is not null then
+      v_end_reason := v_operation.stop_reason_code;
+      if v_end_reason is null then v_end_reason := 'safety_interlock'; end if;
+      return public.finalize_station_operation_from_feedback(
+        p_farm_id, p_station_id, v_operation.id,
+        p_reported_at, p_received_at, p_evidence_event_id,
+        v_end_reason
+      );
+    end if;
+
+    select p.mains_status into v_power_status
+    from public.station_power_state p
+    where p.farm_id = p_farm_id and p.station_id = p_station_id;
+
+    v_reason_code := case when v_power_status = 'unavailable'
+      then 'power_loss' else 'unexpected_stop' end;
+
+    update public.station_operations
+    set status = 'state_uncertain',
+        stop_intent = 'safety_stop',
+        stop_reason_code = v_reason_code,
+        stop_requested_at = v_now,
+        stop_requested_by = null,
+        stop_deadline_at = v_now
+    where id = v_operation.id and farm_id = p_farm_id;
+
+    return public.finalize_station_operation_from_feedback(
+      p_farm_id, p_station_id, v_operation.id,
+      p_reported_at, p_received_at, p_evidence_event_id,
+      v_reason_code
+    );
+  end if;
+
+  return pg_catalog.jsonb_build_object(
+    'decision', 'no_transition',
+    'operation_id', v_operation.id
+  );
+end;
+$reconcile_actuator$;
+
+revoke all on function public.reconcile_station_operation_from_actuator_evidence(uuid,uuid,uuid,text,text,timestamptz,timestamptz,uuid)
+  from public, anon, authenticated, service_role;
+
+create function public.record_actuator_evidence(
+  p_device_id uuid,
+  p_actuator_id uuid,
+  p_source_event_id uuid,
+  p_reported_state text,
+  p_evidence_type text,
+  p_reported_at timestamptz,
+  p_command_id uuid default null,
+  p_metadata jsonb default '{}'::jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $record_actuator_evidence$
+declare
+  v_device public.devices%rowtype;
+  v_actuator public.actuators%rowtype;
+  v_command public.device_commands%rowtype;
+  v_event public.actuator_evidence_events%rowtype;
+  v_operation_id uuid;
+  v_received_at timestamptz := pg_catalog.now();
+  v_reconciliation jsonb;
+begin
+  if p_device_id is null or p_actuator_id is null or p_source_event_id is null
+     or p_reported_state is null or p_reported_state not in ('on', 'off', 'fault')
+     or p_evidence_type is null or p_evidence_type not in ('controller_output', 'independent_feedback')
+     or p_reported_at is null or p_reported_at > v_received_at
+     or p_metadata is null or pg_catalog.jsonb_typeof(p_metadata) <> 'object'
+     or pg_catalog.pg_column_size(p_metadata) > 2048 then
+    raise exception 'invalid_actuator_evidence' using errcode = '22023';
+  end if;
+
+  select d.* into v_device
+  from public.devices d
+  where d.id = p_device_id and d.device_role = 'station_controller'
+    and d.enabled and d.retired_at is null;
+  if not found then raise exception 'active_station_controller_not_found' using errcode = 'P0002'; end if;
+
+  select a.* into v_actuator
+  from public.actuators a
+  where a.id = p_actuator_id and a.farm_id = v_device.farm_id
+    and a.station_id = v_device.station_id and a.device_id = v_device.id
+    and a.actuator_type = 'pump_relay' and a.enabled and a.retired_at is null;
+  if not found then raise exception 'active_pump_relay_not_found_for_device' using errcode = '23514'; end if;
+
+  if p_command_id is not null then
+    select c.* into v_command
+    from public.device_commands c
+    where c.id = p_command_id and c.farm_id = v_device.farm_id
+      and c.station_id = v_device.station_id and c.device_id = v_device.id
+      and c.actuator_id = p_actuator_id
+      and c.status in ('delivered', 'acknowledged', 'succeeded', 'failed');
+    if not found then raise exception 'actuator_evidence_command_mismatch' using errcode = '23514'; end if;
+  end if;
+
+  select e.* into v_event
+  from public.actuator_evidence_events e
+  where e.device_id = p_device_id and e.source_event_id = p_source_event_id;
+  if found then
+    if v_event.reported_state is distinct from p_reported_state
+       or v_event.evidence_type is distinct from p_evidence_type
+       or v_event.reported_at is distinct from p_reported_at
+       or v_event.command_id is distinct from p_command_id then
+      raise exception 'actuator_source_event_id_reused_with_different_evidence' using errcode = '23505';
+    end if;
+    return pg_catalog.jsonb_build_object(
+      'decision', 'duplicate',
+      'evidence_event_id', v_event.id
+    );
+  end if;
+
+  select o.id into v_operation_id
+  from public.station_operations o
+  where o.farm_id = v_device.farm_id and o.station_id = v_device.station_id
+    and o.status in ('starting', 'running', 'stop_pending', 'state_uncertain')
+  order by o.created_at desc limit 1;
+
+  insert into public.actuator_evidence_events (
+    farm_id, station_id, device_id, actuator_id, operation_id,
+    command_id, source_event_id, reported_state, evidence_type,
+    reported_at, received_at, metadata
+  ) values (
+    v_device.farm_id, v_device.station_id, v_device.id, v_actuator.id,
+    v_operation_id, p_command_id, p_source_event_id, p_reported_state,
+    p_evidence_type, p_reported_at, v_received_at, p_metadata
+  ) returning * into v_event;
+
+  insert into public.actuator_state (
+    farm_id, actuator_id, desired_state, last_command_id,
+    reported_state, evidence_type, reported_at, received_at
+  ) values (
+    v_device.farm_id, v_actuator.id, 'unknown', p_command_id,
+    p_reported_state, p_evidence_type, p_reported_at, v_received_at
+  )
+  on conflict (actuator_id) do update
+  set last_command_id = coalesce(excluded.last_command_id, public.actuator_state.last_command_id),
+      reported_state = excluded.reported_state,
+      evidence_type = excluded.evidence_type,
+      reported_at = excluded.reported_at,
+      received_at = excluded.received_at;
+
+  v_reconciliation := public.reconcile_station_operation_from_actuator_evidence(
+    v_device.farm_id, v_device.station_id, v_actuator.id,
+    p_reported_state, p_evidence_type, p_reported_at, v_received_at, v_event.id
+  );
+
+  return v_reconciliation || pg_catalog.jsonb_build_object(
+    'evidence_event_id', v_event.id,
+    'reported_state', p_reported_state,
+    'evidence_type', p_evidence_type
+  );
+end;
+$record_actuator_evidence$;
+
+revoke all on function public.record_actuator_evidence(uuid,uuid,uuid,text,text,timestamptz,uuid,jsonb)
+  from public, anon, authenticated, service_role;
+grant execute on function public.record_actuator_evidence(uuid,uuid,uuid,text,text,timestamptz,uuid,jsonb)
+  to service_role;
+
 commit;
