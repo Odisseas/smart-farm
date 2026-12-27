@@ -481,7 +481,7 @@ begin
     and fm.ended_at is null
     and fmr.role in ('manager', 'operator')
     and coalesce(pref.enabled, true)
-  group by fm.id, fm.user_id
+  group by fm.id, fm.user_id, pref.enabled
   on conflict (farm_id, recipient_user_id, idempotency_key) do nothing;
 
   return v_alert_id;
