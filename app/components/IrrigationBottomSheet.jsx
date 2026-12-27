@@ -720,6 +720,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 <View key={junction.id} style={styles.preparationValve}>
                   <Text style={styles.preparationValveName}>{junction.name}</Text>
                   <Text style={styles.muted}>Χειροκίνητη βάνα · χωρίς ηλεκτρονική επιβεβαίωση θέσης</Text>
+                  {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή με: {junction.sharedWithFields.map(item => item.name).join(', ')}. Η πραγματική ροή δεν επιβεβαιώνεται ανά χωράφι.</Text> : null}
                 </View>
               ))}
             </View>
@@ -751,6 +752,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 <View key={junction.id} style={styles.preparationValve}>
                   <Text style={styles.preparationValveName}>{junction.name}</Text>
                   <Text style={styles.muted}>Χειροκίνητη βάνα · χωρίς ηλεκτρονική επιβεβαίωση θέσης</Text>
+                  {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή με: {junction.sharedWithFields.map(item => item.name).join(', ')}. Η πραγματική ροή δεν επιβεβαιώνεται ανά χωράφι.</Text> : null}
                 </View>
               ))}
             </View>
