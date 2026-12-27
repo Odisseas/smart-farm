@@ -74,7 +74,7 @@ function FieldCard({ field }) {
       </Text>
       <View style={styles.pills}>
         {field.irrigation_type ? <Text style={styles.pill}>{field.irrigation_type}</Text> : null}
-        <Text style={styles.pill}>{field.is_rented ? 'Rented' : 'Owned / unspecified'}</Text>
+        <Text style={styles.pill}>{field.is_rented === true ? 'Rented' : field.is_rented === false ? 'Owned' : 'Ownership not set'}</Text>
       </View>
       <Section title="Linked stations">
         {field.stations.length
@@ -133,17 +133,24 @@ function StationCard({ station }) {
         {activeFields.length ? <Text style={styles.muted}>Active field routing recorded: {activeFields.join(', ')}</Text> : null}
       </Section>
       <Section title="Power">
-        <Text style={[styles.body, station.power.status === 'unavailable' ? styles.warning : null]}>{powerText}</Text>
+        <Text style={[styles.body, station.power.status === 'unavailable' || station.power.freshness !== 'fresh' ? styles.warning : null]}>{powerText}</Text>
         <Text style={styles.muted}>Report received: {formatTime(station.power.receivedAt)}</Text>
       </Section>
       <Section title={`Devices · ${station.devices.length}`}>
         {station.devices.length ? station.devices.map(device => {
           const state = device.state;
-          const healthText = state.freshness === 'fresh'
-            ? state.reportedHealth
-            : state.freshness === 'stale' || state.freshness === 'clock_skew'
-              ? 'Health report stale'
-              : 'Health / freshness unknown';
+          const healthText = !device.enabled
+            ? 'Device disabled'
+            : state.freshness === 'fresh'
+              ? state.reportedHealth
+              : state.freshness === 'stale' || state.freshness === 'clock_skew'
+                ? 'Health report stale'
+                : 'Health / freshness unknown';
+          const healthStyle = state.freshness === 'fresh' && state.reportedHealth === 'healthy'
+            ? styles.good
+            : state.freshness === 'fresh' && state.reportedHealth === 'fault'
+              ? styles.danger
+              : styles.warning;
           return (
             <View key={device.id} style={styles.row}>
               <View style={styles.flex}>
@@ -151,7 +158,7 @@ function StationCard({ station }) {
                 <Text style={styles.muted}>{device.device_role} · {device.device_type}</Text>
                 <Text style={styles.muted}>Last received: {formatTime(state.lastReceivedAt)}</Text>
               </View>
-              <Text style={[styles.small, state.freshness === 'fresh' ? styles.good : styles.warning]}>{healthText}</Text>
+              <Text style={[styles.small, healthStyle]}>{healthText}</Text>
             </View>
           );
         }) : <Text style={styles.muted}>No registered devices for this station.</Text>}
@@ -339,5 +346,6 @@ const styles = StyleSheet.create({
   operation: { color: Colors.text, fontSize: 14, fontWeight: '700' },
   good: { color: Colors.success },
   warning: { color: Colors.warning },
+  danger: { color: Colors.danger },
   error: { color: Colors.danger, marginBottom: 12 },
 });
