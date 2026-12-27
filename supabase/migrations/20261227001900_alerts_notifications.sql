@@ -514,6 +514,12 @@ begin
     where id = v_alert_id;
   end if;
 
+  -- Repeated independent pump-on reports update the same safety incident but
+  -- do not generate a fresh inbox item for every telemetry/evidence sample.
+  if not v_created and p_event_type = 'independent_feedback_reports_pump_on' then
+    return v_alert_id;
+  end if;
+
   -- Manager inherits operational eligibility; Owner receives this stream only
   -- when also assigned Manager. Viewer receives no general operational stream.
   insert into public.notifications (
