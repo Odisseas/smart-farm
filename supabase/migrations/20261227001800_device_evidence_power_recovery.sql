@@ -2081,7 +2081,7 @@ begin
   end if;
 
   update public.device_plans
-  set status = 'published', published_at = v_now
+  set status = 'published'
   where id = v_plan_id and farm_id = p_farm_id;
 
   return v_plan_id;
