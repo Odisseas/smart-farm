@@ -467,9 +467,12 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                       : irrigation.status === 'junction_unknown' ? 'Η φυσική διακλάδωση δεν έχει επιβεβαιωθεί ON'
                         : irrigation.status === 'junction_missing' ? 'Δεν υπάρχει ενεργή φυσική διακλάδωση'
                           : irrigation.status === 'scheduled' ? 'Υπάρχει προγραμματισμένο πότισμα'
-                            : irrigation.status === 'held' ? 'Το πρόγραμμα βρίσκεται σε αναστολή'
-                              : irrigation.status === 'paused' ? 'Το πρόγραμμα βρίσκεται σε παύση'
-                                : 'Δεν υπάρχει ενεργή λειτουργία'}
+                            : irrigation.status === 'starting' ? 'Το πρόγραμμα έχει ζητήσει έναρξη — αναμονή στοιχείων επιβεβαίωσης'
+                              : irrigation.status === 'running' ? 'Το πρόγραμμα εμφανίζεται σε εξέλιξη, αλλά δεν υπάρχει διαθέσιμη εγγραφή λειτουργίας για επιβεβαίωση'
+                                : irrigation.status === 'cancelling' ? 'Η ακύρωση του προγράμματος βρίσκεται σε εξέλιξη'
+                                  : irrigation.status === 'held' ? 'Το πρόγραμμα βρίσκεται σε αναστολή'
+                                    : irrigation.status === 'paused' ? 'Το πρόγραμμα βρίσκεται σε παύση'
+                                      : 'Δεν υπάρχει ενεργή λειτουργία'}
                   </Text>
                   {assignedStation ? <Text style={styles.bodyText}>Σταθμός: {assignedStation.name}</Text> : null}
                   {irrigation.nextSchedule ? <Text style={styles.bodyText}>Επόμενο πρόγραμμα: {formatDateTime(irrigation.nextSchedule.scheduled_at)}</Text> : null}
