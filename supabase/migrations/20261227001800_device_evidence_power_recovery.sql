@@ -1283,9 +1283,9 @@ create table public.actuator_evidence_events (
   constraint actuator_evidence_events_device_same_farm
     foreign key (device_id, farm_id)
     references public.devices(id, farm_id) on delete restrict,
-  constraint actuator_evidence_events_actuator_same_station
-    foreign key (actuator_id, farm_id, station_id)
-    references public.actuators(id, farm_id, station_id) on delete restrict,
+  constraint actuator_evidence_events_actuator_same_farm
+    foreign key (actuator_id, farm_id)
+    references public.actuators(id, farm_id) on delete restrict,
   constraint actuator_evidence_events_operation_same_station
     foreign key (operation_id, farm_id, station_id)
     references public.station_operations(id, farm_id, station_id) on delete restrict,
