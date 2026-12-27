@@ -32,8 +32,8 @@ const PERMISSIONS = [
 ];
 
 const ROLE_DESCRIPTIONS = {
-  owner: 'Ownership, ownership transfer and owner-only decisions.',
-  manager: 'Farm configuration, structure, hardware and safety.',
+  owner: 'Membership and invitation management, Owner assignments, ownership transfer and farm lifecycle decisions.',
+  manager: 'Membership and invitation management, farm settings, structure, hardware, safety and alert rules.',
   operator: 'Irrigation operation and schedule management.',
   viewer: 'Read-only access to farm information.',
 };
@@ -121,7 +121,7 @@ export default function MembersScreen() {
               .in('farm_member_id', memberIds)
           : Promise.resolve({ data: [], error: null }),
         userIds.length
-          ? supabase.from('profiles').select('user_id,full_name,avatar_path').in('user_id', userIds)
+          ? supabase.from('profiles').select('user_id,full_name').in('user_id', userIds)
           : Promise.resolve({ data: [], error: null }),
       ]);
       if (roleResult.error) throw roleResult.error;
