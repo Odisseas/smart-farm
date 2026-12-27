@@ -37,6 +37,7 @@ function RootLayoutNav() {
       <Stack.Screen name="farms" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="field/[id]" options={{ headerShown: false }} />
+      <Stack.Screen name="station/[id]" options={{ headerShown: false }} />
     </Stack>
   );
 }

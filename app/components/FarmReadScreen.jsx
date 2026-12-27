@@ -1,0 +1,360 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Colors } from '../constants/colors';
+import { useFarm } from '../context/FarmContext';
+import { getFarmReadModel } from '../lib/farmApi';
+import { refreshFarmReadModelFreshness } from '../lib/farmReadModel.mjs';
+
+const SENSOR_LABELS = {
+  fresh: 'Fresh',
+  stale: 'Stale',
+  suspect: 'Quality flagged',
+  missing: 'No reading',
+  unknown: 'Freshness unknown',
+  clock_skew: 'Clock issue',
+};
+const OPERATION_LABELS = {
+  none: 'No operation recorded',
+  starting: 'Start requested · awaiting confirmation',
+  start_confirmed_recent: 'Start confirmed recently · current state not continuously verified',
+  start_evidence_stale: 'Start was confirmed earlier · current state unknown (stale evidence)',
+  stop_pending: 'Stop requested · awaiting confirmation',
+  state_uncertain: 'State uncertain',
+  uncertain: 'State uncertain · incomplete start evidence',
+  completed: 'Completed · end evidence received',
+  interrupted: 'Interrupted',
+  failed: 'Failed',
+  unknown: 'Unknown operation state',
+};
+
+function formatTime(value) {
+  if (!value) return 'No timestamp';
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleString() : 'Invalid timestamp';
+}
+
+function Summary({ items }) {
+  return (
+    <View style={styles.summary}>
+      {items.map(item => (
+        <View key={item.label} style={styles.summaryItem}>
+          <Text style={styles.summaryValue}>{item.value}</Text>
+          <Text style={styles.summaryLabel}>{item.label}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Section({ title, children }) {
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+function FieldCard({ field }) {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>{field.name}</Text>
+      <Text style={styles.muted}>
+        {field.crop_type || 'Crop not specified'}
+        {field.seed_variety ? ` · ${field.seed_variety}` : ''}
+        {field.area_stremma != null ? ` · ${field.area_stremma} στρ.` : ''}
+      </Text>
+      <View style={styles.pills}>
+        {field.irrigation_type ? <Text style={styles.pill}>{field.irrigation_type}</Text> : null}
+        <Text style={styles.pill}>{field.is_rented === true ? 'Rented' : field.is_rented === false ? 'Owned' : 'Ownership not set'}</Text>
+      </View>
+      <Section title="Linked stations">
+        {field.stations.length
+          ? field.stations.map(station => <Text key={station.id} style={styles.body}>{station.name}</Text>)
+          : <Text style={styles.muted}>No active station assignment recorded.</Text>}
+      </Section>
+      <Section title={`Sensor telemetry · ${field.sensors.length}`}>
+        {field.sensors.length ? field.sensors.map(sensor => {
+          const reading = sensor.latestReading;
+          return (
+            <View key={sensor.id} style={styles.row}>
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>{sensor.code || sensor.measurement_type}</Text>
+                <Text style={styles.muted}>{sensor.measurement_type} · {sensor.placement || 'Placement not set'}</Text>
+                <Text style={styles.muted}>{reading ? `Recorded: ${formatTime(reading.recorded_at)}` : 'No telemetry received yet'}</Text>
+              </View>
+              <View style={styles.right}>
+                <Text style={styles.value}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
+                <Text style={[styles.small, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>
+                  {SENSOR_LABELS[sensor.freshness] ?? 'Unknown'}
+                </Text>
+              </View>
+            </View>
+          );
+        }) : <Text style={styles.muted}>No enabled sensors assigned to this field.</Text>}
+      </Section>
+    </View>
+  );
+}
+
+function StationCard({ station }) {
+  const operation = station.operation;
+  const activeFields = station.activeSegments.map(segment => segment.field?.name).filter(Boolean);
+  const powerText = station.power.freshness === 'fresh'
+    ? (station.power.status === 'available' ? 'Mains available' : station.power.status === 'unavailable' ? 'Mains unavailable' : 'Mains unknown')
+    : station.power.freshness === 'stale' || station.power.freshness === 'clock_skew'
+      ? 'Power report stale'
+      : 'Power state unknown';
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>{station.name}</Text>
+      <Text style={styles.muted}>{station.location_notes || 'Location not specified'}</Text>
+      <View style={styles.pills}>
+        {station.power_source ? <Text style={styles.pill}>{station.power_source}</Text> : null}
+        <Text style={styles.pill}>{station.devices.length} device(s)</Text>
+      </View>
+      <Section title="Operation record">
+        <Text style={[
+          styles.operation,
+          operation.status === 'start_confirmed_recent' ? styles.good : styles.warning,
+        ]}>
+          {OPERATION_LABELS[operation.status] ?? OPERATION_LABELS.unknown}
+        </Text>
+        {operation.record ? <Text style={styles.muted}>{operation.record.start_received_at ? `Start evidence received: ${formatTime(operation.record.start_received_at)}` : `Last operation update: ${formatTime(operation.record.updated_at)}`}</Text> : null}
+        {activeFields.length ? <Text style={styles.muted}>Active field routing recorded: {activeFields.join(', ')}</Text> : null}
+      </Section>
+      <Section title="Power">
+        <Text style={[styles.body, station.power.status === 'unavailable' || station.power.freshness !== 'fresh' ? styles.warning : null]}>{powerText}</Text>
+        <Text style={styles.muted}>Report received: {formatTime(station.power.receivedAt)}</Text>
+      </Section>
+      <Section title={`Devices · ${station.devices.length}`}>
+        {station.devices.length ? station.devices.map(device => {
+          const state = device.state;
+          const healthText = !device.enabled
+            ? 'Device disabled'
+            : state.freshness === 'fresh'
+              ? state.reportedHealth
+              : state.freshness === 'stale' || state.freshness === 'clock_skew'
+                ? 'Health report stale'
+                : 'Health / freshness unknown';
+          const healthStyle = !device.enabled
+            ? styles.warning
+            : state.freshness === 'fresh' && state.reportedHealth === 'healthy'
+            ? styles.good
+            : state.freshness === 'fresh' && state.reportedHealth === 'fault'
+              ? styles.danger
+              : styles.warning;
+          return (
+            <View key={device.id} style={styles.row}>
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>{device.name}</Text>
+                <Text style={styles.muted}>{device.device_role} · {device.device_type}</Text>
+                <Text style={styles.muted}>Last received: {formatTime(state.lastReceivedAt)}</Text>
+              </View>
+              <Text style={[styles.small, healthStyle]}>{healthText}</Text>
+            </View>
+          );
+        }) : <Text style={styles.muted}>No registered devices for this station.</Text>}
+      </Section>
+      <Section title={`Sensor telemetry · ${station.sensors.length}`}>
+        {station.sensors.length ? station.sensors.map(sensor => {
+          const reading = sensor.latestReading;
+          return (
+            <View key={sensor.id} style={styles.row}>
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>{sensor.code || sensor.measurement_type}</Text>
+                <Text style={styles.muted}>{sensor.measurement_type} · {sensor.placement || 'Placement not set'}</Text>
+                <Text style={styles.muted}>{reading ? `Recorded: ${formatTime(reading.recorded_at)}` : 'No telemetry received yet'}</Text>
+              </View>
+              <View style={styles.right}>
+                <Text style={styles.value}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
+                <Text style={[styles.small, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>
+                  {SENSOR_LABELS[sensor.freshness] ?? 'Unknown'}
+                </Text>
+              </View>
+            </View>
+          );
+        }) : <Text style={styles.muted}>No enabled sensors attached to this station.</Text>}
+      </Section>
+      <Section title={`Actuators · ${station.actuators.length}`}>
+        {station.actuators.length ? station.actuators.map(actuator => {
+          const state = actuator.state;
+          let evidenceText = 'No actuator state evidence';
+          if (state.evidence === 'independent_feedback') {
+            evidenceText = state.independentlyConfirmed
+              ? `Independently confirmed: ${state.reportedState}`
+              : state.freshness === 'stale'
+                ? `Independent feedback stale: ${state.reportedState}; current state unknown`
+                : `Independent feedback: ${state.reportedState}; freshness not established`;
+          } else if (state.evidence === 'controller_output') {
+            evidenceText = `Controller output: ${state.reportedState}; physical state unconfirmed`;
+          }
+          return (
+            <View key={actuator.id} style={styles.row}>
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>{actuator.name}</Text>
+                <Text style={styles.muted}>{actuator.actuator_type} · desired: {state.desiredState}</Text>
+                <Text style={styles.muted}>{formatTime(state.reportedAt)}</Text>
+              </View>
+              <Text style={[styles.small, state.independentlyConfirmed ? styles.good : styles.warning]}>{evidenceText}</Text>
+            </View>
+          );
+        }) : <Text style={styles.muted}>No enabled actuators registered.</Text>}
+      </Section>
+    </View>
+  );
+}
+
+export default function FarmReadScreen({ mode, recordId = null }) {
+  const { activeFarm, loading: farmLoading } = useFarm();
+  const farmId = activeFarm?.id ?? null;
+  const [model, setModel] = useState({ fields: [], stations: [] });
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(null);
+  const [clockNow, setClockNow] = useState(Date.now());
+  const [lastLoadedAt, setLastLoadedAt] = useState(null);
+  const requestVersion = useRef(0);
+
+  const loadData = useCallback(async () => {
+    const version = ++requestVersion.current;
+    if (!farmId) {
+      setModel({ fields: [], stations: [] });
+      setLastLoadedAt(null);
+      setLoading(false);
+      return;
+    }
+    setError(null);
+    try {
+      const result = await getFarmReadModel(farmId);
+      if (version === requestVersion.current) {
+        setModel(result);
+        setLastLoadedAt(Date.now());
+      }
+    } catch (loadError) {
+      if (version === requestVersion.current) setError(loadError.message || 'Unable to load farm data.');
+    } finally {
+      if (version === requestVersion.current) setLoading(false);
+    }
+  }, [farmId]);
+
+  useEffect(() => {
+    setLoading(true);
+    setModel({ fields: [], stations: [] });
+    setLastLoadedAt(null);
+    loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    const interval = setInterval(() => setClockNow(Date.now()), 10_000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const displayModel = useMemo(
+    () => refreshFarmReadModelFreshness(model, clockNow),
+    [model, clockNow],
+  );
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadData();
+    setRefreshing(false);
+  }, [loadData]);
+
+  const summary = useMemo(() => {
+    if (mode === 'fields') {
+      const sensors = displayModel.fields.flatMap(field => field.sensors);
+      return [
+        { value: displayModel.fields.length, label: 'Fields' },
+        { value: sensors.filter(sensor => sensor.freshness === 'fresh').length, label: 'Fresh sensors' },
+        { value: sensors.filter(sensor => ['stale','suspect','clock_skew'].includes(sensor.freshness)).length, label: 'Needs attention' },
+        { value: sensors.filter(sensor => sensor.freshness === 'missing').length, label: 'No readings' },
+      ];
+    }
+    return [
+      { value: displayModel.stations.length, label: 'Stations' },
+      { value: displayModel.stations.filter(station => station.operation.status === 'start_confirmed_recent').length, label: 'Recent start confirmations' },
+      { value: displayModel.stations.filter(station => ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(station.operation.status)).length, label: 'Awaiting / uncertain' },
+      { value: displayModel.stations.filter(station => station.power.status === 'unknown').length, label: 'Unknown power' },
+    ];
+  }, [displayModel, mode]);
+
+  if (farmLoading || loading) {
+    return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
+      <ActivityIndicator size="large" color={Colors.primary} />
+      <Text style={styles.muted}>Loading {mode === 'fields' ? 'fields' : 'stations'}…</Text>
+    </View></SafeAreaView>;
+  }
+
+  const title = mode === 'fields' ? 'Fields' : 'Stations & Network';
+  const allCollection = mode === 'fields' ? displayModel.fields : displayModel.stations;
+  const collection = recordId ? allCollection.filter(item => item.id === recordId) : allCollection;
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
+      >
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.subtitle}>{activeFarm?.name ?? 'No active farm selected'}</Text>
+        <Text style={styles.muted}>Last fetched: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Pull down to refresh</Text>
+        <View style={styles.notice}>
+          <Text style={styles.noticeText}>Read-only view. Pull down to refresh; evidence freshness ages locally. Live database updates are not enabled for these tables. Operational controls remain unavailable until the new command and evidence workflow is connected.</Text>
+        </View>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <Summary items={summary} />
+        {collection.length
+          ? (mode === 'fields'
+            ? collection.map(field => <FieldCard key={field.id} field={field} />)
+            : collection.map(station => <StationCard key={station.id} station={station} />))
+          : <View style={styles.card}>
+            <Text style={styles.cardTitle}>{recordId ? 'Record not found' : `No ${mode === 'fields' ? 'fields' : 'stations'} yet`}</Text>
+            <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>
+          </View>}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: Colors.background },
+  content: { padding: 16, paddingBottom: 32 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  title: { fontSize: 26, fontWeight: '700', color: Colors.text },
+  subtitle: { color: Colors.subtle, marginTop: 4, marginBottom: 12 },
+  notice: { backgroundColor: '#fff7e6', borderRadius: 10, padding: 11, marginBottom: 14 },
+  noticeText: { color: '#805500', fontSize: 12, lineHeight: 18 },
+  summary: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: Colors.white, borderRadius: 14, paddingVertical: 12, marginBottom: 16 },
+  summaryItem: { width: '50%', alignItems: 'center', paddingVertical: 7 },
+  summaryValue: { fontSize: 23, fontWeight: '700', color: Colors.text },
+  summaryLabel: { fontSize: 12, color: Colors.subtle, marginTop: 2 },
+  card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2 },
+  cardTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
+  muted: { color: Colors.subtle, fontSize: 12, marginTop: 3 },
+  body: { color: Colors.text, fontSize: 13 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 10 },
+  pill: { overflow: 'hidden', backgroundColor: Colors.background, color: Colors.text, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5, fontSize: 11 },
+  section: { borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 13, paddingTop: 11 },
+  sectionTitle: { color: Colors.text, fontWeight: '700', marginBottom: 6, fontSize: 13 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderTopWidth: 1, borderTopColor: Colors.background, paddingVertical: 9 },
+  flex: { flex: 1 },
+  right: { alignItems: 'flex-end' },
+  rowTitle: { color: Colors.text, fontSize: 13, fontWeight: '600' },
+  value: { color: Colors.text, fontSize: 15, fontWeight: '700' },
+  small: { maxWidth: '54%', textAlign: 'right', fontSize: 11, fontWeight: '600' },
+  operation: { color: Colors.text, fontSize: 14, fontWeight: '700' },
+  good: { color: Colors.success },
+  warning: { color: Colors.warning },
+  danger: { color: Colors.danger },
+  error: { color: Colors.danger, marginBottom: 12 },
+});
