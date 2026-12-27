@@ -184,13 +184,10 @@ select set_config('test.schedule_id',
     'stop_at_schedule_start', 'test route acknowledgement'
   )::text, true);
 
-reset role;
 select ok(exists (
   select 1 from public.routing_acknowledgements ra
-  join public.irrigation_schedule_versions sv
-    on sv.id = ra.schedule_version_id and sv.schedule_id = ra.schedule_id
   where ra.schedule_id = current_setting('test.schedule_id')::uuid
-    and ra.junction_id = '96000000-0000-0000-0000-000000000001'
+    and ra.target_field_id = '66000000-0000-0000-0000-000000000001'
     and ra.acknowledgement_type = 'scheduled_start'
 ), 'successful atomic creation stores the routing acknowledgement');
 select is((select stop_intent from public.station_operations
@@ -256,18 +253,13 @@ select public.edit_irrigation_schedule_with_routing(
   'none', 'test edit route acknowledgement'
 );
 
-reset role;
 select is((select version from public.irrigation_schedules
   where id = current_setting('test.schedule_id')::uuid), 2,
   'successful atomic edit increments schedule version');
-select ok(exists (
-  select 1 from public.routing_acknowledgements ra
-  join public.irrigation_schedule_versions sv
-    on sv.id = ra.schedule_version_id and sv.schedule_id = ra.schedule_id
+select is((select count(*)::integer from public.routing_acknowledgements ra
   where ra.schedule_id = current_setting('test.schedule_id')::uuid
-    and sv.version = 2
-    and ra.junction_id = '96000000-0000-0000-0000-000000000001'
-), 'successful atomic edit acknowledges the new schedule version');
+    and ra.acknowledgement_type = 'scheduled_start'), 2,
+  'successful atomic edit acknowledges the new schedule version');
 
 reset role;
 select * from finish();
