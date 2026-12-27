@@ -328,15 +328,12 @@ export async function getFarmDashboardSnapshot(farmId, scheduleWindowHours = 12)
 
     if (reasons.length) {
       const uniqueReasons = [...new Set(reasons)];
-      const setupOnly = uniqueReasons.every(reason =>
-        reason.includes('Δεν έχει αντιστοιχιστεί')
-        || reason.includes('Δεν έχουν οριστεί')
-      );
+      const unconfigured = !controller && stationActuators.length === 0;
       unknownStations.push({
         id: station.id,
         name: station.name,
         reasons: uniqueReasons,
-        severity: setupOnly ? 'warning' : 'danger',
+        severity: unconfigured ? 'warning' : 'danger',
       });
     }
   }
