@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -21,13 +21,17 @@ function getDeviceTimezone() {
 
 export default function FarmsScreen() {
   const router = useRouter();
-  const { farms, activeFarm, loading, error, selectFarm, createFarm } = useFarm();
-  const [showCreate, setShowCreate] = useState(farms.length === 0);
+  const { farms, activeFarm, loading, error, refreshFarms, selectFarm, createFarm } = useFarm();
+  const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [timezone, setTimezone] = useState(getDeviceTimezone());
   const [countryCode, setCountryCode] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
+
+  useEffect(() => {
+    if (!loading && !error && farms.length === 0) setShowCreate(true);
+  }, [loading, error, farms.length]);
 
   async function handleSelect(farmId) {
     const result = await selectFarm(farmId);
@@ -74,9 +78,16 @@ export default function FarmsScreen() {
             </View>
           ) : (
             <>
-              {error ? <Text style={styles.error}>{error}</Text> : null}
+              {error ? (
+                <View>
+                  <Text style={styles.error}>{error}</Text>
+                  <Pressable style={styles.secondaryButton} onPress={() => refreshFarms()}>
+                    <Text style={styles.secondaryButtonText}>Επανάληψη</Text>
+                  </Pressable>
+                </View>
+              ) : null}
 
-              {farms.map(farm => {
+              {!error ? farms.map(farm => {
                 const selected = farm.id === activeFarm?.id;
                 return (
                   <Pressable
@@ -93,13 +104,13 @@ export default function FarmsScreen() {
                     <Text style={styles.farmAction}>{selected ? 'Επιλεγμένη' : 'Άνοιγμα'}</Text>
                   </Pressable>
                 );
-              })}
+              }) : null}
 
-              {!showCreate ? (
+              {!error && !showCreate ? (
                 <Pressable style={styles.secondaryButton} onPress={() => setShowCreate(true)}>
                   <Text style={styles.secondaryButtonText}>+ Νέα εκμετάλλευση</Text>
                 </Pressable>
-              ) : (
+              ) : !error ? (
                 <View style={styles.formCard}>
                   <Text style={styles.formTitle}>Νέα εκμετάλλευση</Text>
 
@@ -154,7 +165,7 @@ export default function FarmsScreen() {
                     </Pressable>
                   ) : null}
                 </View>
-              )}
+              ) : null}
             </>
           )}
         </ScrollView>
