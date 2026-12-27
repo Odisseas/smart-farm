@@ -32,10 +32,19 @@ function sensorModel(sensor, reading, maxAgeSeconds, nowMs) {
   return { ...sensor, latestReading: reading ?? null, freshness };
 }
 
-function operationModel(operation) {
+function operationModel(operation, maxAgeSeconds, nowMs) {
   if (!operation) return { status: 'none', record: null };
   if (operation.status === 'running') {
-    return { status: operation.started_at && operation.start_received_at ? 'confirmed_running' : 'uncertain', record: operation };
+    if (!operation.started_at || !operation.start_received_at) {
+      return { status: 'uncertain', record: operation, evidenceFreshness: 'unknown' };
+    }
+    const evidenceFreshness = getFreshness(operation.start_received_at, maxAgeSeconds, nowMs);
+    const status = evidenceFreshness === 'fresh'
+      ? 'start_confirmed_recent'
+      : evidenceFreshness === 'stale'
+        ? 'start_evidence_stale'
+        : 'uncertain';
+    return { status, record: operation, evidenceFreshness };
   }
   const known = ['starting','stop_pending','state_uncertain','completed','interrupted','failed'];
   return { status: known.includes(operation.status) ? operation.status : 'unknown', record: operation };
@@ -145,7 +154,7 @@ export function buildFarmReadModel(input, farmId, nowMs = Date.now()) {
       sensors: sensorsByStation.get(station.id) ?? [],
       actuators: actuatorsByStation.get(station.id) ?? [],
       power: powerModel(powerStates.get(station.id), maxAge, nowMs),
-      operation: operationModel(latestOperations.get(station.id)),
+      operation: operationModel(latestOperations.get(station.id), maxAge, nowMs),
       activeSegments,
       safetySettings: safety.get(station.id) ?? null,
     };
