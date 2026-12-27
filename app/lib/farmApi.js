@@ -61,7 +61,7 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
   const boundedWindowHours = Math.min(168, Math.max(1, Number(scheduleWindowHours) || 12));
   const windowEnd = new Date(now.getTime() + boundedWindowHours * 60 * 60 * 1000);
 
-  const [farmReadModel, pendingResult, heldResult, pausedResult, alertResult, operationResult] = await Promise.all([
+  const [farmReadModel, pendingResult, overdueResult, heldResult, pausedResult, alertResult, operationResult] = await Promise.all([
     getFarmReadModel(farmId),
     supabase
       .from('irrigation_schedules')
@@ -72,6 +72,14 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
       .lte('scheduled_at', windowEnd.toISOString())
       .order('scheduled_at', { ascending: true })
       .limit(50),
+    supabase
+      .from('irrigation_schedules')
+      .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,status,version,hold_reason,held_at,created_at,updated_at')
+      .eq('farm_id', farmId)
+      .eq('status', 'pending')
+      .lt('scheduled_at', now.toISOString())
+      .order('scheduled_at', { ascending: false })
+      .limit(20),
     supabase
       .from('irrigation_schedules')
       .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,status,version,hold_reason,held_at,created_at,updated_at')
@@ -103,6 +111,7 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
   ]);
 
   if (pendingResult.error) throw new Error(`Unable to load pending irrigation schedules: ${pendingResult.error.message}`);
+  if (overdueResult.error) throw new Error(`Unable to load overdue irrigation schedules: ${overdueResult.error.message}`);
   if (heldResult.error) throw new Error(`Unable to load held irrigation schedules: ${heldResult.error.message}`);
   if (pausedResult.error) throw new Error(`Unable to load paused irrigation schedules: ${pausedResult.error.message}`);
   if (alertResult.error) throw new Error(`Unable to load farm alerts: ${alertResult.error.message}`);
@@ -110,7 +119,7 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
 
   return buildFarmDashboardModel({
     farmReadModel,
-    schedules: [...(pendingResult.data ?? []), ...(heldResult.data ?? []), ...(pausedResult.data ?? [])],
+    schedules: [...(pendingResult.data ?? []), ...(overdueResult.data ?? []), ...(heldResult.data ?? []), ...(pausedResult.data ?? [])],
     alerts: alertResult.data ?? [],
     recentOperations: operationResult.data ?? [],
   }, now.getTime(), boundedWindowHours);
