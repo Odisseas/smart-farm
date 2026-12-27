@@ -2,140 +2,66 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildFarmReadModel, getFreshness } from './farmReadModel.mjs';
 
-const farmA = 'farm-a';
+const farm = 'farm-a';
 const now = Date.parse('2026-12-27T12:00:00.000Z');
+const empty = () => ({
+  fields: [], stations: [], sensors: [], readings: [], devices: [], deviceStates: [],
+  actuators: [], actuatorStates: [], powerStates: [], operations: [], segments: [],
+  junctions: [], safetySettings: [],
+});
 
-test('freshness distinguishes missing, stale, future, and fresh evidence', () => {
+test('freshness handles missing, stale, future, fresh and unconfigured thresholds', () => {
   assert.equal(getFreshness(null, 60, now), 'unknown');
-  assert.equal(getFreshness('not-a-date', 60, now), 'unknown');
-  assert.equal(getFreshness('2026-12-27T11:58:00.000Z', 60, now), 'stale');
-  assert.equal(getFreshness('2026-12-27T12:00:30.000Z', 60, now), 'clock_skew');
-  assert.equal(getFreshness('2026-12-27T11:59:30.000Z', 60, now), 'fresh');
-  assert.equal(getFreshness('2026-12-27T11:59:30.000Z', null, now), 'unknown');
+  assert.equal(getFreshness('bad', 60, now), 'unknown');
+  assert.equal(getFreshness('2026-12-27T11:58:00Z', 60, now), 'stale');
+  assert.equal(getFreshness('2026-12-27T12:00:30Z', 60, now), 'clock_skew');
+  assert.equal(getFreshness('2026-12-27T11:59:30Z', 60, now), 'fresh');
+  assert.equal(getFreshness('2026-12-27T11:59:30Z', null, now), 'unknown');
 });
 
-test('read model refuses to build without an active farm', () => {
-  assert.throws(() => buildFarmReadModel({}, null, now), /active farm/i);
+test('requires a farm ID', () => assert.throws(() => buildFarmReadModel({}, null, now), /active farm/i));
+
+test('filters foreign-farm records as a second boundary', () => {
+  const input = empty();
+  input.fields = [{ id: 'a', farm_id: farm }, { id: 'b', farm_id: 'farm-b' }];
+  input.stations = [{ id: 's', farm_id: farm }, { id: 'x', farm_id: 'farm-b' }];
+  const model = buildFarmReadModel(input, farm, now);
+  assert.deepEqual(model.fields.map(row => row.id), ['a']);
+  assert.deepEqual(model.stations.map(row => row.id), ['s']);
 });
 
-test('read model filters foreign-farm rows even if a query returns them', () => {
-  const model = buildFarmReadModel({
-    fields: [
-      { id: 'field-a', farm_id: farmA, name: 'North' },
-      { id: 'field-b', farm_id: 'farm-b', name: 'Other farm' },
-    ],
-    stations: [{ id: 'station-a', farm_id: farmA, name: 'Pump' }],
-    sensors: [],
-    readings: [],
-    devices: [],
-    deviceStates: [],
-    actuators: [],
-    actuatorStates: [],
-    powerStates: [],
-    operations: [],
-    segments: [],
-    junctions: [],
-    safetySettings: [],
-  }, farmA, now);
-
-  assert.deepEqual(model.fields.map(field => field.id), ['field-a']);
-  assert.deepEqual(model.stations.map(station => station.id), ['station-a']);
+test('starting is pending and is not reported as running', () => {
+  const input = empty();
+  input.stations = [{ id: 's', farm_id: farm }];
+  input.operations = [{ id: 'op', farm_id: farm, station_id: 's', status: 'starting', created_at: '2026-12-27T11:59:00Z' }];
+  assert.equal(buildFarmReadModel(input, farm, now).stations[0].operation.status, 'starting');
 });
 
-test('a command-like operation is never treated as confirmed running', () => {
-  const model = buildFarmReadModel({
-    fields: [],
-    stations: [{ id: 'station-a', farm_id: farmA, name: 'Pump' }],
-    sensors: [],
-    readings: [],
-    devices: [],
-    deviceStates: [],
-    actuators: [],
-    actuatorStates: [],
-    powerStates: [],
-    operations: [{
-      id: 'op-a', farm_id: farmA, station_id: 'station-a',
-      status: 'starting', created_at: '2026-12-27T11:59:00.000Z',
-    }],
-    segments: [],
-    junctions: [],
-    safetySettings: [],
-  }, farmA, now);
-
-  assert.equal(model.stations[0].operation.status, 'starting');
+test('running without complete start evidence becomes uncertain', () => {
+  const input = empty();
+  input.stations = [{ id: 's', farm_id: farm }];
+  input.operations = [{ id: 'op', farm_id: farm, station_id: 's', status: 'running', started_at: '2026-12-27T11:59:00Z', created_at: '2026-12-27T11:59:00Z' }];
+  assert.equal(buildFarmReadModel(input, farm, now).stations[0].operation.status, 'uncertain');
 });
 
-test('running operation without both start evidence timestamps is uncertain', () => {
-  const model = buildFarmReadModel({
-    fields: [],
-    stations: [{ id: 'station-a', farm_id: farmA, name: 'Pump' }],
-    sensors: [],
-    readings: [],
-    devices: [],
-    deviceStates: [],
-    actuators: [],
-    actuatorStates: [],
-    powerStates: [],
-    operations: [{
-      id: 'op-a', farm_id: farmA, station_id: 'station-a',
-      status: 'running', started_at: '2026-12-27T11:59:00.000Z',
-      created_at: '2026-12-27T11:59:00.000Z',
-    }],
-    segments: [],
-    junctions: [],
-    safetySettings: [],
-  }, farmA, now);
-
-  assert.equal(model.stations[0].operation.status, 'uncertain');
+test('only fresh independent actuator feedback is confirmed', () => {
+  const input = empty();
+  input.stations = [{ id: 's', farm_id: farm }];
+  input.devices = [{ id: 'd', farm_id: farm, station_id: 's' }];
+  input.actuators = [{ id: 'a', farm_id: farm, device_id: 'd', station_id: 's', enabled: true }];
+  input.actuatorStates = [{ actuator_id: 'a', farm_id: farm, desired_state: 'on', reported_state: 'on', evidence_type: 'controller_output', reported_at: '2026-12-27T11:59:50Z' }];
+  input.safetySettings = [{ farm_id: farm, station_id: 's', telemetry_max_age_seconds: 60 }];
+  const actuator = buildFarmReadModel(input, farm, now).stations[0].actuators[0];
+  assert.equal(actuator.state.reportedState, 'on');
+  assert.equal(actuator.state.independentlyConfirmed, false);
 });
 
-test('only fresh independent feedback confirms an actuator state', () => {
-  const model = buildFarmReadModel({
-    fields: [],
-    stations: [{ id: 'station-a', farm_id: farmA, name: 'Pump' }],
-    sensors: [],
-    readings: [],
-    devices: [{ id: 'device-a', farm_id: farmA, station_id: 'station-a' }],
-    deviceStates: [],
-    actuators: [{ id: 'act-a', farm_id: farmA, station_id: 'station-a', device_id: 'device-a', name: 'Pump relay' }],
-    actuatorStates: [{
-      actuator_id: 'act-a', farm_id: farmA, desired_state: 'on',
-      reported_state: 'on', evidence_type: 'controller_output',
-      reported_at: '2026-12-27T11:59:50.000Z',
-    }],
-    powerStates: [],
-    operations: [],
-    segments: [],
-    junctions: [],
-    safetySettings: [{ farm_id: farmA, station_id: 'station-a', telemetry_max_age_seconds: 60 }],
-  }, farmA, now);
-
-  assert.equal(model.stations[0].actuators[0].state.reportedState, 'on');
-  assert.equal(model.stations[0].actuators[0].state.independentlyConfirmed, false);
-});
-
-test('suspect telemetry is not marked fresh even when recent', () => {
-  const model = buildFarmReadModel({
-    fields: [{ id: 'field-a', farm_id: farmA, name: 'North' }],
-    stations: [],
-    sensors: [{
-      id: 'sensor-a', farm_id: farmA, field_id: 'field-a',
-      device_id: 'device-a', enabled: true,
-    }],
-    readings: [{
-      id: 'reading-a', farm_id: farmA, sensor_id: 'sensor-a',
-      quality: 'suspect', recorded_at: '2026-12-27T11:59:50.000Z',
-    }],
-    devices: [{ id: 'device-a', farm_id: farmA, station_id: 'station-a' }],
-    deviceStates: [],
-    actuators: [],
-    actuatorStates: [],
-    powerStates: [],
-    operations: [],
-    segments: [],
-    junctions: [],
-    safetySettings: [{ farm_id: farmA, station_id: 'station-a', telemetry_max_age_seconds: 60 }],
-  }, farmA, now);
-
-  assert.equal(model.fields[0].sensors[0].freshness, 'suspect');
+test('suspect readings are never presented as fresh', () => {
+  const input = empty();
+  input.fields = [{ id: 'f', farm_id: farm }];
+  input.devices = [{ id: 'd', farm_id: farm, station_id: 's' }];
+  input.sensors = [{ id: 'sensor', farm_id: farm, device_id: 'd', field_id: 'f', enabled: true }];
+  input.readings = [{ id: 'r', farm_id: farm, sensor_id: 'sensor', quality: 'suspect', recorded_at: '2026-12-27T11:59:50Z' }];
+  input.safetySettings = [{ farm_id: farm, station_id: 's', telemetry_max_age_seconds: 60 }];
+  assert.equal(buildFarmReadModel(input, farm, now).fields[0].sensors[0].freshness, 'suspect');
 });
