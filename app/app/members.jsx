@@ -325,7 +325,9 @@ export default function MembersScreen() {
               <View style={styles.rolesWrap}>
                 {FARM_ROLES.map(role => {
                   const active = member.roles.includes(role);
-                  const disabled = !canEditMember || busyKey === `${member.id}:${role}`;
+                  const disabled = !canEditMember
+                    || (role === 'owner' && !permissions['farm.owners.manage'])
+                    || busyKey === `${member.id}:${role}`;
                   return (
                     <RoleChip
                       key={role}
