@@ -700,6 +700,7 @@ begin
     from public.alerts a
     where a.farm_id = new.farm_id
       and a.station_id = new.station_id
+      and a.source_type = 'station'
       and a.category = 'power'
       and a.status = 'open'
     order by a.last_occurred_at desc
