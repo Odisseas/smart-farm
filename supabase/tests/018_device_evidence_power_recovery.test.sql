@@ -7,6 +7,9 @@ select has_table('public', 'station_operation_recovery_attempts',
   'automatic recovery decisions are retained as immutable history');
 select has_column('public', 'station_operations', 'stop_reason_code',
   'system stop requests retain an explicit safety reason');
+select has_function('public', 'start_claimed_irrigation_schedule',
+  array['uuid','uuid','uuid','uuid'],
+  'trusted scheduler can consume a private schedule claim');
 select ok(has_function_privilege('service_role',
   'public.ingest_sensor_reading(uuid,uuid,uuid,timestamptz,double precision,text,jsonb)',
   'EXECUTE'), 'only the trusted service role can ingest sensor readings');
@@ -16,6 +19,9 @@ select ok(has_function_privilege('service_role',
 select ok(has_function_privilege('service_role',
   'public.attempt_automatic_operation_recovery(uuid,uuid,uuid,uuid)',
   'EXECUTE'), 'only the trusted service role can attempt automatic recovery');
+select ok(has_function_privilege('service_role',
+  'public.start_claimed_irrigation_schedule(uuid,uuid,uuid,uuid)',
+  'EXECUTE'), 'only the trusted service role can consume scheduler claims');
 select ok(not has_function_privilege('authenticated',
   'public.record_actuator_evidence(uuid,uuid,uuid,text,text,timestamptz,uuid,jsonb)',
   'EXECUTE'), 'farm clients cannot forge controller evidence');
@@ -234,7 +240,7 @@ set quality = 'valid'
 where sensor_id = 'b7000000-0000-0000-0000-000000000001'
   and source_reading_id = 'c7000000-0000-0000-0000-000000000009';
 
--- Create a future schedule and publish an immutable controller plan.
+-- Create a due schedule and publish an immutable controller plan.
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub',
   '17000000-0000-0000-0000-000000000001', true);
@@ -247,7 +253,7 @@ select ok(public.create_irrigation_schedule_with_operation_resolution(
   600, true, 'Controller plan test',
   'e7000000-0000-0000-0000-000000000010',
   'none'
-) is not null, 'Owner can create a future schedule with its exact route acknowledgement');
+) is not null, 'Owner can create a due schedule with its exact route acknowledgement');
 
 reset role;
 set local role service_role;
@@ -284,9 +290,8 @@ select is((
 ), 'started', 'scheduler claim is consumed into a guarded scheduled operation and start command');
 
 select is((select status from public.irrigation_schedules
-  where id = (select schedule_id from public.irrigation_schedules
-    where farm_id = '37000000-0000-0000-0000-000000000001'
-    order by created_at desc limit 1)),
+  where id = (select schedule_id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000019')),
   'starting', 'claimed schedule enters starting only with its operation and command');
 
 select is((select count(*)::integer
@@ -695,6 +700,8 @@ where sensor_id = 'b7000000-0000-0000-0000-000000000001'
   and source_reading_id in (
     'c7000000-0000-0000-0000-000000000001',
     'c7000000-0000-0000-0000-000000000002',
+    'c7000000-0000-0000-0000-000000000007',
+    'c7000000-0000-0000-0000-000000000008',
     'c7000000-0000-0000-0000-000000000009'
   );
 
