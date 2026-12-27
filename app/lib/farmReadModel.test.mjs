@@ -7,7 +7,7 @@ const now = Date.parse('2026-12-27T12:00:00.000Z');
 const empty = () => ({
   fields: [], stations: [], sensors: [], readings: [], devices: [], deviceStates: [],
   actuators: [], actuatorStates: [], powerStates: [], operations: [], segments: [],
-  junctions: [], safetySettings: [],
+  junctions: [], assignments: [], routingAcknowledgements: [], safetySettings: [],
 });
 
 test('freshness handles missing, stale, future, fresh and unconfigured thresholds', () => {
@@ -156,4 +156,29 @@ test('fresh sensor evidence ages into stale without another backend read', () =>
   assert.equal(later.stations[0].actuators[0].state.independentlyConfirmed, false);
   assert.equal(later.stations[0].power.status, 'unknown');
   assert.equal(later.stations[0].operation.status, 'start_evidence_stale');
+});
+
+
+test('field read model keeps physical junctions separate from effective assignment history', () => {
+  const input = empty();
+  input.fields = [{ id: 'f', farm_id: farm }];
+  input.stations = [{ id: 's', farm_id: farm, name: 'Station' }];
+  input.junctions = [
+    { id: 'old', farm_id: farm, field_id: 'f', station_id: 's', reported_status: 'on', updated_at: '2026-12-27T11:00:00Z' },
+    { id: 'new', farm_id: farm, field_id: 'f', station_id: 's', reported_status: 'unknown', updated_at: '2026-12-27T11:30:00Z' },
+  ];
+  input.assignments = [{
+    id: 'usual', farm_id: farm, field_id: 'f', station_id: 's',
+    assignment_type: 'usual', starts_at: '2026-01-01T00:00:00Z', ends_at: null,
+  }];
+  input.routingAcknowledgements = [{
+    id: 'ack', farm_id: farm, operation_id: 'op', station_id: 's',
+    target_field_id: 'f', acknowledgement_type: 'manual_start',
+  }];
+
+  const model = buildFarmReadModel(input, farm, now);
+  assert.deepEqual(model.fields[0].junctions.map(row => row.id), ['new', 'old']);
+  assert.deepEqual(model.fields[0].assignments.map(row => row.id), ['usual']);
+  assert.deepEqual(model.fields[0].stations.map(row => row.id), ['s']);
+  assert.deepEqual(model.routingAcknowledgements.map(row => row.id), ['ack']);
 });
