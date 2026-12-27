@@ -433,7 +433,9 @@ select is((select stop_intent from public.station_operations
   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
   'schedule_replacement', 'operation records why its stop was requested');
 select is((select scheduled_at from public.irrigation_schedules
-  where idempotency_key = 'e7000000-0000-0000-0000-000000000007'),
+  where station_id = '77000000-0000-0000-0000-000000000001'
+    and field_id = '67000000-0000-0000-0000-000000000002'
+    and status = 'pending'),
   (select stop_deadline_at from public.station_operations
    where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
   'new schedule start and deferred operation stop deadline are identical');
@@ -448,7 +450,9 @@ select is(public.create_irrigation_schedule_with_operation_resolution(
   'e7000000-0000-0000-0000-000000000007',
   'stop_at_schedule_start'
 ), (select id from public.irrigation_schedules
-  where idempotency_key = 'e7000000-0000-0000-0000-000000000007'),
+  where station_id = '77000000-0000-0000-0000-000000000001'
+    and field_id = '67000000-0000-0000-0000-000000000002'
+    and status = 'pending'),
   'retrying schedule creation returns the original schedule without another stop request');
 
 select throws_ok($$select public.create_irrigation_schedule(
