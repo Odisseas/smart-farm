@@ -140,12 +140,12 @@ function StationCard({ station, onPress }) {
 }
 
 function ScheduleCard({ schedule, kind, onPress }) {
-  const status = kind === 'held' ? 'ΣΕ ΑΝΑΣΤΟΛΗ' : kind === 'paused' ? 'ΠΑΥΣΗ' : 'ΠΡΟΓΡΑΜΜΑΤΙΣΜΕΝΟ';
+  const status = kind === 'held' ? 'ΣΕ ΑΝΑΣΤΟΛΗ' : kind === 'paused' ? 'ΠΑΥΣΗ' : kind === 'overdue' ? 'ΕΚΠΡΟΘΕΣΜΟ' : 'ΠΡΟΓΡΑΜΜΑΤΙΣΜΕΝΟ';
   return (
     <Pressable style={({ pressed }) => [styles.scheduleCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
       <View style={styles.cardHeader}>
         <Text style={styles.cardTitle}>{schedule.field?.name ?? 'Χωρίς χωράφι'}</Text>
-        <Text style={[styles.scheduleStatus, kind === 'held' && { color: Colors.warning }]}>{status}</Text>
+        <Text style={[styles.scheduleStatus, kind === 'held' && { color: kind === 'overdue' ? Colors.danger : Colors.warning }]}>{status}</Text>
       </View>
       <Text style={styles.cardMeta}>{schedule.station?.name ?? 'Άγνωστος σταθμός'} · {formatDateTime(schedule.scheduled_at)}</Text>
       <Text style={styles.scheduleDuration}>Διάρκεια: {formatDuration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)}</Text>
@@ -250,6 +250,12 @@ export default function HomeScreen() {
             {dashboard.stations.length
               ? dashboard.stations.map(station => <StationCard key={station.id} station={station} onPress={() => router.push(`/station/${station.id}`)} />)
               : <EmptyCard>Δεν έχουν καταχωριστεί σταθμοί σε αυτή την εκμετάλλευση.</EmptyCard>}
+          </Section>
+        ) : null}
+
+        {showDashboardData && dashboard.overdueSchedules.length ? (
+          <Section title="Προγράμματα μετά την προγραμματισμένη ώρα" count={dashboard.overdueSchedules.length}>
+            {dashboard.overdueSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind="overdue" onPress={() => router.push(`/field/${schedule.field_id}`)} />)}
           </Section>
         ) : null}
 
