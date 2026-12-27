@@ -7,7 +7,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/auth';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { useAppData } from '../../context/AppDataContext';
-import { fetchWeather, getWeatherIcon } from '../../lib/weather';
+import { getWeatherIcon } from '../../lib/weather';
 import TabIcon from '../../components/TabIcon';
 import { Icons } from '../../constants/icons';
 // import * as Haptics from 'expo-haptics';
@@ -157,7 +157,6 @@ function AlertCard({ message, severity, stationId, stationName }) {
 }
 
 function UpcomingRow({ schedule }) {
-  console.log(schedule);
   const router = useRouter();
   return (
     <Pressable style={styles.upcomingRow} onPress={() => {if (schedule.field_id) router.push(`/field/${schedule.field_id}`);}}>
@@ -225,9 +224,9 @@ export default function HomeScreen() {
   const { user } = useAuth();
   const { preferences } = useUserPreferences();
   const { 
-    irrigating, upcoming, paused, recent, 
-    alerts, weather, loading, lastUpdated,
-    loadAll 
+    stations, irrigating, upcoming, paused, recent,
+    alerts, unknownStations, systemStateKnown, error,
+    weather, loading, lastUpdated, loadAll
   } = useAppData();
 
   const [refreshing, setRefreshing] = useState(false);
@@ -257,7 +256,11 @@ export default function HomeScreen() {
   const hasDangerAlerts = alerts.filter(a => a.severity === 'danger').length > 0;
   const hasWarningAlerts = alerts.filter(a => a.severity === 'warning').length > 0;
   const hasWeather = weather?.warnings?.length > 0;
-  const allClear = irrigating.length === 0 && paused.length === 0 && !hasAlerts;
+  const allClear = systemStateKnown
+    && irrigating.length === 0
+    && paused.length === 0
+    && unknownStations.length === 0
+    && !hasAlerts;
 
   if (loading) {
     return (
@@ -268,9 +271,6 @@ export default function HomeScreen() {
       </SafeAreaView>
     );
   }
-
-  console.log('hasAlerts: ' + hasAlerts);
-  console.log(alerts);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }}>
@@ -288,7 +288,25 @@ export default function HomeScreen() {
               {getGreeting()}{userName ? `, ${userName}` : ''}! 👋
             </Text>
             <View style={styles.subtitle}>
-              {allClear ?? <View style={styles.statusPills}><Text>Όλοι οι σταθμοί λειτουργούν κανονικά</Text></View>}
+              {allClear ? (
+                <View style={styles.statusPills}>
+                  <Text>Όλοι οι σταθμοί έχουν επιβεβαιωμένη ασφαλή κατάσταση</Text>
+                </View>
+              ) : null}
+              {!systemStateKnown && stations.length > 0 ? (
+                <View style={[styles.statusPills, { backgroundColor: Colors.warning + '20' }]}>
+                  <Text style={{ color: Colors.warning, fontWeight: '800', fontSize: 12 }}>
+                    Κατάσταση μη επιβεβαιωμένη
+                  </Text>
+                </View>
+              ) : null}
+              {stations.length === 0 ? (
+                <View style={[styles.statusPills, { backgroundColor: Colors.subtle + '20' }]}>
+                  <Text style={{ color: Colors.subtle, fontWeight: '800', fontSize: 12 }}>
+                    Δεν έχουν προστεθεί σταθμοί
+                  </Text>
+                </View>
+              ) : null}
               {irrigating.length > 0 ? <View style={[styles.statusPills, {backgroundColor: Colors.accent+'20'}]}><View style={styles.liveDot} /><Text style={{color: Colors.accent, fontWeight: '800', fontSize: 12}}>Ποτίζουν ({irrigating.length})</Text></View> : null }
               {hasDangerAlerts ? <View style={[styles.statusPills, {backgroundColor: Colors.danger+'20'}]}><View style={[styles.liveDot, {backgroundColor: Colors.danger, width: 6, height: 6}]} /><Text style={{color: Colors.danger, fontWeight: '800', fontSize: 12}}>Προβλήματα ({alerts.filter(a => a.severity === 'danger').length})</Text></View> : null }
               {hasWarningAlerts ? <View style={[styles.statusPills, {backgroundColor: Colors.warning+'20'}]}><View style={[styles.liveDot, {backgroundColor: Colors.warning, width: 6, height: 6}]} /><Text style={{color: Colors.warning, fontWeight: '800', fontSize: 12}}>Ειδοποιήσεις ({alerts.filter(a => a.severity === 'warning').length})</Text></View> : null }
@@ -305,6 +323,31 @@ export default function HomeScreen() {
 
         {/* Weather */}
         {preferences.weather_enabled && <WeatherStrip weather={weather} />}
+
+        {error ? (
+          <View style={styles.section}>
+            <AlertCard
+              message={`Δεν ήταν δυνατή η ανανέωση των δεδομένων: ${error}`}
+              severity="danger"
+              stationName="Σφάλμα ενημέρωσης"
+            />
+          </View>
+        ) : null}
+
+        {unknownStations.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Κατάσταση σταθμών προς επιβεβαίωση</Text>
+            {unknownStations.map(station => (
+              <AlertCard
+                key={station.id}
+                message={station.reasons.join(' ')}
+                severity={station.severity ?? 'danger'}
+                stationId={station.id}
+                stationName={station.name}
+              />
+            ))}
+          </View>
+        )}
 
         {/* Alerts */}
         {alerts.length > 0 && (
@@ -325,7 +368,7 @@ export default function HomeScreen() {
                 key={station.id}
                 station={station}
                 onPress={() => {
-                  const fieldId = station.pump_stations?.active_field_id;
+                  const fieldId = station.field_id;
                   if (fieldId) router.push(`/field/${fieldId}`);
                 }}
               />
