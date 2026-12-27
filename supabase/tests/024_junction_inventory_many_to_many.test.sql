@@ -1,6 +1,6 @@
 begin;
 
-select plan(18);
+select plan(16);
 
 insert into auth.users (id,email,email_confirmed_at) values
  ('12000000-0000-0000-0000-000000000001','junction-owner@example.test',now()),
@@ -34,6 +34,8 @@ select ok(not has_function_privilege('anon','public.create_farm_junction(uuid,uu
   'anonymous users cannot create junctions');
 select ok(not has_table_privilege('authenticated','public.junctions','INSERT'),
   'authenticated users cannot write junction inventory directly');
+select ok(not has_table_privilege('authenticated','public.junction_field_links','INSERT'),
+  'authenticated users cannot write field attachments directly');
 
 insert into public.fields (id,farm_id,name)
 values
@@ -98,6 +100,13 @@ select throws_ok(
  $$select public.create_farm_junction(
  '32000000-0000-0000-0000-000000000001','72000000-0000-0000-0000-000000000001','Operator valve',null)$$,
  '42501',null,'Operator cannot create junction inventory'
+);
+
+select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000002',true);
+select throws_ok(
+ $select public.create_farm_junction(
+ '32000000-0000-0000-0000-000000000002','72000000-0000-0000-0000-000000000001','Cross farm valve',null)$,
+ '42501',null,'Manager cannot create a junction in another farm'
 );
 
 select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000001',true);
