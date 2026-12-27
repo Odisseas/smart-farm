@@ -1,3 +1,5 @@
+> **Historical baseline warning (2026-12-27):** this inventory was written before the current reconstruction implementation and its original status tables/sequence are now stale. The active status and next milestones are maintained in [roadmap.md](roadmap.md). In particular, migrations 001–021, the evidence-aware simulator, and farm-scoped Home/Fields/Network read paths now exist on `development`. Retain this document as a record of the legacy audit and behaviour that must be preserved; do not use its old “not implemented” tables as a description of the current branch.
+
 # Smart Farm — implementation inventory
 
 **Reviewed branch:** `development`  

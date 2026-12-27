@@ -59,4 +59,4 @@ The following apply-mode scenarios can change operational state and are blocked 
 
 These scenarios can complete an operation or queue a safety stop if the selected farm has an active operation. Keep them in isolated development/test data. The simulator does not control physical hardware, but its trusted evidence can affect the development database's operation lifecycle and alerts.
 
-The simulator does not create farms, stations, devices, sensors, actuators, schedules, or operations. Those must be registered through the app/backend first.
+The simulator does not create farms, stations, devices, sensors, actuators, schedules, or operations. Those must be registered through the app/backend first. For the current test-farm setup, local phone configuration and development workflow, see [`docs/development-guide.md`](../docs/development-guide.md) and [`docs/roadmap.md`](../docs/roadmap.md).
