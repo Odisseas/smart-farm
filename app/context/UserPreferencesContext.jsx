@@ -6,16 +6,9 @@ const defaultPreferences = {
   show_temperature: true,
   show_humidity: true,
   show_wind: true,
-  show_water_pressure: true,
-  show_soil_moisture: true,
   show_rain: true,
-  show_atmospheric_pressure: true,
   schedule_window_hours: 12,
   weather_enabled: true,
-  alert_wind_threshold: 25,
-  alert_pressure_low: 1.5,
-  alert_rain_mm: 2,
-  cooldown_seconds: 45,
 };
 
 function storageKey(userId) {
