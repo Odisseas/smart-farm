@@ -76,6 +76,7 @@ declare
   v_operation_schedule_id uuid;
   v_operation_schedule_version_id uuid;
   v_operation_resume_parent_id uuid;
+  v_expected_start_source text;
 begin
   select o.schedule_id, o.schedule_version_id, o.resumed_from_operation_id
     into v_operation_schedule_id, v_operation_schedule_version_id,
@@ -111,11 +112,13 @@ begin
           message = 'field_segment_scheduled_preparation_context_mismatch';
       end if;
     elsif v_preparation.acknowledgement_type in ('manual_start', 'resume') then
+      v_expected_start_source := case
+        when v_preparation.acknowledgement_type = 'resume' then 'resume'
+        else 'manual'
+      end;
       if v_preparation.operation_id is distinct from new.operation_id
          or v_operation_schedule_id is not null
-         or new.start_source is distinct from
-           case when v_preparation.acknowledgement_type = 'resume'
-             then 'resume' else 'manual' end then
+         or new.start_source is distinct from v_expected_start_source then
         raise exception using errcode = '23514',
           message = 'field_segment_manual_preparation_context_mismatch';
       end if;
