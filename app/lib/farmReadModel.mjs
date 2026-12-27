@@ -182,7 +182,9 @@ export function refreshFarmReadModelFreshness(model, nowMs = Date.now()) {
   const stations = model.stations.map(station => {
     const maxAge = station.safetySettings?.telemetry_max_age_seconds;
     const devices = station.devices.map(device => {
-      const freshness = getFreshness(device.state.lastReceivedAt, maxAge, nowMs);
+      const freshness = device.state.lastReceivedAt
+        ? getFreshness(device.state.lastReceivedAt, maxAge, nowMs)
+        : 'missing';
       return {
         ...device,
         state: {
