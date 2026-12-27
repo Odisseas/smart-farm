@@ -23,21 +23,6 @@ function makeIdempotencyKey() {
   });
 }
 
-function assignmentAt(assignments = [], date = new Date()) {
-  const time = date.getTime();
-  return assignments
-    .filter(row => {
-      const start = Date.parse(row.starts_at);
-      const end = row.ends_at ? Date.parse(row.ends_at) : Infinity;
-      return Number.isFinite(start) && start <= time && end > time;
-    })
-    .sort((a, b) => {
-      const priority = (a.assignment_type === 'temporary' ? 0 : 1)
-        - (b.assignment_type === 'temporary' ? 0 : 1);
-      return priority || Date.parse(b.starts_at) - Date.parse(a.starts_at);
-    })[0] ?? null;
-}
-
 function formatDateTime(value) {
   if (!value) return '—';
   const date = new Date(value);
@@ -110,7 +95,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [scheduleAt, setScheduleAt] = useState(() => new Date(Date.now() + 15 * 60 * 1000));
   const [scheduleDurationMinutes, setScheduleDurationMinutes] = useState('60');
   const [preparationConfirmed, setPreparationConfirmed] = useState(false);
-  const [scheduleAutoRestart, setScheduleAutoRestart] = useState(false);
+  const [schedulePreparationConfirmed, setSchedulePreparationConfirmed] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState(null);
   const [operationResolution, setOperationResolution] = useState('none');
   const [datePickerMode, setDatePickerMode] = useState(null);
@@ -197,6 +182,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setMode('overview');
     setNotice(null);
     setPreparationConfirmed(false);
+    setSchedulePreparationConfirmed(false);
     setEditingSchedule(null);
     setOperationResolution('none');
     setScheduleAt(new Date(Date.now() + 15 * 60 * 1000));
@@ -300,24 +286,19 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setEditingSchedule(schedule ?? null);
     setScheduleAt(schedule ? new Date(schedule.scheduled_at) : new Date(Date.now() + 15 * 60 * 1000));
     setScheduleDurationMinutes(String(Math.max(1, Math.round((schedule?.planned_duration_seconds ?? 3600) / 60))));
-    setScheduleAutoRestart(Boolean(schedule?.auto_restart_after_power_loss));
+    setSchedulePreparationConfirmed(false);
     setOperationResolution('none');
     setMode('schedule');
   };
 
-  const scheduleAssignment = assignmentAt(field?.assignments, scheduleAt);
-  const scheduleStation = scheduleAssignment
-    ? (dashboard?.stations ?? []).find(station => station.id === scheduleAssignment.station_id) ?? null
-    : null;
-  const latestScheduleJunction = (field?.junctions ?? [])
-    .filter(junction => !junction.retired_at && junction.station_id === scheduleStation?.id)
-    .sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0))[0] ?? null;
-  const scheduleJunction = latestScheduleJunction?.reported_status === 'on' ? latestScheduleJunction : null;
+  const scheduleStation = assignedStation;
+  const scheduleJunctions = assignedJunctions;
+  const schedulePreparationSetKey = scheduleJunctions.map(junction => junction.id).join(':');
   const scheduleMinutes = Number(scheduleDurationMinutes);
   const scheduleValid = Number.isInteger(scheduleMinutes) && scheduleMinutes > 0
     && scheduleAt instanceof Date && Number.isFinite(scheduleAt.getTime())
     && scheduleAt.getTime() > Date.now()
-    && Boolean(scheduleAssignment && scheduleStation && scheduleJunction);
+    && Boolean(scheduleStation && scheduleJunctions.length && schedulePreparationConfirmed);
   const scheduleEnd = scheduleAt.getTime() + (Number.isFinite(scheduleMinutes) ? scheduleMinutes * 60_000 : 0);
   const candidateOperation = scheduleStation?.operation?.record;
   const hasOperationConflict = Boolean(
@@ -382,6 +363,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       : extensionResolution === 'keep_upcoming'
         || (extensionResolution === 'prioritize_current' && extensionMovesComplete));
 
+  useEffect(() => {
+    setSchedulePreparationConfirmed(false);
+  }, [field?.id, schedulePreparationSetKey]);
+
   const saveSchedule = async () => {
     if (!scheduleCanSave || saving) return;
     const durationSeconds = scheduleMinutes * 60;
@@ -398,19 +383,19 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         p_field_id: field.id,
         p_scheduled_at: scheduleAt.toISOString(),
         p_planned_duration_seconds: durationSeconds,
-        p_auto_restart_after_power_loss: scheduleAutoRestart,
+        p_auto_restart_after_power_loss: false,
         p_reason: editingSchedule ? 'Schedule edited from Home field sheet' : 'Schedule created from Home field sheet',
         p_idempotency_key: makeIdempotencyKey(),
-        p_junction_id: scheduleJunction.id,
+        p_junction_ids: scheduleJunctions.map(junction => junction.id),
         p_operation_resolution: hasOperationConflict ? operationResolution : 'none',
         p_note: 'Scheduled route acknowledged from Home field sheet',
       };
       const { error } = editingSchedule
-        ? await supabase.rpc('edit_irrigation_schedule_with_routing', {
+        ? await supabase.rpc('edit_irrigation_schedule_with_preparation', {
             ...common,
             p_schedule_id: editingSchedule.id,
           })
-        : await supabase.rpc('create_irrigation_schedule_with_routing', common);
+        : await supabase.rpc('create_irrigation_schedule_with_preparation', common);
       if (error) throw error;
 
       await complete(editingSchedule
@@ -815,12 +800,28 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             ) : null}
             <Text style={styles.label}>Διάρκεια (λεπτά)</Text>
             <TextInput value={scheduleDurationMinutes} onChangeText={setScheduleDurationMinutes} keyboardType="number-pad" style={styles.input} />
-            <View style={styles.switchRow}>
-              <Text style={styles.bodyText}>Αυτόματη επανεκκίνηση μετά από απώλεια ρεύματος</Text>
-              <Switch value={scheduleAutoRestart} onValueChange={setScheduleAutoRestart} />
+            {!scheduleStation ? <Text style={styles.warningText}>Το χωράφι δεν έχει στατική σύνδεση με αντλιοστάσιο.</Text> : null}
+            {!scheduleJunctions.length ? <Text style={styles.warningText}>Δεν υπάρχουν ενεργές χειροκίνητες βάνες συνδεδεμένες με αυτό το χωράφι.</Text> : null}
+            <Text style={styles.label}>Βάνες για αυτή την προγραμματισμένη έναρξη</Text>
+            <View style={styles.preparationList}>
+              {scheduleJunctions.map(junction => (
+                <View key={junction.id} style={styles.preparationValve}>
+                  <Text style={styles.preparationValveName}>{junction.name}</Text>
+                  <Text style={styles.muted}>Χειροκίνητη βάνα · χωρίς ηλεκτρονική επιβεβαίωση θέσης</Text>
+                </View>
+              ))}
             </View>
-            {!scheduleAssignment ? <Text style={styles.warningText}>Δεν υπάρχει ενεργή ανάθεση σταθμού για την επιλεγμένη ώρα.</Text> : null}
-            {!scheduleJunction ? <Text style={styles.warningText}>Η φυσική διακλάδωση του σταθμού δεν έχει επιβεβαιωθεί ON. Το πρόγραμμα δεν μπορεί να αποκτήσει έγκυρη επιβεβαίωση διαδρομής.</Text> : null}
+            <Pressable
+              onPress={() => setSchedulePreparationConfirmed(value => !value)}
+              disabled={!scheduleJunctions.length || saving}
+              style={[styles.preparationConfirm, schedulePreparationConfirmed && styles.preparationConfirmSelected]}
+            >
+              <View style={[styles.preparationCheck, schedulePreparationConfirmed && styles.preparationCheckSelected]}>
+                {schedulePreparationConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
+              </View>
+              <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει φυσικά όλες τις παραπάνω βάνες για τη συγκεκριμένη προγραμματισμένη έναρξη.</Text>
+            </Pressable>
+            <Text style={styles.muted}>Η επιβεβαίωση συνδέεται με τη συγκεκριμένη έκδοση του προγράμματος. Αν αλλάξουν οι συνδέσεις βανών, ο scheduler θα θέσει το πρόγραμμα σε αναστολή για νέο έλεγχο.</Text>
             {scheduleStation && !scheduleStation.safetySettings ? (
               <Text style={styles.warningText}>Δεν υπάρχει προφίλ ασφαλείας. Το πρόγραμμα μπορεί να αποθηκευτεί, αλλά ο scheduler θα το θέσει σε αναστολή όταν φτάσει η ώρα εκτέλεσης.</Text>
             ) : null}
