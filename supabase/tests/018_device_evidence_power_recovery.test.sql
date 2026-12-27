@@ -432,6 +432,7 @@ select public.complete_device_command(
      and command_type = 'pump_start'),
   true, '{"accepted":true}'::jsonb, null
 );
+reset role;
 update public.station_operations
 set status = 'running',
     started_at = pg_catalog.now() - interval '30 seconds',
