@@ -23,7 +23,7 @@ Apply mode requires all of the following:
 - `SIMULATOR_FARM_ID`
 - The URL must point to the configured development project ref (`czrzabklbaqtivgjkyno`) or a local Supabase target explicitly allowed in the environment.
 
-The service-role key is privileged. Keep it only in the ignored local `.env` file; never place it in the Expo app, commit it, or paste it into source control. The simulator scopes all target queries to `SIMULATOR_FARM_ID`.
+The service-role key is privileged. Keep it only in the ignored local `.env` file; never place it in the Expo app, commit it, or paste it into source control. The simulator scopes inventory lookup to `SIMULATOR_FARM_ID` through the restricted `get_simulator_targets` RPC. It does not need direct SELECT grants on device inventory tables.
 
 A single apply tick is the default. Continuous simulation requires the explicit `--watch` argument:
 
