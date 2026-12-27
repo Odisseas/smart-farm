@@ -11,10 +11,12 @@ const queries = {
   actuators: () => supabase.from('actuators').select('id,farm_id,device_id,station_id,actuator_type,code,name,enabled,retired_at').eq('enabled', true).is('retired_at', null),
   actuatorStates: () => supabase.from('actuator_state').select('actuator_id,farm_id,desired_state,reported_state,evidence_type,reported_at,received_at'),
   powerStates: () => supabase.from('station_power_state').select('station_id,farm_id,mains_status,reported_at,received_at'),
-  operations: () => supabase.from('station_operations').select('id,farm_id,station_id,source,status,requested_duration_seconds,remaining_duration_seconds,stop_deadline_at,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at,updated_at').order('created_at', { ascending: false }).limit(200),
+  operations: () => supabase.from('station_operations').select('id,farm_id,station_id,schedule_id,source,status,requested_duration_seconds,remaining_duration_seconds,stop_deadline_at,stop_intent,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at,updated_at').order('created_at', { ascending: false }).limit(200),
   segments: () => supabase.from('field_irrigation_segments').select('id,farm_id,station_id,operation_id,field_id,started_at,start_received_at,ended_at,end_received_at,start_source,end_source,end_reason').is('ended_at', null),
-  junctions: () => supabase.from('station_field_junctions').select('id,farm_id,station_id,field_id,reported_status,retired_at'),
-  safetySettings: () => supabase.from('station_safety_settings').select('farm_id,station_id,telemetry_max_age_seconds'),
+  junctions: () => supabase.from('station_field_junctions').select('id,farm_id,station_id,field_id,reported_status,updated_at,retired_at'),
+  assignments: () => supabase.from('field_station_assignments').select('id,farm_id,field_id,station_id,assignment_type,starts_at,ends_at,created_at'),
+  routingAcknowledgements: () => supabase.from('routing_acknowledgements').select('id,farm_id,schedule_id,operation_id,station_id,target_field_id,acknowledgement_type,junction_id,acknowledged_at'),
+  safetySettings: () => supabase.from('station_safety_settings').select('farm_id,station_id,maximum_runtime_seconds,cooldown_seconds,power_stable_seconds,telemetry_max_age_seconds'),
 };
 
 export async function getFarmReadModel(farmId) {
@@ -61,7 +63,7 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
   const boundedWindowHours = Math.min(168, Math.max(1, Number(scheduleWindowHours) || 12));
   const windowEnd = new Date(now.getTime() + boundedWindowHours * 60 * 60 * 1000);
 
-  const [farmReadModel, pendingResult, overdueResult, heldResult, pausedResult, alertResult, operationResult] = await Promise.all([
+  const [farmReadModel, pendingResult, overdueResult, heldResult, pausedResult, activeScheduleResult, alertResult, operationResult] = await Promise.all([
     getFarmReadModel(farmId),
     supabase
       .from('irrigation_schedules')
@@ -89,9 +91,16 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
       .limit(50),
     supabase
       .from('irrigation_schedules')
-      .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,status,version,hold_reason,held_at,created_at,updated_at')
+      .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,status,version,hold_reason,held_at,created_at,updated_at,auto_restart_after_power_loss')
       .eq('farm_id', farmId)
       .eq('status', 'paused')
+      .order('updated_at', { ascending: false })
+      .limit(50),
+    supabase
+      .from('irrigation_schedules')
+      .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,status,version,hold_reason,held_at,created_at,updated_at,auto_restart_after_power_loss')
+      .eq('farm_id', farmId)
+      .in('status', ['starting', 'running', 'cancelling'])
       .order('updated_at', { ascending: false })
       .limit(50),
     supabase
@@ -103,7 +112,7 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
       .limit(25),
     supabase
       .from('station_operations')
-      .select('id,farm_id,station_id,source,status,requested_duration_seconds,remaining_duration_seconds,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at,updated_at')
+      .select('id,farm_id,station_id,schedule_id,source,status,requested_duration_seconds,remaining_duration_seconds,stop_deadline_at,stop_intent,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at,updated_at')
       .eq('farm_id', farmId)
       .not('ended_at', 'is', null)
       .order('end_received_at', { ascending: false })
@@ -114,12 +123,14 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
   if (overdueResult.error) throw new Error(`Unable to load overdue irrigation schedules: ${overdueResult.error.message}`);
   if (heldResult.error) throw new Error(`Unable to load held irrigation schedules: ${heldResult.error.message}`);
   if (pausedResult.error) throw new Error(`Unable to load paused irrigation schedules: ${pausedResult.error.message}`);
+  if (activeScheduleResult.error) throw new Error(`Unable to load active irrigation schedules: ${activeScheduleResult.error.message}`);
   if (alertResult.error) throw new Error(`Unable to load farm alerts: ${alertResult.error.message}`);
   if (operationResult.error) throw new Error(`Unable to load recent station operations: ${operationResult.error.message}`);
 
   return buildFarmDashboardModel({
     farmReadModel,
     schedules: [...(pendingResult.data ?? []), ...(overdueResult.data ?? []), ...(heldResult.data ?? []), ...(pausedResult.data ?? [])],
+    activeSchedules: activeScheduleResult.data ?? [],
     alerts: alertResult.data ?? [],
     recentOperations: operationResult.data ?? [],
   }, now.getTime(), boundedWindowHours);
