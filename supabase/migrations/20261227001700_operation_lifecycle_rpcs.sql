@@ -6,9 +6,35 @@ set local search_path = pg_catalog, public;
 
 -- Deferred stop commands must remain queued until their explicit execution time.
 alter table public.device_commands
-  add column not_before timestamptz not null default pg_catalog.now(),
+  add column not_before timestamptz;
+
+update public.device_commands
+set not_before = requested_at;
+
+alter table public.device_commands
+  alter column not_before set not null,
   add constraint device_commands_not_before_valid
     check (not_before >= requested_at);
+
+create function public.initialize_device_command_not_before()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if new.not_before is null then
+    new.not_before := new.requested_at;
+  end if;
+  return new;
+end;
+$;
+
+revoke all on function public.initialize_device_command_not_before()
+  from public, anon, authenticated, service_role;
+
+create trigger device_commands_initialize_not_before
+before insert on public.device_commands
+for each row execute function public.initialize_device_command_not_before();
 
 create index device_commands_due_queue_idx
   on public.device_commands (farm_id, device_id, not_before, sequence_no)
