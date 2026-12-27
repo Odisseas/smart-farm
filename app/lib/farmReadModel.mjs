@@ -1,4 +1,4 @@
-const COLLECTIONS = ['fields','stations','sensors','readings','devices','deviceStates','actuators','actuatorStates','powerStates','operations','segments','junctions','assignments','routingAcknowledgements','safetySettings'];
+const COLLECTIONS = ['fields','stations','sensors','readings','devices','deviceStates','actuators','actuatorStates','powerStates','operations','segments','junctions','junctionLinks','assignments','routingAcknowledgements','safetySettings'];
 const time = value => {
   if (!value) return null;
   const parsed = Date.parse(value);
@@ -97,6 +97,7 @@ export function buildFarmReadModel(input, farmId, nowMs = Date.now()) {
   const powerStates = new Map(rows.powerStates.map(row => [row.station_id, row]));
   const safety = new Map(rows.safetySettings.map(row => [row.station_id, row]));
   const latestOperations = latestBy(rows.operations, 'station_id', 'created_at');
+  const junctionsById = new Map(rows.junctions.map(junction => [junction.id, junction]));
 
   const devicesByStation = new Map();
   for (const device of rows.devices.filter(row => !row.retired_at)) {
@@ -114,10 +115,14 @@ export function buildFarmReadModel(input, farmId, nowMs = Date.now()) {
     actuatorsByStation.get(actuator.station_id).push(item);
   }
 
-  const junctionsByField = new Map();
-  for (const junction of rows.junctions.filter(row => !row.retired_at)) {
-    if (!junctionsByField.has(junction.field_id)) junctionsByField.set(junction.field_id, []);
-    junctionsByField.get(junction.field_id).push(junction);
+  const activeLinks = rows.junctionLinks.filter(link => !link.detached_at);
+  const linksByField = new Map();
+  const linksByJunction = new Map();
+  for (const link of activeLinks) {
+    if (!linksByField.has(link.field_id)) linksByField.set(link.field_id, []);
+    linksByField.get(link.field_id).push(link);
+    if (!linksByJunction.has(link.junction_id)) linksByJunction.set(link.junction_id, []);
+    linksByJunction.get(link.junction_id).push(link);
   }
 
   const assignmentsByField = new Map();
@@ -144,15 +149,23 @@ export function buildFarmReadModel(input, farmId, nowMs = Date.now()) {
   }
 
   const fields = rows.fields.filter(row => !row.archived_at).map(field => {
-    const junctions = (junctionsByField.get(field.id) ?? [])
-      .slice().sort((a, b) => time(b.updated_at) - time(a.updated_at));
-    const stationIds = [...new Set(junctions.map(link => link.station_id))];
+    const station = rows.stations.find(item => item.id === field.station_id) ?? null;
+    const junctions = (linksByField.get(field.id) ?? [])
+      .map(link => {
+        const junction = junctionsById.get(link.junction_id);
+        return junction && !junction.retired_at
+          ? { ...junction, link_id: link.id, attached_at: link.attached_at, attached_by: link.attached_by, attachment_reason: link.reason }
+          : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
     return {
       ...field,
+      station,
       sensors: sensorsByField.get(field.id) ?? [],
       junctions,
       assignments: assignmentsByField.get(field.id) ?? [],
-      stations: stationIds.map(stationId => rows.stations.find(station => station.id === stationId)).filter(Boolean),
+      stations: station ? [station] : [],
     };
   });
 
@@ -161,8 +174,17 @@ export function buildFarmReadModel(input, farmId, nowMs = Date.now()) {
     const activeSegments = rows.segments.filter(segment => segment.station_id === station.id && !segment.ended_at).map(segment => ({
       ...segment, field: rows.fields.find(field => field.id === segment.field_id) ?? null,
     }));
+    const junctions = rows.junctions.filter(junction => junction.station_id === station.id && !junction.retired_at)
+      .map(junction => ({
+        ...junction,
+        fields: (linksByJunction.get(junction.id) ?? [])
+          .map(link => rows.fields.find(field => field.id === link.field_id))
+          .filter(Boolean),
+      }))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
     return {
       ...station,
+      junctions,
       devices: devicesByStation.get(station.id) ?? [],
       sensors: sensorsByStation.get(station.id) ?? [],
       actuators: actuatorsByStation.get(station.id) ?? [],
