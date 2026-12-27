@@ -26,6 +26,18 @@ select ok(
 );
 
 select ok(
+  position('field_has_active_irrigation_operation' in
+    pg_get_functiondef('public.attach_junction_to_field(uuid,uuid,uuid,text)'::regprocedure)) > 0,
+  'attaching valves is blocked while the field has an active irrigation operation'
+);
+
+select ok(
+  position('field_has_active_irrigation_operation' in
+    pg_get_functiondef('public.detach_junction_from_field(uuid,uuid,text)'::regprocedure)) > 0,
+  'detaching valves is blocked while the field has an active irrigation operation'
+);
+
+select ok(
   position('unique index' in lower(pg_get_indexdef(
     'public.junction_field_links_one_active_pair_uidx'::regclass
   ))) > 0,
