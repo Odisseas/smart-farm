@@ -197,6 +197,8 @@ test('field and station models preserve station-owned many-to-many junction atta
   assert.deepEqual(fieldA.junctions.map(row => row.id), ['junction-1', 'junction-2']);
   assert.deepEqual(fieldB.junctions.map(row => row.id), ['junction-1']);
   assert.equal(fieldA.junctions[0].link_id, 'link-a1');
+  assert.deepEqual(fieldA.junctions[0].sharedWithFields, [{ id: 'field-b', name: 'Field B' }]);
+  assert.deepEqual(fieldA.junctions[1].sharedWithFields, []);
   assert.deepEqual(station.junctions.map(row => row.id), ['junction-1', 'junction-2']);
   assert.deepEqual(station.junctions[0].fields.map(row => row.id), ['field-a', 'field-b']);
   assert.equal(station.junctions.some(row => row.id === 'retired'), false);
