@@ -299,7 +299,7 @@ security definer
 set search_path = ''
 as $power_stable$
 declare
-  v_at timestamptz := coalesce(p_at, pg_catalog.now());
+  v_at timestamptz := coalesce(p_at, pg_catalog.clock_timestamp());
   v_power public.station_power_state%rowtype;
   v_safety public.station_safety_settings%rowtype;
   v_window_start timestamptz;
@@ -2222,7 +2222,7 @@ security definer
 set search_path = ''
 as $attempt_auto_recovery$
 declare
-  v_now timestamptz := pg_catalog.now();
+  v_now timestamptz := pg_catalog.clock_timestamp();
   v_parent public.station_operations%rowtype;
   v_schedule public.irrigation_schedules%rowtype;
   v_safety public.station_safety_settings%rowtype;
