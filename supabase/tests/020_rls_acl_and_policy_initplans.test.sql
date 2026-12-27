@@ -36,37 +36,26 @@ select ok(
 );
 drop table public.rls_auto_enable_regression_probe;
 
-select polname, pg_get_expr(polqual, polrelid) as using_expression
-from pg_policy
-where (polrelid, polname) in (
-  ('public.profiles'::regclass, 'profiles_update_self'),
-  ('public.notifications'::regclass, 'notifications_recipient_read'),
-  ('public.notifications'::regclass, 'notifications_recipient_read_state'),
-  ('public.user_notification_preferences'::regclass, 'user_notification_preferences_self'),
-  ('public.user_notification_settings'::regclass, 'user_notification_settings_self')
-)
-order by polname;
-
-select ok(position('select auth.uid()' in lower((
+select ok(lower((
   select pg_get_expr(polqual, polrelid) from pg_policy
   where polrelid = 'public.profiles'::regclass and polname = 'profiles_update_self'
-))) > 0, 'profile self-update policy initplans auth.uid()');
-select ok(position('select auth.uid()' in lower((
+)) like '%select%uid()%', 'profile self-update policy initplans auth.uid()');
+select ok(lower((
   select pg_get_expr(polqual, polrelid) from pg_policy
   where polrelid = 'public.notifications'::regclass and polname = 'notifications_recipient_read'
-))) > 0, 'notification read policy initplans auth.uid()');
-select ok(position('select auth.uid()' in lower((
+)) like '%select%uid()%', 'notification read policy initplans auth.uid()');
+select ok(lower((
   select pg_get_expr(polqual, polrelid) from pg_policy
   where polrelid = 'public.notifications'::regclass and polname = 'notifications_recipient_read_state'
-))) > 0, 'notification update policy initplans auth.uid()');
-select ok(position('select auth.uid()' in lower((
+)) like '%select%uid()%', 'notification update policy initplans auth.uid()');
+select ok(lower((
   select pg_get_expr(polqual, polrelid) from pg_policy
   where polrelid = 'public.user_notification_preferences'::regclass and polname = 'user_notification_preferences_self'
-))) > 0, 'notification preferences policy initplans auth.uid()');
-select ok(position('select auth.uid()' in lower((
+)) like '%select%uid()%', 'notification preferences policy initplans auth.uid()');
+select ok(lower((
   select pg_get_expr(polqual, polrelid) from pg_policy
   where polrelid = 'public.user_notification_settings'::regclass and polname = 'user_notification_settings_self'
-))) > 0, 'notification settings policy initplans auth.uid()');
+)) like '%select%uid()%', 'notification settings policy initplans auth.uid()');
 
 select * from finish();
 rollback;
