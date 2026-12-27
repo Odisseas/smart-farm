@@ -145,7 +145,7 @@ function ScheduleCard({ schedule, kind, onPress }) {
     <Pressable style={({ pressed }) => [styles.scheduleCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
       <View style={styles.cardHeader}>
         <Text style={styles.cardTitle}>{schedule.field?.name ?? 'Χωρίς χωράφι'}</Text>
-        <Text style={[styles.scheduleStatus, kind === 'held' && { color: kind === 'overdue' ? Colors.danger : Colors.warning }]}>{status}</Text>
+        <Text style={[styles.scheduleStatus, kind === 'overdue' ? { color: Colors.danger } : kind === 'held' ? { color: Colors.warning } : null]}>{status}</Text>
       </View>
       <Text style={styles.cardMeta}>{schedule.station?.name ?? 'Άγνωστος σταθμός'} · {formatDateTime(schedule.scheduled_at)}</Text>
       <Text style={styles.scheduleDuration}>Διάρκεια: {formatDuration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)}</Text>
