@@ -44,7 +44,7 @@ test('running without complete start evidence becomes uncertain', () => {
   assert.equal(buildFarmReadModel(input, farm, now).stations[0].operation.status, 'uncertain');
 });
 
-test('running with both evidence timestamps is mapped as confirmed running', () => {
+test('recent start evidence is distinguished from current physical state', () => {
   const input = empty();
   input.stations = [{ id: 's', farm_id: farm }];
   input.operations = [{
@@ -52,7 +52,9 @@ test('running with both evidence timestamps is mapped as confirmed running', () 
     started_at: '2026-12-27T11:59:00Z', start_received_at: '2026-12-27T11:59:01Z',
     created_at: '2026-12-27T11:58:00Z',
   }];
-  assert.equal(buildFarmReadModel(input, farm, now).stations[0].operation.status, 'confirmed_running');
+  assert.equal(buildFarmReadModel(input, farm, now).stations[0].operation.status, 'start_confirmed_recent');
+  input.operations[0].start_received_at = '2026-12-27T11:58:00Z';
+  assert.equal(buildFarmReadModel(input, farm, now).stations[0].operation.status, 'start_evidence_stale');
 });
 
 test('controller output is not independent physical confirmation', () => {
