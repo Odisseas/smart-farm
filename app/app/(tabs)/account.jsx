@@ -357,18 +357,6 @@ export default function AccountScreen() {
             onValueChange={(val) => updatePreference('show_wind', val)}
           />
           <SettingRow
-            switchIcon='waterPressure'
-            label="Πίεση Νερού"
-            value={preferences.show_water_pressure}
-            onValueChange={(val) => updatePreference('show_water_pressure', val)}
-          />
-          <SettingRow
-            switchIcon='soilMoisture'
-            label="Υγρασία Εδάφους"
-            value={preferences.show_soil_moisture}
-            onValueChange={(val) => updatePreference('show_soil_moisture', val)}
-          />
-          <SettingRow
             switchIcon='rain'
             label="Βροχή"
             value={preferences.show_rain}
