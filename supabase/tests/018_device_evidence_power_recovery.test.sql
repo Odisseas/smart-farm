@@ -190,7 +190,7 @@ select ok(not public.station_power_is_stable(
   '77000000-0000-0000-0000-000000000001',
   (select r.received_at + interval '30 seconds' from public.sensor_readings r
    where r.sensor_id = 'b7000000-0000-0000-0000-000000000001'
-     and r.source_reading_id = 'c7000000-0000-0000-000000000009')
+     and r.source_reading_id = 'c7000000-0000-0000-0000-000000000009')
 ), 'a suspect reading inside the stability window invalidates automatic recovery evidence');
 
 update public.sensor_readings
