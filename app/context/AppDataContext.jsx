@@ -30,7 +30,9 @@ const AppDataContext = createContext({
 
 function getFarmCoordinates(stations) {
   const located = stations.filter(station =>
-    Number.isFinite(Number(station.latitude))
+    station.latitude !== null && station.latitude !== undefined
+    && station.longitude !== null && station.longitude !== undefined
+    && Number.isFinite(Number(station.latitude))
     && Number.isFinite(Number(station.longitude))
   );
   if (!located.length) return null;
