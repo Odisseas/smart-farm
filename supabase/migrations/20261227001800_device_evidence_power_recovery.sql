@@ -1130,8 +1130,10 @@ begin
   if v_command.status in ('succeeded', 'failed') then
     if v_command.status = v_new_status
        and v_command.result is not distinct from p_result
-       and v_command.failure_reason is not distinct from
-         case when p_succeeded then null else pg_catalog.btrim(p_failure_reason) end then
+       and (
+         (p_succeeded and v_command.failure_reason is null)
+         or (not p_succeeded and v_command.failure_reason = pg_catalog.btrim(p_failure_reason))
+       ) then
       return v_command.status;
     end if;
     raise exception 'device_command_completion_replay_mismatch' using errcode = '23505';
