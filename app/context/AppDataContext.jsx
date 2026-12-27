@@ -43,6 +43,7 @@ export function AppDataProvider({ children }) {
   const [lastUpdated, setLastUpdated] = useState(null);
   const [clockNow, setClockNow] = useState(Date.now());
   const requestVersion = useRef(0);
+  const loadedRef = useRef(false);
 
   const loadAll = useCallback(async () => {
     const version = ++requestVersion.current;
@@ -54,7 +55,7 @@ export function AppDataProvider({ children }) {
       return;
     }
 
-    setLoading(true);
+    if (!loadedRef.current) setLoading(true);
     setError(null);
     try {
       const result = await getFarmDashboardData(
@@ -64,6 +65,7 @@ export function AppDataProvider({ children }) {
       if (version === requestVersion.current) {
         setDashboard(result);
         setLastUpdated(new Date());
+        loadedRef.current = true;
       }
     } catch (loadError) {
       if (version === requestVersion.current) {
@@ -84,9 +86,12 @@ export function AppDataProvider({ children }) {
   }, [preferences?.weather_enabled]);
 
   useEffect(() => {
-    setDashboard(emptyDashboard);
-    setLastUpdated(null);
-    setLoading(true);
+    if (!farmId) loadedRef.current = false;
+    if (!loadedRef.current) {
+      setDashboard(emptyDashboard);
+      setLastUpdated(null);
+      setLoading(true);
+    }
     loadAll();
     return () => { requestVersion.current += 1; };
   }, [loadAll]);
