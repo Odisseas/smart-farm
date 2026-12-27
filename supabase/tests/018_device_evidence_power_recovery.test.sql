@@ -252,7 +252,16 @@ select ok(public.create_irrigation_schedule_with_operation_resolution(
   600, true, 'Controller plan test',
   'e7000000-0000-0000-0000-000000000010',
   'none'
-) is not null, 'Manager can create a due schedule with its exact route acknowledgement');
+) is not null, 'Manager can create a due schedule');
+
+select ok(public.acknowledge_scheduled_routing(
+  '37000000-0000-0000-0000-000000000001',
+  (select id from public.irrigation_schedules
+   where farm_id = '37000000-0000-0000-0000-000000000001'
+   order by created_at desc limit 1),
+  'd7000000-0000-0000-0000-000000000001',
+  'Confirmed the scheduled destination route is open'
+) is not null, 'Manager explicitly acknowledges the exact schedule route');
 
 reset role;
 set local role service_role;
@@ -263,6 +272,7 @@ select ok(public.publish_station_device_plan(
   '97000000-0000-0000-0000-000000000001'
 ) is not null, 'service worker can publish a station controller plan');
 
+reset role;
 select is((select status from public.device_plans
   where station_id = '77000000-0000-0000-0000-000000000001'
   order by version desc limit 1),
@@ -272,6 +282,7 @@ select is((select count(*)::integer from public.device_plan_items
     where station_id = '77000000-0000-0000-0000-000000000001'
     order by version desc limit 1)),
   1, 'published plan contains the exact current schedule version');
+set local role service_role;
 select is(pg_catalog.jsonb_array_length(
   public.get_latest_station_device_plan('97000000-0000-0000-0000-000000000001')->'items'
 ), 1, 'controller plan retrieval returns its immutable schedule items');
@@ -288,11 +299,13 @@ select is((
   from claimed
 ), 'started', 'scheduler claim is consumed into a guarded scheduled operation and start command');
 
+reset role;
 select is((select status from public.irrigation_schedules
   where id = (select schedule_id from public.station_operations
     where idempotency_key = 'e7000000-0000-0000-0000-000000000019')),
   'starting', 'claimed schedule enters starting only with its operation and command');
 
+set local role service_role;
 select is((select count(*)::integer
   from public.claim_due_device_commands(
     '97000000-0000-0000-0000-000000000001', 10
