@@ -394,7 +394,7 @@ export default function HomeScreen() {
         farmId={activeFarm?.id}
         field={selectedField}
         dashboard={dashboard}
-        onComplete={loadAll}
+        onComplete={async () => { await loadAll(); setSelectedFieldId(null); }}
         onClose={() => setSelectedFieldId(null)}
       />
     </SafeAreaView>
