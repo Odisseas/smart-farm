@@ -1,0 +1,612 @@
+begin;
+select no_plan();
+-- Synthetic farm with an Operator, two assigned fields and one ready station.
+insert into auth.users (id, email, email_confirmed_at) values
+  ('17000000-0000-0000-0000-000000000001', 'operation017-owner@example.test', pg_catalog.now()),
+  ('17000000-0000-0000-0000-000000000002', 'operation017-operator@example.test', pg_catalog.now()),
+  ('17000000-0000-0000-0000-000000000003', 'operation017-manager@example.test', pg_catalog.now()),
+  ('27000000-0000-0000-0000-000000000001', 'operation017-other@example.test', pg_catalog.now());
+
+insert into public.farms (id, name, timezone, country_code, created_by) values
+  ('37000000-0000-0000-0000-000000000001', 'Operation 017 Farm', 'Europe/Athens', 'GR',
+   '17000000-0000-0000-0000-000000000001'),
+  ('37000000-0000-0000-0000-000000000002', 'Operation 017 Other Farm', 'Europe/Athens', 'GR',
+   '27000000-0000-0000-0000-000000000001');
+
+insert into public.farm_members (id, farm_id, user_id, created_by) values
+  ('47000000-0000-0000-0000-000000000001', '37000000-0000-0000-0000-000000000001',
+   '17000000-0000-0000-0000-000000000001', '17000000-0000-0000-0000-000000000001'),
+  ('47000000-0000-0000-0000-000000000002', '37000000-0000-0000-0000-000000000001',
+   '17000000-0000-0000-0000-000000000002', '17000000-0000-0000-0000-000000000001'),
+  ('47000000-0000-0000-0000-000000000004', '37000000-0000-0000-0000-000000000001',
+   '17000000-0000-0000-0000-000000000003', '17000000-0000-0000-0000-000000000001'),
+  ('47000000-0000-0000-0000-000000000003', '37000000-0000-0000-0000-000000000002',
+   '27000000-0000-0000-0000-000000000001', '27000000-0000-0000-0000-000000000001');
+
+insert into public.farm_member_roles (farm_member_id, role, assigned_by) values
+  ('47000000-0000-0000-0000-000000000001', 'owner', '17000000-0000-0000-0000-000000000001'),
+  ('47000000-0000-0000-0000-000000000002', 'operator', '17000000-0000-0000-0000-000000000001'),
+  ('47000000-0000-0000-0000-000000000004', 'manager', '17000000-0000-0000-0000-000000000001'),
+  ('47000000-0000-0000-0000-000000000003', 'owner', '27000000-0000-0000-0000-000000000001');
+
+insert into public.fields (id, farm_id, name) values
+  ('67000000-0000-0000-0000-000000000001', '37000000-0000-0000-0000-000000000001', 'North Field'),
+  ('67000000-0000-0000-0000-000000000002', '37000000-0000-0000-0000-000000000001', 'South Field');
+
+insert into public.pump_stations (id, farm_id, name) values
+  ('77000000-0000-0000-0000-000000000001', '37000000-0000-0000-0000-000000000001', 'Station One');
+
+insert into public.field_station_assignments (
+  id, farm_id, field_id, station_id, assignment_type, starts_at, created_by
+) values
+  ('87000000-0000-0000-0000-000000000001', '37000000-0000-0000-0000-000000000001',
+   '67000000-0000-0000-0000-000000000001', '77000000-0000-0000-0000-000000000001',
+   'usual', pg_catalog.now() - interval '1 day', '17000000-0000-0000-0000-000000000001'),
+  ('87000000-0000-0000-0000-000000000002', '37000000-0000-0000-0000-000000000001',
+   '67000000-0000-0000-0000-000000000002', '77000000-0000-0000-0000-000000000001',
+   'usual', pg_catalog.now() - interval '1 day', '17000000-0000-0000-0000-000000000001');
+
+insert into public.devices (
+  id, farm_id, station_id, device_role, device_type, name, enabled
+) values (
+  '97000000-0000-0000-0000-000000000001',
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  'station_controller', 'raspberry_pi', 'Primary Controller', true
+);
+
+insert into public.actuators (
+  id, farm_id, device_id, station_id, actuator_type, code, name, enabled
+) values (
+  'a7000000-0000-0000-0000-000000000001',
+  '37000000-0000-0000-0000-000000000001',
+  '97000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  'pump_relay', 'pump', 'Pump Relay', true
+);
+
+insert into public.sensors (
+  id, farm_id, device_id, code, measurement_type, unit, enabled
+) values (
+  'b7000000-0000-0000-0000-000000000001',
+  '37000000-0000-0000-0000-000000000001',
+  '97000000-0000-0000-0000-000000000001',
+  'mains', 'mains_power_present', 'boolean', true
+);
+
+insert into public.sensor_readings (
+  farm_id, sensor_id, source_reading_id, recorded_at, value, quality
+) values (
+  '37000000-0000-0000-0000-000000000001',
+  'b7000000-0000-0000-0000-000000000001',
+  'c7000000-0000-0000-0000-000000000001',
+  pg_catalog.now(), 1, 'valid'
+);
+
+update public.station_power_state
+set mains_status = 'available',
+    device_id = '97000000-0000-0000-0000-000000000001',
+    sensor_id = 'b7000000-0000-0000-0000-000000000001',
+    source_reading_id = 'c7000000-0000-0000-0000-000000000001',
+    reported_at = (select recorded_at from public.sensor_readings
+      where sensor_id = 'b7000000-0000-0000-0000-000000000001'
+        and source_reading_id = 'c7000000-0000-0000-0000-000000000001'),
+    received_at = (select received_at from public.sensor_readings
+      where sensor_id = 'b7000000-0000-0000-0000-000000000001'
+        and source_reading_id = 'c7000000-0000-0000-0000-000000000001')
+where station_id = '77000000-0000-0000-0000-000000000001';
+
+insert into public.device_state (
+  device_id, farm_id, reported_health, reported_at
+) values (
+  '97000000-0000-0000-0000-000000000001',
+  '37000000-0000-0000-0000-000000000001',
+  'healthy', pg_catalog.now()
+);
+
+insert into public.actuator_state (
+  actuator_id, farm_id, desired_state, reported_state, evidence_type, reported_at
+) values (
+  'a7000000-0000-0000-0000-000000000001',
+  '37000000-0000-0000-0000-000000000001',
+  'off', 'off', 'controller_output', pg_catalog.now()
+);
+
+insert into public.station_safety_settings (
+  farm_id, station_id, maximum_runtime_seconds, cooldown_seconds,
+  power_stable_seconds, telemetry_max_age_seconds, created_by, updated_by
+) values (
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  3600, 0, 30, 60,
+  '17000000-0000-0000-0000-000000000001',
+  '17000000-0000-0000-0000-000000000001'
+);
+
+insert into public.station_field_junctions (
+  id, farm_id, station_id, field_id, reported_status, created_by, updated_by
+) values
+  ('d7000000-0000-0000-0000-000000000001',
+   '37000000-0000-0000-0000-000000000001',
+   '77000000-0000-0000-0000-000000000001',
+   '67000000-0000-0000-0000-000000000001',
+   'on', '17000000-0000-0000-0000-000000000001',
+   '17000000-0000-0000-0000-000000000001'),
+  ('d7000000-0000-0000-0000-000000000002',
+   '37000000-0000-0000-0000-000000000001',
+   '77000000-0000-0000-0000-000000000001',
+   '67000000-0000-0000-0000-000000000002',
+   'off', '17000000-0000-0000-0000-000000000001',
+   '17000000-0000-0000-0000-000000000001');
+
+-- The initial trusted power evidence spans the stability window.
+select ok(public.station_power_is_stable(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  pg_catalog.clock_timestamp() + interval '30 seconds'
+), 'fresh valid mains readings can establish a stable-power window');
+
+insert into public.sensor_readings (
+  farm_id, sensor_id, source_reading_id, recorded_at, value, quality
+) values (
+  '37000000-0000-0000-0000-000000000001',
+  'b7000000-0000-0000-0000-000000000001',
+  'c7000000-0000-0000-0000-000000000009',
+  pg_catalog.now(), 1, 'suspect'
+);
+
+select ok(not public.station_power_is_stable(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  pg_catalog.clock_timestamp() + interval '30 seconds'
+), 'a suspect reading inside the stability window invalidates automatic recovery evidence');
+
+update public.sensor_readings
+set quality = 'valid'
+where sensor_id = 'b7000000-0000-0000-0000-000000000001'
+  and source_reading_id = 'c7000000-0000-0000-0000-000000000009';
+
+-- Create a future schedule and publish an immutable controller plan.
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '17000000-0000-0000-0000-000000000001', true);
+
+select ok(public.create_irrigation_schedule_with_operation_resolution(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  '67000000-0000-0000-0000-000000000001',
+  pg_catalog.now() + interval '1 hour',
+  600, true, 'Controller plan test',
+  'e7000000-0000-0000-0000-000000000010',
+  'none'
+) is not null, 'Owner can create a future schedule with its exact route acknowledgement');
+
+reset role;
+set local role service_role;
+
+select ok(public.publish_station_device_plan(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  '97000000-0000-0000-0000-000000000001'
+) is not null, 'service worker can publish a station controller plan');
+
+select is((select status from public.device_plans
+  where station_id = '77000000-0000-0000-0000-000000000001'
+  order by version desc limit 1),
+  'published', 'device plan is published before its transaction commits');
+select is((select count(*)::integer from public.device_plan_items
+  where plan_id = (select id from public.device_plans
+    where station_id = '77000000-0000-0000-0000-000000000001'
+    order by version desc limit 1)),
+  1, 'published plan contains the exact current schedule version');
+select is(pg_catalog.jsonb_array_length(
+  public.get_latest_station_device_plan('97000000-0000-0000-0000-000000000001')->'items'
+), 1, 'controller plan retrieval returns its immutable schedule items');
+
+-- A manual start is not considered running until independent feedback confirms it.
+reset role;
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '17000000-0000-0000-0000-000000000002', true);
+
+select ok(public.start_manual_irrigation(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  '67000000-0000-0000-0000-000000000001',
+  600, true,
+  'd7000000-0000-0000-0000-000000000001',
+  'Evidence start test',
+  'e7000000-0000-0000-0000-000000000011'
+) is not null, 'Operator can request a guarded manual start');
+
+reset role;
+set local role service_role;
+
+select is((select count(*)::integer
+  from public.claim_due_device_commands(
+    '97000000-0000-0000-0000-000000000001', 10
+  )
+  where operation_id = (select id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000011')),
+  1, 'device poll claims the due start command');
+select is((select count(*)::integer
+  from public.claim_due_device_commands(
+    '97000000-0000-0000-0000-000000000001', 10
+  )
+  where operation_id = (select id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000011')),
+  1, 'unacknowledged delivered commands are safely redelivered for at-least-once delivery');
+
+select is(public.acknowledge_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000011')
+     and command_type = 'pump_start')
+), 'acknowledged', 'controller can acknowledge receipt of its start command');
+
+select is(public.complete_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000011')
+     and command_type = 'pump_start'),
+  true, '{"accepted":true}'::jsonb, null
+), 'succeeded', 'controller command completion is recorded independently from physical actuation');
+
+select is((public.record_actuator_evidence(
+  '97000000-0000-0000-0000-000000000001',
+  'a7000000-0000-0000-0000-000000000001',
+  'f7000000-0000-0000-0000-000000000011',
+  'on', 'independent_feedback', pg_catalog.clock_timestamp(),
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000011')
+     and command_type = 'pump_start'),
+  '{}'::jsonb
+)->>'decision'), 'running',
+  'independent feedback, not command acknowledgement, confirms operation start');
+
+select is((select status from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000011'),
+  'running', 'confirmed start transitions the operation to running');
+select is((select count(*)::integer from public.field_irrigation_segments
+  where operation_id = (select id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000011')
+    and ended_at is null),
+  1, 'the field segment begins only after independent start feedback');
+
+-- Controller output alone is not proof of a physical stop.
+reset role;
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '17000000-0000-0000-0000-000000000002', true);
+
+select ok(public.request_station_operation_stop(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  (select id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000011'),
+  'pause', pg_catalog.now(), 'Manual pause evidence test',
+  'e7000000-0000-0000-0000-000000000012'
+) is not null, 'Operator can request a manual pause');
+
+reset role;
+set local role service_role;
+
+select ok((public.record_actuator_evidence(
+  '97000000-0000-0000-0000-000000000001',
+  'a7000000-0000-0000-0000-000000000001',
+  'f7000000-0000-0000-0000-000000000012',
+  'off', 'controller_output', pg_catalog.clock_timestamp(),
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000011')
+     and command_type = 'pump_stop'),
+  '{}'::jsonb
+)->>'decision') = 'telemetry_only',
+  'controller output off is recorded as telemetry only');
+
+select is((select status from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000011'),
+  'stop_pending', 'controller output off does not release station occupancy');
+
+select is((public.record_actuator_evidence(
+  '97000000-0000-0000-0000-000000000001',
+  'a7000000-0000-0000-0000-000000000001',
+  'f7000000-0000-0000-0000-000000000013',
+  'off', 'independent_feedback', pg_catalog.clock_timestamp(),
+  null, '{}'::jsonb
+)->>'decision'), 'interrupted',
+  'independent feedback confirms the manual pause');
+
+select is((select end_reason from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000011'),
+  'manual_pause', 'manual pause reason is preserved on the interrupted operation');
+select ok((select remaining_duration_seconds > 0
+  from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000011'),
+  'manual pause preserves the unelapsed part of the requested duration');
+select ok((select ended_at is not null
+  from public.field_irrigation_segments
+  where operation_id = (select id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000011')
+    and ended_at is not null),
+  'confirmed pause closes the active field segment');
+
+select is((public.attempt_automatic_operation_recovery(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  (select id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000011'),
+  'e7000000-0000-0000-0000-000000000013'
+)->>'reason_code'), 'interruption_was_not_power_loss',
+  'a manual pause is never automatically restarted');
+
+-- A second operation is switched to another field, then interrupted by a
+-- trusted mains-power loss. Recovery must reuse the original field-switch ack.
+reset role;
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '17000000-0000-0000-0000-000000000002', true);
+
+select ok(public.start_manual_irrigation(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  '67000000-0000-0000-0000-000000000001',
+  600, true,
+  'd7000000-0000-0000-0000-000000000001',
+  'Power recovery field-switch test',
+  'e7000000-0000-0000-0000-000000000014'
+) is not null, 'Operator can start the second manual operation');
+
+reset role;
+set local role service_role;
+
+select public.claim_due_device_commands('97000000-0000-0000-0000-000000000001', 10);
+select public.acknowledge_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000014')
+     and command_type = 'pump_start')
+);
+select public.complete_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000014')
+     and command_type = 'pump_start'),
+  true, '{"accepted":true}'::jsonb, null
+);
+select public.record_actuator_evidence(
+  '97000000-0000-0000-0000-000000000001',
+  'a7000000-0000-0000-0000-000000000001',
+  'f7000000-0000-0000-0000-000000000014',
+  'on', 'independent_feedback', pg_catalog.clock_timestamp(),
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000014')
+     and command_type = 'pump_start'),
+  '{}'::jsonb
+);
+
+reset role;
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '17000000-0000-0000-0000-000000000002', true);
+
+update public.station_field_junctions
+set reported_status = 'off', updated_by = '17000000-0000-0000-0000-000000000002'
+where id = 'd7000000-0000-0000-0000-000000000001';
+update public.station_field_junctions
+set reported_status = 'on', updated_by = '17000000-0000-0000-0000-000000000002'
+where id = 'd7000000-0000-0000-0000-000000000002';
+
+select ok(public.switch_operation_field(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  (select id from public.station_operations
+   where idempotency_key = 'e7000000-0000-0000-0000-000000000014'),
+  '67000000-0000-0000-0000-000000000002',
+  'd7000000-0000-0000-0000-000000000002',
+  'd7000000-0000-0000-0000-000000000001',
+  'Switch to South Field before power loss',
+  'e7000000-0000-0000-0000-000000000015'
+) is not null, 'Operator can acknowledge the field switch before power loss');
+
+reset role;
+set local role service_role;
+
+select public.ingest_sensor_reading(
+  '97000000-0000-0000-0000-000000000001',
+  'b7000000-0000-0000-0000-000000000001',
+  'c7000000-0000-0000-0000-000000000002',
+  pg_catalog.now(), 0, 'valid', '{}'::jsonb
+);
+
+select is((select status from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000014'),
+  'state_uncertain', 'trusted mains-power loss marks the operation uncertain, not physically stopped');
+select is((select stop_reason_code from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000014'),
+  'power_loss', 'power-loss safety stop records its system reason');
+select is((select status from public.station_power_state
+  where station_id = '77000000-0000-0000-0000-000000000001'),
+  'unavailable', 'trusted mains reading updates the station power projection');
+
+select is((public.record_actuator_evidence(
+  '97000000-0000-0000-0000-000000000001',
+  'a7000000-0000-0000-0000-000000000001',
+  'f7000000-0000-0000-0000-000000000015',
+  'off', 'independent_feedback', pg_catalog.clock_timestamp(),
+  null, '{}'::jsonb
+)->>'decision'), 'interrupted',
+  'independent feedback confirms the power-loss interruption');
+
+select is((select end_reason from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000014'),
+  'power_loss', 'confirmed power loss is distinguished from a manual pause');
+select ok((select remaining_duration_seconds > 0
+  from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000014'),
+  'power-loss interruption preserves remaining duration');
+
+-- Rebuild a server-received stable-power window. Older unavailable/suspect
+-- readings are outside the evidence window; all current readings are valid.
+update public.sensor_readings
+set received_at = pg_catalog.clock_timestamp() - interval '10 minutes'
+where sensor_id = 'b7000000-0000-0000-0000-000000000001'
+  and source_reading_id in (
+    'c7000000-0000-0000-0000-000000000001',
+    'c7000000-0000-0000-0000-000000000002',
+    'c7000000-0000-0000-0000-000000000009'
+  );
+
+select public.ingest_sensor_reading(
+  '97000000-0000-0000-0000-000000000001',
+  'b7000000-0000-0000-0000-000000000001',
+  'c7000000-0000-0000-0000-000000000004',
+  pg_catalog.now(), 1, 'valid', '{}'::jsonb
+);
+select public.ingest_sensor_reading(
+  '97000000-0000-0000-0000-000000000001',
+  'b7000000-0000-0000-0000-000000000001',
+  'c7000000-0000-0000-0000-000000000005',
+  pg_catalog.now(), 1, 'valid', '{}'::jsonb
+);
+select public.ingest_sensor_reading(
+  '97000000-0000-0000-0000-000000000001',
+  'b7000000-0000-0000-0000-000000000001',
+  'c7000000-0000-0000-0000-000000000006',
+  pg_catalog.now(), 1, 'valid', '{}'::jsonb
+);
+
+update public.sensor_readings
+set received_at = pg_catalog.clock_timestamp() - interval '60 seconds'
+where sensor_id = 'b7000000-0000-0000-0000-000000000001'
+  and source_reading_id = 'c7000000-0000-0000-0000-000000000004';
+update public.sensor_readings
+set received_at = pg_catalog.clock_timestamp() - interval '30 seconds'
+where sensor_id = 'b7000000-0000-0000-0000-000000000001'
+  and source_reading_id = 'c7000000-0000-0000-0000-000000000005';
+
+update public.station_power_state
+set received_at = (select r.received_at from public.sensor_readings r
+  where r.sensor_id = 'b7000000-0000-0000-0000-000000000001'
+    and r.source_reading_id = 'c7000000-0000-0000-0000-000000000006')
+where station_id = '77000000-0000-0000-0000-000000000001';
+
+select ok(public.station_power_is_stable(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  pg_catalog.clock_timestamp()
+), 'valid server-received readings with bounded gaps establish stable mains power');
+
+select is((public.attempt_automatic_operation_recovery(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  (select id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000014'),
+  'e7000000-0000-0000-0000-000000000016'
+)->>'decision'), 'started',
+  'eligible power-loss session queues an automatic recovery continuation');
+
+select is((select source from public.station_operations
+  where resumed_from_operation_id = (select id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000014')),
+  'automatic_power_recovery', 'recovery creates a linked automatic continuation');
+select is((select status from public.station_operations
+  where resumed_from_operation_id = (select id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000014')),
+  'starting', 'recovery remains starting until independent feedback returns');
+select is((select count(*)::integer from public.field_irrigation_segments
+  where operation_id = (select id from public.station_operations
+    where resumed_from_operation_id = (select id from public.station_operations
+      where idempotency_key = 'e7000000-0000-0000-0000-000000000014'))),
+  0, 'recovery does not create an actual field segment before start evidence');
+
+-- Confirm the recovery start. Its segment must reuse the parent field-switch
+-- acknowledgement rather than fabricating a new human acknowledgement.
+select public.claim_due_device_commands('97000000-0000-0000-0000-000000000001', 10);
+select public.acknowledge_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select c.id from public.device_commands c
+   where c.operation_id = (select o.id from public.station_operations o
+     where o.resumed_from_operation_id = (select id from public.station_operations
+       where idempotency_key = 'e7000000-0000-0000-0000-000000000014'))
+     and c.command_type = 'pump_start')
+);
+select public.complete_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select c.id from public.device_commands c
+   where c.operation_id = (select o.id from public.station_operations o
+     where o.resumed_from_operation_id = (select id from public.station_operations
+       where idempotency_key = 'e7000000-0000-0000-0000-000000000014'))
+     and c.command_type = 'pump_start'),
+  true, '{"accepted":true}'::jsonb, null
+);
+select is((public.record_actuator_evidence(
+  '97000000-0000-0000-0000-000000000001',
+  'a7000000-0000-0000-0000-000000000001',
+  'f7000000-0000-0000-0000-000000000016',
+  'on', 'independent_feedback', pg_catalog.clock_timestamp(),
+  (select c.id from public.device_commands c
+   where c.operation_id = (select o.id from public.station_operations o
+     where o.resumed_from_operation_id = (select id from public.station_operations
+       where idempotency_key = 'e7000000-0000-0000-0000-000000000014'))
+     and c.command_type = 'pump_start'),
+  '{}'::jsonb
+)->>'decision'), 'running',
+  'independent feedback confirms automatic recovery start');
+
+select is((select start_source from public.field_irrigation_segments
+  where operation_id = (select id from public.station_operations
+    where resumed_from_operation_id = (select id from public.station_operations
+      where idempotency_key = 'e7000000-0000-0000-0000-000000000014'))),
+  'automatic_power_recovery', 'recovery segment records its automatic source');
+select is((select routing_acknowledgement_id from public.field_irrigation_segments
+  where operation_id = (select id from public.station_operations
+    where resumed_from_operation_id = (select id from public.station_operations
+      where idempotency_key = 'e7000000-0000-0000-0000-000000000014'))),
+  (select routing_acknowledgement_id from public.field_irrigation_segments
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000014')
+   order by started_at desc limit 1),
+  'automatic recovery reuses the parent field-switch acknowledgement');
+
+-- A session whose own auto-restart choice is false is skipped, regardless of
+-- the station-level power and controller readiness.
+reset role;
+insert into public.station_operations (
+  farm_id, station_id, source, status, requested_by_user_id,
+  controller_device_id, auto_restart_after_power_loss,
+  requested_duration_seconds, remaining_duration_seconds,
+  stop_deadline_at, started_at, start_received_at,
+  ended_at, end_received_at, end_reason, stop_intent,
+  stop_requested_at, stop_requested_by, stop_reason_code, idempotency_key
+) values (
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  'manual', 'interrupted', '17000000-0000-0000-0000-000000000002',
+  '97000000-0000-0000-0000-000000000001', false,
+  600, 300, pg_catalog.now() - interval '5 minutes',
+  pg_catalog.now() - interval '10 minutes', pg_catalog.now() - interval '10 minutes',
+  pg_catalog.now() - interval '5 minutes', pg_catalog.now() - interval '5 minutes',
+  'power_loss', 'safety_stop',
+  pg_catalog.now() - interval '5 minutes', null, 'power_loss',
+  'e7000000-0000-0000-0000-000000000017'
+);
+
+set local role service_role;
+select is((public.attempt_automatic_operation_recovery(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  (select id from public.station_operations
+    where idempotency_key = 'e7000000-0000-0000-0000-000000000017'),
+  'e7000000-0000-0000-0000-000000000018'
+)->>'reason_code'), 'auto_restart_not_enabled',
+  'automatic recovery respects the per-operation opt-out');
+
+select * from finish();
+rollback;
