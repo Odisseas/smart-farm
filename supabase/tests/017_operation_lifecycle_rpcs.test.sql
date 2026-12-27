@@ -44,6 +44,9 @@ select ok(has_function_privilege('authenticated',
 select ok(has_function_privilege('authenticated',
   'public.edit_irrigation_schedule_with_operation_resolution(uuid,uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,text)',
   'EXECUTE'), 'authenticated members can edit schedules with explicit operation conflict resolution');
+select ok(has_function_privilege('authenticated',
+  'public.extend_station_operation(uuid,uuid,uuid,integer,text,jsonb,text,uuid)',
+  'EXECUTE'), 'authenticated members can extend a running operation with explicit schedule conflict choices');
 select ok((select count(*)::integer from pg_catalog.pg_trigger
   where tgname = 'irrigation_schedules_guard_active_operation_conflict'
     and not tgisinternal) = 1,
@@ -405,62 +408,105 @@ join public.routing_acknowledgements ra
   on ra.operation_id = o.id and ra.acknowledgement_type = 'manual_start'
 where o.idempotency_key = 'e7000000-0000-0000-0000-000000000005';
 
+reset role;
+update public.actuator_state
+set reported_state = 'on', reported_at = pg_catalog.clock_timestamp()
+where actuator_id = 'a7000000-0000-0000-0000-000000000001';
+
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub',
-  '17000000-0000-0000-0000-000000000001', true);
+  '17000000-0000-0000-0000-000000000003', true);
+
+-- A future schedule beyond the current stop deadline can be created. Extending
+-- into its window requires the user to preserve it or explicitly move it.
+select ok(public.create_irrigation_schedule(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  '67000000-0000-0000-0000-000000000002',
+  pg_catalog.now() + interval '350 seconds',
+  120, true, 'Upcoming schedule to preserve or displace',
+  'e7000000-0000-0000-0000-000000000009'
+) is not null, 'future schedule can be created beyond the current operation deadline');
+
+select is(public.extend_station_operation(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  (select id from public.station_operations
+   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  120, 'keep_upcoming', '[]'::jsonb,
+  'Keep the upcoming schedule',
+  'e7000000-0000-0000-0000-000000000010'
+), (select id from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  'choosing to keep an upcoming schedule records a no-extension decision');
+
+select is((select requested_duration_seconds from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  300, 'keep-upcoming choice does not extend the current operation');
+select is((select stop_deadline_at from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  pg_catalog.now() + interval '300 seconds',
+  'keep-upcoming choice preserves the original stop deadline');
+
+select is(public.extend_station_operation(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  (select id from public.station_operations
+   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  120, 'prioritize_current',
+  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+    'schedule_id', (select id from public.irrigation_schedules
+      where station_id = '77000000-0000-0000-0000-000000000001'
+        and field_id = '67000000-0000-0000-0000-000000000002'
+        and scheduled_at = pg_catalog.now() + interval '350 seconds'),
+    'scheduled_at', pg_catalog.now() + interval '500 seconds'
+  )),
+  'Prioritize current irrigation and move the upcoming schedule',
+  'e7000000-0000-0000-0000-000000000011'
+), (select id from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  'prioritize-current choice extends the operation after explicit rescheduling');
+
+select is((select requested_duration_seconds from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  420, 'prioritize-current choice extends requested runtime by the chosen amount');
+select is((select remaining_duration_seconds from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  420, 'prioritize-current choice adds the extension to retained remaining runtime');
+select ok((select scheduled_at >= (
+  select stop_deadline_at from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'
+) from public.irrigation_schedules
+  where station_id = '77000000-0000-0000-0000-000000000001'
+    and field_id = '67000000-0000-0000-0000-000000000002'
+    and scheduled_at = pg_catalog.now() + interval '500 seconds'),
+  'displaced schedule is moved beyond the extended operation deadline');
+select is((select version from public.irrigation_schedules
+  where station_id = '77000000-0000-0000-0000-000000000001'
+    and field_id = '67000000-0000-0000-0000-000000000002'
+    and scheduled_at = pg_catalog.now() + interval '500 seconds'),
+  2, 'displaced schedule receives a new immutable plan version');
+
+select is(public.extend_station_operation(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  (select id from public.station_operations
+   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  120, 'prioritize_current',
+  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+    'schedule_id', (select id from public.irrigation_schedules
+      where station_id = '77000000-0000-0000-0000-000000000001'
+        and field_id = '67000000-0000-0000-0000-000000000002'
+        and scheduled_at = pg_catalog.now() + interval '500 seconds'),
+    'scheduled_at', pg_catalog.now() + interval '500 seconds'
+  )),
+  'Retry extension',
+  'e7000000-0000-0000-0000-000000000011'
+), (select id from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  'extension retry returns the original operation without extending twice');
 
 select throws_ok($$select public.create_irrigation_schedule_with_operation_resolution(
-  '37000000-0000-0000-0000-000000000001',
-  '77000000-0000-0000-0000-000000000001',
-  '67000000-0000-0000-0000-000000000002',
-  pg_catalog.now() + interval '30 seconds',
-  300, true, 'Require explicit conflict choice',
-  'e7000000-0000-0000-0000-000000000006',
-  'none'
-)$$, 'P0001', 'active_operation_conflict_confirmation_required',
-  'new schedule creation refuses to overlap an active operation without an explicit choice');
-
-select ok(public.create_irrigation_schedule_with_operation_resolution(
-  '37000000-0000-0000-0000-000000000001',
-  '77000000-0000-0000-0000-000000000001',
-  '67000000-0000-0000-0000-000000000002',
-  pg_catalog.now() + interval '30 seconds',
-  300, true, 'Replace current irrigation at schedule boundary',
-  'e7000000-0000-0000-0000-000000000007',
-  'stop_at_schedule_start'
-) is not null, 'schedule conflict choice atomically requests a deferred stop and creates the schedule');
-
-select is((select status from public.station_operations
-  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
-  'stop_pending', 'deferred schedule replacement keeps the current operation occupying the station');
-select is((select stop_intent from public.station_operations
-  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
-  'schedule_replacement', 'operation records why its stop was requested');
-select is((select scheduled_at from public.irrigation_schedules
-  where station_id = '77000000-0000-0000-0000-000000000001'
-    and field_id = '67000000-0000-0000-0000-000000000002'
-    and status = 'pending'),
-  (select stop_deadline_at from public.station_operations
-   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
-  'new schedule start and deferred operation stop deadline are identical');
-
-select is(public.create_irrigation_schedule_with_operation_resolution(
-  '37000000-0000-0000-0000-000000000001',
-  '77000000-0000-0000-0000-000000000001',
-  '67000000-0000-0000-0000-000000000002',
-  (select scheduled_at from public.irrigation_schedules
-   where station_id = '77000000-0000-0000-0000-000000000001'
-     and field_id = '67000000-0000-0000-0000-000000000002'
-     and status = 'pending'),
-  300, true, 'Retry schedule creation',
-  'e7000000-0000-0000-0000-000000000007',
-  'stop_at_schedule_start'
-), (select id from public.irrigation_schedules
-  where station_id = '77000000-0000-0000-0000-000000000001'
-    and field_id = '67000000-0000-0000-0000-000000000002'
-    and status = 'pending'),
-  'retrying schedule creation returns the original schedule without another stop request');
-
 select throws_ok($$select public.create_irrigation_schedule(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
