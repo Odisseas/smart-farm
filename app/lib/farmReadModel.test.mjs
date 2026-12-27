@@ -47,6 +47,7 @@ test('running without complete start evidence becomes uncertain', () => {
 test('recent start evidence is distinguished from current physical state', () => {
   const input = empty();
   input.stations = [{ id: 's', farm_id: farm }];
+  input.safetySettings = [{ farm_id: farm, station_id: 's', telemetry_max_age_seconds: 60 }];
   input.operations = [{
     id: 'op', farm_id: farm, station_id: 's', status: 'running',
     started_at: '2026-12-27T11:59:00Z', start_received_at: '2026-12-27T11:59:01Z',
