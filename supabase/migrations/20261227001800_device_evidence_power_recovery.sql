@@ -1832,7 +1832,7 @@ declare
   v_command public.device_commands%rowtype;
   v_event public.actuator_evidence_events%rowtype;
   v_operation_id uuid;
-  v_received_at timestamptz := pg_catalog.now();
+  v_received_at timestamptz := pg_catalog.clock_timestamp();
   v_reconciliation jsonb;
   v_late_command_evidence boolean := false;
 begin
@@ -2659,5 +2659,56 @@ revoke all on function public.attempt_automatic_operation_recovery(uuid,uuid,uui
   from public, anon, authenticated, service_role;
 grant execute on function public.attempt_automatic_operation_recovery(uuid,uuid,uuid,uuid)
   to service_role;
+
+
+-- Receipt timestamps represent actual server arrival time, not transaction start.
+-- This matters when a controller reports multiple evidence events in one transaction.
+create or replace function public.set_sensor_reading_received_at()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $sensor_received$
+begin
+  new.received_at := pg_catalog.clock_timestamp();
+  return new;
+end;
+$sensor_received$;
+
+create or replace function public.set_device_state_received_at()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $device_received$
+begin
+  new.last_received_at := pg_catalog.clock_timestamp();
+  return new;
+end;
+$device_received$;
+
+create or replace function public.set_actuator_state_received_at()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $actuator_received$
+begin
+  if tg_op = 'INSERT' then
+    if new.reported_at is not null
+       or new.reported_state <> 'unknown'
+       or new.evidence_type <> 'none' then
+      new.received_at := pg_catalog.clock_timestamp();
+    else
+      new.received_at := null;
+    end if;
+  elsif new.reported_at is distinct from old.reported_at
+     or new.reported_state is distinct from old.reported_state
+     or new.evidence_type is distinct from old.evidence_type then
+    new.received_at := pg_catalog.clock_timestamp();
+  end if;
+  return new;
+end;
+$actuator_received$;
 
 commit;
