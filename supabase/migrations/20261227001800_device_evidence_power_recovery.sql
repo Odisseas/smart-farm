@@ -1467,6 +1467,16 @@ begin
           remaining_duration_seconds = v_remaining,
           hold_reason = case when v_new_schedule_status = 'held' then v_hold_reason else null end,
           held_at = case when v_new_schedule_status = 'held' then v_now else null end,
+          cancelled_at = case
+            when v_new_schedule_status = 'cancelled' then p_received_at else null
+          end,
+          cancelled_by = case
+            when v_new_schedule_status = 'cancelled' then v_operation.stop_requested_by
+            else null
+          end,
+          cancellation_reason = case
+            when v_new_schedule_status = 'cancelled' then p_end_reason else null
+          end,
           claim_token = null,
           claimed_at = null,
           claim_expires_at = null,
