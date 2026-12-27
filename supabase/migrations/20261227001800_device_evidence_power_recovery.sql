@@ -2358,6 +2358,17 @@ begin
     );
   end if;
 
+  if v_parent.remaining_duration_seconds > v_safety.maximum_runtime_seconds then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'held', 'remaining_duration_exceeds_current_maximum_runtime',
+      pg_catalog.jsonb_build_object(
+        'remaining_duration_seconds', v_parent.remaining_duration_seconds,
+        'maximum_runtime_seconds', v_safety.maximum_runtime_seconds
+      )
+    );
+  end if;
+
   select p.* into v_power
   from public.station_power_state p
   where p.farm_id = p_farm_id and p.station_id = p_station_id;
@@ -2856,6 +2867,11 @@ begin
     v_reason := 'station_safety_profile_missing';
   end if;
 
+  if v_reason is null
+     and v_schedule.planned_duration_seconds > v_safety.maximum_runtime_seconds then
+    v_reason := 'schedule_exceeds_current_maximum_runtime';
+  end if;
+
   if v_reason is null then
     select p.* into v_power
     from public.station_power_state p
@@ -2906,6 +2922,7 @@ begin
     where st.farm_id = p_farm_id and st.actuator_id = v_actuator.id;
     if not found or v_actuator_state.reported_state <> 'off'
        or v_actuator_state.evidence_type <> 'independent_feedback'
+       or v_actuator_state.received_at is null
        or v_actuator_state.received_at < v_now - pg_catalog.make_interval(secs => v_safety.telemetry_max_age_seconds) then
       v_reason := 'pump_off_not_confirmed_by_fresh_independent_feedback';
     end if;
