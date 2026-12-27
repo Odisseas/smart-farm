@@ -81,6 +81,8 @@ export function FarmProvider({ children }) {
   }, [user?.id]);
 
   useEffect(() => {
+    setFarms([]);
+    setActiveFarmId(null);
     refreshFarms();
   }, [refreshFarms]);
 
