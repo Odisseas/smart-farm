@@ -1,164 +1,134 @@
-import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
-import { supabase } from '../lib/supabase';
-import { useAuth } from './auth';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useFarm } from './FarmContext';
 import { useUserPreferences } from './UserPreferencesContext';
-import {
-  getIrrigatingStations,
-  getUpcomingSchedulesAllStations,
-  getRecentIrrigationsAllStations,
-  getAllStationsWithReadings,
-  getPausedSchedulesAllStations,
-} from '../lib/api';
+import { getFarmDashboardData } from '../lib/farmApi';
+import { refreshFarmReadModelFreshness } from '../lib/farmReadModel.mjs';
 import { fetchWeather } from '../lib/weather';
 
-const AppDataContext = createContext({});
+const emptyDashboard = {
+  farmId: null,
+  fields: [],
+  stations: [],
+  alerts: [],
+  upcomingSchedules: [],
+  heldSchedules: [],
+  pausedSchedules: [],
+  recentOperations: [],
+  summary: {
+    fieldCount: 0, stationCount: 0, freshSensorCount: 0,
+    attentionSensorCount: 0, missingSensorCount: 0,
+    openAlertCount: 0, criticalAlertCount: 0, upcomingScheduleCount: 0,
+  },
+};
+
+const AppDataContext = createContext({
+  dashboard: emptyDashboard,
+  weather: null,
+  loading: true,
+  error: null,
+  lastUpdated: null,
+  loadAll: async () => {},
+  reloadWeather: async () => {},
+});
 
 export function AppDataProvider({ children }) {
-  const { user } = useAuth();
+  const { activeFarm, loading: farmLoading } = useFarm();
   const { preferences } = useUserPreferences();
+  const farmId = activeFarm?.id ?? null;
 
-  const [irrigating, setIrrigating] = useState([]);
-  const [upcoming, setUpcoming] = useState([]);
-  const [paused, setPaused] = useState([]);
-  const [recent, setRecent] = useState([]);
-  const [alerts, setAlerts] = useState([]);
+  const [dashboard, setDashboard] = useState(emptyDashboard);
   const [weather, setWeather] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [clockNow, setClockNow] = useState(Date.now());
+  const requestVersion = useRef(0);
 
-  const debounceRef = useRef({});
-
-  function debounce(key, fn, delay = 300) {
-    clearTimeout(debounceRef.current[key]);
-    debounceRef.current[key] = setTimeout(fn, delay);
-  }
-
-  // Individual reload functions
-  const reloadIrrigating = useCallback(async () => {
-    const data = await getIrrigatingStations();
-    setIrrigating(data);
-  }, []);
-
-  const reloadSchedules = useCallback(async () => {
-    const [upcomingData, pausedData] = await Promise.all([
-      getUpcomingSchedulesAllStations(preferences?.schedule_window_hours ?? 12),
-      getPausedSchedulesAllStations(),
-    ]);
-    setUpcoming(upcomingData);
-    setPaused(pausedData);
-  }, [preferences?.schedule_window_hours]);
-
-  const reloadRecent = useCallback(async () => {
-    const data = await getRecentIrrigationsAllStations(5);
-    setRecent(data);
-  }, []);
-
-  const reloadAlerts = useCallback(async () => {
-    const data = await getAllStationsWithReadings();
-    const newAlerts = [];
-    for (const station of data) {
-      const reading = station.latestReading;
-      if (!reading) continue;
-      if (!reading.power_status) {
-        newAlerts.push({ message: `Διακοπή ρεύματος!`, severity: 'danger', stationId: station.id, stationName: station.name });
-      }
-      if (reading.water_pressure_bar < (preferences?.alert_pressure_low ?? 1.5)) {
-        newAlerts.push({ message: `Χαμηλή πίεση (${reading.water_pressure_bar} bar)`, severity: 'danger', stationId: station.id, stationName: station.name });
-      }
-      if (reading.wind_speed_kmh > (preferences?.alert_wind_threshold ?? 25)) {
-        newAlerts.push({ message: `Ισχυροί άνεμοι (${reading.wind_speed_kmh} km/h)`, severity: 'warning', stationId: station.id, stationName: station.name });
-      }
-      if (reading.rain_detected && reading.rain_mm > (preferences?.alert_rain_mm ?? 2)) {
-        newAlerts.push({ message: `Βροχόπτωση (${reading.rain_mm}mm)`, severity: 'warning', stationId: station.id, stationName: station.name });
-      }
+  const loadAll = useCallback(async () => {
+    const version = ++requestVersion.current;
+    if (!farmId) {
+      setDashboard(emptyDashboard);
+      setError(null);
+      setLastUpdated(null);
+      setLoading(false);
+      return;
     }
-    setAlerts(newAlerts);
-  }, [preferences]);
+
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await getFarmDashboardData(
+        farmId,
+        preferences?.schedule_window_hours ?? 12,
+      );
+      if (version === requestVersion.current) {
+        setDashboard(result);
+        setLastUpdated(new Date());
+      }
+    } catch (loadError) {
+      if (version === requestVersion.current) {
+        setError(loadError?.message || 'Unable to load farm dashboard.');
+      }
+    } finally {
+      if (version === requestVersion.current) setLoading(false);
+    }
+  }, [farmId, preferences?.schedule_window_hours]);
 
   const reloadWeather = useCallback(async () => {
-    if (!preferences?.weather_enabled) return;
-    const data = await fetchWeather();
-    setWeather(data);
+    if (!preferences?.weather_enabled) {
+      setWeather(null);
+      return;
+    }
+    const result = await fetchWeather();
+    setWeather(result ?? null);
   }, [preferences?.weather_enabled]);
 
-  // Full reload
-  const loadAll = useCallback(async () => {
-    await Promise.all([
-      reloadIrrigating(),
-      reloadSchedules(),
-      reloadRecent(),
-      reloadAlerts(),
-    ]);
-    setLastUpdated(new Date());
-    setLoading(false);
-  }, [reloadIrrigating, reloadSchedules, reloadRecent, reloadAlerts]);
-
-  // Initial load
   useEffect(() => {
-    if (!user) return;
+    setDashboard(emptyDashboard);
+    setLastUpdated(null);
+    setLoading(true);
     loadAll();
-    reloadWeather();
-  }, [user]);
+    return () => { requestVersion.current += 1; };
+  }, [loadAll]);
 
-  // Realtime subscription
   useEffect(() => {
-    if (!user) return;
+    reloadWeather();
+  }, [reloadWeather]);
 
-    const channel = supabase
-      .channel('app_data_global')
-      .on('postgres_changes',
-        { event: '*', schema: 'public', table: 'device_status' },
-        () => {
-          debounce('irrigating', reloadIrrigating, 300);
-          debounce('schedules', reloadSchedules, 300);
-          setLastUpdated(new Date());
-        }
-      )
-      .on('postgres_changes',
-        { event: '*', schema: 'public', table: 'irrigation_schedules' },
-        () => {
-          debounce('schedules', reloadSchedules, 300);
-          setLastUpdated(new Date());
-        }
-      )
-      .on('postgres_changes',
-        { event: '*', schema: 'public', table: 'irrigation_events' },
-        () => {
-          debounce('irrigating', reloadIrrigating, 300);
-          debounce('recent', reloadRecent, 500);
-          setLastUpdated(new Date());
-        }
-      )
-      .on('postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'sensor_readings' },
-        () => {
-          debounce('alerts', reloadAlerts, 500);
-          setLastUpdated(new Date());
-        }
-      )
-      .subscribe((status) => {
-        console.log('AppData Realtime:', status);
-        if (status === 'SUBSCRIBED') loadAll();
-      });
+  useEffect(() => {
+    const interval = setInterval(() => setClockNow(Date.now()), 10_000);
+    return () => clearInterval(interval);
+  }, []);
 
-    return () => supabase.removeChannel(channel);
-  }, [user]);
+  const displayDashboard = useMemo(() => {
+    if (!dashboard.farmId) return dashboard;
+    const refreshed = refreshFarmReadModelFreshness({
+      farmId: dashboard.farmId,
+      fields: dashboard.fields,
+      stations: dashboard.stations,
+    }, clockNow);
+    const sensors = refreshed.fields.flatMap(field => field.sensors ?? []);
+    return {
+      ...dashboard,
+      fields: refreshed.fields,
+      stations: refreshed.stations,
+      summary: {
+        ...dashboard.summary,
+        freshSensorCount: sensors.filter(sensor => sensor.freshness === 'fresh').length,
+        attentionSensorCount: sensors.filter(sensor => ['stale', 'suspect', 'clock_skew'].includes(sensor.freshness)).length,
+        missingSensorCount: sensors.filter(sensor => sensor.freshness === 'missing').length,
+      },
+    };
+  }, [dashboard, clockNow]);
 
   return (
     <AppDataContext.Provider value={{
-      irrigating,
-      upcoming,
-      paused,
-      recent,
-      alerts,
+      dashboard: displayDashboard,
       weather,
-      loading,
+      loading: loading || farmLoading,
+      error,
       lastUpdated,
       loadAll,
-      reloadIrrigating,
-      reloadSchedules,
-      reloadRecent,
-      reloadAlerts,
       reloadWeather,
     }}>
       {children}
