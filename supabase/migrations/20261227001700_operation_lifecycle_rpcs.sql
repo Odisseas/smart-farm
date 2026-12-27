@@ -1777,11 +1777,11 @@ begin
       where s.id = v_item.schedule_id and s.farm_id = p_farm_id
       for update;
 
-      select e->>'status', e->>'hold_reason',
-        nullif(e->>'held_at', '')::timestamptz
+      select e.value->>'status', e.value->>'hold_reason',
+        nullif(e.value->>'held_at', '')::timestamptz
       into v_original_status, v_original_hold_reason, v_original_held_at
-      from pg_catalog.jsonb_array_elements(v_original_states) e
-      where e->>'id' = v_item.schedule_id::text;
+      from pg_catalog.jsonb_array_elements(v_original_states) as e(value)
+      where e.value->>'id' = v_item.schedule_id::text;
 
       v_new_version := v_displaced_schedule.version + 1;
       update public.irrigation_schedules
