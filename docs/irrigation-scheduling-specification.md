@@ -386,3 +386,13 @@ These are engineering details, not permission to weaken the accepted rules above
 - [Logical ER diagram](../database/er-diagram.md)
 - [Architecture decision records](decisions/README.md)
 - [Implementation inventory](implementation-inventory.md)
+
+## Physical junction model — decision 2026-12-27
+
+A junction is a physical, manually operated valve owned by a pump station. A field may have multiple attached junctions, and one junction may be attached to multiple fields. This is a flat many-to-many list only: no pipe topology, parent/child junctions, branch graph or hydraulic inference.
+
+Do not maintain an app-reported ON/OFF state for manual valves. Before a manual start, display every junction attached to the target field and require an explicit acknowledgement that the operator has physically prepared the necessary valves. Store the actor, server timestamp and exact junction list against the request. This acknowledgement is not proof of valve position or water flow.
+
+A scheduled occurrence requires its own acknowledgement tied to the exact schedule version. Missing or stale acknowledgement holds the schedule; it must not start automatically. Do not infer mutually exclusive valve states or exclusive routing from the associations. Keep pump/controller safety and physical pump evidence checks unchanged.
+
+This decision supersedes conflicting manual-junction and routing-indicator rules earlier in this specification and ADR-0010. See [ADR-0011](decisions/0011-simple-shared-manual-junctions.md).
