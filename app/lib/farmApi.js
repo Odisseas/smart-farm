@@ -1,0 +1,54 @@
+import { supabase } from './supabase';
+import { buildFarmReadModel } from './farmReadModel.mjs';
+
+const FARM_READ_QUERIES = {
+  fields: () => supabase.from('fields')
+    .select('id,farm_id,name,area_stremma,crop_type,seed_variety,irrigation_type,image_path,owner_name,is_rented,renter_name,notes,created_at,updated_at,archived_at')
+    .is('archived_at', null),
+  stations: () => supabase.from('pump_stations')
+    .select('id,farm_id,name,location_notes,latitude,longitude,power_source,pump_model,reel_model,notes,created_at,updated_at,archived_at')
+    .is('archived_at', null),
+  sensors: () => supabase.from('sensors')
+    .select('id,farm_id,device_id,field_id,code,measurement_type,unit,placement,enabled,retired_at')
+    .eq('enabled', true).is('retired_at', null),
+  readings: () => supabase.from('sensor_readings')
+    .select('id,farm_id,sensor_id,recorded_at,received_at,value,quality,metadata')
+    .order('recorded_at', { ascending: false }).limit(500),
+  devices: () => supabase.from('devices')
+    .select('id,farm_id,station_id,parent_device_id,device_role,device_type,name,serial_number,enabled,firmware_version,retired_at')
+    .is('retired_at', null),
+  deviceStates: () => supabase.from('device_state')
+    .select('device_id,farm_id,reported_health,reported_at,last_received_at,reported_firmware_version,health_summary'),
+  actuators: () => supabase.from('actuators')
+    .select('id,farm_id,device_id,station_id,actuator_type,code,name,enabled,retired_at')
+    .eq('enabled', true).is('retired_at', null),
+  actuatorStates: () => supabase.from('actuator_state')
+    .select('actuator_id,farm_id,desired_state,reported_state,evidence_type,reported_at,received_at'),
+  powerStates: () => supabase.from('station_power_state')
+    .select('station_id,farm_id,mains_status,reported_at,received_at'),
+  operations: () => supabase.from('station_operations')
+    .select('id,farm_id,station_id,source,status,requested_duration_seconds,remaining_duration_seconds,stop_deadline_at,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at,updated_at')
+    .order('created_at', { ascending: false }).limit(200),
+  segments: () => supabase.from('field_irrigation_segments')
+    .select('id,farm_id,station_id,operation_id,field_id,started_at,start_received_at,ended_at,end_received_at,start_source,end_source,end_reason')
+    .is('ended_at', null),
+  junctions: () => supabase.from('station_field_junctions')
+    .select('id,farm_id,station_id,field_id,reported_status,retired_at'),
+  safetySettings: () => supabase.from('station_safety_settings')
+    .select('farm_id,station_id,telemetry_max_age_seconds'),
+};
+
+export async function getFarmReadModel(farmId) {
+  if (!farmId) throw new Error('An active farm is required to load farm data.');
+
+  const entries = Object.entries(FARM_READ_QUERIES);
+  const results = await Promise.all(entries.map(async ([key, buildQuery]) => {
+    const { data, error } = await buildQuery().eq('farm_id', farmId);
+    if (error) {
+      throw new Error(`Unable to load ${key}: ${error.message}`);
+    }
+    return [key, data ?? []];
+  }));
+
+  return buildFarmReadModel(Object.fromEntries(results), farmId);
+}
