@@ -144,7 +144,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   if not exists (
     select 1 from public.farm_members fm
@@ -156,7 +156,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 revoke all on function public.validate_alert_acknowledgement_member()
   from public, anon, authenticated, service_role;
