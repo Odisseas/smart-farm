@@ -1982,7 +1982,7 @@ declare
   v_device public.devices%rowtype;
   v_latest_plan public.device_plans%rowtype;
   v_plan_id uuid;
-  v_version integer;
+  v_version bigint;
   v_expires_at timestamptz;
   v_item_count integer;
 begin
@@ -2031,13 +2031,13 @@ begin
   select p.* into v_latest_plan
   from public.device_plans p
   where p.farm_id = p_farm_id and p.station_id = p_station_id
-    and p.device_id = p_device_id and p.status = 'published'
+    and p.controller_device_id = p_device_id and p.status = 'published'
   order by p.version desc limit 1;
 
   v_version := coalesce(v_latest_plan.version, 0) + 1;
 
   insert into public.device_plans (
-    farm_id, station_id, device_id, version, status,
+    farm_id, station_id, controller_device_id, version, status,
     valid_from, expires_at, supersedes_plan_id, created_by_source
   ) values (
     p_farm_id, p_station_id, p_device_id, v_version, 'building',
@@ -2114,7 +2114,7 @@ begin
   select p.* into v_plan
   from public.device_plans p
   where p.farm_id = v_device.farm_id and p.station_id = v_device.station_id
-    and p.device_id = p_device_id and p.status = 'published'
+    and p.controller_device_id = p_device_id and p.status = 'published'
     and p.expires_at > pg_catalog.now()
   order by p.version desc limit 1;
 
