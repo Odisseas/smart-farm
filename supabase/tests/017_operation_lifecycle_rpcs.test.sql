@@ -241,7 +241,7 @@ select is(public.start_manual_irrigation(
   '67000000-0000-0000-0000-000000000001',
   600, false,
   array['d7000000-0000-0000-0000-000000000001'::uuid,'d7000000-0000-0000-0000-000000000002'::uuid],
-  'Manual irrigation retry',
+  'Manual irrigation test',
   'f7000000-0000-0000-0000-000000000002'
 ), (select id from public.station_operations
   where idempotency_key = 'f7000000-0000-0000-0000-000000000002'),
