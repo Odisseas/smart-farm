@@ -2,31 +2,36 @@ begin;
 select no_plan();
 
 select ok(
-  to_regprocedure('public.rls_auto_enable()') is null
-  or (
-    not has_function_privilege('anon', 'public.rls_auto_enable()', 'EXECUTE')
-    and not has_function_privilege('authenticated', 'public.rls_auto_enable()', 'EXECUTE')
-    and has_function_privilege('service_role', 'public.rls_auto_enable()', 'EXECUTE')
-  ),
+  case
+    when to_regprocedure('public.rls_auto_enable()') is null then true
+    else
+      not has_function_privilege('anon', 'public.rls_auto_enable()', 'EXECUTE')
+      and not has_function_privilege('authenticated', 'public.rls_auto_enable()', 'EXECUTE')
+      and has_function_privilege('service_role', 'public.rls_auto_enable()', 'EXECUTE')
+  end,
   'if the platform RLS helper exists, only trusted roles retain execution'
 );
 select ok(
-  to_regprocedure('public.rls_auto_enable()') is null
-  or exists (
-    select 1 from pg_event_trigger
-    where evtname = 'ensure_rls'
-      and evtfoid = 'public.rls_auto_enable()'::regprocedure
-  ),
+  case
+    when to_regprocedure('public.rls_auto_enable()') is null then true
+    else exists (
+      select 1 from pg_event_trigger
+      where evtname = 'ensure_rls'
+        and evtfoid = to_regprocedure('public.rls_auto_enable()')
+    )
+  end,
   'the platform RLS event trigger remains installed when the helper exists'
 );
 
 create table public.rls_auto_enable_regression_probe (id integer primary key);
 select ok(
-  to_regprocedure('public.rls_auto_enable()') is null
-  or (
-    select relrowsecurity from pg_class
-    where oid = 'public.rls_auto_enable_regression_probe'::regclass
-  ),
+  case
+    when to_regprocedure('public.rls_auto_enable()') is null then true
+    else (
+      select relrowsecurity from pg_class
+      where oid = 'public.rls_auto_enable_regression_probe'::regclass
+    )
+  end,
   'new public tables retain automatic RLS where the platform event trigger is installed'
 );
 drop table public.rls_auto_enable_regression_probe;
