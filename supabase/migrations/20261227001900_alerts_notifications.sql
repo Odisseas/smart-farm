@@ -767,7 +767,7 @@ begin
     limit 1
     for update;
     if v_key is null then
-      v_key := 'schedule:' || new.schedule_id::text || ':resolution:' || new.id::text;
+      return new;
     end if;
     v_resolve := true;
     v_severity := 'info';
