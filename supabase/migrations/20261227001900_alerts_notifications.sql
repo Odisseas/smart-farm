@@ -520,11 +520,18 @@ begin
 
   if new.event_type = 'operation_interrupted' then
     v_category := case when new.reason = 'power_loss' then 'power' else 'irrigation' end;
-    v_severity := case when new.reason in ('power_loss', 'safety_interlock', 'controller_fault')
-      then 'critical' else 'warning' end;
-    v_title := 'Irrigation interrupted';
-    v_summary := coalesce(nullif(new.reason, ''), 'The operation was interrupted.');
+    v_severity := case
+      when new.reason = 'manual_pause' then 'info'
+      when new.reason in ('power_loss', 'safety_interlock', 'controller_fault') then 'critical'
+      else 'warning'
+    end;
+    v_title := case when new.reason = 'manual_pause'
+      then 'Irrigation paused' else 'Irrigation interrupted' end;
+    v_summary := case when new.reason = 'manual_pause'
+      then 'Independent feedback confirmed the requested pause.'
+      else coalesce(nullif(new.reason, ''), 'The operation was interrupted.') end;
     v_key := 'operation:' || new.operation_id::text;
+    v_resolve := new.reason = 'manual_pause';
   elsif new.event_type in ('start_not_confirmed', 'start_command_failed', 'start_command_expired')
         and v_operation.schedule_id is null then
     v_category := 'safety';
@@ -549,19 +556,21 @@ begin
     v_severity := 'info';
     v_title := 'Irrigation stop confirmed';
     v_summary := coalesce(nullif(new.reason, ''), 'Independent feedback confirmed the pump stop.');
-    v_key := 'operation:' || new.operation_id::text || ':stop';
+    v_key := 'operation:' || new.operation_id::text;
     v_resolve := true;
   elsif new.event_type = 'operation_start_confirmed'
-        and v_operation.source = 'automatic_power_recovery'
+        and v_operation.source in ('automatic_power_recovery', 'manual_resume')
         and v_operation.resumed_from_operation_id is not null then
     select o.* into v_parent
     from public.station_operations o
     where o.id = v_operation.resumed_from_operation_id
       and o.farm_id = new.farm_id;
-    v_category := 'power';
+    v_category := case when v_operation.source = 'automatic_power_recovery'
+      then 'power' else 'irrigation' end;
     v_severity := 'info';
-    v_title := 'Irrigation recovery confirmed';
-    v_summary := 'Independent actuator feedback confirmed the recovered operation.';
+    v_title := case when v_operation.source = 'automatic_power_recovery'
+      then 'Irrigation recovery confirmed' else 'Irrigation resumed' end;
+    v_summary := 'Independent actuator feedback confirmed the resumed operation.';
     v_key := 'operation:' || v_parent.id::text;
     v_resolve := true;
   else
