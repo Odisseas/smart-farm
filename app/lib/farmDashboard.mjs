@@ -66,16 +66,16 @@ function buildFieldIrrigation(field, stations, schedules, activeSchedules, ackno
     status = currentSchedule.status;
   } else if (busyOperation) {
     status = 'station_busy';
+  } else if (nextSchedule) {
+    status = nextSchedule.status === 'pending'
+      ? (validTime(nextSchedule.scheduled_at) < nowMs ? 'overdue' : 'scheduled')
+      : nextSchedule.status;
   } else if (!assignment) {
     status = 'unassigned';
   } else if (!junction) {
     status = 'junction_missing';
   } else if (junction.reported_status !== 'on') {
     status = 'junction_unknown';
-  } else if (nextSchedule) {
-    status = nextSchedule.status === 'pending'
-      ? (validTime(nextSchedule.scheduled_at) < nowMs ? 'overdue' : 'scheduled')
-      : nextSchedule.status;
   }
 
   return {
