@@ -132,3 +132,14 @@ test('device fault scenario is also guarded as a safety-stop trigger', () => {
   });
   assert.throws(() => assertScenarioAllowed(config), /SIMULATOR_ALLOW_SAFETY_STOP_TRIGGERS/);
 });
+
+test('apply mode enforces a minimum telemetry interval', () => {
+  assert.throws(() => parseConfig({
+    SIMULATOR_MODE: 'apply',
+    SIMULATOR_CONFIRM: APPLY_CONFIRMATION,
+    SUPABASE_URL: 'https://czrzabklbaqtivgjkyno.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY: 'test',
+    SIMULATOR_FARM_ID: demoFarm.farmId,
+    SIMULATOR_INTERVAL_MS: '1000',
+  }), /at least 30000/);
+});
