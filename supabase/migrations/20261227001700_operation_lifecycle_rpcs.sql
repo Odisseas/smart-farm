@@ -1226,8 +1226,8 @@ begin
   where r.farm_id = p_farm_id and r.actor_user_id = v_actor
     and r.idempotency_key = p_idempotency_key for update;
   if found then
-    if v_existing.action_type <> 'create' or v_existing.schedule_id is not null
-       or v_existing.result_id is null then
+    if v_existing.action_type <> 'create' or v_existing.schedule_id is null
+       or v_existing.result_id is distinct from v_existing.schedule_id then
       raise exception 'idempotency_key_reused_for_different_schedule_action'
         using errcode = '23505';
     end if;
@@ -1354,7 +1354,7 @@ begin
     and r.idempotency_key = p_idempotency_key for update;
   if found then
     if v_existing.action_type <> 'edit' or v_existing.schedule_id <> p_schedule_id
-       or v_existing.result_id is null then
+       or v_existing.result_id is distinct from p_schedule_id then
       raise exception 'idempotency_key_reused_for_different_schedule_action'
         using errcode = '23505';
     end if;
