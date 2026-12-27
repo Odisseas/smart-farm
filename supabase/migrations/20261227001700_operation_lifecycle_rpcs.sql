@@ -1437,6 +1437,10 @@ declare
   v_actor uuid := auth.uid();
   v_operation public.station_operations%rowtype;
   v_safety public.station_safety_settings%rowtype;
+  v_power public.station_power_state%rowtype;
+  v_device_state public.device_state%rowtype;
+  v_actuator_state public.actuator_state%rowtype;
+  v_actuator_id uuid;
   v_current_schedule public.irrigation_schedules%rowtype;
   v_displaced_schedule public.irrigation_schedules%rowtype;
   v_existing public.station_operation_action_requests%rowtype;
@@ -1509,6 +1513,53 @@ begin
   from public.station_safety_settings ss
   where ss.farm_id = p_farm_id and ss.station_id = p_station_id;
   if not found then raise exception 'station_safety_profile_missing' using errcode = '23514'; end if;
+
+  select p.* into v_power
+  from public.station_power_state p
+  where p.farm_id = p_farm_id and p.station_id = p_station_id;
+  if not found or v_power.mains_status <> 'available'
+     or v_power.received_at is null
+     or v_power.received_at < v_now - pg_catalog.make_interval(
+       secs => v_safety.telemetry_max_age_seconds
+     ) then
+    raise exception 'mains_power_unavailable_or_stale' using errcode = '23514';
+  end if;
+
+  select ds.* into v_device_state
+  from public.device_state ds
+  where ds.farm_id = p_farm_id
+    and ds.device_id = v_operation.controller_device_id;
+  if not found or v_device_state.reported_health <> 'healthy'
+     or v_device_state.last_received_at is null
+     or v_device_state.last_received_at < v_now - pg_catalog.make_interval(
+       secs => v_safety.telemetry_max_age_seconds
+     ) then
+    raise exception 'station_controller_unhealthy_or_stale' using errcode = '23514';
+  end if;
+
+  select a.id into v_actuator_id
+  from public.actuators a
+  where a.farm_id = p_farm_id and a.station_id = p_station_id
+    and a.device_id = v_operation.controller_device_id
+    and a.actuator_type = 'pump_relay'
+    and a.enabled and a.retired_at is null;
+  if not found then
+    raise exception 'active_primary_pump_relay_missing' using errcode = '23514';
+  end if;
+
+  -- A reported relay output is a controller state signal, not independent
+  -- proof of physical pump flow; it is only used as a freshness/interlock check.
+  select ast.* into v_actuator_state
+  from public.actuator_state ast
+  where ast.farm_id = p_farm_id and ast.actuator_id = v_actuator_id;
+  if not found or v_actuator_state.reported_state <> 'on'
+     or v_actuator_state.evidence_type = 'none'
+     or v_actuator_state.received_at is null
+     or v_actuator_state.received_at < v_now - pg_catalog.make_interval(
+       secs => v_safety.telemetry_max_age_seconds
+     ) then
+    raise exception 'pump_relay_not_reported_on_or_stale' using errcode = '23514';
+  end if;
 
   v_new_requested := v_operation.requested_duration_seconds + p_additional_seconds;
   v_new_remaining := v_operation.remaining_duration_seconds + p_additional_seconds;
