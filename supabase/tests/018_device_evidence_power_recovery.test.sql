@@ -289,7 +289,7 @@ select is((public.record_actuator_evidence(
      where idempotency_key = 'f8000000-0000-0000-0000-000000000001')
      and command_type = 'pump_stop'),
   '{}'::jsonb
-)->>'decision'), 'interrupted',
+)->>'decision'), 'completed',
   'independent pump-off feedback confirms the stop');
 
 select ok((select ended_at is not null
