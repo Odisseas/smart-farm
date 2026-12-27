@@ -5,7 +5,6 @@ const queries = {
   fields: () => supabase.from('fields').select('id,farm_id,name,area_stremma,crop_type,seed_variety,irrigation_type,image_path,owner_name,is_rented,renter_name,notes,created_at,updated_at,archived_at').is('archived_at', null),
   stations: () => supabase.from('pump_stations').select('id,farm_id,name,location_notes,latitude,longitude,power_source,pump_model,reel_model,notes,created_at,updated_at,archived_at').is('archived_at', null),
   sensors: () => supabase.from('sensors').select('id,farm_id,device_id,field_id,code,measurement_type,unit,placement,enabled,retired_at').eq('enabled', true).is('retired_at', null),
-  readings: () => supabase.from('sensor_readings').select('id,farm_id,sensor_id,recorded_at,received_at,value,quality,metadata').order('recorded_at', { ascending: false }).limit(500),
   devices: () => supabase.from('devices').select('id,farm_id,station_id,parent_device_id,device_role,device_type,name,serial_number,enabled,firmware_version,retired_at').is('retired_at', null),
   deviceStates: () => supabase.from('device_state').select('device_id,farm_id,reported_health,reported_at,last_received_at,reported_firmware_version,health_summary'),
   actuators: () => supabase.from('actuators').select('id,farm_id,device_id,station_id,actuator_type,code,name,enabled,retired_at').eq('enabled', true).is('retired_at', null),
@@ -25,5 +24,30 @@ export async function getFarmReadModel(farmId) {
     if (error) throw new Error(`Unable to load ${key}: ${error.message}`);
     return [key, data ?? []];
   }));
-  return buildFarmReadModel(Object.fromEntries(results), farmId);
+  const collections = Object.fromEntries(results);
+
+  // Fetch one latest reading per enabled sensor. A global row limit could hide
+  // slow-reporting sensors behind high-frequency sensors and falsely imply
+  // that they have never reported.
+  const readings = [];
+  const sensors = collections.sensors ?? [];
+  for (let index = 0; index < sensors.length; index += 8) {
+    const batch = sensors.slice(index, index + 8);
+    const latest = await Promise.all(batch.map(async sensor => {
+      const { data, error } = await supabase
+        .from('sensor_readings')
+        .select('id,farm_id,sensor_id,recorded_at,received_at,value,quality,metadata')
+        .eq('farm_id', farmId)
+        .eq('sensor_id', sensor.id)
+        .order('recorded_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw new Error(`Unable to load latest reading for sensor ${sensor.id}: ${error.message}`);
+      return data;
+    }));
+    readings.push(...latest.filter(Boolean));
+  }
+
+  collections.readings = readings;
+  return buildFarmReadModel(collections, farmId);
 }
