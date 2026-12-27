@@ -760,6 +760,7 @@ begin
     select a.deduplication_key into v_key
     from public.alerts a
     where a.farm_id = new.farm_id
+      and a.source_type = 'schedule'
       and a.schedule_id = new.schedule_id
       and a.status = 'open'
     order by a.last_occurred_at desc
