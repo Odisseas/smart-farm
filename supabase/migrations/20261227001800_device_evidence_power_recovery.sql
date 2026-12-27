@@ -1393,6 +1393,14 @@ begin
     v_new_schedule_status := 'held';
   end if;
 
+  if v_operation.started_at is not null and p_reported_at <= v_operation.started_at then
+    return pg_catalog.jsonb_build_object(
+      'decision', 'state_uncertain',
+      'reason', 'actuator_reported_stop_time_precedes_operation_start',
+      'operation_id', p_operation_id
+    );
+  end if;
+
   select s.* into v_segment
   from public.field_irrigation_segments s
   where s.farm_id = p_farm_id and s.station_id = p_station_id
@@ -1416,14 +1424,6 @@ begin
         end_source = 'controller',
         end_reason = p_end_reason
     where id = v_segment.id;
-  end if;
-
-  if v_operation.started_at is not null and p_reported_at <= v_operation.started_at then
-    return pg_catalog.jsonb_build_object(
-      'decision', 'state_uncertain',
-      'reason', 'actuator_reported_stop_time_precedes_operation_start',
-      'operation_id', p_operation_id
-    );
   end if;
 
   update public.station_operations
@@ -1653,11 +1653,34 @@ begin
       end if;
 
       if p_reported_at < v_operation.created_at then
+        perform public.queue_station_safety_stop(
+          p_farm_id, p_station_id, v_operation.id,
+          'safety_interlock', 'Actuator start timestamp predates the operation request'
+        );
         return pg_catalog.jsonb_build_object(
           'decision', 'state_uncertain',
           'reason', 'actuator_start_timestamp_precedes_operation_request',
           'operation_id', v_operation.id
         );
+      end if;
+
+      if v_operation.schedule_id is not null then
+        select s.* into v_schedule
+        from public.irrigation_schedules s
+        where s.id = v_operation.schedule_id and s.farm_id = p_farm_id
+        for update;
+
+        if not found or v_schedule.status <> 'starting' then
+          perform public.queue_station_safety_stop(
+            p_farm_id, p_station_id, v_operation.id,
+            'safety_interlock', 'Scheduled operation is not in its expected starting state'
+          );
+          return pg_catalog.jsonb_build_object(
+            'decision', 'state_uncertain',
+            'reason', 'scheduled_operation_state_mismatch',
+            'operation_id', v_operation.id
+          );
+        end if;
       end if;
 
       update public.station_operations
@@ -1677,29 +1700,22 @@ begin
       );
 
       if v_operation.schedule_id is not null then
-        select s.* into v_schedule
-        from public.irrigation_schedules s
-        where s.id = v_operation.schedule_id and s.farm_id = p_farm_id
-        for update;
+        update public.irrigation_schedules
+        set status = 'running', updated_by = null
+        where id = v_schedule.id and farm_id = p_farm_id;
 
-        if found and v_schedule.status = 'starting' then
-          update public.irrigation_schedules
-          set status = 'running', updated_by = null
-          where id = v_schedule.id and farm_id = p_farm_id;
-
-          insert into public.irrigation_schedule_history (
-            farm_id, schedule_id, schedule_version_id, event_type,
-            previous_status, new_status, actor_type, reason, metadata, occurred_at
-          ) values (
-            p_farm_id, v_schedule.id, v_operation.schedule_version_id,
-            'operation_start_confirmed', 'starting', 'running', 'system',
-            'Independent actuator feedback confirmed pump start',
-            pg_catalog.jsonb_build_object(
-              'operation_id', v_operation.id,
-              'evidence_event_id', p_evidence_event_id
-            ), v_now
-          );
-        end if;
+        insert into public.irrigation_schedule_history (
+          farm_id, schedule_id, schedule_version_id, event_type,
+          previous_status, new_status, actor_type, reason, metadata, occurred_at
+        ) values (
+          p_farm_id, v_schedule.id, v_operation.schedule_version_id,
+          'operation_start_confirmed', 'starting', 'running', 'system',
+          'Independent actuator feedback confirmed pump start',
+          pg_catalog.jsonb_build_object(
+            'operation_id', v_operation.id,
+            'evidence_event_id', p_evidence_event_id
+          ), v_now
+        );
       end if;
 
       insert into public.station_operation_history (
