@@ -19,11 +19,11 @@ Apply mode requires all of the following:
 
 - `SIMULATOR_MODE=apply`
 - `SIMULATOR_CONFIRM=I_ACCEPT_DEVELOPMENT_DATABASE_WRITES`
-- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`
+- `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (new Supabase secret key) or legacy `SUPABASE_SERVICE_ROLE_KEY`
 - `SIMULATOR_FARM_ID`
 - The URL must point to the configured development project ref (`czrzabklbaqtivgjkyno`) or a local Supabase target explicitly allowed in the environment.
 
-The service-role key is privileged. Keep it only in the ignored local `.env` file; never place it in the Expo app, commit it, or paste it into source control. The simulator scopes inventory lookup to `SIMULATOR_FARM_ID` through the restricted `get_simulator_targets` RPC. It does not need direct SELECT grants on device inventory tables.
+The secret key is privileged (equivalent to the legacy service-role key). Set it as `SUPABASE_SECRET_KEY` and keep it only in the ignored local `.env` file; never place it in the Expo app, commit it, or paste it into source control. The simulator scopes inventory lookup to `SIMULATOR_FARM_ID` through the restricted `get_simulator_targets` RPC. It does not need direct SELECT grants on device inventory tables.
 
 A single apply tick is the default. Continuous simulation requires the explicit `--watch` argument:
 
