@@ -172,8 +172,8 @@ test('fresh sensor evidence ages into stale without another backend read', () =>
 test('field and station models preserve station-owned many-to-many junction attachments', () => {
   const input = empty();
   input.fields = [
-    { id: 'field-a', farm_id: farm, station_id: 'station-a' },
-    { id: 'field-b', farm_id: farm, station_id: 'station-a' },
+    { id: 'field-a', farm_id: farm, station_id: 'station-a', name: 'Field A' },
+    { id: 'field-b', farm_id: farm, station_id: 'station-a', name: 'Field B' },
   ];
   input.stations = [{ id: 'station-a', farm_id: farm, name: 'Station A' }];
   input.junctions = [
