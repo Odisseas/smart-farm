@@ -598,7 +598,7 @@ select throws_ok($q$select public.create_irrigation_schedule(
   pg_catalog.now() + interval '10 seconds',
   5, true, 'Attempt to bypass conflict wrapper',
   'e7000000-0000-0000-0000-000000000008'
-)$$, '23P01', 'schedule_conflicts_with_active_station_operation',
+)$q$, '23P01', 'schedule_conflicts_with_active_station_operation',
   'legacy schedule creation cannot bypass active-operation conflict protection');
 
 reset role;
