@@ -281,6 +281,16 @@ select ok(public.acknowledge_farm_alert(
 reset role;
 
 
+
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '29000000-0000-0000-0000-000000000001', true);
+select is((select count(*)::integer from public.alerts), 0,
+  'a member of another farm cannot read this farm shared alerts');
+select is((select count(*)::integer from public.notifications), 0,
+  'a member of another farm cannot read this farm inbox items');
+reset role;
+
 -- A held scheduled occurrence creates one shared alert; a later explicit
 -- reschedule records a second event and resolves that alert.
 insert into public.fields (id, farm_id, name) values
