@@ -619,6 +619,7 @@ begin
     coalesce(new.metadata, '{}'::jsonb) || jsonb_build_object(
       'actor_user_id', case
         when new.actor_user_id is not null then new.actor_user_id
+        when new.reason = 'manual_pause' then v_operation.stop_requested_by
         when new.event_type = 'stop_confirmed' then v_operation.stop_requested_by
         when v_operation.source = 'manual_resume' then v_operation.requested_by_user_id
         else null
