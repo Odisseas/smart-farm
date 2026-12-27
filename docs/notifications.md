@@ -208,7 +208,7 @@ These are not reasons to weaken the confirmed behaviour; they are details to set
 9. Whether informational notifications are batched or summarized.
 
 
-## 11. V1 database implementation choices
+## 10. V1 database implementation choices
 
 Migration 019 implements the first operational-alert and personal-inbox slice.
 
@@ -242,7 +242,7 @@ Alerts are created from trusted, committed state/evidence history, not from user
 
 This is the initial operational slice, not a complete notification platform: explicit targeting for other event types, invitation inbox fan-out, push-token registration, provider selection, retry/backoff and external delivery execution remain future work.
 
-## 10. Related specifications
+## 11. Related specifications
 
 - [Architecture](architecture.md)
 - [Irrigation state machine](irrigation-state-machine.md)
