@@ -46,6 +46,7 @@ jobs:
       - name: Bundle Android JavaScript
         run: npx expo export --platform android --output-dir dist
   simulator:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     defaults:
       run:
