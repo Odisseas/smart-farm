@@ -29,7 +29,7 @@ function latestBy(rows, key, timestampKey) {
 function sensorModel(sensor, reading, maxAgeSeconds, nowMs) {
   const freshness = !reading ? 'missing' : reading.quality !== 'valid'
     ? 'suspect' : getFreshness(reading.recorded_at, maxAgeSeconds, nowMs);
-  return { ...sensor, latestReading: reading ?? null, freshness };
+  return { ...sensor, latestReading: reading ?? null, freshness, freshnessMaxAgeSeconds: maxAgeSeconds };
 }
 
 function operationModel(operation, maxAgeSeconds, nowMs) {
@@ -161,4 +161,71 @@ export function buildFarmReadModel(input, farmId, nowMs = Date.now()) {
   });
 
   return { farmId, fields, stations };
+}
+
+
+export function refreshFarmReadModelFreshness(model, nowMs = Date.now()) {
+  if (!model) return model;
+  const refreshSensor = sensor => {
+    const reading = sensor.latestReading;
+    const freshness = !reading ? 'missing'
+      : reading.quality !== 'valid' ? 'suspect'
+        : getFreshness(reading.recorded_at, sensor.freshnessMaxAgeSeconds, nowMs);
+    return { ...sensor, freshness };
+  };
+
+  const fields = model.fields.map(field => ({
+    ...field,
+    sensors: field.sensors.map(refreshSensor),
+  }));
+
+  const stations = model.stations.map(station => {
+    const maxAge = station.safetySettings?.telemetry_max_age_seconds;
+    const devices = station.devices.map(device => {
+      const freshness = getFreshness(device.state.lastReceivedAt, maxAge, nowMs);
+      return {
+        ...device,
+        state: {
+          ...device.state,
+          freshness,
+          health: freshness === 'fresh' ? device.state.reportedHealth : 'unknown',
+        },
+      };
+    });
+    const actuators = station.actuators.map(actuator => {
+      const state = actuator.state;
+      const freshness = state.evidence === 'none'
+        ? 'unknown'
+        : getFreshness(state.reportedAt, maxAge, nowMs);
+      return {
+        ...actuator,
+        state: {
+          ...state,
+          freshness,
+          independentlyConfirmed:
+            state.evidence === 'independent_feedback' &&
+            ['on','off'].includes(state.reportedState) &&
+            freshness === 'fresh',
+        },
+      };
+    });
+    const powerFreshness = station.power.reportedAt
+      ? getFreshness(station.power.reportedAt, maxAge, nowMs)
+      : 'missing';
+    const power = {
+      ...station.power,
+      freshness: powerFreshness,
+      status: powerFreshness === 'fresh' ? station.power.reportedStatus : 'unknown',
+    };
+    return {
+      ...station,
+      devices,
+      actuators,
+      sensors: station.sensors.map(refreshSensor),
+      power,
+      operation: operationModel(station.operation.record, maxAge, nowMs),
+    };
+  });
+
+  return { ...model, fields, stations };
 }
