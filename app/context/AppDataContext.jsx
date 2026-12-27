@@ -44,10 +44,13 @@ export function AppDataProvider({ children }) {
   const [clockNow, setClockNow] = useState(Date.now());
   const requestVersion = useRef(0);
   const loadedRef = useRef(false);
+  const loadedFarmId = useRef(null);
 
   const loadAll = useCallback(async () => {
     const version = ++requestVersion.current;
     if (!farmId) {
+      loadedRef.current = false;
+      loadedFarmId.current = null;
       setDashboard(emptyDashboard);
       setError(null);
       setLastUpdated(null);
@@ -55,6 +58,12 @@ export function AppDataProvider({ children }) {
       return;
     }
 
+    if (loadedFarmId.current !== farmId) {
+      loadedFarmId.current = farmId;
+      loadedRef.current = false;
+      setDashboard(emptyDashboard);
+      setLastUpdated(null);
+    }
     if (!loadedRef.current) setLoading(true);
     setError(null);
     try {
@@ -86,12 +95,6 @@ export function AppDataProvider({ children }) {
   }, [preferences?.weather_enabled]);
 
   useEffect(() => {
-    if (!farmId) loadedRef.current = false;
-    if (!loadedRef.current) {
-      setDashboard(emptyDashboard);
-      setLastUpdated(null);
-      setLoading(true);
-    }
     loadAll();
     return () => { requestVersion.current += 1; };
   }, [loadAll]);
@@ -106,7 +109,7 @@ export function AppDataProvider({ children }) {
   }, []);
 
   const displayDashboard = useMemo(() => {
-    if (!dashboard.farmId) return dashboard;
+    if (!farmId || dashboard.farmId !== farmId) return emptyDashboard;
     const refreshed = refreshFarmReadModelFreshness({
       farmId: dashboard.farmId,
       fields: dashboard.fields,
@@ -124,7 +127,7 @@ export function AppDataProvider({ children }) {
         missingSensorCount: sensors.filter(sensor => sensor.freshness === 'missing').length,
       },
     };
-  }, [dashboard, clockNow]);
+  }, [dashboard, clockNow, farmId]);
 
   return (
     <AppDataContext.Provider value={{
