@@ -748,7 +748,10 @@ begin
   elsif new.event_type in ('held_start_now', 'held_rescheduled', 'held_cancelled',
                             'operation_start_confirmed')
         or (new.event_type = 'operation_stop_confirmed'
-            and new.new_status in ('completed', 'cancelled')) then
+            and new.new_status in ('completed', 'cancelled'))
+        or (new.event_type = 'edited'
+            and new.previous_status = 'held' and new.new_status = 'pending')
+        or (new.event_type = 'cancelled' and new.previous_status = 'held') then
     v_title := 'Scheduled irrigation issue resolved';
     v_summary := coalesce(nullif(new.reason, ''), 'The held or failed schedule was resolved.');
     select a.deduplication_key into v_key
