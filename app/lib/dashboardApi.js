@@ -233,13 +233,18 @@ export async function getFarmDashboardSnapshot(farmId, scheduleWindowHours = 12)
 
   const unknownStations = [];
   for (const station of stations) {
-    const maximumAge = safetyByStation.get(station.id)?.telemetry_max_age_seconds ?? 120;
+    const safetySetting = safetyByStation.get(station.id);
+    const maximumAge = safetySetting?.telemetry_max_age_seconds ?? 120;
     const stationDevices = devicesByStation.get(station.id) ?? [];
     const controller = stationDevices.find(device => device.device_role === 'station_controller');
     const deviceState = controller ? deviceStateById.get(controller.id) : null;
     const powerState = powerByStation.get(station.id);
     const stationActuators = actuatorsByStation.get(station.id) ?? [];
     const reasons = [];
+
+    if (!safetySetting) {
+      reasons.push('Δεν έχουν οριστεί όρια ασφαλείας για τον σταθμό.');
+    }
 
     if (!controller) {
       reasons.push('Δεν έχει αντιστοιχιστεί ελεγκτής.');
@@ -258,6 +263,7 @@ export async function getFarmDashboardSnapshot(farmId, scheduleWindowHours = 12)
     if (stationActuators.length === 0) {
       reasons.push('Δεν έχει καταχωριστεί ενεργοποιητής αντλίας.');
     } else {
+      const stationOperation = operations.find(operation => operation.station_id === station.id);
       for (const actuator of stationActuators) {
         const state = actuatorStateById.get(actuator.id);
         if (!state || state.evidence_type !== 'independent_feedback'
@@ -265,6 +271,13 @@ export async function getFarmDashboardSnapshot(farmId, scheduleWindowHours = 12)
           || !isFresh(state.received_at, maximumAge)) {
           reasons.push('Δεν υπάρχει πρόσφατη ανεξάρτητη ανάδραση αντλίας.');
           break;
+        }
+
+        if (state.reported_state === 'on' && stationOperation?.status !== 'running') {
+          reasons.push('Η ανάδραση αναφέρει αντλία σε λειτουργία χωρίς επιβεβαιωμένη ενεργή λειτουργία.');
+        }
+        if (state.reported_state === 'off' && stationOperation?.status === 'running') {
+          reasons.push('Η ανάδραση αναφέρει αντλία εκτός λειτουργίας ενώ η λειτουργία παραμένει ενεργή.');
         }
       }
     }
