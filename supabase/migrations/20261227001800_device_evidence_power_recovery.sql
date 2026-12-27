@@ -1948,4 +1948,177 @@ revoke all on function public.record_actuator_evidence(uuid,uuid,uuid,text,text,
 grant execute on function public.record_actuator_evidence(uuid,uuid,uuid,text,text,timestamptz,uuid,jsonb)
   to service_role;
 
+
+-- Publish immutable controller plans from exact current schedule versions.
+create function public.publish_station_device_plan(
+  p_farm_id uuid,
+  p_station_id uuid,
+  p_device_id uuid
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $publish_device_plan$
+declare
+  v_now timestamptz := pg_catalog.now();
+  v_device public.devices%rowtype;
+  v_latest_plan public.device_plans%rowtype;
+  v_plan_id uuid;
+  v_version integer;
+  v_expires_at timestamptz;
+  v_item_count integer;
+begin
+  if p_farm_id is null or p_station_id is null or p_device_id is null then
+    raise exception 'invalid_device_plan_request' using errcode = '22023';
+  end if;
+
+  perform 1 from public.farms f
+  where f.id = p_farm_id and f.archived_at is null for update;
+  if not found then raise exception 'farm_not_found_or_archived' using errcode = 'P0002'; end if;
+
+  perform 1 from public.pump_stations ps
+  where ps.id = p_station_id and ps.farm_id = p_farm_id
+    and ps.archived_at is null for update;
+  if not found then raise exception 'station_not_found_or_archived' using errcode = 'P0002'; end if;
+
+  select d.* into v_device
+  from public.devices d
+  where d.id = p_device_id and d.farm_id = p_farm_id
+    and d.station_id = p_station_id and d.device_role = 'station_controller'
+    and d.enabled and d.retired_at is null;
+  if not found then raise exception 'active_station_controller_not_found' using errcode = 'P0002'; end if;
+
+  select max(s.scheduled_end_at) into v_expires_at
+  from public.irrigation_schedules s
+  join public.irrigation_schedule_versions sv
+    on sv.schedule_id = s.id and sv.farm_id = s.farm_id
+   and sv.version = s.version
+  join public.station_safety_settings safety
+    on safety.farm_id = s.farm_id and safety.station_id = s.station_id
+  join public.routing_acknowledgements ra
+    on ra.farm_id = s.farm_id and ra.schedule_id = s.id
+   and ra.schedule_version_id = sv.id
+   and ra.acknowledgement_type = 'scheduled_start'
+  where s.farm_id = p_farm_id and s.station_id = p_station_id
+    and s.status = 'pending' and s.claim_token is null
+    and s.scheduled_at >= v_now and s.scheduled_end_at > v_now
+    and public.routing_acknowledgement_snapshot_is_current(
+      p_farm_id, p_station_id, ra.id
+    );
+
+  if v_expires_at is null then
+    return null;
+  end if;
+
+  select p.* into v_latest_plan
+  from public.device_plans p
+  where p.farm_id = p_farm_id and p.station_id = p_station_id
+    and p.device_id = p_device_id and p.status = 'published'
+  order by p.version desc limit 1;
+
+  v_version := coalesce(v_latest_plan.version, 0) + 1;
+
+  insert into public.device_plans (
+    farm_id, station_id, device_id, version, status,
+    valid_from, expires_at, supersedes_plan_id, created_by_source
+  ) values (
+    p_farm_id, p_station_id, p_device_id, v_version, 'building',
+    v_now, v_expires_at, v_latest_plan.id, 'scheduler'
+  ) returning id into v_plan_id;
+
+  insert into public.device_plan_items (
+    farm_id, plan_id, schedule_id, schedule_version_id,
+    station_id, field_id, scheduled_at, stop_deadline_at,
+    planned_duration_seconds, auto_restart_after_power_loss,
+    maximum_runtime_seconds, cooldown_seconds,
+    power_stable_seconds, telemetry_max_age_seconds
+  )
+  select
+    s.farm_id, v_plan_id, s.id, sv.id,
+    s.station_id, s.field_id, s.scheduled_at, s.scheduled_end_at,
+    s.planned_duration_seconds, s.auto_restart_after_power_loss,
+    safety.maximum_runtime_seconds, safety.cooldown_seconds,
+    safety.power_stable_seconds, safety.telemetry_max_age_seconds
+  from public.irrigation_schedules s
+  join public.irrigation_schedule_versions sv
+    on sv.schedule_id = s.id and sv.farm_id = s.farm_id
+   and sv.version = s.version
+  join public.station_safety_settings safety
+    on safety.farm_id = s.farm_id and safety.station_id = s.station_id
+  join public.routing_acknowledgements ra
+    on ra.farm_id = s.farm_id and ra.schedule_id = s.id
+   and ra.schedule_version_id = sv.id
+   and ra.acknowledgement_type = 'scheduled_start'
+  where s.farm_id = p_farm_id and s.station_id = p_station_id
+    and s.status = 'pending' and s.claim_token is null
+    and s.scheduled_at >= v_now and s.scheduled_end_at > v_now
+    and public.routing_acknowledgement_snapshot_is_current(
+      p_farm_id, p_station_id, ra.id
+    )
+  order by s.scheduled_at, s.id;
+
+  get diagnostics v_item_count = row_count;
+  if v_item_count = 0 then
+    raise exception 'device_plan_has_no_valid_schedule_items' using errcode = '23514';
+  end if;
+
+  update public.device_plans
+  set status = 'published', published_at = v_now
+  where id = v_plan_id and farm_id = p_farm_id;
+
+  return v_plan_id;
+end;
+$publish_device_plan$;
+
+revoke all on function public.publish_station_device_plan(uuid,uuid,uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.publish_station_device_plan(uuid,uuid,uuid)
+  to service_role;
+
+create function public.get_latest_station_device_plan(p_device_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $get_device_plan$
+declare
+  v_device public.devices%rowtype;
+  v_plan public.device_plans%rowtype;
+  v_items jsonb;
+begin
+  select d.* into v_device
+  from public.devices d
+  where d.id = p_device_id and d.device_role = 'station_controller'
+    and d.enabled and d.retired_at is null;
+  if not found then raise exception 'active_station_controller_not_found' using errcode = 'P0002'; end if;
+
+  select p.* into v_plan
+  from public.device_plans p
+  where p.farm_id = v_device.farm_id and p.station_id = v_device.station_id
+    and p.device_id = p_device_id and p.status = 'published'
+  order by p.version desc limit 1;
+
+  if not found then return null; end if;
+
+  select coalesce(
+    pg_catalog.jsonb_agg(pg_catalog.to_jsonb(i) order by i.scheduled_at, i.schedule_id),
+    '[]'::jsonb
+  ) into v_items
+  from public.device_plan_items i
+  where i.plan_id = v_plan.id and i.farm_id = v_device.farm_id;
+
+  return pg_catalog.jsonb_build_object(
+    'plan', pg_catalog.to_jsonb(v_plan),
+    'items', v_items
+  );
+end;
+$get_device_plan$;
+
+revoke all on function public.get_latest_station_device_plan(uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.get_latest_station_device_plan(uuid)
+  to service_role;
+
 commit;
