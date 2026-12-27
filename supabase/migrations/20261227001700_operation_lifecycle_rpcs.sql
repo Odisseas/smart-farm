@@ -1268,6 +1268,20 @@ begin
       'schedule_replacement', v_execute_at,
       p_reason, p_idempotency_key
     );
+
+    insert into public.station_operation_history (
+      farm_id, station_id, operation_id, event_type, previous_status,
+      new_status, actor_type, actor_user_id, reason, metadata
+    )
+    select p_farm_id, p_station_id, v_operation.id,
+      'schedule_replacement_resolution_selected',
+      v_operation.status, o.status, 'user', v_actor, pg_catalog.btrim(p_reason),
+      pg_catalog.jsonb_build_object(
+        'resolution', p_operation_resolution,
+        'scheduled_at', p_scheduled_at
+      )
+    from public.station_operations o
+    where o.id = v_operation.id;
   elsif p_operation_resolution <> 'none' then
     raise exception 'operation_resolution_not_needed'
       using errcode = '22023';
