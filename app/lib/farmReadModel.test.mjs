@@ -7,7 +7,7 @@ const now = Date.parse('2026-12-27T12:00:00.000Z');
 const empty = () => ({
   fields: [], stations: [], sensors: [], readings: [], devices: [], deviceStates: [],
   actuators: [], actuatorStates: [], powerStates: [], operations: [], segments: [],
-  junctions: [], junctionLinks: [], assignments: [], routingAcknowledgements: [], safetySettings: [],
+  junctions: [], junctionLinks: [], assignments: [], routingAcknowledgements: [], preparationAcknowledgements: [], safetySettings: [],
 });
 
 test('freshness handles missing, stale, future, fresh and unconfigured thresholds', () => {
@@ -28,6 +28,16 @@ test('filters foreign-farm records as a second boundary', () => {
   const model = buildFarmReadModel(input, farm, now);
   assert.deepEqual(model.fields.map(row => row.id), ['a']);
   assert.deepEqual(model.stations.map(row => row.id), ['s']);
+});
+
+test('operation preparation acknowledgements are farm-scoped and preserved for dashboard attribution', () => {
+  const input = empty();
+  input.preparationAcknowledgements = [
+    { id: 'prep-a', farm_id: farm, operation_id: 'op-a', field_id: 'field-a', station_id: 'station-a', acknowledgement_type: 'manual_start' },
+    { id: 'foreign', farm_id: 'farm-b', operation_id: 'op-b', field_id: 'field-b', station_id: 'station-b', acknowledgement_type: 'manual_start' },
+  ];
+  const model = buildFarmReadModel(input, farm, now);
+  assert.deepEqual(model.preparationAcknowledgements.map(row => row.id), ['prep-a']);
 });
 
 test('starting is pending and is not reported as running', () => {
