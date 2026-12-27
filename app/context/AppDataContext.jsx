@@ -11,6 +11,7 @@ const emptyDashboard = {
   stations: [],
   alerts: [],
   upcomingSchedules: [],
+  overdueSchedules: [],
   heldSchedules: [],
   pausedSchedules: [],
   recentOperations: [],
