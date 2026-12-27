@@ -7,7 +7,7 @@ const now = Date.parse('2026-12-27T12:00:00.000Z');
 const empty = () => ({
   fields: [], stations: [], sensors: [], readings: [], devices: [], deviceStates: [],
   actuators: [], actuatorStates: [], powerStates: [], operations: [], segments: [],
-  junctions: [], assignments: [], routingAcknowledgements: [], safetySettings: [],
+  junctions: [], junctionLinks: [], assignments: [], routingAcknowledgements: [], safetySettings: [],
 });
 
 test('freshness handles missing, stale, future, fresh and unconfigured thresholds', () => {
@@ -159,26 +159,36 @@ test('fresh sensor evidence ages into stale without another backend read', () =>
 });
 
 
-test('field read model keeps physical junctions separate from effective assignment history', () => {
+test('field and station models preserve station-owned many-to-many junction attachments', () => {
   const input = empty();
-  input.fields = [{ id: 'f', farm_id: farm }];
-  input.stations = [{ id: 's', farm_id: farm, name: 'Station' }];
-  input.junctions = [
-    { id: 'old', farm_id: farm, field_id: 'f', station_id: 's', reported_status: 'on', updated_at: '2026-12-27T11:00:00Z' },
-    { id: 'new', farm_id: farm, field_id: 'f', station_id: 's', reported_status: 'unknown', updated_at: '2026-12-27T11:30:00Z' },
+  input.fields = [
+    { id: 'field-a', farm_id: farm, station_id: 'station-a' },
+    { id: 'field-b', farm_id: farm, station_id: 'station-a' },
   ];
-  input.assignments = [{
-    id: 'usual', farm_id: farm, field_id: 'f', station_id: 's',
-    assignment_type: 'usual', starts_at: '2026-01-01T00:00:00Z', ends_at: null,
-  }];
-  input.routingAcknowledgements = [{
-    id: 'ack', farm_id: farm, operation_id: 'op', station_id: 's',
-    target_field_id: 'f', acknowledgement_type: 'manual_start',
-  }];
+  input.stations = [{ id: 'station-a', farm_id: farm, name: 'Station A' }];
+  input.junctions = [
+    { id: 'junction-1', farm_id: farm, station_id: 'station-a', name: 'North valve' },
+    { id: 'junction-2', farm_id: farm, station_id: 'station-a', name: 'South valve' },
+    { id: 'retired', farm_id: farm, station_id: 'station-a', name: 'Retired valve', retired_at: '2026-12-01T00:00:00Z' },
+  ];
+  input.junctionLinks = [
+    { id: 'link-a1', farm_id: farm, station_id: 'station-a', junction_id: 'junction-1', field_id: 'field-a', attached_at: '2026-12-01T00:00:00Z' },
+    { id: 'link-a2', farm_id: farm, station_id: 'station-a', junction_id: 'junction-2', field_id: 'field-a', attached_at: '2026-12-02T00:00:00Z' },
+    { id: 'link-b1', farm_id: farm, station_id: 'station-a', junction_id: 'junction-1', field_id: 'field-b', attached_at: '2026-12-03T00:00:00Z' },
+    { id: 'link-detached', farm_id: farm, station_id: 'station-a', junction_id: 'junction-2', field_id: 'field-b', detached_at: '2026-12-04T00:00:00Z' },
+  ];
 
   const model = buildFarmReadModel(input, farm, now);
-  assert.deepEqual(model.fields[0].junctions.map(row => row.id), ['new', 'old']);
-  assert.deepEqual(model.fields[0].assignments.map(row => row.id), ['usual']);
-  assert.deepEqual(model.fields[0].stations.map(row => row.id), ['s']);
-  assert.deepEqual(model.routingAcknowledgements.map(row => row.id), ['ack']);
+  const fieldA = model.fields.find(row => row.id === 'field-a');
+  const fieldB = model.fields.find(row => row.id === 'field-b');
+  const station = model.stations[0];
+
+  assert.equal(fieldA.station.id, 'station-a');
+  assert.deepEqual(fieldA.junctions.map(row => row.id), ['junction-1', 'junction-2']);
+  assert.deepEqual(fieldB.junctions.map(row => row.id), ['junction-1']);
+  assert.equal(fieldA.junctions[0].link_id, 'link-a1');
+  assert.deepEqual(station.junctions.map(row => row.id), ['junction-1', 'junction-2']);
+  assert.deepEqual(station.junctions[0].fields.map(row => row.id), ['field-a', 'field-b']);
+  assert.equal(station.junctions.some(row => row.id === 'retired'), false);
+  assert.deepEqual(fieldA.assignments, []);
 });
