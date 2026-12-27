@@ -326,12 +326,20 @@ export default function AccountScreen() {
                 {activeFarm?.timezone ?? 'Επιλέξτε ή δημιουργήστε εκμετάλλευση'}
               </Text>
             </View>
-            <TouchableOpacity
-              style={styles.taxisButton}
-              onPress={() => router.push('/farms')}
-            >
-              <Text style={styles.taxisButtonText}>Αλλαγή</Text>
-            </TouchableOpacity>
+            <View style={styles.farmActions}>
+              <TouchableOpacity
+                style={styles.taxisButton}
+                onPress={() => router.push('/farms')}
+              >
+                <Text style={styles.taxisButtonText}>Αλλαγή</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.membersButton}
+                onPress={() => router.push('/members')}
+              >
+                <Text style={styles.membersButtonText}>Μέλη</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </Section>
 
@@ -565,6 +573,21 @@ nameInput: {
   },
   taxisButtonText: {
     color: Colors.white,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  farmActions: {
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  membersButton: {
+    backgroundColor: Colors.background,
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  membersButtonText: {
+    color: Colors.primary,
     fontWeight: '700',
     fontSize: 13,
   },
