@@ -260,7 +260,7 @@ select ok(public.create_irrigation_schedule_with_operation_resolution(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
   '67000000-0000-0000-0000-000000000001',
-  pg_catalog.now(),
+  pg_catalog.clock_timestamp() + interval '1 second',
   600, true, 'Controller plan test',
   'e7000000-0000-0000-0000-000000000010',
   'none'
@@ -297,6 +297,8 @@ reset role;
 select is(pg_catalog.jsonb_array_length(
   public.get_latest_station_device_plan('97000000-0000-0000-0000-000000000001')->'items'
 ), 1, 'controller plan retrieval returns its immutable schedule items');
+
+select pg_catalog.pg_sleep(1.1);
 
 select is((
   with claimed as (
