@@ -2,7 +2,7 @@ const BASE_URL = 'https://api.open-meteo.com/v1/forecast';
 const weatherCache = new Map();
 const CACHE_DURATION = 10 * 60 * 1000;
 
-export async function fetchWeather(latitude, longitude, timezone = 'UTC') {
+export async function fetchWeather(latitude, longitude, timezone = 'UTC', thresholds = {}) {
   if (latitude === null || latitude === undefined || longitude === null || longitude === undefined
     || !Number.isFinite(Number(latitude)) || !Number.isFinite(Number(longitude))) {
     return null;
@@ -10,7 +10,9 @@ export async function fetchWeather(latitude, longitude, timezone = 'UTC') {
 
   const lat = Number(latitude);
   const lng = Number(longitude);
-  const cacheKey = `${lat.toFixed(4)}:${lng.toFixed(4)}:${timezone}`;
+  const windThreshold = Math.max(1, Number(thresholds.windThreshold) || 25);
+  const rainThresholdMm = Math.max(0, Number(thresholds.rainThresholdMm) || 2);
+  const cacheKey = `${lat.toFixed(4)}:${lng.toFixed(4)}:${timezone}:${windThreshold}:${rainThresholdMm}`;
   const cached = weatherCache.get(cacheKey);
 
   if (cached && Date.now() - cached.savedAt < CACHE_DURATION) {
@@ -52,7 +54,7 @@ export async function fetchWeather(latitude, longitude, timezone = 'UTC') {
       next6Hours,
       maxRainProbability,
       maxWind,
-      warnings: generateWeatherWarnings(data.current, maxRainProbability, maxWind),
+      warnings: generateWeatherWarnings(data.current, maxRainProbability, maxWind, windThreshold, rainThresholdMm),
     };
 
     weatherCache.set(cacheKey, { data: result, savedAt: Date.now() });
@@ -63,7 +65,7 @@ export async function fetchWeather(latitude, longitude, timezone = 'UTC') {
   }
 }
 
-function generateWeatherWarnings(current, maxRainProbability, maxWind) {
+function generateWeatherWarnings(current, maxRainProbability, maxWind, windThreshold, rainThresholdMm) {
   const warnings = [];
 
   if (maxRainProbability > 60) {
@@ -74,16 +76,24 @@ function generateWeatherWarnings(current, maxRainProbability, maxWind) {
     });
   }
 
-  if (maxWind > 40) {
+  if (maxWind > windThreshold * 1.6) {
     warnings.push({
       type: 'wind',
       message: `Ισχυροί άνεμοι έως ${Math.round(maxWind)} km/h — Το νερό δεν αποδίδει σωστά`,
       severity: 'danger',
     });
-  } else if (maxWind > 25) {
+  } else if (maxWind > windThreshold) {
     warnings.push({
       type: 'wind',
       message: `Άνεμοι έως ${Math.round(maxWind)} km/h τις επόμενες 6 ώρες`,
+      severity: 'warning',
+    });
+  }
+
+  if (current.precipitation >= rainThresholdMm) {
+    warnings.push({
+      type: 'rain-current',
+      message: `Καταγράφηκαν ${current.precipitation} mm βροχής αυτή την ώρα.`,
       severity: 'warning',
     });
   }
