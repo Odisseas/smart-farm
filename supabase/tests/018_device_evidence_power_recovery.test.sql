@@ -432,17 +432,32 @@ select public.complete_device_command(
      and command_type = 'pump_start'),
   true, '{"accepted":true}'::jsonb, null
 );
-select public.record_actuator_evidence(
-  '97000000-0000-0000-0000-000000000001',
-  'a7000000-0000-0000-0000-000000000001',
-  'f7000000-0000-0000-0000-000000000014',
-  'on', 'independent_feedback', pg_catalog.clock_timestamp(),
-  (select id from public.device_commands
-   where operation_id = (select id from public.station_operations
-     where idempotency_key = 'e7000000-0000-0000-0000-000000000014')
-     and command_type = 'pump_start'),
-  '{}'::jsonb
-);
+update public.station_operations
+set status = 'running',
+    started_at = pg_catalog.now() - interval '30 seconds',
+    start_received_at = pg_catalog.now() - interval '30 seconds'
+where idempotency_key = 'e7000000-0000-0000-0000-000000000014';
+
+insert into public.field_irrigation_segments (
+  farm_id, station_id, operation_id, field_id,
+  routing_acknowledgement_id, start_source, started_by_user_id,
+  started_at, start_received_at
+)
+select o.farm_id, o.station_id, o.id, ra.target_field_id,
+  ra.id, 'manual', ra.acknowledged_by,
+  pg_catalog.now() - interval '20 seconds',
+  pg_catalog.now() - interval '20 seconds'
+from public.station_operations o
+join public.routing_acknowledgements ra
+  on ra.farm_id = o.farm_id and ra.operation_id = o.id
+ and ra.acknowledgement_type = 'manual_start'
+where o.idempotency_key = 'e7000000-0000-0000-0000-000000000014';
+
+update public.actuator_state
+set reported_state = 'on',
+    evidence_type = 'independent_feedback',
+    reported_at = pg_catalog.now() - interval '20 seconds'
+where actuator_id = 'a7000000-0000-0000-0000-000000000001';
 
 reset role;
 set local role authenticated;
@@ -487,6 +502,27 @@ select is((select stop_reason_code from public.station_operations
 select is((select mains_status from public.station_power_state
   where station_id = '77000000-0000-0000-0000-000000000001'),
   'unavailable', 'trusted mains reading updates the station power projection');
+
+select * from public.claim_due_device_commands(
+  '97000000-0000-0000-0000-000000000001', 10
+) where operation_id = (select id from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000014')
+  and command_type = 'pump_stop';
+select is(public.acknowledge_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000014')
+     and command_type = 'pump_stop')
+), 'acknowledged', 'controller acknowledges the power-loss safety stop command');
+select is(public.complete_device_command(
+  '97000000-0000-0000-0000-000000000001',
+  (select id from public.device_commands
+   where operation_id = (select id from public.station_operations
+     where idempotency_key = 'e7000000-0000-0000-0000-000000000014')
+     and command_type = 'pump_stop'),
+  true, '{"accepted":true}'::jsonb, null
+), 'succeeded', 'controller reports the stop command completed without substituting for feedback');
 
 select is((public.record_actuator_evidence(
   '97000000-0000-0000-0000-000000000001',
