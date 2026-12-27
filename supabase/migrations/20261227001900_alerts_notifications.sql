@@ -713,6 +713,7 @@ set search_path = ''
 as $$
 declare
   v_schedule public.irrigation_schedules%rowtype;
+  v_version_id uuid;
   v_category text := 'irrigation';
   v_severity text := 'warning';
   v_title text;
@@ -725,23 +726,42 @@ begin
   where s.id = new.schedule_id and s.farm_id = new.farm_id;
   if not found then return new; end if;
 
+  select sv.id into v_version_id
+  from public.irrigation_schedule_versions sv
+  where sv.farm_id = new.farm_id
+    and sv.schedule_id = new.schedule_id
+    and sv.version = v_schedule.version;
+  v_version_id := coalesce(new.schedule_version_id, v_version_id);
+
   if new.event_type in ('held', 'held_before_start')
      or (new.event_type = 'operation_stop_confirmed' and new.new_status = 'held') then
     v_title := 'Scheduled irrigation held';
     v_summary := coalesce(nullif(new.reason, ''), 'The scheduled irrigation requires attention.');
-    v_key := 'schedule:' || new.schedule_id::text;
+    v_key := 'schedule:' || new.schedule_id::text || ':version:' ||
+      coalesce(v_version_id::text, 'unversioned');
   elsif new.event_type in ('start_command_failed', 'start_command_expired') then
     v_category := 'safety';
     v_title := 'Scheduled irrigation failed to start';
     v_summary := coalesce(nullif(new.reason, ''), 'The scheduled pump start was not confirmed.');
-    v_key := 'schedule:' || new.schedule_id::text;
+    v_key := 'schedule:' || new.schedule_id::text || ':version:' ||
+      coalesce(v_version_id::text, 'unversioned');
   elsif new.event_type in ('held_start_now', 'held_rescheduled', 'held_cancelled',
                             'operation_start_confirmed')
         or (new.event_type = 'operation_stop_confirmed'
             and new.new_status in ('completed', 'cancelled')) then
     v_title := 'Scheduled irrigation issue resolved';
     v_summary := coalesce(nullif(new.reason, ''), 'The held or failed schedule was resolved.');
-    v_key := 'schedule:' || new.schedule_id::text;
+    select a.deduplication_key into v_key
+    from public.alerts a
+    where a.farm_id = new.farm_id
+      and a.schedule_id = new.schedule_id
+      and a.status = 'open'
+    order by a.last_occurred_at desc
+    limit 1
+    for update;
+    if v_key is null then
+      v_key := 'schedule:' || new.schedule_id::text || ':resolution:' || new.id::text;
+    end if;
     v_resolve := true;
     v_severity := 'info';
   else
