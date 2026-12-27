@@ -3,7 +3,7 @@
 -- is committed. This is especially important for deferred stop-at-start choices.
 begin;
 
-create function public.create_irrigation_schedule_with_operation_resolution_and_routing(
+create function public.create_irrigation_schedule_with_routing(
   p_farm_id uuid,
   p_station_id uuid,
   p_field_id uuid,
@@ -55,14 +55,14 @@ begin
 end;
 $$;
 
-revoke all on function public.create_irrigation_schedule_with_operation_resolution_and_routing(
+revoke all on function public.create_irrigation_schedule_with_routing(
   uuid, uuid, uuid, timestamptz, integer, boolean, text, uuid, uuid, text, text
 ) from public, anon, service_role;
-grant execute on function public.create_irrigation_schedule_with_operation_resolution_and_routing(
+grant execute on function public.create_irrigation_schedule_with_routing(
   uuid, uuid, uuid, timestamptz, integer, boolean, text, uuid, uuid, text, text
 ) to authenticated;
 
-create function public.edit_irrigation_schedule_with_operation_resolution_and_routing(
+create function public.edit_irrigation_schedule_with_routing(
   p_farm_id uuid,
   p_schedule_id uuid,
   p_station_id uuid,
@@ -116,17 +116,17 @@ begin
 end;
 $$;
 
-revoke all on function public.edit_irrigation_schedule_with_operation_resolution_and_routing(
+revoke all on function public.edit_irrigation_schedule_with_routing(
   uuid, uuid, uuid, uuid, timestamptz, integer, boolean, text, uuid, uuid, text, text
 ) from public, anon, service_role;
-grant execute on function public.edit_irrigation_schedule_with_operation_resolution_and_routing(
+grant execute on function public.edit_irrigation_schedule_with_routing(
   uuid, uuid, uuid, uuid, timestamptz, integer, boolean, text, uuid, uuid, text, text
 ) to authenticated;
 
-comment on function public.create_irrigation_schedule_with_operation_resolution_and_routing(
+comment on function public.create_irrigation_schedule_with_routing(
   uuid, uuid, uuid, timestamptz, integer, boolean, text, uuid, uuid, text, text
 ) is 'Creates a schedule, resolves an explicitly confirmed active-operation conflict, and acknowledges the exact current junction generation atomically.';
-comment on function public.edit_irrigation_schedule_with_operation_resolution_and_routing(
+comment on function public.edit_irrigation_schedule_with_routing(
   uuid, uuid, uuid, uuid, timestamptz, integer, boolean, text, uuid, uuid, text, text
 ) is 'Edits a pending or held schedule, resolves an explicitly confirmed active-operation conflict, and acknowledges the exact current junction generation atomically.';
 
