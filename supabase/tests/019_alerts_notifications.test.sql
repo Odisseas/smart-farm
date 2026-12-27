@@ -116,6 +116,8 @@ select is((select count(*)::integer from public.alert_events
 select is((select count(*)::integer from public.notifications
   where farm_id = '39000000-0000-0000-0000-000000000001'), 3,
   'eligible Operators and Managers receive separate inbox items, respecting opt-out');
+select is((select count(*)::integer from public.notification_deliveries), 0,
+  'no push or email delivery is claimed before a provider-backed worker exists');
 select is((select count(*)::integer from public.notifications
   where recipient_user_id = '19000000-0000-0000-0000-000000000002'), 1,
   'Operator receives irrigation notification but opted out of power category');
@@ -152,6 +154,8 @@ select is((select count(*)::integer from public.alerts), 2,
   'Operator can view shared farm alerts');
 select is((select count(*)::integer from public.notifications), 1,
   'Operator can read only their own inbox items');
+select is((select count(*)::integer from public.user_notification_preferences), 1,
+  'Operator can read only their own notification preferences');
 update public.notifications
 set read_at = pg_catalog.clock_timestamp()
 where recipient_user_id = '19000000-0000-0000-0000-000000000003';
@@ -180,6 +184,10 @@ select ok(public.acknowledge_farm_alert(
 select is((select count(*)::integer from public.alert_acknowledgements
   where alert_id = (select id from public.alerts where category = 'power')), 1,
   'repeated acknowledgement does not create duplicates');
+select is((select acknowledged_by_user_id from public.alert_acknowledgements
+  where alert_id = (select id from public.alerts where category = 'power')),
+  '19000000-0000-0000-0000-000000000003'::uuid,
+  'acknowledgement records the actual member who acted');
 reset role;
 
 set local role authenticated;
