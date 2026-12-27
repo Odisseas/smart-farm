@@ -264,12 +264,27 @@ create table public.notification_deliveries (
     status in ('not_configured', 'pending', 'attempted', 'accepted', 'failed', 'suppressed')
   ),
   constraint notification_deliveries_attempt_count_nonnegative check (attempt_count >= 0),
+  constraint notification_deliveries_attempt_timestamps check (
+    (attempt_count = 0 and last_attempt_at is null)
+    or (attempt_count > 0 and last_attempt_at is not null)
+  ),
+  constraint notification_deliveries_accepted_timestamp check (
+    (status = 'accepted' and accepted_at is not null)
+    or (status <> 'accepted' and accepted_at is null)
+  ),
+  constraint notification_deliveries_retry_time check (
+    next_attempt_at is null or status in ('pending', 'failed')
+  ),
   constraint notification_deliveries_once unique (notification_id, channel)
 );
 
 create index notification_deliveries_pending_idx
   on public.notification_deliveries (next_attempt_at, created_at)
   where status in ('pending', 'failed');
+
+create trigger notification_deliveries_set_updated_at
+before update on public.notification_deliveries
+for each row execute function public.set_updated_at();
 
 -- ---------------------------------------------------------------------------
 -- Personal preferences. Missing rows use safe defaults: in-app enabled,
