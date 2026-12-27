@@ -236,6 +236,11 @@ begin
     and a.farm_id = p_farm_id
     and a.station_id = p_station_id;
   if not found then return false; end if;
+  if not v_ack.destination_path_confirmed_open then return false; end if;
+  if v_ack.acknowledgement_type = 'field_switch'
+     and not v_ack.previous_path_confirmed_closed then
+    return false;
+  end if;
 
   select j.reported_status, j.updated_at, j.retired_at
     into v_status, v_updated_at, v_retired_at
