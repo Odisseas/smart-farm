@@ -267,8 +267,11 @@ update public.station_operations
 set status = 'interrupted',
     ended_at = pg_catalog.now() - interval '1 minute',
     end_received_at = pg_catalog.now() - interval '1 minute',
+    end_reason = 'power_loss',
     remaining_duration_seconds = 300,
-    stop_intent = null,
+    stop_intent = 'safety_stop',
+    stop_requested_at = pg_catalog.now() - interval '1 minute',
+    stop_requested_by = null,
     stop_reason_code = 'power_loss'
 where idempotency_key = 'f7000000-0000-0000-0000-000000000002';
 
