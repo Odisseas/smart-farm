@@ -1631,7 +1631,7 @@ begin
       'running', 'running', 'user', v_actor, pg_catalog.btrim(p_reason),
       pg_catalog.jsonb_build_object(
         'additional_seconds_requested', p_additional_seconds,
-        'preserved_schedule_ids', to_jsonb(v_conflict_ids)
+        'preserved_schedule_ids', pg_catalog.to_jsonb(v_conflict_ids)
       ), v_now
     );
 
@@ -1655,7 +1655,7 @@ begin
     if v_requested_count <> v_conflict_count
        or v_requested_unique <> v_conflict_count
        or exists (
-         select 1 from unnest(v_conflict_ids) as c(schedule_id)
+         select 1 from pg_catalog.unnest(v_conflict_ids) as c(schedule_id)
          where not exists (
            select 1 from pg_catalog.jsonb_to_recordset(p_displaced_schedule_times)
              as x(schedule_id uuid, scheduled_at timestamptz)
