@@ -199,7 +199,7 @@ select is(
     pg_catalog.now() - interval '1 minute', 3600, false,
     'retry with same key', 'a6000000-0000-0000-0000-000000000003',
     array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
-    'none', 'retry with unchanged preparation'
+    'none', 'I physically prepared both valves for this occurrence'
   ),
   (select id from public.irrigation_schedules
    where created_by = '16000000-0000-0000-0000-000000000002'),
