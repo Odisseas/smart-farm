@@ -410,8 +410,8 @@ select is((select status from public.irrigation_schedules
 select is((select cancelled_by from public.irrigation_schedules
   where id = (select schedule_id from public.station_operations
     where idempotency_key = 'e7000000-0000-0000-0000-000000000019')),
-  '17000000-0000-0000-0000-000000000003'::uuid,
-  'confirmed cancellation retains the user who requested the stop');
+  '17000000-0000-0000-0000-000000000002'::uuid,
+  'confirmed cancellation retains the Operator who requested the stop');
 select ok((select cancelled_at is not null and cancellation_reason = 'manual_stop'
   from public.irrigation_schedules
   where id = (select schedule_id from public.station_operations
