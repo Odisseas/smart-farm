@@ -76,10 +76,15 @@ select ok(not has_table_privilege('anon', 'public.fields', 'SELECT'),
   'anonymous users cannot read fields');
 select ok(not has_table_privilege('anon', 'public.pump_stations', 'SELECT'),
   'anonymous users cannot read stations');
-select ok(not exists (
+select ok(exists (
   select 1 from information_schema.columns
   where table_schema = 'public' and table_name = 'fields' and column_name = 'station_id'
-), 'fields has no duplicate station pointer');
+) and exists (
+  select 1 from pg_catalog.pg_constraint
+  where conrelid = 'public.fields'::pg_catalog.regclass
+    and conname = 'fields_station_same_farm'
+    and contype = 'f'
+), 'fields has one static station pointer constrained to the same farm');
 select ok(not exists (
   select 1 from information_schema.columns
   where table_schema = 'public' and table_name = 'pump_stations' and column_name = 'active_field_id'
