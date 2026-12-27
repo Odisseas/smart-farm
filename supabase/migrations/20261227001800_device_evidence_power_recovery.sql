@@ -444,7 +444,7 @@ security definer
 set search_path = ''
 as $queue_safety_stop$
 declare
-  v_now timestamptz := pg_catalog.now();
+  v_now timestamptz := pg_catalog.clock_timestamp();
   v_operation public.station_operations%rowtype;
   v_schedule public.irrigation_schedules%rowtype;
   v_device public.devices%rowtype;
@@ -1047,7 +1047,7 @@ set search_path = ''
 as $acknowledge_device_command$
 declare
   v_command public.device_commands%rowtype;
-  v_now timestamptz := pg_catalog.now();
+  v_now timestamptz := pg_catalog.clock_timestamp();
 begin
   select c.* into v_command
   from public.device_commands c
@@ -1104,7 +1104,7 @@ declare
   v_command public.device_commands%rowtype;
   v_operation public.station_operations%rowtype;
   v_schedule public.irrigation_schedules%rowtype;
-  v_now timestamptz := pg_catalog.now();
+  v_now timestamptz := pg_catalog.clock_timestamp();
   v_new_status text;
 begin
   if p_succeeded is null or p_result is null
@@ -1365,7 +1365,7 @@ declare
   v_new_schedule_status text;
   v_remaining integer;
   v_hold_reason text;
-  v_now timestamptz := pg_catalog.now();
+  v_now timestamptz := pg_catalog.clock_timestamp();
 begin
   select o.* into v_operation
   from public.station_operations o
@@ -1547,7 +1547,7 @@ declare
   v_reason_code text;
   v_end_reason text;
   v_route_current boolean;
-  v_now timestamptz := pg_catalog.now();
+  v_now timestamptz := pg_catalog.clock_timestamp();
 begin
   select o.* into v_operation
   from public.station_operations o
@@ -1978,7 +1978,7 @@ security definer
 set search_path = ''
 as $publish_device_plan$
 declare
-  v_now timestamptz := pg_catalog.now();
+  v_now timestamptz := pg_catalog.clock_timestamp();
   v_device public.devices%rowtype;
   v_latest_plan public.device_plans%rowtype;
   v_plan_id uuid;
@@ -2157,7 +2157,7 @@ set search_path = ''
 as $record_recovery_attempt$
 declare
   v_attempt public.station_operation_recovery_attempts%rowtype;
-  v_now timestamptz := pg_catalog.now();
+  v_now timestamptz := pg_catalog.clock_timestamp();
 begin
   insert into public.station_operation_recovery_attempts (
     farm_id, station_id, parent_operation_id, child_operation_id,
