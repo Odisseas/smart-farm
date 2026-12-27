@@ -90,6 +90,12 @@ export function AppDataProvider({ children }) {
     }
   }, [user?.id, activeFarm?.id, preferences?.schedule_window_hours]);
 
+  // Compatibility hooks for detail screens while their write paths are being migrated.
+  const reloadIrrigating = loadAll;
+  const reloadSchedules = loadAll;
+  const reloadRecent = loadAll;
+  const reloadAlerts = loadAll;
+
   const weatherCoordinates = useMemo(
     () => getFarmCoordinates(snapshot.stations),
     [snapshot.stations]
@@ -166,6 +172,10 @@ export function AppDataProvider({ children }) {
       error,
       lastUpdated,
       loadAll,
+      reloadIrrigating,
+      reloadSchedules,
+      reloadRecent,
+      reloadAlerts,
       reloadWeather,
     }}>
       {children}
