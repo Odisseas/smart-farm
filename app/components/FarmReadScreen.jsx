@@ -125,7 +125,7 @@ function StationCard({ station }) {
       <Section title="Operation record">
         <Text style={[
           styles.operation,
-          operation.status === 'confirmed_running' ? styles.good : styles.warning,
+          operation.status === 'start_confirmed_recent' ? styles.good : styles.warning,
         ]}>
           {OPERATION_LABELS[operation.status] ?? OPERATION_LABELS.unknown}
         </Text>
