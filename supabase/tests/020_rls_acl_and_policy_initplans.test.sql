@@ -23,5 +23,22 @@ select ok(position('SELECT auth.uid()' in (
   where polrelid = 'public.profiles'::regclass and polname = 'profiles_update_self'
 )) > 0, 'profile self-update policy initplans auth.uid()');
 
+select ok(position('SELECT auth.uid()' in (
+  select pg_get_expr(polqual, polrelid) from pg_policy
+  where polrelid = 'public.notifications'::regclass and polname = 'notifications_recipient_read'
+)) > 0, 'notification read policy initplans auth.uid()');
+select ok(position('SELECT auth.uid()' in (
+  select pg_get_expr(polqual, polrelid) from pg_policy
+  where polrelid = 'public.notifications'::regclass and polname = 'notifications_recipient_read_state'
+)) > 0, 'notification update policy initplans auth.uid()');
+select ok(position('SELECT auth.uid()' in (
+  select pg_get_expr(polqual, polrelid) from pg_policy
+  where polrelid = 'public.user_notification_preferences'::regclass and polname = 'user_notification_preferences_self'
+)) > 0, 'notification preferences policy initplans auth.uid()');
+select ok(position('SELECT auth.uid()' in (
+  select pg_get_expr(polqual, polrelid) from pg_policy
+  where polrelid = 'public.user_notification_settings'::regclass and polname = 'user_notification_settings_self'
+)) > 0, 'notification settings policy initplans auth.uid()');
+
 select * from finish();
 rollback;
