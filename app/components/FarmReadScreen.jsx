@@ -182,7 +182,7 @@ function StationCard({ station }) {
   );
 }
 
-export default function FarmReadScreen({ mode }) {
+export default function FarmReadScreen({ mode, recordId = null }) {
   const { activeFarm, loading: farmLoading } = useFarm();
   const farmId = activeFarm?.id ?? null;
   const [model, setModel] = useState({ fields: [], stations: [] });
@@ -259,7 +259,8 @@ export default function FarmReadScreen({ mode }) {
   }
 
   const title = mode === 'fields' ? 'Fields' : 'Stations & Network';
-  const collection = mode === 'fields' ? model.fields : model.stations;
+  const allCollection = mode === 'fields' ? model.fields : model.stations;
+  const collection = recordId ? allCollection.filter(item => item.id === recordId) : allCollection;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -276,11 +277,11 @@ export default function FarmReadScreen({ mode }) {
         <Summary items={summary} />
         {collection.length
           ? (mode === 'fields'
-            ? model.fields.map(field => <FieldCard key={field.id} field={field} />)
-            : model.stations.map(station => <StationCard key={station.id} station={station} />))
+            ? collection.map(field => <FieldCard key={field.id} field={field} />)
+            : collection.map(station => <StationCard key={station.id} station={station} />))
           : <View style={styles.card}>
-            <Text style={styles.cardTitle}>No {mode === 'fields' ? 'fields' : 'stations'} yet</Text>
-            <Text style={styles.muted}>Records belonging to the active farm will appear here once they are added.</Text>
+            <Text style={styles.cardTitle}>{recordId ? 'Record not found' : `No ${mode === 'fields' ? 'fields' : 'stations'} yet`}</Text>
+            <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>
           </View>}
       </ScrollView>
     </SafeAreaView>
