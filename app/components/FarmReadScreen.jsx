@@ -129,7 +129,7 @@ function StationCard({ station }) {
         ]}>
           {OPERATION_LABELS[operation.status] ?? OPERATION_LABELS.unknown}
         </Text>
-        {operation.record ? <Text style={styles.muted}>Last updated: {formatTime(operation.record.updated_at)}</Text> : null}
+        {operation.record ? <Text style={styles.muted}>{operation.record.start_received_at ? `Start evidence received: ${formatTime(operation.record.start_received_at)}` : `Last operation update: ${formatTime(operation.record.updated_at)}`}</Text> : null}
         {activeFields.length ? <Text style={styles.muted}>Active field routing recorded: {activeFields.join(', ')}</Text> : null}
       </Section>
       <Section title="Power">
@@ -146,7 +146,9 @@ function StationCard({ station }) {
               : state.freshness === 'stale' || state.freshness === 'clock_skew'
                 ? 'Health report stale'
                 : 'Health / freshness unknown';
-          const healthStyle = state.freshness === 'fresh' && state.reportedHealth === 'healthy'
+          const healthStyle = !device.enabled
+            ? styles.warning
+            : state.freshness === 'fresh' && state.reportedHealth === 'healthy'
             ? styles.good
             : state.freshness === 'fresh' && state.reportedHealth === 'fault'
               ? styles.danger
@@ -190,7 +192,9 @@ function StationCard({ station }) {
           if (state.evidence === 'independent_feedback') {
             evidenceText = state.independentlyConfirmed
               ? `Independently confirmed: ${state.reportedState}`
-              : `Independent feedback: ${state.reportedState}; freshness not established`;
+              : state.freshness === 'stale'
+                ? `Independent feedback stale: ${state.reportedState}; current state unknown`
+                : `Independent feedback: ${state.reportedState}; freshness not established`;
           } else if (state.evidence === 'controller_output') {
             evidenceText = `Controller output: ${state.reportedState}; physical state unconfirmed`;
           }
