@@ -535,7 +535,14 @@ begin
 
   -- Repeated independent pump-on reports update the same safety incident but
   -- do not generate a fresh inbox item for every telemetry/evidence sample.
-  if not v_created and p_event_type = 'independent_feedback_reports_pump_on' then
+  if p_event_type = 'independent_feedback_reports_pump_on'
+     and exists (
+       select 1 from public.alert_events ae
+       where ae.farm_id = p_farm_id
+         and ae.alert_id = v_alert_id
+         and ae.event_type = p_event_type
+         and ae.id <> v_event_id
+     ) then
     return v_alert_id;
   end if;
 
