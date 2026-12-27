@@ -598,6 +598,20 @@ select throws_ok($q$select public.create_irrigation_schedule(
 )$q$, '23P01', 'schedule_conflicts_with_active_station_operation',
   'legacy schedule creation cannot bypass active-operation conflict protection');
 
+select throws_ok($q$select public.edit_irrigation_schedule(
+  '37000000-0000-0000-0000-000000000001',
+  (select id from public.irrigation_schedules
+   where station_id = '77000000-0000-0000-0000-000000000001'
+     and field_id = '67000000-0000-0000-0000-000000000002'
+     and scheduled_at = pg_catalog.now() + interval '700 seconds'),
+  '77000000-0000-0000-0000-000000000001',
+  '67000000-0000-0000-0000-000000000002',
+  pg_catalog.now() + interval '10 seconds',
+  5, true, 'Attempt to bypass edit conflict wrapper',
+  'e7000000-0000-0000-0000-000000000013'
+)$q$, '23P01', 'schedule_conflicts_with_active_station_operation',
+  'legacy schedule editing cannot bypass active-operation conflict protection');
+
 reset role;
 
 select is((select count(*)::integer from public.device_commands
