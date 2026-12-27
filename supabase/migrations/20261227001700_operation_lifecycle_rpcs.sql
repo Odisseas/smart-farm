@@ -173,7 +173,9 @@ declare
   v_actuator_state public.actuator_state%rowtype;
   v_device_id uuid;
   v_actuator_id uuid;
-  v_now timestamptz := pg_catalog.now();
+  -- Compare cooldown against wall-clock time, not transaction start time.
+  -- Evidence may confirm a stop later in this same transaction.
+  v_now timestamptz := pg_catalog.clock_timestamp();
 begin
   select ss.* into v_safety
   from public.station_safety_settings ss
