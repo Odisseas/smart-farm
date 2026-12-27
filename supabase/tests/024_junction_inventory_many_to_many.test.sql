@@ -171,7 +171,7 @@ select throws_ok(
  $$select public.detach_junction_from_field(
  '32000000-0000-0000-0000-000000000001',
  current_setting('test.link_one')::uuid,
- 'must wait until irrigation finishes')$,
+ 'must wait until irrigation finishes')$$,
  '55000','field_valve_attachments_locked_by_active_operation',
  'valve attachments cannot change while the field operation is active'
 );
