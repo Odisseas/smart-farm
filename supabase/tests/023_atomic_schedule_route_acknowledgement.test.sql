@@ -184,6 +184,7 @@ select set_config('test.schedule_id',
     'stop_at_schedule_start', 'test route acknowledgement'
   )::text, true);
 
+reset role;
 select ok(exists (
   select 1 from public.routing_acknowledgements ra
   join public.irrigation_schedule_versions sv
@@ -255,6 +256,7 @@ select public.edit_irrigation_schedule_with_routing(
   'none', 'test edit route acknowledgement'
 );
 
+reset role;
 select is((select version from public.irrigation_schedules
   where id = current_setting('test.schedule_id')::uuid), 2,
   'successful atomic edit increments schedule version');
