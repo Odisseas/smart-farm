@@ -386,26 +386,11 @@ export default function AccountScreen() {
           />
           </View>
           <View style={[styles.thresholdRow, styles.infoRowBorder]}>
-            <Text style={styles.thresholdLabel}>💧 Πίεση αντλίας (bar)</Text>
-            <ThresholdInput
-            value={preferences.alert_pressure_low}
-            onSave={(val) => updatePreference('alert_pressure_low', val)}
-            decimal={true}  // ← allows 1.5, 2.3 etc
-          />
-          </View>
-          <View style={[styles.thresholdRow, styles.infoRowBorder]}>
             <Text style={styles.thresholdLabel}>🌧️ Βροχή (mm)</Text>
             <ThresholdInput
               value={preferences.alert_rain_mm}
               onSave={(val) => updatePreference('alert_rain_mm', val)}
               decimal={true}
-            />
-          </View>
-          <View style={[styles.thresholdRow, styles.infoRowBorder]}>
-            <Text style={styles.thresholdLabel}>⏱ Cooldown αντλίας (δευτ.)</Text>
-            <ThresholdInput
-              value={preferences.cooldown_seconds}
-              onSave={(val) => updatePreference('cooldown_seconds', val)}
             />
           </View>
           <View style={[styles.thresholdRow, styles.infoRowBorder]}>
