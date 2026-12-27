@@ -71,9 +71,8 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
       .eq('farm_id', farmId)
       .eq('status', 'pending')
       .gte('scheduled_at', now.toISOString())
-      .lte('scheduled_at', windowEnd.toISOString())
       .order('scheduled_at', { ascending: true })
-      .limit(50),
+      .limit(100),
     supabase
       .from('irrigation_schedules')
       .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,remaining_duration_seconds,status,version,hold_reason,held_at,created_at,updated_at')
