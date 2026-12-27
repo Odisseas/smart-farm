@@ -1,7 +1,6 @@
 const { SCENARIOS } = require('./generator');
 
 const APPLY_CONFIRMATION = 'I_ACCEPT_DEVELOPMENT_DATABASE_WRITES';
-const DEFAULT_DEV_PROJECT_REF = 'czrzabklbaqtivgjkyno';
 
 function parseArgs(args = []) {
   const result = { watch: false, scenario: null, seed: null };
@@ -57,7 +56,7 @@ function parseConfig(env = process.env, args = []) {
       throw new Error('SUPABASE_URL must be a valid absolute URL.');
     }
 
-    const expectedRef = env.SIMULATOR_EXPECTED_PROJECT_REF || DEFAULT_DEV_PROJECT_REF;
+    const expectedRef = 'czrzabklbaqtivgjkyno';
     const expectedHost = `${expectedRef}.supabase.co`;
     const localAllowed = env.SIMULATOR_ALLOW_LOCAL_TARGET === 'true' &&
       ['localhost', '127.0.0.1'].includes(target.hostname);
@@ -88,7 +87,6 @@ function assertScenarioAllowed(config) {
 
 module.exports = {
   APPLY_CONFIRMATION,
-  DEFAULT_DEV_PROJECT_REF,
   assertScenarioAllowed,
   parseArgs,
   parseConfig,
