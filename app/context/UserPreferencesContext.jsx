@@ -13,11 +13,7 @@ const defaultPreferences = {
   schedule_window_hours: 12,
   weather_enabled: true,
   alert_wind_threshold: 25,
-  alert_pressure_low: 1.5,
   alert_rain_mm: 2,
-  // This is a legacy display preference only. Station safety cooldowns are
-  // enforced by station_safety_settings in the database, never by this value.
-  cooldown_seconds: 45,
 };
 
 const UserPreferencesContext = createContext({
