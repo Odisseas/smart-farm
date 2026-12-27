@@ -289,7 +289,7 @@ select is((select status from public.device_plans
   order by version desc limit 1),
   'published', 'device plan is published before its transaction commits');
 select is((select count(*)::integer from public.device_plan_items
-  where plan_id = (select id from public.device_plans
+  where device_plan_id = (select id from public.device_plans
     where station_id = '77000000-0000-0000-0000-000000000001'
     order by version desc limit 1)),
   1, 'published plan contains the exact current schedule version');
