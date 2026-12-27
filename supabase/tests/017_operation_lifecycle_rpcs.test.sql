@@ -248,7 +248,7 @@ select is(public.start_manual_irrigation(
   'retrying a start with the same key returns the original operation');
 
 select throws_ok(
-  $select public.start_manual_irrigation(
+  $$select public.start_manual_irrigation(
     '37000000-0000-0000-0000-000000000001',
     '77000000-0000-0000-0000-000000000001',
     '67000000-0000-0000-0000-000000000002',
@@ -256,13 +256,13 @@ select throws_ok(
     array['d7000000-0000-0000-0000-000000000001'::uuid,'d7000000-0000-0000-0000-000000000002'::uuid],
     'Manual irrigation test',
     'f7000000-0000-0000-0000-000000000002'
-  )$,
+  )$$,
   '23505', 'idempotency_key_reused_for_different_operation_action',
   'manual start rejects reuse of an idempotency key for another field'
 );
 
 select throws_ok(
-  $select public.start_manual_irrigation(
+  $$select public.start_manual_irrigation(
     '37000000-0000-0000-0000-000000000001',
     '77000000-0000-0000-0000-000000000001',
     '67000000-0000-0000-0000-000000000001',
@@ -317,7 +317,7 @@ select is((select acknowledgement_type from public.field_preparation_acknowledge
   )), 'resume', 'resume records a distinct fresh preparation acknowledgement');
 
 select throws_ok(
-  $select public.resume_station_operation_with_preparation(
+  $$select public.resume_station_operation_with_preparation(
     '37000000-0000-0000-0000-000000000001',
     '77000000-0000-0000-0000-000000000001',
     (select id from public.station_operations
@@ -326,7 +326,7 @@ select throws_ok(
     array['d7000000-0000-0000-0000-000000000001'::uuid,'d7000000-0000-0000-0000-000000000002'::uuid],
     'Resume after interruption with fresh valve preparation',
     'f7000000-0000-0000-0000-000000000004'
-  )$,
+  )$$,
   '23505', 'idempotency_key_reused_for_different_operation_action',
   'resume rejects reuse of an idempotency key for another target field'
 );
