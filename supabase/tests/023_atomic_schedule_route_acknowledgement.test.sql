@@ -4,45 +4,45 @@ select plan(20);
 
 select has_function(
   'public',
-  'create_irrigation_schedule_with_operation_resolution_and_routing',
+  'create_irrigation_schedule_with_routing',
   array['uuid','uuid','uuid','timestamp with time zone','integer','boolean','text','uuid','uuid','text','text'],
   'atomic schedule creation and route acknowledgement RPC exists'
 );
 select has_function(
   'public',
-  'edit_irrigation_schedule_with_operation_resolution_and_routing',
+  'edit_irrigation_schedule_with_routing',
   array['uuid','uuid','uuid','uuid','timestamp with time zone','integer','boolean','text','uuid','uuid','text','text'],
   'atomic schedule edit and route acknowledgement RPC exists'
 );
 select ok(has_function_privilege(
   'authenticated',
-  'public.create_irrigation_schedule_with_operation_resolution_and_routing(uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
+  'public.create_irrigation_schedule_with_routing(uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
   'EXECUTE'
 ), 'authenticated users can call atomic schedule creation');
 select ok(not has_function_privilege(
   'anon',
-  'public.create_irrigation_schedule_with_operation_resolution_and_routing(uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
+  'public.create_irrigation_schedule_with_routing(uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
   'EXECUTE'
 ), 'anonymous users cannot call atomic schedule creation');
 select ok(has_function_privilege(
   'authenticated',
-  'public.edit_irrigation_schedule_with_operation_resolution_and_routing(uuid,uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
+  'public.edit_irrigation_schedule_with_routing(uuid,uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
   'EXECUTE'
 ), 'authenticated users can call atomic schedule edit');
 select ok(not has_function_privilege(
   'anon',
-  'public.edit_irrigation_schedule_with_operation_resolution_and_routing(uuid,uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
+  'public.edit_irrigation_schedule_with_routing(uuid,uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
   'EXECUTE'
 ), 'anonymous users cannot call atomic schedule edit');
 
 select ok(not has_function_privilege(
   'service_role',
-  'public.create_irrigation_schedule_with_operation_resolution_and_routing(uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
+  'public.create_irrigation_schedule_with_routing(uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
   'EXECUTE'
 ), 'service role cannot call atomic schedule creation');
 select ok(not has_function_privilege(
   'service_role',
-  'public.edit_irrigation_schedule_with_operation_resolution_and_routing(uuid,uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
+  'public.edit_irrigation_schedule_with_routing(uuid,uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
   'EXECUTE'
 ), 'service role cannot call atomic schedule edit');
 
@@ -138,7 +138,7 @@ select set_config('request.jwt.claims',
   '{"sub":"16000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
 
 select throws_ok(
-  $$select public.create_irrigation_schedule_with_operation_resolution_and_routing(
+  $$select public.create_irrigation_schedule_with_routing(
     '36000000-0000-0000-0000-000000000001',
     '76000000-0000-0000-0000-000000000001',
     '66000000-0000-0000-0000-000000000001',
@@ -174,7 +174,7 @@ select set_config('request.jwt.claims',
   '{"sub":"16000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
 
 select set_config('test.schedule_id',
-  public.create_irrigation_schedule_with_operation_resolution_and_routing(
+  public.create_irrigation_schedule_with_routing(
     '36000000-0000-0000-0000-000000000001',
     '76000000-0000-0000-0000-000000000001',
     '66000000-0000-0000-0000-000000000001',
@@ -211,7 +211,7 @@ select set_config('request.jwt.claims',
   '{"sub":"16000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
 
 select throws_ok(
-  $$select public.edit_irrigation_schedule_with_operation_resolution_and_routing(
+  $$select public.edit_irrigation_schedule_with_routing(
     '36000000-0000-0000-0000-000000000001',
     current_setting('test.schedule_id')::uuid,
     '76000000-0000-0000-0000-000000000001',
@@ -244,7 +244,7 @@ select set_config('request.jwt.claim.sub', '16000000-0000-0000-0000-000000000002
 select set_config('request.jwt.claims',
   '{"sub":"16000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
 
-select public.edit_irrigation_schedule_with_operation_resolution_and_routing(
+select public.edit_irrigation_schedule_with_routing(
   '36000000-0000-0000-0000-000000000001',
   current_setting('test.schedule_id')::uuid,
   '76000000-0000-0000-0000-000000000001',
