@@ -333,12 +333,19 @@ export default function FarmReadScreen({ mode, recordId = null }) {
             <Text style={styles.subtitle}>{activeFarm?.name ?? 'No active farm selected'}</Text>
           </View>
           {canManageStructure ? (
-            <Pressable
-              style={styles.addButton}
-              onPress={() => router.push(`/structure/new?kind=${mode === 'fields' ? 'field' : 'station'}`)}
-            >
-              <Text style={styles.addButtonText}>+ Add</Text>
-            </Pressable>
+            <View style={styles.headerActions}>
+              <Pressable
+                style={styles.addButton}
+                onPress={() => router.push(`/structure/new?kind=${mode === 'fields' ? 'field' : 'station'}`)}
+              >
+                <Text style={styles.addButtonText}>{mode === 'fields' ? '+ Field' : '+ Station'}</Text>
+              </Pressable>
+              {mode === 'network' ? (
+                <Pressable style={styles.secondaryAddButton} onPress={() => router.push('/structure/link')}>
+                  <Text style={styles.secondaryAddButtonText}>+ Junction</Text>
+                </Pressable>
+              ) : null}
+            </View>
           ) : null}
         </View>
         <Text style={styles.muted}>Last fetched: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Pull down to refresh</Text>
@@ -367,8 +374,11 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   titleCopy: { flex: 1 },
   title: { fontSize: 26, fontWeight: '700', color: Colors.text },
+  headerActions: { alignItems: 'flex-end', gap: 7 },
   addButton: { backgroundColor: Colors.primary, borderRadius: 9, paddingHorizontal: 13, paddingVertical: 9 },
   addButtonText: { color: Colors.white, fontSize: 12, fontWeight: '800' },
+  secondaryAddButton: { borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, paddingHorizontal: 13, paddingVertical: 8 },
+  secondaryAddButtonText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
   subtitle: { color: Colors.subtle, marginTop: 4, marginBottom: 12 },
   notice: { backgroundColor: '#fff7e6', borderRadius: 10, padding: 11, marginBottom: 14 },
   noticeText: { color: '#805500', fontSize: 12, lineHeight: 18 },
