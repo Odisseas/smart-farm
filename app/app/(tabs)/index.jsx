@@ -240,33 +240,37 @@ export default function HomeScreen() {
               <AlertCard key={alert.id} alert={alert} onPress={() => router.push(`/station/${alert.station_id}`)} />
             ))}
           </Section>
-        ) : (
+        ) : !error ? (
           <Section title="Ειδοποιήσεις"><EmptyCard>Δεν υπάρχουν ανοιχτές λειτουργικές ειδοποιήσεις.</EmptyCard></Section>
-        )}
+        ) : null}
 
-        <Section title="Σταθμοί και επιβεβαιώσεις" count={dashboard.stations.length}>
-          {dashboard.stations.length
-            ? dashboard.stations.map(station => <StationCard key={station.id} station={station} onPress={() => router.push(`/station/${station.id}`)} />)
-            : <EmptyCard>Δεν έχουν καταχωριστεί σταθμοί σε αυτή την εκμετάλλευση.</EmptyCard>}
-        </Section>
+        {!error ? (
+          <Section title="Σταθμοί και επιβεβαιώσεις" count={dashboard.stations.length}>
+            {dashboard.stations.length
+              ? dashboard.stations.map(station => <StationCard key={station.id} station={station} onPress={() => router.push(`/station/${station.id}`)} />)
+              : <EmptyCard>Δεν έχουν καταχωριστεί σταθμοί σε αυτή την εκμετάλλευση.</EmptyCard>}
+          </Section>
+        ) : null}
 
-        {dashboard.heldSchedules.length ? (
+        {!error && dashboard.heldSchedules.length ? (
           <Section title="Προγράμματα σε αναστολή" count={dashboard.heldSchedules.length}>
             {dashboard.heldSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind="held" onPress={() => router.push(`/field/${schedule.field_id}`)} />)}
           </Section>
         ) : null}
 
-        {dashboard.pausedSchedules.length ? (
+        {!error && dashboard.pausedSchedules.length ? (
           <Section title="Προγράμματα σε παύση" count={dashboard.pausedSchedules.length}>
             {dashboard.pausedSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind="paused" onPress={() => router.push(`/field/${schedule.field_id}`)} />)}
           </Section>
         ) : null}
 
-        <Section title={`Επόμενα προγράμματα · ${preferences.schedule_window_hours} ώρες`} count={dashboard.upcomingSchedules.length}>
-          {dashboard.upcomingSchedules.length
-            ? dashboard.upcomingSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind="upcoming" onPress={() => router.push(`/field/${schedule.field_id}`)} />)
-            : <EmptyCard>Δεν υπάρχουν προγραμματισμένα ποτίσματα σε αυτό το χρονικό παράθυρο.</EmptyCard>}
-        </Section>
+        {!error ? (
+          <Section title={`Επόμενα προγράμματα · ${preferences.schedule_window_hours} ώρες`} count={dashboard.upcomingSchedules.length}>
+            {dashboard.upcomingSchedules.length
+              ? dashboard.upcomingSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind="upcoming" onPress={() => router.push(`/field/${schedule.field_id}`)} />)
+              : <EmptyCard>Δεν υπάρχουν προγραμματισμένα ποτίσματα σε αυτό το χρονικό παράθυρο.</EmptyCard>}
+          </Section>
+        ) : null}
 
         {dashboard.recentOperations.length ? (
           <Section title="Πρόσφατες λειτουργίες" count={dashboard.recentOperations.length}>
@@ -274,7 +278,7 @@ export default function HomeScreen() {
           </Section>
         ) : null}
 
-        {noFarmRecords ? (
+        {!error && noFarmRecords ? (
           <View style={styles.emptyFarm}>
             <Text style={styles.emptyFarmIcon}>🌱</Text>
             <Text style={styles.emptyFarmTitle}>Η εκμετάλλευση είναι έτοιμη</Text>
