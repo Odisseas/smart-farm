@@ -165,8 +165,7 @@ begin
     end if;
   end loop;
 end;
-$function$
-
+$function$;
 
 CREATE OR REPLACE FUNCTION public.start_claimed_irrigation_schedule(p_farm_id uuid, p_schedule_id uuid, p_claim_token uuid, p_idempotency_key uuid)
  RETURNS jsonb
@@ -500,8 +499,7 @@ begin
     'command_id', v_command_id
   );
 end;
-$function$
-
+$function$;
 
 CREATE OR REPLACE FUNCTION public.resolve_held_irrigation_schedule_with_preparation(p_farm_id uuid, p_schedule_id uuid, p_resolution text, p_new_scheduled_at timestamp with time zone, p_new_duration_seconds integer, p_auto_restart_after_power_loss boolean, p_junction_ids uuid[], p_reason text, p_idempotency_key uuid)
  RETURNS uuid
@@ -662,8 +660,7 @@ begin
 
   return p_schedule_id;
 end;
-$function$
-
+$function$;
 
 create or replace function public.acknowledge_scheduled_preparation(
   p_farm_id uuid,
