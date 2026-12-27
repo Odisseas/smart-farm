@@ -2121,4 +2121,527 @@ revoke all on function public.get_latest_station_device_plan(uuid)
 grant execute on function public.get_latest_station_device_plan(uuid)
   to service_role;
 
+
+create function public.record_station_operation_recovery_attempt(
+  p_farm_id uuid,
+  p_station_id uuid,
+  p_parent_operation_id uuid,
+  p_idempotency_key uuid,
+  p_decision text,
+  p_reason_code text,
+  p_evidence jsonb,
+  p_child_operation_id uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $record_recovery_attempt$
+declare
+  v_attempt public.station_operation_recovery_attempts%rowtype;
+  v_now timestamptz := pg_catalog.now();
+begin
+  insert into public.station_operation_recovery_attempts (
+    farm_id, station_id, parent_operation_id, child_operation_id,
+    idempotency_key, decision, reason_code, evidence, attempted_at, received_at
+  ) values (
+    p_farm_id, p_station_id, p_parent_operation_id, p_child_operation_id,
+    p_idempotency_key, p_decision, p_reason_code, coalesce(p_evidence, '{}'::jsonb),
+    v_now, v_now
+  )
+  on conflict (farm_id, parent_operation_id, idempotency_key) do nothing
+  returning * into v_attempt;
+
+  if not found then
+    select a.* into v_attempt
+    from public.station_operation_recovery_attempts a
+    where a.farm_id = p_farm_id
+      and a.parent_operation_id = p_parent_operation_id
+      and a.idempotency_key = p_idempotency_key;
+    if not found
+       or v_attempt.decision is distinct from p_decision
+       or v_attempt.reason_code is distinct from p_reason_code
+       or v_attempt.evidence is distinct from coalesce(p_evidence, '{}'::jsonb)
+       or v_attempt.child_operation_id is distinct from p_child_operation_id then
+      raise exception 'recovery_attempt_idempotency_key_reused_with_different_result'
+        using errcode = '23505';
+    end if;
+    return pg_catalog.to_jsonb(v_attempt);
+  end if;
+
+  insert into public.station_operation_history (
+    farm_id, station_id, operation_id, event_type, previous_status,
+    new_status, actor_type, reason, metadata, occurred_at
+  )
+  select p_farm_id, p_station_id, p_parent_operation_id,
+    case p_decision
+      when 'started' then 'automatic_recovery_start_requested'
+      when 'held' then 'automatic_recovery_held'
+      else 'automatic_recovery_skipped'
+    end,
+    o.status, o.status, 'system', p_reason_code,
+    pg_catalog.jsonb_build_object(
+      'recovery_attempt_id', v_attempt.id,
+      'decision', p_decision,
+      'reason_code', p_reason_code,
+      'child_operation_id', p_child_operation_id,
+      'evidence', coalesce(p_evidence, '{}'::jsonb)
+    ), v_now
+  from public.station_operations o
+  where o.id = p_parent_operation_id and o.farm_id = p_farm_id;
+
+  return pg_catalog.to_jsonb(v_attempt);
+end;
+$record_recovery_attempt$;
+
+revoke all on function public.record_station_operation_recovery_attempt(uuid,uuid,uuid,uuid,text,text,jsonb,uuid)
+  from public, anon, authenticated, service_role;
+
+create function public.attempt_automatic_operation_recovery(
+  p_farm_id uuid,
+  p_station_id uuid,
+  p_parent_operation_id uuid,
+  p_idempotency_key uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $attempt_auto_recovery$
+declare
+  v_now timestamptz := pg_catalog.now();
+  v_parent public.station_operations%rowtype;
+  v_schedule public.irrigation_schedules%rowtype;
+  v_safety public.station_safety_settings%rowtype;
+  v_power public.station_power_state%rowtype;
+  v_device public.devices%rowtype;
+  v_device_state public.device_state%rowtype;
+  v_actuator public.actuators%rowtype;
+  v_actuator_state public.actuator_state%rowtype;
+  v_segment public.field_irrigation_segments%rowtype;
+  v_attempt public.station_operation_recovery_attempts%rowtype;
+  v_existing_child public.station_operations%rowtype;
+  v_schedule_version public.irrigation_schedule_versions%rowtype;
+  v_child_id uuid;
+  v_command_id uuid;
+  v_actuator_id uuid;
+  v_sequence bigint;
+  v_deadline timestamptz;
+  v_new_schedule_version integer;
+  v_new_schedule_version_id uuid;
+  v_conflict boolean;
+  v_evidence jsonb := '{}'::jsonb;
+begin
+  if p_farm_id is null or p_station_id is null
+     or p_parent_operation_id is null or p_idempotency_key is null then
+    raise exception 'invalid_automatic_recovery_request' using errcode = '22023';
+  end if;
+
+  perform 1 from public.farms f
+  where f.id = p_farm_id and f.archived_at is null for update;
+  if not found then raise exception 'farm_not_found_or_archived' using errcode = 'P0002'; end if;
+
+  perform 1 from public.pump_stations ps
+  where ps.id = p_station_id and ps.farm_id = p_farm_id
+    and ps.archived_at is null for update;
+  if not found then raise exception 'station_not_found_or_archived' using errcode = 'P0002'; end if;
+
+  select a.* into v_attempt
+  from public.station_operation_recovery_attempts a
+  where a.farm_id = p_farm_id and a.parent_operation_id = p_parent_operation_id
+    and a.idempotency_key = p_idempotency_key;
+  if found then return pg_catalog.to_jsonb(v_attempt); end if;
+
+  select o.* into v_parent
+  from public.station_operations o
+  where o.id = p_parent_operation_id and o.farm_id = p_farm_id
+    and o.station_id = p_station_id
+  for update;
+  if not found then raise exception 'parent_station_operation_not_found' using errcode = 'P0002'; end if;
+
+  select o.* into v_existing_child
+  from public.station_operations o
+  where o.farm_id = p_farm_id and o.station_id = p_station_id
+    and o.resumed_from_operation_id = p_parent_operation_id
+  order by o.created_at desc limit 1;
+  if found then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'started', 'continuation_already_exists',
+      pg_catalog.jsonb_build_object('existing_child_operation_id', v_existing_child.id),
+      v_existing_child.id
+    );
+  end if;
+
+  if v_parent.status <> 'interrupted' then
+    return pg_catalog.jsonb_build_object(
+      'decision', 'no_action',
+      'reason_code', 'parent_operation_not_interrupted',
+      'parent_operation_id', p_parent_operation_id
+    );
+  end if;
+
+  if not v_parent.auto_restart_after_power_loss then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'skipped', 'auto_restart_not_enabled',
+      pg_catalog.jsonb_build_object('end_reason', v_parent.end_reason)
+    );
+  end if;
+
+  if v_parent.end_reason <> 'power_loss' then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'skipped', 'interruption_was_not_power_loss',
+      pg_catalog.jsonb_build_object('end_reason', v_parent.end_reason)
+    );
+  end if;
+
+  if v_parent.remaining_duration_seconds <= 0 then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'skipped', 'no_remaining_duration',
+      pg_catalog.jsonb_build_object('remaining_duration_seconds', v_parent.remaining_duration_seconds)
+    );
+  end if;
+
+  if exists (
+    select 1 from public.station_operations o
+    where o.farm_id = p_farm_id and o.station_id = p_station_id
+      and o.id <> p_parent_operation_id
+      and o.status in ('starting', 'running', 'stop_pending', 'state_uncertain')
+  ) then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'held', 'another_station_operation_is_active',
+      pg_catalog.jsonb_build_object('remaining_duration_seconds', v_parent.remaining_duration_seconds)
+    );
+  end if;
+
+  select s.* into v_safety
+  from public.station_safety_settings s
+  where s.farm_id = p_farm_id and s.station_id = p_station_id;
+  if not found then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'held', 'station_safety_profile_missing', '{}'::jsonb
+    );
+  end if;
+
+  select p.* into v_power
+  from public.station_power_state p
+  where p.farm_id = p_farm_id and p.station_id = p_station_id;
+  if not found or v_power.mains_status <> 'available'
+     or v_power.received_at < v_now - pg_catalog.make_interval(secs => v_safety.telemetry_max_age_seconds)
+     or not public.station_power_is_stable(p_farm_id, p_station_id, v_now) then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'held', 'station_power_not_stably_available',
+      pg_catalog.jsonb_build_object(
+        'mains_status', v_power.mains_status,
+        'power_received_at', v_power.received_at,
+        'power_stable_seconds', v_safety.power_stable_seconds
+      )
+    );
+  end if;
+
+  select d.* into v_device
+  from public.devices d
+  where d.id = v_parent.controller_device_id and d.farm_id = p_farm_id
+    and d.station_id = p_station_id and d.device_role = 'station_controller'
+    and d.enabled and d.retired_at is null;
+  if not found then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'held', 'active_station_controller_missing', '{}'::jsonb
+    );
+  end if;
+
+  select ds.* into v_device_state
+  from public.device_state ds
+  where ds.device_id = v_device.id and ds.farm_id = p_farm_id;
+  if not found or v_device_state.reported_health <> 'healthy'
+     or v_device_state.last_received_at < v_now - pg_catalog.make_interval(secs => v_safety.telemetry_max_age_seconds) then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'held', 'station_controller_not_healthy_and_fresh',
+      pg_catalog.jsonb_build_object(
+        'reported_health', v_device_state.reported_health,
+        'last_received_at', v_device_state.last_received_at
+      )
+    );
+  end if;
+
+  select a.* into v_actuator
+  from public.actuators a
+  where a.farm_id = p_farm_id and a.station_id = p_station_id
+    and a.device_id = v_device.id and a.actuator_type = 'pump_relay'
+    and a.enabled and a.retired_at is null;
+  if not found then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'held', 'active_pump_relay_missing', '{}'::jsonb
+    );
+  end if;
+  v_actuator_id := v_actuator.id;
+
+  select st.* into v_actuator_state
+  from public.actuator_state st
+  where st.farm_id = p_farm_id and st.actuator_id = v_actuator_id;
+  if not found or v_actuator_state.reported_state <> 'off'
+     or v_actuator_state.evidence_type <> 'independent_feedback'
+     or v_actuator_state.received_at < v_now - pg_catalog.make_interval(secs => v_safety.telemetry_max_age_seconds) then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'held', 'pump_off_not_confirmed_by_fresh_independent_feedback',
+      pg_catalog.jsonb_build_object(
+        'reported_state', v_actuator_state.reported_state,
+        'evidence_type', v_actuator_state.evidence_type,
+        'received_at', v_actuator_state.received_at
+      )
+    );
+  end if;
+
+  if exists (
+    select 1 from public.station_operations o
+    where o.farm_id = p_farm_id and o.station_id = p_station_id
+      and o.ended_at is not null and o.end_received_at is not null
+      and o.end_received_at + pg_catalog.make_interval(secs => v_safety.cooldown_seconds) > v_now
+  ) then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'held', 'station_cooldown_not_elapsed',
+      pg_catalog.jsonb_build_object('cooldown_seconds', v_safety.cooldown_seconds)
+    );
+  end if;
+
+  select s.* into v_segment
+  from public.field_irrigation_segments s
+  where s.farm_id = p_farm_id and s.station_id = p_station_id
+    and s.operation_id = p_parent_operation_id and s.ended_at is not null
+  order by s.started_at desc limit 1;
+  if not found then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'held', 'parent_field_segment_missing', '{}'::jsonb
+    );
+  end if;
+
+  if not public.routing_acknowledgement_snapshot_is_current(
+    p_farm_id, p_station_id, v_segment.routing_acknowledgement_id
+  ) then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'held', 'routing_acknowledgement_snapshot_changed',
+      pg_catalog.jsonb_build_object(
+        'routing_acknowledgement_id', v_segment.routing_acknowledgement_id,
+        'field_id', v_segment.field_id
+      )
+    );
+  end if;
+
+  begin
+    perform public.assert_irrigation_schedule_assignment(
+      p_farm_id, p_station_id, v_segment.field_id, v_now
+    );
+  exception when check_violation then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'held', 'field_assignment_not_valid_for_recovery',
+      pg_catalog.jsonb_build_object('field_id', v_segment.field_id)
+    );
+  end;
+
+  v_deadline := v_now + pg_catalog.make_interval(
+    secs => v_parent.remaining_duration_seconds
+  );
+
+  select exists (
+    select 1 from public.irrigation_schedules s
+    where s.farm_id = p_farm_id and s.station_id = p_station_id
+      and s.id is distinct from v_parent.schedule_id
+      and s.status in ('pending', 'held', 'starting', 'running', 'cancelling')
+      and pg_catalog.tstzrange(s.scheduled_at, s.scheduled_end_at, '[)')
+          && pg_catalog.tstzrange(v_now, v_deadline, '[)')
+  ) into v_conflict;
+
+  if v_conflict then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'held', 'recovery_window_conflicts_with_upcoming_schedule',
+      pg_catalog.jsonb_build_object(
+        'recovery_start', v_now,
+        'recovery_deadline', v_deadline
+      )
+    );
+  end if;
+
+  if v_parent.schedule_id is not null then
+    select s.* into v_schedule
+    from public.irrigation_schedules s
+    where s.id = v_parent.schedule_id and s.farm_id = p_farm_id
+    for update;
+    if not found or v_schedule.status <> 'paused'
+       or v_schedule.remaining_duration_seconds <> v_parent.remaining_duration_seconds then
+      return public.record_station_operation_recovery_attempt(
+        p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+        'held', 'paused_schedule_not_recoverable',
+        pg_catalog.jsonb_build_object(
+          'schedule_status', v_schedule.status,
+          'schedule_remaining', v_schedule.remaining_duration_seconds,
+          'operation_remaining', v_parent.remaining_duration_seconds
+        )
+      );
+    end if;
+
+    select sv.* into v_schedule_version
+    from public.irrigation_schedule_versions sv
+    where sv.id = v_parent.schedule_version_id
+      and sv.farm_id = p_farm_id and sv.schedule_id = v_schedule.id
+      and sv.version = v_schedule.version;
+    if not found then
+      return public.record_station_operation_recovery_attempt(
+        p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+        'held', 'schedule_version_changed_since_interruption',
+        pg_catalog.jsonb_build_object(
+          'operation_schedule_version_id', v_parent.schedule_version_id,
+          'current_schedule_version', v_schedule.version
+        )
+      );
+    end if;
+  end if;
+
+  if v_parent.schedule_id is not null then
+    v_new_schedule_version := v_schedule.version + 1;
+
+    update public.irrigation_schedules
+    set scheduled_at = v_now,
+        planned_duration_seconds = v_parent.remaining_duration_seconds,
+        remaining_duration_seconds = v_parent.remaining_duration_seconds,
+        status = 'starting',
+        version = v_new_schedule_version,
+        hold_reason = null,
+        held_at = null,
+        claim_token = null,
+        claimed_at = null,
+        claim_expires_at = null,
+        updated_by = null
+    where id = v_schedule.id and farm_id = p_farm_id;
+
+    insert into public.irrigation_schedule_versions (
+      farm_id, schedule_id, version, station_id, field_id, scheduled_at,
+      planned_duration_seconds, auto_restart_after_power_loss, changed_by, change_reason
+    ) values (
+      p_farm_id, v_schedule.id, v_new_schedule_version,
+      v_schedule.station_id, v_schedule.field_id, v_now,
+      v_parent.remaining_duration_seconds,
+      v_parent.auto_restart_after_power_loss, null, 'Automatic power-loss recovery'
+    ) returning id into v_new_schedule_version_id;
+
+    insert into public.irrigation_schedule_history (
+      farm_id, schedule_id, schedule_version_id, event_type,
+      previous_status, new_status, actor_type, reason, metadata, occurred_at
+    ) values (
+      p_farm_id, v_schedule.id, v_new_schedule_version_id,
+      'automatic_recovery_start_requested', 'paused', 'starting',
+      'system', 'Automatic recovery after confirmed power-loss interruption',
+      pg_catalog.jsonb_build_object(
+        'parent_operation_id', v_parent.id,
+        'previous_version', v_schedule.version,
+        'new_version', v_new_schedule_version
+      ), v_now
+    );
+  end if;
+
+  select coalesce(pg_catalog.max(c.sequence_no), 0) + 1
+    into v_sequence
+  from public.device_commands c
+  where c.farm_id = p_farm_id and c.station_id = p_station_id;
+
+  insert into public.station_operations (
+    farm_id, station_id, schedule_id, schedule_version_id,
+    resumed_from_operation_id, source, status, requested_by_user_id,
+    controller_device_id, auto_restart_after_power_loss,
+    requested_duration_seconds, remaining_duration_seconds,
+    stop_deadline_at, idempotency_key
+  ) values (
+    p_farm_id, p_station_id, v_parent.schedule_id, v_parent.schedule_version_id,
+    v_parent.id, 'automatic_power_recovery', 'starting', null,
+    v_device.id, v_parent.auto_restart_after_power_loss,
+    v_parent.remaining_duration_seconds, v_parent.remaining_duration_seconds,
+    v_deadline, p_idempotency_key
+  ) returning id into v_child_id;
+
+  insert into public.device_commands (
+    farm_id, station_id, device_id, actuator_id, operation_id,
+    command_type, sequence_no, idempotency_key, status, source,
+    requested_by_user_id, payload, requested_at, not_before, expires_at
+  ) values (
+    p_farm_id, p_station_id, v_device.id, v_actuator_id, v_child_id,
+    'pump_start', v_sequence, pg_catalog.gen_random_uuid(), 'queued', 'system',
+    null, pg_catalog.jsonb_build_object(
+      'recovery_parent_operation_id', v_parent.id,
+      'routing_acknowledgement_id', v_segment.routing_acknowledgement_id,
+      'field_id', v_segment.field_id,
+      'stop_deadline_at', v_deadline
+    ), v_now, v_now, v_deadline
+  ) returning id into v_command_id;
+
+  insert into public.device_command_events (
+    farm_id, station_id, command_id, event_type, previous_status,
+    new_status, actor_type, reason, metadata, occurred_at
+  ) values (
+    p_farm_id, p_station_id, v_command_id, 'queued', null, 'queued',
+    'system', 'Automatic power-loss recovery start requested',
+    pg_catalog.jsonb_build_object('parent_operation_id', v_parent.id), v_now
+  );
+
+  update public.actuator_state
+  set desired_state = 'on', last_command_id = v_command_id
+  where farm_id = p_farm_id and actuator_id = v_actuator_id;
+  if not found then
+    insert into public.actuator_state (
+      farm_id, actuator_id, desired_state, last_command_id,
+      reported_state, evidence_type
+    ) values (
+      p_farm_id, v_actuator_id, 'on', v_command_id, 'unknown', 'none'
+    );
+  end if;
+
+  insert into public.station_operation_history (
+    farm_id, station_id, operation_id, event_type, previous_status,
+    new_status, actor_type, reason, metadata, occurred_at
+  ) values (
+    p_farm_id, p_station_id, v_child_id, 'automatic_recovery_start_requested',
+    null, 'starting', 'system',
+    'Automatic recovery after confirmed power-loss interruption',
+    pg_catalog.jsonb_build_object(
+      'parent_operation_id', v_parent.id,
+      'routing_acknowledgement_id', v_segment.routing_acknowledgement_id,
+      'field_id', v_segment.field_id,
+      'command_id', v_command_id
+    ), v_now
+  );
+
+  v_evidence := pg_catalog.jsonb_build_object(
+    'power_state_received_at', v_power.received_at,
+    'device_health_received_at', v_device_state.last_received_at,
+    'actuator_feedback_received_at', v_actuator_state.received_at,
+    'routing_acknowledgement_id', v_segment.routing_acknowledgement_id,
+    'field_id', v_segment.field_id,
+    'recovery_deadline', v_deadline
+  );
+
+  return public.record_station_operation_recovery_attempt(
+    p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+    'started', 'automatic_recovery_queued', v_evidence, v_child_id
+  );
+end;
+$attempt_auto_recovery$;
+
+revoke all on function public.attempt_automatic_operation_recovery(uuid,uuid,uuid,uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.attempt_automatic_operation_recovery(uuid,uuid,uuid,uuid)
+  to service_role;
+
 commit;
