@@ -602,6 +602,30 @@ begin
     v_title := 'Pump stop not confirmed';
     v_summary := coalesce(nullif(new.reason, ''), 'The controller could not confirm the stop.');
     v_key := 'operation:' || new.operation_id::text;
+  elsif new.event_type in (
+    'safety_stop_requested',
+    'safety_stop_requested_without_controller',
+    'safety_stop_requested_without_active_controller',
+    'safety_stop_requested_without_active_pump_relay',
+    'independent_feedback_reports_pump_on'
+  ) then
+    v_category := 'safety';
+    v_severity := 'critical';
+    v_title := case
+      when new.event_type = 'independent_feedback_reports_pump_on'
+        then 'Pump is still reported on'
+      when new.event_type = 'safety_stop_requested'
+        then 'Safety stop requested; confirmation pending'
+      else 'Safety stop could not be queued'
+    end;
+    v_summary := case
+      when new.event_type = 'independent_feedback_reports_pump_on'
+        then 'Independent feedback reports the pump is still on. The station remains occupied until a confirmed stop.'
+      when new.event_type = 'safety_stop_requested'
+        then 'A safety stop command was queued, but physical stop confirmation is still required.'
+      else 'A safety stop command could not be queued. The physical pump state remains uncertain.'
+    end;
+    v_key := 'operation:' || new.operation_id::text;
   elsif new.event_type in ('automatic_recovery_held', 'automatic_recovery_skipped') then
     v_category := 'power';
     v_severity := 'warning';
