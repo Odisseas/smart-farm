@@ -602,6 +602,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                                       : 'Δεν υπάρχει ενεργή λειτουργία'}
                   </Text>
                   {assignedStation ? <Text style={styles.bodyText}>Σταθμός: {assignedStation.name}</Text> : null}
+                  {irrigation.status === 'unassigned' && field.junctions?.length ? (
+                    <Text style={styles.muted}>Η φυσική σύνδεση σταθμού–χωραφιού είναι ξεχωριστή από την ενεργή ανάθεση άρδευσης. Η μία δεν δημιουργεί αυτόματα την άλλη.</Text>
+                  ) : null}
                   {irrigation.nextSchedule ? <Text style={styles.bodyText}>Επόμενο πρόγραμμα: {formatDateTime(irrigation.nextSchedule.scheduled_at)}</Text> : null}
                   {irrigation.nextSchedule?.hold_reason ? <Text style={styles.muted}>Αιτία αναστολής: {irrigation.nextSchedule.hold_reason}</Text> : null}
                 </View>
