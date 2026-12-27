@@ -118,6 +118,15 @@ function generateSimulationBatch(targets, options = {}) {
   const skippedSensors = [];
   if (scenario !== 'drop_telemetry') {
     for (const sensor of activeSensors) {
+      const device = activeDevices.get(sensor.device_id);
+      if (sensor.measurement_type === 'mains_power_present' && (sensor.field_id || !device?.station_id)) {
+        skippedSensors.push({
+          sensorId: sensor.id,
+          measurementType: sensor.measurement_type,
+          reason: 'Mains-power sensors must be station-level.',
+        });
+        continue;
+      }
       const staleOffset = scenario === 'stale_telemetry' ? 24 * 60 * 60 * 1000
         : scenario === 'delayed_telemetry' ? 15 * 60 * 1000 : 0;
 
