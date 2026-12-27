@@ -619,7 +619,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $function$
 declare
   v_actor uuid := auth.uid();
   v_parent public.station_operations%rowtype;
@@ -807,7 +807,7 @@ begin
 
   return v_operation_id;
 end;
-$;
+$function$;
 
 revoke all on function public.resume_station_operation(uuid, uuid, uuid, uuid, uuid, text, uuid)
   from public, anon, authenticated, service_role;
