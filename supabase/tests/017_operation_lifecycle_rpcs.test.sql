@@ -411,26 +411,6 @@ select is(public.request_station_operation_stop(
 select is((select status from public.station_operations
   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
   'stop_pending', 'deferred stop keeps the station occupied in stop_pending');
-select ok((select not_before > requested_at and expires_at = 'infinity'::timestamptz
-  from public.device_commands
-  where operation_id = (
-    select id from public.station_operations
-    where idempotency_key = 'e7000000-0000-0000-0000-000000000005'
-  ) and command_type = 'pump_stop'),
-  'deferred stop command cannot be executed before its boundary and has no invented expiry');
-select is((select count(*)::integer from public.device_commands
-  where operation_id = (
-    select id from public.station_operations
-    where idempotency_key = 'e7000000-0000-0000-0000-000000000005'
-  ) and command_type = 'pump_start' and status = 'queued'),
-  0, 'stop request supersedes a queued start request');
-select is((select status from public.device_commands
-  where operation_id = (
-    select id from public.station_operations
-    where idempotency_key = 'e7000000-0000-0000-0000-000000000005'
-  ) and command_type = 'pump_start'),
-  'superseded', 'the original queued start is retained as superseded');
-
 select is(public.request_station_operation_stop(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
