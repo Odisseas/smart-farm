@@ -77,7 +77,7 @@ function FieldCard({ field, onPress, onIrrigationPress }) {
   const status = irrigation.status ?? 'unknown';
   const station = irrigation.assignedStation ?? irrigation.station;
   const statusColor = ['start_confirmed_recent'].includes(status) ? Colors.success
-    : ['starting', 'scheduled'].includes(status) ? Colors.info
+    : ['starting', 'running', 'cancelling', 'scheduled'].includes(status) ? Colors.info
       : ['held', 'paused', 'overdue', 'stop_pending', 'state_uncertain', 'start_evidence_stale', 'uncertain', 'station_busy'].includes(status)
         ? Colors.warning : Colors.subtle;
   return (
