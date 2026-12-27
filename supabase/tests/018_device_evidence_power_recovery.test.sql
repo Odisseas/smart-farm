@@ -10,6 +10,9 @@ select has_column('public', 'station_operations', 'stop_reason_code',
 select has_function('public', 'start_claimed_irrigation_schedule',
   array['uuid','uuid','uuid','uuid'],
   'trusted scheduler can consume a private schedule claim');
+select has_function('public', 'record_device_health',
+  array['uuid','text','timestamp with time zone','text','jsonb'],
+  'trusted controller health ingestion exists');
 select ok(has_function_privilege('service_role',
   'public.ingest_sensor_reading(uuid,uuid,uuid,timestamptz,double precision,text,jsonb)',
   'EXECUTE'), 'only the trusted service role can ingest sensor readings');
@@ -208,6 +211,15 @@ set reported_state = 'off',
     evidence_type = 'independent_feedback',
     reported_at = pg_catalog.now()
 where actuator_id = 'a7000000-0000-0000-0000-000000000001';
+
+select ok(public.record_device_health(
+  '97000000-0000-0000-0000-000000000001',
+  'healthy', pg_catalog.now(), 'test-firmware',
+  '{"health":"nominal"}'::jsonb
+) is not null, 'trusted device health ingestion records a fresh controller report');
+select is((select reported_health from public.device_state
+  where device_id = '97000000-0000-0000-0000-000000000001'),
+  'healthy', 'device health projection reflects the trusted report');
 
 -- The initial trusted power evidence spans the stability window.
 select ok(public.station_power_is_stable(
