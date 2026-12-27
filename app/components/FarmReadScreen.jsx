@@ -24,7 +24,8 @@ const SENSOR_LABELS = {
 const OPERATION_LABELS = {
   none: 'No operation recorded',
   starting: 'Start requested · awaiting confirmation',
-  confirmed_running: 'Running · start evidence received',
+  start_confirmed_recent: 'Start confirmed recently · current state not continuously verified',
+  start_evidence_stale: 'Start was confirmed earlier · current state unknown (stale evidence)',
   stop_pending: 'Stop requested · awaiting confirmation',
   state_uncertain: 'State uncertain',
   uncertain: 'State uncertain · incomplete start evidence',
@@ -121,7 +122,7 @@ function StationCard({ station }) {
         {station.power_source ? <Text style={styles.pill}>{station.power_source}</Text> : null}
         <Text style={styles.pill}>{station.devices.length} device(s)</Text>
       </View>
-      <Section title="Irrigation operation">
+      <Section title="Operation record">
         <Text style={[
           styles.operation,
           operation.status === 'confirmed_running' ? styles.good : styles.warning,
@@ -266,8 +267,8 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     }
     return [
       { value: model.stations.length, label: 'Stations' },
-      { value: model.stations.filter(station => station.operation.status === 'confirmed_running').length, label: 'Confirmed running' },
-      { value: model.stations.filter(station => ['starting','stop_pending','state_uncertain','uncertain'].includes(station.operation.status)).length, label: 'Awaiting / uncertain' },
+      { value: model.stations.filter(station => station.operation.status === 'start_confirmed_recent').length, label: 'Recent start confirmations' },
+      { value: model.stations.filter(station => ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(station.operation.status)).length, label: 'Awaiting / uncertain' },
       { value: model.stations.filter(station => station.power.status === 'unknown').length, label: 'Unknown power' },
     ];
   }, [model, mode]);
