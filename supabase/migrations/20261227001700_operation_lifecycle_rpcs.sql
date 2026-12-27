@@ -443,6 +443,7 @@ declare
   v_execute_at timestamptz;
   v_new_status text;
   v_intent text;
+  v_expected_action text;
   v_schedule public.irrigation_schedules%rowtype;
 begin
   if v_actor is null then raise exception 'authentication_required' using errcode = '28000'; end if;
@@ -453,6 +454,10 @@ begin
     raise exception 'invalid_station_operation_stop_request' using errcode = '22023';
   end if;
   v_execute_at := coalesce(p_execute_at, v_now);
+  v_expected_action := case p_action
+    when 'stop' then 'manual_stop'
+    when 'pause' then 'manual_pause'
+    else 'schedule_replacement' end;
   if v_execute_at < v_now or (p_action = 'pause' and v_execute_at > v_now) then
     raise exception 'invalid_stop_execution_time' using errcode = '22023';
   end if;
@@ -474,10 +479,7 @@ begin
   where r.farm_id = p_farm_id and r.actor_user_id = v_actor
     and r.idempotency_key = p_idempotency_key for update;
   if found then
-    if v_existing.action_type <> case p_action
-       when 'stop' then 'manual_stop'
-       when 'pause' then 'manual_pause'
-       else 'schedule_replacement' end
+    if v_existing.action_type <> v_expected_action
        or v_existing.station_id <> p_station_id
        or v_existing.operation_id <> p_operation_id then
       raise exception 'idempotency_key_reused_for_different_operation_action'
