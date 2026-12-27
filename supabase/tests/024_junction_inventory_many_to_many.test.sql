@@ -1,6 +1,6 @@
 begin;
 
-select plan(16);
+select plan(17);
 
 insert into auth.users (id,email,email_confirmed_at) values
  ('12000000-0000-0000-0000-000000000001','junction-owner@example.test',now()),
@@ -116,12 +116,82 @@ select throws_ok(
  '42501',null,'Owner without Manager cannot create junction inventory'
 );
 
+reset role;
+
+insert into public.devices (
+  id, farm_id, station_id, device_role, device_type, name, enabled
+) values (
+  'f3000000-0000-0000-0000-000000000002',
+  '32000000-0000-0000-0000-000000000001',
+  '72000000-0000-0000-0000-000000000001',
+  'station_controller', 'raspberry_pi', 'Test controller', true
+);
+
+insert into public.station_operations (
+  id, farm_id, station_id, source, status, requested_by_user_id,
+  controller_device_id, auto_restart_after_power_loss,
+  requested_duration_seconds, remaining_duration_seconds,
+  stop_deadline_at, started_at, start_received_at, idempotency_key
+) values (
+  'f3000000-0000-0000-0000-000000000001',
+  '32000000-0000-0000-0000-000000000001',
+  '72000000-0000-0000-0000-000000000001',
+  'manual', 'running', '12000000-0000-0000-0000-000000000002',
+  'f3000000-0000-0000-0000-000000000002', false,
+  600, 600, pg_catalog.clock_timestamp() + interval '10 minutes',
+  pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp(),
+  'f3000000-0000-0000-0000-000000000003'
+);
+
+insert into public.field_preparation_acknowledgements (
+  farm_id, station_id, field_id, operation_id, acknowledgement_type,
+  junction_ids, junction_snapshot, acknowledged_by, note, idempotency_key
+) values (
+  '32000000-0000-0000-0000-000000000001',
+  '72000000-0000-0000-0000-000000000001',
+  '62000000-0000-0000-0000-000000000001',
+  'f3000000-0000-0000-0000-000000000001',
+  'manual_start',
+  array[
+    '73000000-0000-0000-0000-000000000001'::uuid,
+    '73000000-0000-0000-0000-000000000002'::uuid
+  ],
+  pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('id','73000000-0000-0000-0000-000000000001','name','North valve'),
+    pg_catalog.jsonb_build_object('id','73000000-0000-0000-0000-000000000002','name','South valve')
+  ),
+  '12000000-0000-0000-0000-000000000002',
+  'Operator prepared the complete field valve set',
+  'f3000000-0000-0000-0000-000000000004'
+);
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000002',true);
+select throws_ok(
+ $select public.detach_junction_from_field(
+ '32000000-0000-0000-0000-000000000001',
+ current_setting('test.link_one')::uuid,
+ 'must wait until irrigation finishes')$,
+ '55000','field_valve_attachments_locked_by_active_operation',
+ 'valve attachments cannot change while the field operation is active'
+);
+
+reset role;
+update public.station_operations
+set status = 'completed',
+    ended_at = pg_catalog.clock_timestamp(),
+    end_received_at = pg_catalog.clock_timestamp(),
+    end_reason = 'test completed',
+    remaining_duration_seconds = 0
+where id = 'f3000000-0000-0000-0000-000000000001';
+
+set local role authenticated;
 select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000002',true);
 select ok(public.detach_junction_from_field(
  '32000000-0000-0000-0000-000000000001',
  current_setting('test.link_one')::uuid,
  'removed from field one'),
- 'Manager can detach a junction from a field');
+ 'Manager can detach a junction from a field after the operation ends');
 select is((select count(*)::integer from public.junction_field_links
   where id=current_setting('test.link_one')::uuid and detached_at is not null),
   1,'detachment preserves the historical attachment record');
