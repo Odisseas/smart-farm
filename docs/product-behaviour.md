@@ -172,3 +172,13 @@ Key product rules:
 - Extending a current irrigation cannot silently displace an upcoming schedule. The operator either keeps the upcoming schedule or prioritizes the current run and explicitly chooses a new time for the displaced schedule.
 
 These are accepted product requirements, not claims that the current app, database or controller already implements them.
+
+## Physical junction model — decision 2026-12-27
+
+A physical junction is a manually operated valve owned by a pump station. Fields and junctions are associated many-to-many: a field may use multiple junctions and a junction may be attached to multiple fields. Keep this as a flat association list; do not model pipe topology or parent/child valves.
+
+Do not store or display an app-maintained ON/OFF state for these valves. Before requesting irrigation for a field, show all of its attached junctions and require the operator to confirm that the necessary valves have been physically prepared. Record the authenticated actor, server timestamp, field, station and exact junction list against the start request. This is an acknowledgement only, not physical verification.
+
+A schedule has its own acknowledgement tied to its exact version. Missing or stale acknowledgement holds the schedule and prevents automatic start. Junction associations do not imply exclusive valve states or exclusive routing. Pump/controller safety and independent physical pump evidence remain separate and mandatory.
+
+This decision supersedes any conflicting manual-junction, reported-indicator or mutually exclusive routing language in section 13 and ADR-0010. See [ADR-0011](decisions/0011-simple-shared-manual-junctions.md).
