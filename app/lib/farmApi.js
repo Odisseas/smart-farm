@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { buildFarmReadModel } from './farmReadModel.mjs';
+import { buildFarmDashboardModel } from './farmDashboard.mjs';
 
 const queries = {
   fields: () => supabase.from('fields').select('id,farm_id,name,area_stremma,crop_type,seed_variety,irrigation_type,image_path,owner_name,is_rented,renter_name,notes,created_at,updated_at,archived_at').is('archived_at', null),
@@ -57,7 +58,6 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
   if (!farmId) throw new Error('An active farm is required to load dashboard data.');
 
   const now = new Date();
-  const windowEnd = new Date(now.getTime() + Math.max(1, Number(scheduleWindowHours) || 12) * 60 * 60 * 1000);
 
   const [farmReadModel, scheduleResult, alertResult, operationResult] = await Promise.all([
     getFarmReadModel(farmId),
@@ -88,7 +88,6 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
   if (alertResult.error) throw new Error(`Unable to load farm alerts: ${alertResult.error.message}`);
   if (operationResult.error) throw new Error(`Unable to load recent station operations: ${operationResult.error.message}`);
 
-  const { buildFarmDashboardModel } = await import('./farmDashboard.mjs');
   return buildFarmDashboardModel({
     farmReadModel,
     schedules: scheduleResult.data ?? [],
