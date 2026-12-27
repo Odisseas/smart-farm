@@ -1,6 +1,6 @@
 begin;
 
-select plan(18);
+select plan(20);
 
 select has_function(
   'public',
@@ -34,6 +34,17 @@ select ok(not has_function_privilege(
   'public.edit_irrigation_schedule_with_operation_resolution_and_routing(uuid,uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
   'EXECUTE'
 ), 'anonymous users cannot call atomic schedule edit');
+
+select ok(not has_function_privilege(
+  'service_role',
+  'public.create_irrigation_schedule_with_operation_resolution_and_routing(uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
+  'EXECUTE'
+), 'service role cannot call atomic schedule creation');
+select ok(not has_function_privilege(
+  'service_role',
+  'public.edit_irrigation_schedule_with_operation_resolution_and_routing(uuid,uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
+  'EXECUTE'
+), 'service role cannot call atomic schedule edit');
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('16000000-0000-0000-0000-000000000001', 'atomic-route-owner@example.test', pg_catalog.now()),
