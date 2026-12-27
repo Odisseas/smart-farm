@@ -15,7 +15,7 @@ const queries = {
   segments: () => supabase.from('field_irrigation_segments').select('id,farm_id,station_id,operation_id,field_id,started_at,start_received_at,ended_at,end_received_at,start_source,end_source,end_reason').is('ended_at', null),
   junctions: () => supabase.from('station_field_junctions').select('id,farm_id,station_id,field_id,reported_status,updated_at,retired_at'),
   assignments: () => supabase.from('field_station_assignments').select('id,farm_id,field_id,station_id,assignment_type,starts_at,ends_at,created_at'),
-  routingAcknowledgements: () => supabase.from('routing_acknowledgements').select('id,farm_id,schedule_id,operation_id,station_id,target_field_id,acknowledgement_type,junction_id,acknowledged_at'),
+  routingAcknowledgements: () => supabase.from('routing_acknowledgements').select('id,farm_id,schedule_id,operation_id,station_id,target_field_id,acknowledgement_type,acknowledged_at'),
   safetySettings: () => supabase.from('station_safety_settings').select('farm_id,station_id,maximum_runtime_seconds,cooldown_seconds,power_stable_seconds,telemetry_max_age_seconds'),
 };
 
