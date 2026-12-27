@@ -38,6 +38,16 @@ select ok(has_function_privilege('authenticated',
 select ok(has_function_privilege('authenticated',
   'public.resume_station_operation(uuid,uuid,uuid,uuid,uuid,text,uuid)',
   'EXECUTE'), 'authenticated members can explicitly resume an interrupted operation');
+select ok(has_function_privilege('authenticated',
+  'public.create_irrigation_schedule_with_operation_resolution(uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,text)',
+  'EXECUTE'), 'authenticated members can create schedules with explicit operation conflict resolution');
+select ok(has_function_privilege('authenticated',
+  'public.edit_irrigation_schedule_with_operation_resolution(uuid,uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,text)',
+  'EXECUTE'), 'authenticated members can edit schedules with explicit operation conflict resolution');
+select ok((select count(*)::integer from pg_catalog.pg_trigger
+  where tgname = 'irrigation_schedules_guard_active_operation_conflict'
+    and not tgisinternal) = 1,
+  'legacy schedule RPCs are guarded against active-operation overlap');
 select ok(not has_function_privilege('service_role',
   'public.start_manual_irrigation(uuid,uuid,uuid,integer,boolean,uuid,text,uuid)',
   'EXECUTE'), 'service role cannot impersonate a human manual start');
@@ -393,36 +403,63 @@ where o.idempotency_key = 'e7000000-0000-0000-0000-000000000005';
 
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub',
-  '17000000-0000-0000-0000-000000000002', true);
+  '17000000-0000-0000-0000-000000000001', true);
 
-select is(public.request_station_operation_stop(
+select throws_ok($$select public.create_irrigation_schedule_with_operation_resolution(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
-  (select id from public.station_operations
-   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
-  'schedule_replacement',
+  '67000000-0000-0000-0000-000000000002',
   pg_catalog.now() + interval '30 seconds',
-  'Upcoming schedule boundary',
-  'e7000000-0000-0000-0000-000000000004'
-), (select id from public.station_operations
-  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
-  'authorized deferred stop request is recorded against the current operation');
+  300, true, 'Require explicit conflict choice',
+  'e7000000-0000-0000-0000-000000000006',
+  'none'
+)$$, 'P0001', 'active_operation_conflict_confirmation_required',
+  'new schedule creation refuses to overlap an active operation without an explicit choice');
+
+select ok(public.create_irrigation_schedule_with_operation_resolution(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  '67000000-0000-0000-0000-000000000002',
+  pg_catalog.now() + interval '30 seconds',
+  300, true, 'Replace current irrigation at schedule boundary',
+  'e7000000-0000-0000-0000-000000000007',
+  'stop_at_schedule_start'
+) is not null, 'schedule conflict choice atomically requests a deferred stop and creates the schedule');
 
 select is((select status from public.station_operations
   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
-  'stop_pending', 'deferred stop keeps the station occupied in stop_pending');
-select is(public.request_station_operation_stop(
+  'stop_pending', 'deferred schedule replacement keeps the current operation occupying the station');
+select is((select stop_intent from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  'schedule_replacement', 'operation records why its stop was requested');
+select is((select scheduled_at from public.irrigation_schedules
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000007'),
+  (select stop_deadline_at from public.station_operations
+   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  'new schedule start and deferred operation stop deadline are identical');
+
+select is(public.create_irrigation_schedule_with_operation_resolution(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
-  (select id from public.station_operations
-   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
-  'schedule_replacement',
-  pg_catalog.now() + interval '30 seconds',
-  'Retry same boundary',
-  'e7000000-0000-0000-0000-000000000004'
-), (select id from public.station_operations
-  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
-  'retrying a deferred stop with the same key returns the original operation');
+  '67000000-0000-0000-0000-000000000002',
+  (select scheduled_at from public.irrigation_schedules
+   where idempotency_key = 'e7000000-0000-0000-0000-000000000007'),
+  300, true, 'Retry schedule creation',
+  'e7000000-0000-0000-0000-000000000007',
+  'stop_at_schedule_start'
+), (select id from public.irrigation_schedules
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000007'),
+  'retrying schedule creation returns the original schedule without another stop request');
+
+select throws_ok($$select public.create_irrigation_schedule(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  '67000000-0000-0000-0000-000000000002',
+  pg_catalog.now() + interval '10 seconds',
+  5, true, 'Attempt to bypass conflict wrapper',
+  'e7000000-0000-0000-0000-000000000008'
+)$$, '23P01', 'schedule_conflicts_with_active_station_operation',
+  'legacy schedule creation cannot bypass active-operation conflict protection');
 
 reset role;
 
