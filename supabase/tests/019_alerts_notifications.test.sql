@@ -133,9 +133,9 @@ select is((select count(*)::integer from public.notifications
 select is((select count(*)::integer from public.alerts
   where category = 'power' and status = 'open'), 1,
   'power-loss interruption remains an open alert');
-select is((select count(*)::integer from public.alerts
-  where category = 'irrigation' and status = 'open'), 1,
-  'confirmed manual interruption remains visible as an open alert');
+select is((select status from public.alerts
+  where category = 'irrigation'), 'resolved',
+  'confirmed manual pause remains visible as a resolved informational alert');
 
 -- All active farm roles can view shared alerts, but inbox access is recipient-only.
 set local role authenticated;
