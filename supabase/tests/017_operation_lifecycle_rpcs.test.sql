@@ -445,7 +445,9 @@ select is(public.create_irrigation_schedule_with_operation_resolution(
   '77000000-0000-0000-0000-000000000001',
   '67000000-0000-0000-0000-000000000002',
   (select scheduled_at from public.irrigation_schedules
-   where idempotency_key = 'e7000000-0000-0000-0000-000000000007'),
+   where station_id = '77000000-0000-0000-0000-000000000001'
+     and field_id = '67000000-0000-0000-0000-000000000002'
+     and status = 'pending'),
   300, true, 'Retry schedule creation',
   'e7000000-0000-0000-0000-000000000007',
   'stop_at_schedule_start'
