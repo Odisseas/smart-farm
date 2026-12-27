@@ -966,7 +966,7 @@ begin
 
   update public.field_irrigation_segments
   set end_source = 'user', end_reason = pg_catalog.btrim(p_reason),
-      ended_at = v_now, ended_by_user_id = v_actor
+      ended_at = v_now, end_received_at = v_now, ended_by_user_id = v_actor
   where id = v_previous_segment.id;
 
   insert into public.field_irrigation_segments (
