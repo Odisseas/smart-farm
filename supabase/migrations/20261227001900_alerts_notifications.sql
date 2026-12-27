@@ -85,6 +85,9 @@ create table public.alert_events (
     references public.alerts(id, farm_id) on delete restrict,
   constraint alert_events_id_farm_alert_unique unique (id, farm_id, alert_id),
   constraint alert_events_source_event_once unique (farm_id, source_event_key),
+  constraint alert_events_source_event_key_length check (
+    pg_catalog.length(pg_catalog.btrim(source_event_key)) between 1 and 200
+  ),
   constraint alert_events_event_type_valid check (
     pg_catalog.length(pg_catalog.btrim(event_type)) between 1 and 100
   ),
@@ -136,6 +139,31 @@ create table public.alert_acknowledgements (
   constraint alert_acknowledgements_note_length check (note is null or pg_catalog.length(note) <= 500)
 );
 
+create function public.validate_alert_acknowledgement_member()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  if not exists (
+    select 1 from public.farm_members fm
+    where fm.id = new.farm_member_id
+      and fm.farm_id = new.farm_id
+      and fm.user_id = new.acknowledged_by_user_id
+  ) then
+    raise exception using errcode = '23514', message = 'alert_acknowledgement_member_mismatch';
+  end if;
+  return new;
+end;
+$;
+
+revoke all on function public.validate_alert_acknowledgement_member()
+  from public, anon, authenticated, service_role;
+create trigger alert_acknowledgements_validate_member
+before insert on public.alert_acknowledgements
+for each row execute function public.validate_alert_acknowledgement_member();
+
 create index alert_acknowledgements_farm_alert_idx
   on public.alert_acknowledgements (farm_id, alert_id, acknowledged_at);
 
@@ -155,6 +183,7 @@ create table public.notifications (
   created_at timestamptz not null default pg_catalog.now(),
   read_at timestamptz,
   constraint notifications_id_farm_unique unique (id, farm_id),
+  constraint notifications_delivery_recipient_unique unique (id, farm_id, recipient_user_id),
   constraint notifications_alert_same_farm foreign key (alert_id, farm_id)
     references public.alerts(id, farm_id) on delete restrict,
   constraint notifications_event_same_alert foreign key (alert_event_id, farm_id, alert_id)
@@ -228,8 +257,8 @@ create table public.notification_deliveries (
   last_error text,
   created_at timestamptz not null default pg_catalog.now(),
   updated_at timestamptz not null default pg_catalog.now(),
-  constraint notification_deliveries_notification_same_farm foreign key (notification_id, farm_id)
-    references public.notifications(id, farm_id) on delete restrict,
+  constraint notification_deliveries_notification_same_recipient foreign key (notification_id, farm_id, recipient_user_id)
+    references public.notifications(id, farm_id, recipient_user_id) on delete restrict,
   constraint notification_deliveries_channel_valid check (channel in ('push', 'email')),
   constraint notification_deliveries_status_valid check (
     status in ('not_configured', 'pending', 'attempted', 'accepted', 'failed', 'suppressed')
