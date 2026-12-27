@@ -300,10 +300,10 @@ export default function FarmReadScreen({ mode, recordId = null }) {
       ];
     }
     return [
-      { value: model.stations.length, label: 'Stations' },
+      { value: displayModel.stations.length, label: 'Stations' },
       { value: displayModel.stations.filter(station => station.operation.status === 'start_confirmed_recent').length, label: 'Recent start confirmations' },
-      { value: model.stations.filter(station => ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(station.operation.status)).length, label: 'Awaiting / uncertain' },
-      { value: model.stations.filter(station => station.power.status === 'unknown').length, label: 'Unknown power' },
+      { value: displayModel.stations.filter(station => ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(station.operation.status)).length, label: 'Awaiting / uncertain' },
+      { value: displayModel.stations.filter(station => station.power.status === 'unknown').length, label: 'Unknown power' },
     ];
   }, [displayModel, mode]);
 
