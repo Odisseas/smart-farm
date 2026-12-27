@@ -297,6 +297,25 @@ select is((select status from public.station_operations
 -- A deliberate pause is represented by a confirmed interruption. Resuming it
 -- requires an explicit authenticated action and creates a linked new operation.
 reset role;
+update public.device_commands
+set status = 'delivered', delivered_at = pg_catalog.now()
+where operation_id = (
+  select id from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000001'
+) and command_type = 'pump_start' and status = 'queued';
+update public.device_commands
+set status = 'acknowledged', acknowledged_at = pg_catalog.now()
+where operation_id = (
+  select id from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000001'
+) and command_type = 'pump_start' and status = 'delivered';
+update public.device_commands
+set status = 'succeeded', completed_at = pg_catalog.now()
+where operation_id = (
+  select id from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000001'
+) and command_type = 'pump_start' and status = 'acknowledged';
+
 update public.field_irrigation_segments
 set end_source = 'system', end_reason = 'manual_pause',
     ended_at = pg_catalog.now(), end_received_at = pg_catalog.now()
