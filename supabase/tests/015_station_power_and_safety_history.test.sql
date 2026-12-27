@@ -122,7 +122,9 @@ insert into public.farm_member_roles (farm_member_id, role, assigned_by) values
   ('45000000-0000-0000-0000-000000000002', 'manager', '15000000-0000-0000-0000-000000000001'),
   ('45000000-0000-0000-0000-000000000003', 'operator', '15000000-0000-0000-0000-000000000001'),
   ('45000000-0000-0000-0000-000000000004', 'viewer', '15000000-0000-0000-0000-000000000001'),
-  ('45000000-0000-0000-0000-000000000005', 'owner', '25000000-0000-0000-0000-000000000001');
+  ('45000000-0000-0000-0000-000000000005', 'owner', '25000000-0000-0000-0000-000000000001'),
+  -- Safety configuration is Manager authority; this account explicitly has both roles.
+  ('45000000-0000-0000-0000-000000000001', 'manager', '15000000-0000-0000-0000-000000000001');
 
 insert into public.pump_stations (id, farm_id, name) values
   ('75000000-0000-0000-0000-000000000001', '35000000-0000-0000-0000-000000000001', 'Alpha Station One'),
@@ -274,7 +276,7 @@ select throws_ok($$update public.station_power_state
   '23503', null,
   'a station cannot consume another farm station mains sensor');
 
--- Owner creates the initial complete safety profile.
+-- Owner + Manager creates the initial complete safety profile.
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub',
   '15000000-0000-0000-0000-000000000001', true);
@@ -282,7 +284,7 @@ select ok(public.configure_station_safety_settings(
   '35000000-0000-0000-0000-000000000001',
   '75000000-0000-0000-0000-000000000001',
   3600, 60, 30, 60, 'Initial safety profile'
-) is not null, 'Owner can create a complete station safety profile');
+) is not null, 'Owner + Manager can create a complete station safety profile');
 reset role;
 
 select is((select count(*)::integer from public.station_safety_settings
