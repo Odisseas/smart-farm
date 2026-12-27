@@ -142,6 +142,35 @@ select is((select count(*)::integer from public.alerts
   where farm_id = '39000000-0000-0000-0000-000000000001'), 2,
   'a start request alone does not create an operational alert');
 
+
+-- Replaying the same trusted source event is a no-op, including its counters
+-- and recipient fan-out.
+select public.emit_operational_alert_event(
+  '39000000-0000-0000-0000-000000000001',
+  '79000000-0000-0000-0000-000000000001',
+  null,
+  '89000000-0000-0000-0000-000000000001',
+  'operation', 'power', 'critical',
+  'operation:89000000-0000-0000-0000-000000000001',
+  'station_operation_history:' || (
+    select id::text from public.station_operation_history
+    where operation_id = '89000000-0000-0000-0000-000000000001'
+      and event_type = 'operation_interrupted'
+  ),
+  (select id from public.station_operation_history
+   where operation_id = '89000000-0000-0000-0000-000000000001'
+     and event_type = 'operation_interrupted'),
+  'operation_interrupted', 'Irrigation interrupted', 'power_loss',
+  (select occurred_at from public.station_operation_history
+   where operation_id = '89000000-0000-0000-0000-000000000001'
+     and event_type = 'operation_interrupted'),
+  '{"evidence":"independent_feedback"}'::jsonb, false
+);
+
+select is((select occurrence_count from public.alerts
+  where deduplication_key = 'operation:89000000-0000-0000-0000-000000000001'),
+  1, 'replaying the same event does not increment the alert occurrence count');
+
 select is((select count(*)::integer from public.alerts
   where farm_id = '39000000-0000-0000-0000-000000000001'), 2,
   'confirmed operation interruptions create shared farm alerts');
