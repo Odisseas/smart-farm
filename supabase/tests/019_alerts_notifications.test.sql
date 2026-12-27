@@ -238,6 +238,8 @@ select is((select count(*)::integer from public.notifications
   where recipient_user_id = '19000000-0000-0000-0000-000000000002'
     and read_at is not null), 1,
   'Operator can mark their own inbox item as read');
+select is((select count(*)::integer from public.alert_acknowledgements), 0,
+  'reading an inbox item does not acknowledge its linked alert');
 
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub',
@@ -251,6 +253,8 @@ select ok(public.acknowledge_farm_alert(
 select is((select count(*)::integer from public.alert_acknowledgements
   where alert_id = (select id from public.alerts where category = 'power')), 1,
   'repeated acknowledgement does not create duplicates');
+select is((select status from public.alerts where category = 'power'), 'open',
+  'acknowledging an alert does not resolve the shared incident');
 select is((select acknowledged_by_user_id from public.alert_acknowledgements
   where alert_id = (select id from public.alerts where category = 'power')),
   '19000000-0000-0000-0000-000000000003'::uuid,
