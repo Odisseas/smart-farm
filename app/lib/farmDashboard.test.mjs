@@ -31,9 +31,11 @@ test('projects only active-farm schedules and separates pending, held and paused
     { id: 'paused', farm_id: farmId, station_id: 'station-a', field_id: 'field-a', status: 'paused', scheduled_at: '2026-12-27T10:00:00Z' },
     { id: 'foreign', farm_id: 'farm-b', station_id: 'station-a', field_id: 'field-a', status: 'pending', scheduled_at: '2026-12-27T12:30:00Z' },
     { id: 'too-late', farm_id: farmId, station_id: 'station-a', field_id: 'field-a', status: 'pending', scheduled_at: '2026-12-28T12:00:00Z' },
+    { id: 'overdue', farm_id: farmId, station_id: 'station-a', field_id: 'field-a', status: 'pending', scheduled_at: '2026-12-27T11:00:00Z' },
   ];
   const result = buildFarmDashboardModel(input, now, 12);
   assert.deepEqual(result.upcomingSchedules.map(row => row.id), ['next']);
+  assert.deepEqual(result.overdueSchedules.map(row => row.id), ['overdue']);
   assert.deepEqual(result.heldSchedules.map(row => row.id), ['held']);
   assert.deepEqual(result.pausedSchedules.map(row => row.id), ['paused']);
   assert.equal(result.upcomingSchedules[0].field.name, 'North');
@@ -70,7 +72,7 @@ test('summary counts sensor freshness without treating missing telemetry as heal
   assert.deepEqual(result.summary, {
     fieldCount: 1, stationCount: 1, freshSensorCount: 1,
     attentionSensorCount: 1, missingSensorCount: 1,
-    openAlertCount: 0, criticalAlertCount: 0, upcomingScheduleCount: 0,
+    openAlertCount: 0, criticalAlertCount: 0, upcomingScheduleCount: 0, overdueScheduleCount: 0,
   });
 });
 
