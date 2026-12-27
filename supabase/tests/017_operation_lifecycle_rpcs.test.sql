@@ -506,8 +506,68 @@ select is(public.extend_station_operation(
   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
   'extension retry returns the original operation without extending twice');
 
-select throws_ok($$select public.create_irrigation_schedule_with_operation_resolution(
-select throws_ok($$select public.create_irrigation_schedule(
+select throws_ok($select public.create_irrigation_schedule_with_operation_resolution(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  '67000000-0000-0000-0000-000000000002',
+  pg_catalog.now() + interval '30 seconds',
+  300, true, 'Require explicit conflict choice',
+  'e7000000-0000-0000-0000-000000000006',
+  'none'
+)$, 'P0001', 'active_operation_conflict_confirmation_required',
+  'new schedule creation refuses to overlap an active operation without an explicit choice');
+
+select ok(public.create_irrigation_schedule_with_operation_resolution(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  '67000000-0000-0000-0000-000000000002',
+  pg_catalog.now() + interval '30 seconds',
+  300, true, 'Replace current irrigation at schedule boundary',
+  'e7000000-0000-0000-0000-000000000007',
+  'stop_at_schedule_start'
+) is not null, 'schedule conflict choice atomically requests a deferred stop and creates the schedule');
+
+select is((select status from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  'stop_pending', 'deferred schedule replacement keeps the current operation occupying the station');
+select is((select stop_intent from public.station_operations
+  where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  'schedule_replacement', 'operation records why its stop was requested');
+select is((select scheduled_at from public.irrigation_schedules
+  where station_id = '77000000-0000-0000-0000-000000000001'
+    and field_id = '67000000-0000-0000-0000-000000000002'
+    and scheduled_at = (
+      select stop_deadline_at from public.station_operations
+      where idempotency_key = 'e7000000-0000-0000-0000-000000000005'
+    )),
+  (select stop_deadline_at from public.station_operations
+   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
+  'new schedule start and deferred operation stop deadline are identical');
+
+select is(public.create_irrigation_schedule_with_operation_resolution(
+  '37000000-0000-0000-0000-000000000001',
+  '77000000-0000-0000-0000-000000000001',
+  '67000000-0000-0000-0000-000000000002',
+  (select scheduled_at from public.irrigation_schedules
+   where station_id = '77000000-0000-0000-0000-000000000001'
+     and field_id = '67000000-0000-0000-0000-000000000002'
+     and scheduled_at = (
+       select stop_deadline_at from public.station_operations
+       where idempotency_key = 'e7000000-0000-0000-0000-000000000005'
+     )),
+  300, true, 'Retry schedule creation',
+  'e7000000-0000-0000-0000-000000000007',
+  'stop_at_schedule_start'
+), (select id from public.irrigation_schedules
+  where station_id = '77000000-0000-0000-0000-000000000001'
+    and field_id = '67000000-0000-0000-0000-000000000002'
+    and scheduled_at = (
+      select stop_deadline_at from public.station_operations
+      where idempotency_key = 'e7000000-0000-0000-0000-000000000005'
+    )),
+  'retrying schedule creation returns the original schedule without another stop request');
+
+select throws_ok($select public.create_irrigation_schedule(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
   '67000000-0000-0000-0000-000000000002',
