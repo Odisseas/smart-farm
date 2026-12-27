@@ -2029,8 +2029,7 @@ begin
    and ra.acknowledgement_type = 'scheduled_start'
   where s.farm_id = p_farm_id and s.station_id = p_station_id
     and s.status = 'pending' and s.claim_token is null
-    -- Include due schedules that remain active; the controller still needs their plan.
-    and s.scheduled_end_at > v_now
+    and s.scheduled_at >= v_now and s.scheduled_end_at > v_now
     and public.routing_acknowledgement_snapshot_is_current(
       p_farm_id, p_station_id, ra.id
     );
@@ -2080,8 +2079,7 @@ begin
    and ra.acknowledgement_type = 'scheduled_start'
   where s.farm_id = p_farm_id and s.station_id = p_station_id
     and s.status = 'pending' and s.claim_token is null
-    -- Include due schedules that remain active; the controller still needs their plan.
-    and s.scheduled_end_at > v_now
+    and s.scheduled_at >= v_now and s.scheduled_end_at > v_now
     and public.routing_acknowledgement_snapshot_is_current(
       p_farm_id, p_station_id, ra.id
     )
