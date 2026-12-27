@@ -3,7 +3,6 @@ const { createHash } = require('node:crypto');
 const SCENARIOS = [
   'normal',
   'suspect_telemetry',
-  'stale_telemetry',
   'delayed_telemetry',
   'duplicate_reading',
   'out_of_order',
@@ -127,8 +126,7 @@ function generateSimulationBatch(targets, options = {}) {
         });
         continue;
       }
-      const staleOffset = scenario === 'stale_telemetry' ? 24 * 60 * 60 * 1000
-        : scenario === 'delayed_telemetry' ? 15 * 60 * 1000 : 0;
+      const staleOffset = scenario === 'delayed_telemetry' ? 15 * 60 * 1000 : 0;
 
       if (scenario === 'out_of_order') {
         const newer = makeSensorEvent(sensor, { random, scenario: 'normal', seed, nowMs, offsetMs: 60_000, index: 0 });
