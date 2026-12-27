@@ -100,7 +100,7 @@ function ChoiceRow({ label, selected, onPress, disabled }) {
   );
 }
 
-export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, onComplete }) {
+export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, onComplete, onClose }) {
   const snapPoints = useMemo(() => ['72%', '92%'], []);
   const [permissions, setPermissions] = useState({ operate: false, schedules: false });
   const [checkingPermissions, setCheckingPermissions] = useState(true);
@@ -411,6 +411,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       handleIndicatorStyle={styles.handle}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
+      onClose={onClose}
     >
       <BottomSheetScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
