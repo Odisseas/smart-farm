@@ -121,7 +121,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const assignedJunctions = (field?.junctions ?? [])
     .filter(row => !row.retired_at && assignedStation && row.station_id === assignedStation.id)
     .sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0));
-  const onJunction = assignedJunctions.find(row => row.reported_status === 'on') ?? null;
+  const latestAssignedJunction = assignedJunctions[0] ?? null;
+  const onJunction = latestAssignedJunction?.reported_status === 'on' ? latestAssignedJunction : null;
   const currentOperation = irrigation.operation ?? null;
   const currentOperationStation = irrigation.station ?? assignedStation;
   const activeStationOperation = assignedStation?.operation?.record
@@ -294,9 +295,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const scheduleStation = scheduleAssignment
     ? (dashboard?.stations ?? []).find(station => station.id === scheduleAssignment.station_id) ?? null
     : null;
-  const scheduleJunction = (field?.junctions ?? []).find(junction =>
-    !junction.retired_at && junction.station_id === scheduleStation?.id && junction.reported_status === 'on'
-  ) ?? null;
+  const latestScheduleJunction = (field?.junctions ?? [])
+    .filter(junction => !junction.retired_at && junction.station_id === scheduleStation?.id)
+    .sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0))[0] ?? null;
+  const scheduleJunction = latestScheduleJunction?.reported_status === 'on' ? latestScheduleJunction : null;
   const scheduleMinutes = Number(scheduleDurationMinutes);
   const scheduleValid = Number.isInteger(scheduleMinutes) && scheduleMinutes > 0
     && scheduleAt instanceof Date && Number.isFinite(scheduleAt.getTime())
