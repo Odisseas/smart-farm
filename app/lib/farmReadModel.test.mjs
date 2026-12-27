@@ -117,6 +117,7 @@ test('latest telemetry is selected per sensor without mixing farm records', () =
 test('fresh sensor evidence ages into stale without another backend read', () => {
   const input = empty();
   input.fields = [{ id: 'f', farm_id: farm }];
+  input.stations = [{ id: 's', farm_id: farm }];
   input.devices = [{ id: 'd', farm_id: farm, station_id: 's' }];
   input.sensors = [{ id: 'sensor', farm_id: farm, device_id: 'd', field_id: 'f', enabled: true }];
   input.readings = [{
