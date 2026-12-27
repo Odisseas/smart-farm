@@ -485,6 +485,78 @@ select is((select count(*)::integer from public.notifications
     where operation_id = '89000000-0000-0000-0000-000000000003')),
   2, 'repeated pump-on evidence does not spam members with duplicate inbox items');
 
+
+-- A confirmed automatic continuation resolves the parent operation's power
+-- interruption alert only after the child operation receives start evidence.
+insert into public.pump_stations (id, farm_id, name) values
+  ('79000000-0000-0000-0000-000000000002',
+   '39000000-0000-0000-0000-000000000001', 'Recovery Alerts Station');
+
+insert into public.station_operations (
+  id, farm_id, station_id, source, status, requested_by_user_id,
+  auto_restart_after_power_loss, requested_duration_seconds,
+  remaining_duration_seconds, stop_deadline_at, started_at,
+  start_received_at, ended_at, end_received_at, end_reason, idempotency_key
+) values (
+  '89000000-0000-0000-0000-000000000006',
+  '39000000-0000-0000-0000-000000000001',
+  '79000000-0000-0000-0000-000000000002',
+  'manual', 'interrupted', '19000000-0000-0000-0000-000000000002',
+  true, 600, 300, pg_catalog.clock_timestamp() - interval '1 minute',
+  pg_catalog.clock_timestamp() - interval '6 minutes',
+  pg_catalog.clock_timestamp() - interval '6 minutes',
+  pg_catalog.clock_timestamp() - interval '1 minute',
+  pg_catalog.clock_timestamp() - interval '1 minute',
+  'power_loss', '99000000-0000-0000-0000-000000000006'
+);
+
+insert into public.station_operation_history (
+  farm_id, station_id, operation_id, event_type, previous_status,
+  new_status, actor_type, reason, metadata, occurred_at
+) values (
+  '39000000-0000-0000-0000-000000000001',
+  '79000000-0000-0000-0000-000000000002',
+  '89000000-0000-0000-0000-000000000006',
+  'operation_interrupted', 'running', 'interrupted', 'system',
+  'power_loss', '{}'::jsonb, pg_catalog.clock_timestamp()
+);
+
+select is((select status from public.alerts
+  where deduplication_key = 'operation:89000000-0000-0000-0000-000000000006'),
+  'open', 'confirmed power-loss interruption creates a parent operation alert');
+
+insert into public.station_operations (
+  id, farm_id, station_id, resumed_from_operation_id, source, status,
+  auto_restart_after_power_loss, requested_duration_seconds,
+  remaining_duration_seconds, stop_deadline_at, started_at,
+  start_received_at, idempotency_key
+) values (
+  '89000000-0000-0000-0000-000000000007',
+  '39000000-0000-0000-0000-000000000001',
+  '79000000-0000-0000-0000-000000000002',
+  '89000000-0000-0000-0000-000000000006',
+  'automatic_power_recovery', 'running', true,
+  300, 300, pg_catalog.clock_timestamp() + interval '5 minutes',
+  pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp(),
+  '99000000-0000-0000-0000-000000000007'
+);
+
+insert into public.station_operation_history (
+  farm_id, station_id, operation_id, event_type, previous_status,
+  new_status, actor_type, reason, metadata, occurred_at
+) values (
+  '39000000-0000-0000-0000-000000000001',
+  '79000000-0000-0000-0000-000000000002',
+  '89000000-0000-0000-0000-000000000007',
+  'operation_start_confirmed', 'starting', 'running', 'system',
+  'Independent actuator feedback confirmed automatic recovery start',
+  '{}'::jsonb, pg_catalog.clock_timestamp()
+);
+
+select is((select status from public.alerts
+  where deduplication_key = 'operation:89000000-0000-0000-0000-000000000006'),
+  'resolved', 'independent feedback confirming automatic recovery resolves the parent alert');
+
 select throws_ok(
   'update public.alert_events set summary = ''tampered''',
   '23514', 'alert_event_is_immutable',
