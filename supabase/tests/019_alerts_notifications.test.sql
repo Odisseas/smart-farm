@@ -432,6 +432,36 @@ select is((select count(*)::integer from public.alert_events
 select is((select count(*)::integer from public.notification_deliveries), 0,
   'power and schedule alerts still do not imply external delivery');
 
+
+-- A safety stop that cannot be queued is a critical alert, not a claim that
+-- the pump has stopped. The operation remains in an uncertain state.
+update public.station_operations
+set status = 'state_uncertain'
+where id = '89000000-0000-0000-0000-000000000003';
+
+insert into public.station_operation_history (
+  farm_id, station_id, operation_id, event_type, previous_status,
+  new_status, actor_type, reason, metadata, occurred_at
+) values (
+  '39000000-0000-0000-0000-000000000001',
+  '79000000-0000-0000-0000-000000000001',
+  '89000000-0000-0000-0000-000000000003',
+  'safety_stop_requested_without_controller',
+  'starting', 'state_uncertain', 'system',
+  'No active controller was available to queue the safety stop',
+  '{"reason_code":"controller_unavailable"}'::jsonb,
+  pg_catalog.clock_timestamp()
+);
+
+select is((select title from public.alerts
+  where operation_id = '89000000-0000-0000-0000-000000000003'),
+  'Safety stop could not be queued',
+  'missing controller produces an explicit critical safety alert');
+select is((select status from public.station_operations
+  where id = '89000000-0000-0000-0000-000000000003'),
+  'state_uncertain',
+  'a safety-stop alert does not falsely mark the pump as stopped');
+
 select throws_ok(
   'update public.alert_events set summary = ''tampered''',
   '23514', 'alert_event_is_immutable',
