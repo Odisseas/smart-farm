@@ -2770,7 +2770,7 @@ declare
   v_existing_operation public.station_operations%rowtype;
   v_operation_id uuid;
   v_command_id uuid;
-  v_sequence bigint;
+  v_sequence integer;
   v_reason text;
   v_metadata jsonb := '{}'::jsonb;
 begin
