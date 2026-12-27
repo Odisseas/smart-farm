@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useAuth } from './auth';
 
@@ -13,6 +14,21 @@ const defaultPreferences = {
 
 function storageKey(userId) {
   return `smart-farm-preferences:${userId}`;
+}
+
+function readStoredPreferences(key) {
+  if (Platform.OS === 'web') {
+    return Promise.resolve(typeof localStorage === 'undefined' ? null : localStorage.getItem(key));
+  }
+  return SecureStore.getItemAsync(key);
+}
+
+function writeStoredPreferences(key, value) {
+  if (Platform.OS === 'web') {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
+    return Promise.resolve();
+  }
+  return SecureStore.setItemAsync(key, value);
 }
 
 const UserPreferencesContext = createContext({
@@ -36,7 +52,7 @@ export function UserPreferencesProvider({ children }) {
       }
       setLoading(true);
       try {
-        const stored = await SecureStore.getItemAsync(storageKey(user.id));
+        const stored = await readStoredPreferences(storageKey(user.id));
         if (!cancelled) {
           const parsed = stored ? JSON.parse(stored) : {};
           setPreferences({ ...defaultPreferences, ...(parsed && typeof parsed === 'object' ? parsed : {}) });
@@ -56,7 +72,7 @@ export function UserPreferencesProvider({ children }) {
     setPreferences(next);
     if (!user?.id) return;
     try {
-      await SecureStore.setItemAsync(storageKey(user.id), JSON.stringify(next));
+      await writeStoredPreferences(storageKey(user.id), JSON.stringify(next));
     } catch (error) {
       console.warn('Unable to persist this device preference:', error?.message);
     }
