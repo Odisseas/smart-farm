@@ -204,6 +204,7 @@ export async function getFarmDashboardSnapshot(farmId, scheduleWindowHours = 12)
 
   for (const operation of operations) {
     const station = stationsById.get(operation.station_id);
+    if (storedAlerts.some(alert => alert.operation_id === operation.id)) continue;
     if (operation.status === 'state_uncertain') {
       alerts.push({
         id: `operation-${operation.id}`, severity: 'danger',
@@ -288,10 +289,16 @@ export async function getFarmDashboardSnapshot(farmId, scheduleWindowHours = 12)
     }
 
     if (reasons.length) {
+      const uniqueReasons = [...new Set(reasons)];
+      const setupOnly = uniqueReasons.every(reason =>
+        reason.includes('Δεν έχει αντιστοιχιστεί')
+        || reason.includes('Δεν έχουν οριστεί')
+      );
       unknownStations.push({
         id: station.id,
         name: station.name,
-        reasons: [...new Set(reasons)],
+        reasons: uniqueReasons,
+        severity: setupOnly ? 'warning' : 'danger',
       });
     }
   }
