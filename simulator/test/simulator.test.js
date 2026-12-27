@@ -29,10 +29,11 @@ test('suspect scenario marks sensor evidence suspect', () => {
   assert.ok(batch.sensorEvents.every(event => event.quality === 'suspect'));
 });
 
-test('stale and delayed scenarios use older measurement timestamps', () => {
-  const stale = generateSimulationBatch(demoFarm, { scenario: 'stale_telemetry', seed: 'stale', now });
+test('telemetry silence emits no new readings; delayed telemetry preserves its old measurement time', () => {
+  const silent = generateSimulationBatch(demoFarm, { scenario: 'drop_telemetry', seed: 'silent', now });
   const delayed = generateSimulationBatch(demoFarm, { scenario: 'delayed_telemetry', seed: 'delayed', now });
-  assert.ok(Date.parse(stale.sensorEvents[0].recordedAt) < now.getTime() - 23 * 60 * 60 * 1000);
+  assert.equal(silent.sensorEvents.length, 0);
+  assert.equal(silent.healthEvents.length, 0);
   assert.ok(Date.parse(delayed.sensorEvents[0].recordedAt) < now.getTime() - 14 * 60 * 1000);
 });
 
