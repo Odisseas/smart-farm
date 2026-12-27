@@ -19,10 +19,10 @@ async function loadFarmTargets(supabase, farmId) {
     if (result.error) throw new Error(`Unable to load farm ${name}: ${result.error.message}`);
   }
 
-  const devices = devicesResult.data ?? [];
+  const devices = (devicesResult.data ?? []).filter(device => device.farm_id === farmId);
   const deviceIds = new Set(devices.map(device => device.id));
-  const sensors = (sensorsResult.data ?? []).filter(sensor => deviceIds.has(sensor.device_id));
-  const actuators = (actuatorsResult.data ?? []).filter(actuator => deviceIds.has(actuator.device_id));
+  const sensors = (sensorsResult.data ?? []).filter(sensor => sensor.farm_id === farmId && deviceIds.has(sensor.device_id));
+  const actuators = (actuatorsResult.data ?? []).filter(actuator => actuator.farm_id === farmId && deviceIds.has(actuator.device_id));
 
   return { devices, sensors, actuators };
 }
