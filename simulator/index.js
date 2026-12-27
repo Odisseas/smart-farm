@@ -1,83 +1,68 @@
-const { createClient } = require('@supabase/supabase-js');
-
-// Config
 require('dotenv').config();
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_KEY = process.env.SUPABASE_KEY;
-// const STATION_ID = '11111111-1111-1111-1111-111111111111';
-// const FIELD_ID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-const INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+const { createClient } = require('@supabase/supabase-js');
+const demoFarm = require('./fixtures/demo-farm.json');
+const { assertScenarioAllowed, parseConfig } = require('./src/config');
+const { applySimulationBatch, loadFarmTargets } = require('./src/adapter');
+const { generateSimulationBatch } = require('./src/generator');
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
-// Simulate realistic sensor values with slight variation
-function randomBetween(min, max) {
-  return Math.round((Math.random() * (max - min) + min) * 10) / 10;
+function printBatch(batch, mode) {
+  console.log(`\nSmart Farm simulator · ${mode} · scenario: ${batch.scenario}`);
+  console.log(`Targets: ${JSON.stringify(batch.targetCounts)}`);
+  console.log(`Events: ${batch.sensorEvents.length} sensor, ${batch.healthEvents.length} health, ${batch.actuatorEvents.length} actuator`);
+  if (batch.skippedSensors.length) console.log('Skipped sensors:', batch.skippedSensors);
+  for (const event of batch.sensorEvents) {
+    console.log(`  sensor ${event.sensorId}: ${event.value} [${event.quality}] at ${event.recordedAt}${event.repeatCount > 1 ? ' (duplicate retry test)' : ''}`);
+  }
+  for (const event of batch.healthEvents) console.log(`  device ${event.deviceId}: health=${event.reportedHealth}`);
+  for (const event of batch.actuatorEvents) {
+    console.log(`  actuator ${event.actuatorId}: ${event.evidenceType} reports ${event.reportedState}`);
+  }
+  if (mode === 'dry-run') console.log('Dry run only: no Supabase connection or database writes were made.');
 }
 
-async function getAllStations() {
-  const { data, error } = await supabase
-    .from('pump_stations')
-    .select('id, active_field_id');
-  
-  if (error) { console.error('Could not fetch stations:', error.message); return []; }
-  return data;
-}
+async function main() {
+  const config = parseConfig(process.env, process.argv.slice(2));
+  assertScenarioAllowed(config);
 
-function generateReading() {
-  const hour = new Date().getHours();
-  const isDaytime = hour >= 6 && hour <= 20;
+  let supabase = null;
+  if (config.mode === 'apply') {
+    supabase = createClient(config.supabaseUrl, config.serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+  }
 
-  return {
-    recorded_at: new Date().toISOString(),
-    temperature_c: randomBetween(isDaytime ? 22 : 16, isDaytime ? 36 : 22),
-    humidity_pct: randomBetween(40, 75),
-    pressure_hpa: randomBetween(1008, 1020),
-    wind_speed_kmh: randomBetween(10, 30),
-    soil_moisture_pct: randomBetween(30, 65),
-    water_pressure_bar: randomBetween(2.8, 3.8),
-    rain_detected: Math.random() < 0.15,
-    rain_mm: 0,
-    power_status: Math.random() > 0.015,
-  };
-}
+  let tick = 0;
+  while (true) {
+    const targets = config.mode === 'apply'
+      ? await loadFarmTargets(supabase, config.farmId)
+      : demoFarm;
+    const seed = tick === 0 ? config.seed : `${config.seed}:${tick}`;
+    const batch = generateSimulationBatch(targets, {
+      scenario: config.scenario,
+      seed,
+      now: new Date(),
+    });
 
-async function insertReadings() {
-  const stations = await getAllStations();
-  
-  for (const station of stations) {
-    const reading = generateReading();
-    if (reading.rain_detected) reading.rain_mm = randomBetween(0.2, 5);
-
-    const insert = {
-      id: crypto.randomUUID(),
-      station_id: station.id,
-      ...reading
-    };
-
-    // Only include field_id if it actually has a value
-    if (station.active_field_id) {
-      insert.field_id = station.active_field_id;
+    printBatch(batch, config.mode);
+    if (config.mode === 'apply') {
+      const applied = await applySimulationBatch(supabase, batch);
+      console.log('Database ingestion completed:', applied);
+      if (!batch.targetCounts.devices) {
+        console.log('No active devices are registered for this farm; nothing was written.');
+      }
     }
 
-    console.log('Inserting:', JSON.stringify(insert));
-
-    const { error } = await supabase
-      .from('sensor_readings')
-      .insert(insert);
-
-    if (error) {
-      console.error(`❌ Failed for station ${station.id}:`, error.message);
-    } else {
-      console.log(`✅ Reading inserted for station ${station.id} at ${new Date().toLocaleTimeString()}`);
-    }
+    tick += 1;
+    if (!config.watch) break;
+    console.log(`Next simulation tick in ${config.intervalMs} ms. Press Ctrl+C to stop.`);
+    await sleep(config.intervalMs);
   }
 }
 
-console.log('🌱 Smart Farm Simulator starting...');
-console.log(`🔄 Interval: every ${INTERVAL_MS / 1000 / 60} minutes`);
-console.log('');
-
-insertReadings();
-setInterval(insertReadings, INTERVAL_MS);
+main().catch(error => {
+  console.error('Simulator stopped:', error.message);
+  process.exitCode = 1;
+});
