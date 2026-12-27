@@ -500,6 +500,7 @@ begin
     update public.alerts
     set last_occurred_at = greatest(last_occurred_at, p_occurred_at),
         occurrence_count = occurrence_count + 1,
+        category = p_category,
         title = p_title,
         summary = p_summary,
         severity = p_severity,
