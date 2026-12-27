@@ -1,34 +1,29 @@
 async function loadFarmTargets(supabase, farmId) {
   if (!farmId) throw new Error('A farm ID is required.');
 
-  const [devicesResult, sensorsResult, actuatorsResult] = await Promise.all([
-    supabase.from('devices')
-      .select('id,farm_id,station_id,device_role,device_type,name,enabled,firmware_version,retired_at')
-      .eq('farm_id', farmId).eq('enabled', true).is('retired_at', null),
-    supabase.from('sensors')
-      .select('id,farm_id,device_id,field_id,code,measurement_type,unit,enabled,retired_at')
-      .eq('farm_id', farmId).eq('enabled', true).is('retired_at', null),
-    supabase.from('actuators')
-      .select('id,farm_id,device_id,station_id,actuator_type,code,name,enabled,retired_at')
-      .eq('farm_id', farmId).eq('enabled', true).is('retired_at', null),
-  ]);
-
-  for (const [name, result] of [
-    ['devices', devicesResult], ['sensors', sensorsResult], ['actuators', actuatorsResult],
-  ]) {
-    if (result.error) throw new Error(`Unable to load farm ${name}: ${result.error.message}`);
+  const { data, error } = await supabase.rpc('get_simulator_targets', {
+    p_farm_id: farmId,
+  });
+  if (error) throw new Error(`Unable to load simulator targets for farm ${farmId}: ${error.message}`);
+  if (!data || data.farm_id !== farmId) {
+    throw new Error('Simulator target inventory did not match the requested farm.');
   }
 
-  const devices = (devicesResult.data ?? []).filter(device => device.farm_id === farmId);
-  const deviceIds = new Set(devices.map(device => device.id));
-  const sensors = (sensorsResult.data ?? []).filter(sensor => sensor.farm_id === farmId && deviceIds.has(sensor.device_id));
-  const actuators = (actuatorsResult.data ?? []).filter(actuator => actuator.farm_id === farmId && deviceIds.has(actuator.device_id));
-
-  return { devices, sensors, actuators };
+  return {
+    devices: Array.isArray(data.devices) ? data.devices : [],
+    sensors: Array.isArray(data.sensors) ? data.sensors : [],
+    actuators: Array.isArray(data.actuators) ? data.actuators : [],
+  };
 }
 
 async function applySimulationBatch(supabase, batch) {
-  const result = { sensorReadings: 0, duplicateRetries: 0, healthReports: 0, actuatorEvidence: 0 };
+  const result = {
+    sensorReadings: 0,
+    duplicateRetries: 0,
+    healthReports: 0,
+    actuatorEvidence: 0,
+    actuatorDecisions: [],
+  };
 
   for (const event of batch.sensorEvents) {
     const args = {
@@ -61,7 +56,7 @@ async function applySimulationBatch(supabase, batch) {
   }
 
   for (const event of batch.actuatorEvents) {
-    const { error } = await supabase.rpc('record_actuator_evidence', {
+    const { data, error } = await supabase.rpc('record_actuator_evidence', {
       p_device_id: event.deviceId,
       p_actuator_id: event.actuatorId,
       p_source_event_id: event.sourceEventId,
@@ -73,6 +68,7 @@ async function applySimulationBatch(supabase, batch) {
     });
     if (error) throw new Error(`Actuator evidence failed for ${event.actuatorId}: ${error.message}`);
     result.actuatorEvidence += 1;
+    result.actuatorDecisions.push(data?.decision ?? 'unknown');
   }
 
   return result;
