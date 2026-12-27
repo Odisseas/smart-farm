@@ -291,8 +291,8 @@ select is((select count(*)::integer from public.notifications), 0,
   'a member of another farm cannot read this farm inbox items');
 reset role;
 
--- A held scheduled occurrence creates one shared alert; a later explicit
--- reschedule records a second event and resolves that alert.
+-- A held schedule incident is version-scoped. Resolving version one must
+-- allow a later hold on version two to create a fresh open alert.
 insert into public.fields (id, farm_id, name) values
   ('69000000-0000-0000-0000-000000000001',
    '39000000-0000-0000-0000-000000000001', 'Alerts Field');
@@ -325,7 +325,8 @@ insert into public.irrigation_schedule_versions (
   '9a000000-0000-0000-0000-000000000001',
   1, '79000000-0000-0000-0000-000000000001',
   '69000000-0000-0000-0000-000000000001',
-  pg_catalog.clock_timestamp() + interval '1 hour', 600, false,
+  (select scheduled_at from public.irrigation_schedules
+   where id = '9a000000-0000-0000-0000-000000000001'), 600, false,
   '19000000-0000-0000-0000-000000000001', 'Initial held schedule'
 );
 
@@ -342,8 +343,37 @@ insert into public.irrigation_schedule_history (
 );
 
 select is((select status from public.alerts
-  where deduplication_key = 'schedule:9a000000-0000-0000-0000-000000000001'),
-  'open', 'a scheduled start held for routing creates an open alert');
+  where deduplication_key = 'schedule:9a000000-0000-0000-0000-000000000001:version:9b000000-0000-0000-0000-000000000001'),
+  'open', 'a scheduled start held for routing creates an open version-specific alert');
+
+-- Rescheduling creates version two. The resolution event must close the open
+-- version-one alert rather than creating a disconnected resolved alert.
+update public.irrigation_schedules
+set scheduled_at = pg_catalog.clock_timestamp() + interval '2 hours',
+    planned_duration_seconds = 600,
+    remaining_duration_seconds = 600,
+    status = 'pending',
+    version = 2,
+    hold_reason = null,
+    held_at = null,
+    cancelled_at = null,
+    cancelled_by = null,
+    cancellation_reason = null,
+    updated_by = '19000000-0000-0000-0000-000000000003'
+where id = '9a000000-0000-0000-0000-000000000001';
+
+insert into public.irrigation_schedule_versions (
+  id, farm_id, schedule_id, version, station_id, field_id,
+  scheduled_at, planned_duration_seconds, auto_restart_after_power_loss,
+  changed_by, change_reason
+)
+select
+  '9b000000-0000-0000-0000-000000000002',
+  s.farm_id, s.id, s.version, s.station_id, s.field_id,
+  s.scheduled_at, s.planned_duration_seconds, s.auto_restart_after_power_loss,
+  '19000000-0000-0000-0000-000000000003', 'Rescheduled after routing review'
+from public.irrigation_schedules s
+where s.id = '9a000000-0000-0000-0000-000000000001';
 
 insert into public.irrigation_schedule_history (
   farm_id, schedule_id, schedule_version_id, event_type,
@@ -351,7 +381,7 @@ insert into public.irrigation_schedule_history (
 ) values (
   '39000000-0000-0000-0000-000000000001',
   '9a000000-0000-0000-0000-000000000001',
-  '9b000000-0000-0000-0000-000000000001',
+  '9b000000-0000-0000-0000-000000000002',
   'held_rescheduled', 'held', 'pending', 'user',
   '19000000-0000-0000-0000-000000000003',
   'Rescheduled after routing review', '{}'::jsonb,
@@ -359,8 +389,67 @@ insert into public.irrigation_schedule_history (
 );
 
 select is((select status from public.alerts
-  where deduplication_key = 'schedule:9a000000-0000-0000-0000-000000000001'),
-  'resolved', 'explicit held-schedule resolution closes its shared alert');
+  where deduplication_key = 'schedule:9a000000-0000-0000-0000-000000000001:version:9b000000-0000-0000-0000-000000000001'),
+  'resolved', 'explicit held-schedule resolution closes the prior version alert');
+select is((select resolved_by from public.alerts
+  where deduplication_key = 'schedule:9a000000-0000-0000-0000-000000000001:version:9b000000-0000-0000-0000-000000000001'),
+  '19000000-0000-0000-0000-000000000003'::uuid,
+  'held-schedule resolution preserves the acting Manager');
+
+-- A later hold on the new schedule version is a new incident, not a replay of
+-- the resolved version-one alert.
+update public.irrigation_schedules
+set status = 'held',
+    hold_reason = 'routing_acknowledgement_required',
+    held_at = pg_catalog.clock_timestamp(),
+    updated_by = '19000000-0000-0000-0000-000000000003'
+where id = '9a000000-0000-0000-0000-000000000001';
+
+insert into public.irrigation_schedule_history (
+  farm_id, schedule_id, schedule_version_id, event_type,
+  previous_status, new_status, actor_type, reason, metadata, occurred_at
+) values (
+  '39000000-0000-0000-0000-000000000001',
+  '9a000000-0000-0000-0000-000000000001',
+  '9b000000-0000-0000-0000-000000000002',
+  'held_before_start', 'pending', 'held', 'scheduler',
+  'routing_acknowledgement_required', '{}'::jsonb,
+  pg_catalog.clock_timestamp()
+);
+
+select is((select status from public.alerts
+  where deduplication_key = 'schedule:9a000000-0000-0000-0000-000000000001:version:9b000000-0000-0000-0000-000000000002'),
+  'open', 'a later hold on a new schedule version opens a fresh alert');
+
+update public.irrigation_schedules
+set status = 'cancelled',
+    hold_reason = null,
+    held_at = null,
+    cancelled_at = pg_catalog.clock_timestamp(),
+    cancelled_by = '19000000-0000-0000-0000-000000000003',
+    cancellation_reason = 'Cancelled after second hold',
+    updated_by = '19000000-0000-0000-0000-000000000003'
+where id = '9a000000-0000-0000-0000-000000000001';
+
+insert into public.irrigation_schedule_history (
+  farm_id, schedule_id, schedule_version_id, event_type,
+  previous_status, new_status, actor_type, actor_user_id, reason, metadata, occurred_at
+) values (
+  '39000000-0000-0000-0000-000000000001',
+  '9a000000-0000-0000-0000-000000000001',
+  '9b000000-0000-0000-0000-000000000002',
+  'held_cancelled', 'held', 'cancelled', 'user',
+  '19000000-0000-0000-0000-000000000003',
+  'Cancelled after second hold', '{}'::jsonb,
+  pg_catalog.clock_timestamp()
+);
+
+select is((select status from public.alerts
+  where deduplication_key = 'schedule:9a000000-0000-0000-0000-000000000001:version:9b000000-0000-0000-0000-000000000002'),
+  'resolved', 'cancelling the second held version resolves its own alert');
+select is((select count(*)::integer from public.alerts
+  where schedule_id = '9a000000-0000-0000-0000-000000000001'), 2,
+  'a rescheduled occurrence keeps separate alert history for each version');
 
 -- Trusted mains telemetry opens a station power alert and a later confirmed
 -- restoration resolves that same incident.
