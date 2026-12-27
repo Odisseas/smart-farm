@@ -97,126 +97,143 @@ export default function AccountScreen() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    loadProfile();
-  }, []);
+    let cancelled = false;
 
-  async function loadProfile() {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('full_name, avatar_url')
-      .eq('user_id', user.id)
-      .single();
+    async function loadProfile() {
+      if (!user?.id) {
+        setFullName('');
+        setAvatarUrl(null);
+        return;
+      }
 
-    if (data) {
-      setFullName(data.full_name ?? '');
-      setAvatarUrl(data.avatar_url);
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('full_name, avatar_path')
+          .eq('user_id', user.id)
+          .single();
+
+        if (error) throw error;
+        if (cancelled) return;
+
+        setFullName(data.full_name ?? '');
+
+        if (data.avatar_path) {
+          const { data: signedImage, error: signedUrlError } = await supabase.storage
+            .from('farm-avatars')
+            .createSignedUrl(data.avatar_path, 60 * 60);
+
+          if (signedUrlError) throw signedUrlError;
+          if (!cancelled) setAvatarUrl(signedImage.signedUrl);
+        } else {
+          setAvatarUrl(null);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          Alert.alert('Profile unavailable', error.message || 'Unable to load your profile.');
+        }
+      }
     }
-  }
+
+    loadProfile();
+    return () => { cancelled = true; };
+  }, [user?.id]);
 
   async function saveProfile() {
-      setSaving(true);
-  const { error } = await supabase
-    .from('profiles')
-    .upsert({
-      user_id: user.id,
-      full_name: fullName,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'user_id' });
+    if (!user?.id) return;
 
-  if (error) {
-    console.log('Profile save error:', JSON.stringify(error));
-    Alert.alert('Error', error.message);
-  } else {
-    setEditing(false);
-  }
-  setSaving(false);
+    setSaving(true);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ full_name: fullName.trim() || null })
+        .eq('user_id', user.id);
+
+      if (error) throw error;
+      setEditing(false);
+    } catch (error) {
+      Alert.alert('Profile update failed', error.message || 'Unable to save your profile.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function pickImage() {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('Permission needed', 'Please allow access to your photo library');
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Permission needed', 'Please allow access to your photo library.');
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.5,
+      });
+
+      if (!result.canceled && result.assets?.[0]) {
+        await uploadAvatar(result.assets[0]);
+      }
+    } catch (error) {
+      Alert.alert('Image selection failed', error.message || 'Unable to select an image.');
+    }
+  }
+
+  async function uploadAvatar(asset) {
+    if (!user?.id) return;
+
+    const mimeType = asset.mimeType?.toLowerCase();
+    const extensions = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+    };
+    const fileExt = extensions[mimeType];
+
+    if (!fileExt) {
+      Alert.alert('Unsupported image', 'Please choose a JPEG, PNG or WebP image.');
       return;
     }
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.5,
-    });
-
-    if (!result.canceled) {
-      await uploadAvatar(result.assets[0].uri);
-    }
-  }
-
-  async function uploadAvatar(uri) {
     setSaving(true);
     try {
-      const fileExt = uri.split('.').pop().toLowerCase();
       const filePath = `${user.id}/avatar.${fileExt}`;
-
       const formData = new FormData();
       formData.append('file', {
-        uri,
+        uri: asset.uri,
         name: `avatar.${fileExt}`,
-        type: `image/${fileExt}`,
+        type: mimeType,
       });
 
       const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(filePath, formData, { 
+        .from('farm-avatars')
+        .upload(filePath, formData, {
           upsert: true,
-          contentType: `image/${fileExt}`,
+          contentType: mimeType,
         });
 
-      if (uploadError) {
-        console.log('Upload error:', JSON.stringify(uploadError));
-        throw uploadError;
-      }
-
-      const { data } = supabase.storage
-        .from('avatars')
-        .getPublicUrl(filePath);
+      if (uploadError) throw uploadError;
 
       const { error: profileError } = await supabase
         .from('profiles')
-        .upsert({
-          user_id: user.id,
-          avatar_url: data.publicUrl,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: 'user_id' });
+        .update({ avatar_path: filePath })
+        .eq('user_id', user.id);
 
-      if (profileError) {
-        console.log('Profile update error:', JSON.stringify(profileError));
-        throw profileError;
-      }
+      if (profileError) throw profileError;
 
-      setAvatarUrl(data.publicUrl);
+      const { data: signedImage, error: signedUrlError } = await supabase.storage
+        .from('farm-avatars')
+        .createSignedUrl(filePath, 60 * 60);
+
+      if (signedUrlError) throw signedUrlError;
+      setAvatarUrl(signedImage.signedUrl);
     } catch (error) {
-      console.log('Full error:', JSON.stringify(error));
-      Alert.alert('Error', error.message);
+      Alert.alert('Avatar upload failed', error.message || 'Unable to upload your avatar.');
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
-  }
-
-  async function handleSignOut() {
-    Alert.alert(
-      'Sign Out',
-      'Are you sure you want to sign out?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Sign Out',
-          style: 'destructive',
-          onPress: async () => {
-            await supabase.auth.signOut();
-            router.replace('/login');
-          },
-        },
-      ]
-    );
   }
 
   async function handleSignOut() {
