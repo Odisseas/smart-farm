@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: supabase/postgres:15.8.1.085
+        image: supabase/postgres:17.12.0.012
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: smart_farm_test
@@ -44,6 +44,16 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Verify PostgreSQL major version
+        run: |
+          psql -v ON_ERROR_STOP=1 -c 'DO $do$
+          BEGIN
+            IF current_setting(''server_version_num'')::integer / 10000 <> 17 THEN
+              RAISE EXCEPTION 'Expected PostgreSQL 17, found %', current_setting(''server_version'');
+            END IF;
+          END
+          $do$;'
+
       - name: Bootstrap isolated Auth compatibility fixture
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap.sql
 
@@ -59,11 +69,11 @@ jobs:
           for test_file in supabase/tests/*.test.sql; do
             echo "Running $test_file"
             output=$(psql -v ON_ERROR_STOP=1 -f "$test_file" 2>&1) || {
-              printf '%s\n' "$output"
+              printf '%s\\n' "$output"
               exit 1
             }
-            printf '%s\n' "$output"
-            if printf '%s\n' "$output" | grep -Eq '^[[:space:]]*not ok [0-9]+'; then
+            printf '%s\\n' "$output"
+            if printf '%s\\n' "$output" | grep -Eq '^[[:space:]]*not ok [0-9]+'; then
               echo "::error::pgTAP assertions failed in $test_file"
               exit 1
             fi
