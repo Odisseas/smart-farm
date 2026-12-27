@@ -1110,4 +1110,309 @@ revoke all on function public.switch_operation_field(uuid, uuid, uuid, uuid, uui
 grant execute on function public.switch_operation_field(uuid, uuid, uuid, uuid, uuid, uuid, text, uuid)
   to authenticated;
 
+
+-- Schedule writes cannot bypass the active-operation conflict decision.
+create function public.guard_schedule_active_operation_conflict()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $schedule_guard$
+declare
+  v_operation public.station_operations%rowtype;
+  v_schedule_end timestamptz;
+begin
+  if tg_op = 'UPDATE'
+     and new.station_id is not distinct from old.station_id
+     and new.scheduled_at is not distinct from old.scheduled_at
+     and new.planned_duration_seconds is not distinct from old.planned_duration_seconds then
+    return new;
+  end if;
+
+  perform 1 from public.pump_stations ps
+  where ps.id = new.station_id and ps.farm_id = new.farm_id
+  for update;
+  if not found then
+    raise exception 'schedule_station_not_found' using errcode = '23503';
+  end if;
+
+  v_schedule_end := new.scheduled_at
+    + pg_catalog.make_interval(secs => new.planned_duration_seconds);
+
+  select o.* into v_operation
+  from public.station_operations o
+  where o.farm_id = new.farm_id
+    and o.station_id = new.station_id
+    and o.status in ('starting', 'running', 'stop_pending', 'state_uncertain')
+    and o.schedule_id is distinct from new.id
+    and o.stop_deadline_at > new.scheduled_at
+    and v_schedule_end > pg_catalog.now()
+  order by o.created_at desc
+  limit 1
+  for update;
+
+  if found then
+    raise exception 'schedule_conflicts_with_active_station_operation'
+      using errcode = '23P01';
+  end if;
+
+  return new;
+end;
+$schedule_guard$;
+
+revoke all on function public.guard_schedule_active_operation_conflict()
+  from public, anon, authenticated, service_role;
+
+create trigger irrigation_schedules_guard_active_operation_conflict
+before insert or update on public.irrigation_schedules
+for each row execute function public.guard_schedule_active_operation_conflict();
+
+-- Explicitly resolve an overlapping manual/scheduled operation before a new
+-- schedule can be committed. The stop request and schedule insert share one
+-- transaction and one client idempotency key.
+create function public.create_irrigation_schedule_with_operation_resolution(
+  p_farm_id uuid,
+  p_station_id uuid,
+  p_field_id uuid,
+  p_scheduled_at timestamptz,
+  p_planned_duration_seconds integer,
+  p_auto_restart_after_power_loss boolean,
+  p_reason text,
+  p_idempotency_key uuid,
+  p_operation_resolution text default 'none'
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $schedule_create$
+declare
+  v_actor uuid := auth.uid();
+  v_farm_archived_at timestamptz;
+  v_station_archived_at timestamptz;
+  v_existing public.irrigation_schedule_action_requests%rowtype;
+  v_operation public.station_operations%rowtype;
+  v_schedule_end timestamptz;
+  v_execute_at timestamptz;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode = '28000'; end if;
+  if p_farm_id is null or p_station_id is null or p_field_id is null
+     or p_scheduled_at is null or p_planned_duration_seconds is null
+     or p_planned_duration_seconds <= 0
+     or p_auto_restart_after_power_loss is null
+     or p_reason is null or pg_catalog.length(pg_catalog.btrim(p_reason)) not between 1 and 500
+     or p_idempotency_key is null
+     or p_operation_resolution is null
+     or p_operation_resolution not in ('none', 'stop_now', 'stop_at_schedule_start') then
+    raise exception 'invalid_schedule_operation_resolution_request' using errcode = '22023';
+  end if;
+
+  select f.archived_at into v_farm_archived_at
+  from public.farms f where f.id = p_farm_id for update;
+  if not found then raise exception 'farm_not_found' using errcode = 'P0002'; end if;
+  if v_farm_archived_at is not null then raise exception 'farm_archived' using errcode = '55000'; end if;
+  if not public.has_farm_permission(p_farm_id, 'farm.irrigation.schedules.manage') then
+    raise exception 'insufficient_farm_permissions' using errcode = '42501';
+  end if;
+
+  select ps.archived_at into v_station_archived_at
+  from public.pump_stations ps
+  where ps.id = p_station_id and ps.farm_id = p_farm_id for update;
+  if not found then raise exception 'station_not_found' using errcode = 'P0002'; end if;
+  if v_station_archived_at is not null then raise exception 'station_archived' using errcode = '55000'; end if;
+
+  select r.* into v_existing
+  from public.irrigation_schedule_action_requests r
+  where r.farm_id = p_farm_id and r.actor_user_id = v_actor
+    and r.idempotency_key = p_idempotency_key for update;
+  if found then
+    if v_existing.action_type <> 'create' or v_existing.schedule_id is not null
+       or v_existing.result_id is null then
+      raise exception 'idempotency_key_reused_for_different_schedule_action'
+        using errcode = '23505';
+    end if;
+    return v_existing.result_id;
+  end if;
+
+  v_schedule_end := p_scheduled_at
+    + pg_catalog.make_interval(secs => p_planned_duration_seconds);
+
+  select o.* into v_operation
+  from public.station_operations o
+  where o.farm_id = p_farm_id and o.station_id = p_station_id
+    and o.status in ('starting', 'running', 'stop_pending', 'state_uncertain')
+    and o.stop_deadline_at > p_scheduled_at
+    and v_schedule_end > pg_catalog.now()
+  order by o.created_at desc
+  limit 1
+  for update;
+
+  if found then
+    if p_operation_resolution = 'none' then
+      raise exception 'active_operation_conflict_confirmation_required'
+        using errcode = 'P0001';
+    end if;
+    if p_operation_resolution = 'stop_at_schedule_start'
+       and v_operation.status <> 'running' then
+      raise exception 'deferred_schedule_boundary_stop_requires_confirmed_running_operation'
+        using errcode = '55000';
+    end if;
+
+    v_execute_at := case
+      when p_operation_resolution = 'stop_now' then null
+      else p_scheduled_at
+    end;
+
+    perform public.request_station_operation_stop(
+      p_farm_id, p_station_id, v_operation.id,
+      'schedule_replacement', v_execute_at,
+      p_reason, p_idempotency_key
+    );
+  elsif p_operation_resolution <> 'none' then
+    raise exception 'operation_resolution_not_needed'
+      using errcode = '22023';
+  end if;
+
+  return public.create_irrigation_schedule(
+    p_farm_id, p_station_id, p_field_id, p_scheduled_at,
+    p_planned_duration_seconds, p_auto_restart_after_power_loss,
+    p_reason, p_idempotency_key
+  );
+end;
+$schedule_create$;
+
+revoke all on function public.create_irrigation_schedule_with_operation_resolution(
+  uuid, uuid, uuid, timestamptz, integer, boolean, text, uuid, text
+) from public, anon, authenticated, service_role;
+grant execute on function public.create_irrigation_schedule_with_operation_resolution(
+  uuid, uuid, uuid, timestamptz, integer, boolean, text, uuid, text
+) to authenticated;
+
+create function public.edit_irrigation_schedule_with_operation_resolution(
+  p_farm_id uuid,
+  p_schedule_id uuid,
+  p_station_id uuid,
+  p_field_id uuid,
+  p_scheduled_at timestamptz,
+  p_planned_duration_seconds integer,
+  p_auto_restart_after_power_loss boolean,
+  p_reason text,
+  p_idempotency_key uuid,
+  p_operation_resolution text default 'none'
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $schedule_edit$
+declare
+  v_actor uuid := auth.uid();
+  v_farm_archived_at timestamptz;
+  v_station_archived_at timestamptz;
+  v_previous_station_id uuid;
+  v_existing public.irrigation_schedule_action_requests%rowtype;
+  v_operation public.station_operations%rowtype;
+  v_schedule_end timestamptz;
+  v_execute_at timestamptz;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode = '28000'; end if;
+  if p_farm_id is null or p_schedule_id is null or p_station_id is null or p_field_id is null
+     or p_scheduled_at is null or p_planned_duration_seconds is null
+     or p_planned_duration_seconds <= 0 or p_auto_restart_after_power_loss is null
+     or p_reason is null or pg_catalog.length(pg_catalog.btrim(p_reason)) not between 1 and 500
+     or p_idempotency_key is null or p_operation_resolution is null
+     or p_operation_resolution not in ('none', 'stop_now', 'stop_at_schedule_start') then
+    raise exception 'invalid_schedule_operation_resolution_request' using errcode = '22023';
+  end if;
+
+  select f.archived_at into v_farm_archived_at
+  from public.farms f where f.id = p_farm_id for update;
+  if not found then raise exception 'farm_not_found' using errcode = 'P0002'; end if;
+  if v_farm_archived_at is not null then raise exception 'farm_archived' using errcode = '55000'; end if;
+  if not public.has_farm_permission(p_farm_id, 'farm.irrigation.schedules.manage') then
+    raise exception 'insufficient_farm_permissions' using errcode = '42501';
+  end if;
+
+  select s.station_id into v_previous_station_id
+  from public.irrigation_schedules s
+  where s.id = p_schedule_id and s.farm_id = p_farm_id;
+  if not found then raise exception 'schedule_not_found' using errcode = 'P0002'; end if;
+
+  perform 1 from public.pump_stations ps
+  where ps.farm_id = p_farm_id and ps.id in (v_previous_station_id, p_station_id)
+  order by ps.id for update;
+
+  select ps.archived_at into v_station_archived_at
+  from public.pump_stations ps
+  where ps.id = p_station_id and ps.farm_id = p_farm_id;
+  if not found then raise exception 'station_not_found' using errcode = 'P0002'; end if;
+  if v_station_archived_at is not null then raise exception 'station_archived' using errcode = '55000'; end if;
+
+  select r.* into v_existing
+  from public.irrigation_schedule_action_requests r
+  where r.farm_id = p_farm_id and r.actor_user_id = v_actor
+    and r.idempotency_key = p_idempotency_key for update;
+  if found then
+    if v_existing.action_type <> 'edit' or v_existing.schedule_id <> p_schedule_id
+       or v_existing.result_id is null then
+      raise exception 'idempotency_key_reused_for_different_schedule_action'
+        using errcode = '23505';
+    end if;
+    return v_existing.result_id;
+  end if;
+
+  v_schedule_end := p_scheduled_at
+    + pg_catalog.make_interval(secs => p_planned_duration_seconds);
+
+  select o.* into v_operation
+  from public.station_operations o
+  where o.farm_id = p_farm_id and o.station_id = p_station_id
+    and o.status in ('starting', 'running', 'stop_pending', 'state_uncertain')
+    and o.stop_deadline_at > p_scheduled_at
+    and v_schedule_end > pg_catalog.now()
+  order by o.created_at desc
+  limit 1
+  for update;
+
+  if found then
+    if p_operation_resolution = 'none' then
+      raise exception 'active_operation_conflict_confirmation_required'
+        using errcode = 'P0001';
+    end if;
+    if p_operation_resolution = 'stop_at_schedule_start'
+       and v_operation.status <> 'running' then
+      raise exception 'deferred_schedule_boundary_stop_requires_confirmed_running_operation'
+        using errcode = '55000';
+    end if;
+
+    v_execute_at := case
+      when p_operation_resolution = 'stop_now' then null
+      else p_scheduled_at
+    end;
+
+    perform public.request_station_operation_stop(
+      p_farm_id, p_station_id, v_operation.id,
+      'schedule_replacement', v_execute_at,
+      p_reason, p_idempotency_key
+    );
+  elsif p_operation_resolution <> 'none' then
+    raise exception 'operation_resolution_not_needed'
+      using errcode = '22023';
+  end if;
+
+  return public.edit_irrigation_schedule(
+    p_farm_id, p_schedule_id, p_station_id, p_field_id, p_scheduled_at,
+    p_planned_duration_seconds, p_auto_restart_after_power_loss,
+    p_reason, p_idempotency_key
+  );
+end;
+$schedule_edit$;
+
+revoke all on function public.edit_irrigation_schedule_with_operation_resolution(
+  uuid, uuid, uuid, uuid, timestamptz, integer, boolean, text, uuid, text
+) from public, anon, authenticated, service_role;
+grant execute on function public.edit_irrigation_schedule_with_operation_resolution(
+  uuid, uuid, uuid, uuid, timestamptz, integer, boolean, text, uuid, text
+) to authenticated;
+
 commit;
