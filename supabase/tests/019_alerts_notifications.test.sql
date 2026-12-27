@@ -392,5 +392,25 @@ select throws_ok(
 );
 reset role;
 
+
+-- Ending farm membership revokes access to that farm's inbox and shared alerts
+-- immediately, while personal preferences remain self-scoped.
+update public.farm_members
+set ended_at = pg_catalog.clock_timestamp(),
+    ended_by = '19000000-0000-0000-0000-000000000001',
+    end_reason = 'removed_for_access_test'
+where id = '49000000-0000-0000-0000-000000000002';
+
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '19000000-0000-0000-0000-000000000002', true);
+select is((select count(*)::integer from public.notifications), 0,
+  'ended members immediately lose access to their former farm inbox');
+select is((select count(*)::integer from public.alerts), 0,
+  'ended members immediately lose access to shared farm alerts');
+select is((select count(*)::integer from public.user_notification_preferences), 1,
+  'ending farm membership does not expose or delete personal preferences');
+reset role;
+
 select * from finish();
 rollback;
