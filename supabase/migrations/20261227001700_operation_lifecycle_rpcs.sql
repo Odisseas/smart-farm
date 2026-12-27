@@ -661,6 +661,8 @@ declare
   v_sequence bigint;
   v_now timestamptz := pg_catalog.now();
   v_deadline timestamptz;
+  v_new_schedule_version integer;
+  v_new_schedule_version_id uuid;
 begin
   if v_actor is null then raise exception 'authentication_required' using errcode = '28000'; end if;
   if p_farm_id is null or p_station_id is null or p_parent_operation_id is null
@@ -809,19 +811,47 @@ begin
   );
 
   if v_parent.schedule_id is not null then
+    -- A resumed scheduled session receives a fresh execution window beginning
+    -- now, while the operation retains its original schedule-version lineage.
+    v_new_schedule_version := v_schedule.version + 1;
+
     update public.irrigation_schedules
-    set status = 'starting', updated_by = v_actor
+    set scheduled_at = v_now,
+        planned_duration_seconds = v_parent.remaining_duration_seconds,
+        remaining_duration_seconds = v_parent.remaining_duration_seconds,
+        status = 'starting',
+        version = v_new_schedule_version,
+        hold_reason = null,
+        held_at = null,
+        claim_token = null,
+        claimed_at = null,
+        claim_expires_at = null,
+        updated_by = v_actor
     where id = v_schedule.id and farm_id = p_farm_id;
+
+    insert into public.irrigation_schedule_versions (
+      farm_id, schedule_id, version, station_id, field_id, scheduled_at,
+      planned_duration_seconds, auto_restart_after_power_loss, changed_by, change_reason
+    ) values (
+      p_farm_id, v_schedule.id, v_new_schedule_version,
+      v_schedule.station_id, v_schedule.field_id, v_now,
+      v_parent.remaining_duration_seconds,
+      v_parent.auto_restart_after_power_loss, v_actor, pg_catalog.btrim(p_reason)
+    ) returning id into v_new_schedule_version_id;
 
     insert into public.irrigation_schedule_history (
       farm_id, schedule_id, schedule_version_id, event_type,
       previous_status, new_status, actor_type, actor_user_id, reason, metadata
     ) values (
-      p_farm_id, v_schedule.id, v_parent.schedule_version_id,
+      p_farm_id, v_schedule.id, v_new_schedule_version_id,
       'resume_requested', 'paused', 'starting', 'user', v_actor,
       pg_catalog.btrim(p_reason),
-      pg_catalog.jsonb_build_object('parent_operation_id', v_parent.id,
-        'operation_id', v_operation_id)
+      pg_catalog.jsonb_build_object(
+        'parent_operation_id', v_parent.id,
+        'operation_id', v_operation_id,
+        'previous_version', v_schedule.version,
+        'new_version', v_new_schedule_version
+      )
     );
   end if;
 
