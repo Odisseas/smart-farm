@@ -54,7 +54,6 @@ function EmptyCard({ children }) {
 function WeatherStrip({ weather, preferences }) {
   if (!weather) return null;
   const metrics = [];
-  if (preferences.show_temperature) metrics.push(`🌡️ ${weather.temperature}°C`);
   if (preferences.show_wind) metrics.push(`💨 ${weather.windSpeed} km/h`);
   if (preferences.show_humidity) metrics.push(`💧 ${weather.humidity}%`);
 
