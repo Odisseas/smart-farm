@@ -1,0 +1,769 @@
+-- Authenticated station-operation lifecycle requests.
+-- A queued command is not evidence that the pump physically changed state.
+begin;
+
+set local search_path = pg_catalog, public;
+
+-- Deferred stop commands must remain queued until their explicit execution time.
+alter table public.device_commands
+  add column not_before timestamptz not null default pg_catalog.now(),
+  add constraint device_commands_not_before_valid
+    check (not_before >= requested_at);
+
+create index device_commands_due_queue_idx
+  on public.device_commands (farm_id, device_id, not_before, sequence_no)
+  where status = 'queued';
+
+create or replace function public.guard_device_command_update()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_superseding_type text;
+  v_superseding_sequence bigint;
+  v_superseding_operation_id uuid;
+  v_superseding_status text;
+begin
+  if new.id is distinct from old.id
+     or new.farm_id is distinct from old.farm_id
+     or new.station_id is distinct from old.station_id
+     or new.device_id is distinct from old.device_id
+     or new.actuator_id is distinct from old.actuator_id
+     or new.operation_id is distinct from old.operation_id
+     or new.command_type is distinct from old.command_type
+     or new.sequence_no is distinct from old.sequence_no
+     or new.idempotency_key is distinct from old.idempotency_key
+     or new.source is distinct from old.source
+     or new.requested_by_user_id is distinct from old.requested_by_user_id
+     or new.payload is distinct from old.payload
+     or new.requested_at is distinct from old.requested_at
+     or new.not_before is distinct from old.not_before
+     or new.expires_at is distinct from old.expires_at then
+    raise exception using errcode = '23514',
+      message = 'device_command_request_is_immutable';
+  end if;
+
+  if old.status in ('succeeded', 'failed', 'expired', 'superseded')
+     or new.status = old.status then
+    raise exception using errcode = '23514',
+      message = 'device_command_status_transition_invalid';
+  end if;
+
+  if not (
+    (old.status = 'queued' and new.status in ('delivered', 'expired', 'superseded'))
+    or (old.status = 'delivered' and new.status in ('acknowledged', 'expired', 'superseded'))
+    or (old.status = 'acknowledged' and new.status in ('succeeded', 'failed'))
+  ) then
+    raise exception using errcode = '23514',
+      message = 'device_command_status_transition_invalid';
+  end if;
+
+  if new.status = 'superseded' then
+    select c.command_type, c.sequence_no, c.operation_id, c.status
+      into v_superseding_type, v_superseding_sequence,
+           v_superseding_operation_id, v_superseding_status
+    from public.device_commands c
+    where c.id = new.superseded_by_command_id
+      and c.farm_id = old.farm_id
+      and c.station_id = old.station_id;
+
+    if not found
+       or v_superseding_sequence <= old.sequence_no
+       or v_superseding_type <> 'pump_stop'
+       or v_superseding_status not in ('queued', 'delivered', 'acknowledged', 'succeeded')
+       or v_superseding_operation_id is distinct from old.operation_id then
+      raise exception using errcode = '23514',
+        message = 'device_command_supersession_invalid';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+alter table public.station_operations
+  add column stop_intent text,
+  add column stop_requested_at timestamptz,
+  add column stop_requested_by uuid references auth.users(id) on delete restrict,
+  add constraint station_operations_stop_request_consistency
+    check (
+      (stop_intent is null and stop_requested_at is null and stop_requested_by is null)
+      or
+      (stop_intent in (
+        'manual_stop', 'manual_pause', 'schedule_replacement', 'safety_stop'
+      ) and stop_requested_at is not null
+       and stop_requested_by is not null)
+    );
+
+create table public.station_operation_action_requests (
+  id uuid primary key default pg_catalog.gen_random_uuid(),
+  farm_id uuid not null references public.farms(id) on delete restrict,
+  actor_user_id uuid not null references auth.users(id) on delete restrict,
+  station_id uuid not null,
+  idempotency_key uuid not null,
+  action_type text not null,
+  operation_id uuid not null,
+  created_at timestamptz not null default pg_catalog.now(),
+  constraint station_operation_action_requests_key_unique
+    unique (farm_id, actor_user_id, idempotency_key),
+  constraint station_operation_action_requests_station_same_farm
+    foreign key (station_id, farm_id)
+    references public.pump_stations(id, farm_id) on delete restrict,
+  constraint station_operation_action_requests_operation_same_station
+    foreign key (operation_id, farm_id, station_id)
+    references public.station_operations(id, farm_id, station_id) on delete restrict,
+  constraint station_operation_action_requests_action_valid
+    check (action_type in (
+      'manual_start', 'manual_stop', 'manual_pause', 'field_switch'
+    ))
+);
+
+alter table public.station_operation_action_requests enable row level security;
+revoke all on public.station_operation_action_requests
+  from public, anon, authenticated, service_role;
+
+-- Common fail-closed checks for a cloud-initiated manual start.
+create function public.assert_station_manual_start_ready(
+  p_farm_id uuid,
+  p_station_id uuid,
+  p_field_id uuid,
+  p_duration_seconds integer
+)
+returns table (controller_device_id uuid, pump_actuator_id uuid)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_safety public.station_safety_settings%rowtype;
+  v_power public.station_power_state%rowtype;
+  v_device_state public.device_state%rowtype;
+  v_actuator_state public.actuator_state%rowtype;
+  v_device_id uuid;
+  v_actuator_id uuid;
+  v_now timestamptz := pg_catalog.now();
+begin
+  select ss.* into v_safety
+  from public.station_safety_settings ss
+  where ss.farm_id = p_farm_id and ss.station_id = p_station_id;
+  if not found then
+    raise exception 'station_safety_profile_missing' using errcode = '23514';
+  end if;
+
+  if p_duration_seconds <= 0
+     or p_duration_seconds > v_safety.maximum_runtime_seconds then
+    raise exception 'requested_runtime_exceeds_station_safety_limit'
+      using errcode = '23514';
+  end if;
+
+  select p.* into v_power
+  from public.station_power_state p
+  where p.farm_id = p_farm_id and p.station_id = p_station_id;
+  if not found or v_power.mains_status <> 'available'
+     or v_power.received_at is null
+     or v_power.received_at < v_now - pg_catalog.make_interval(
+       secs => v_safety.telemetry_max_age_seconds
+     ) then
+    raise exception 'mains_power_unavailable_or_stale' using errcode = '23514';
+  end if;
+
+  select d.id into v_device_id
+  from public.devices d
+  where d.farm_id = p_farm_id and d.station_id = p_station_id
+    and d.device_role = 'station_controller'
+    and d.enabled and d.retired_at is null;
+  if not found then
+    raise exception 'active_station_controller_missing' using errcode = '23514';
+  end if;
+
+  select ds.* into v_device_state
+  from public.device_state ds
+  where ds.farm_id = p_farm_id and ds.device_id = v_device_id;
+  if not found or v_device_state.reported_health <> 'healthy'
+     or v_device_state.last_received_at < v_now - pg_catalog.make_interval(
+       secs => v_safety.telemetry_max_age_seconds
+     ) then
+    raise exception 'station_controller_unhealthy_or_stale' using errcode = '23514';
+  end if;
+
+  select a.id into v_actuator_id
+  from public.actuators a
+  where a.farm_id = p_farm_id and a.station_id = p_station_id
+    and a.device_id = v_device_id and a.actuator_type = 'pump_relay'
+    and a.enabled and a.retired_at is null;
+  if not found then
+    raise exception 'active_primary_pump_relay_missing' using errcode = '23514';
+  end if;
+
+  select ast.* into v_actuator_state
+  from public.actuator_state ast
+  where ast.farm_id = p_farm_id and ast.actuator_id = v_actuator_id;
+  if not found or v_actuator_state.reported_state <> 'off'
+     or v_actuator_state.evidence_type = 'none'
+     or v_actuator_state.received_at is null
+     or v_actuator_state.received_at < v_now - pg_catalog.make_interval(
+       secs => v_safety.telemetry_max_age_seconds
+     ) then
+    raise exception 'pump_relay_state_not_confirmed_off_or_stale'
+      using errcode = '23514';
+  end if;
+
+  if exists (
+    select 1
+    from public.station_operations o
+    where o.farm_id = p_farm_id and o.station_id = p_station_id
+      and o.ended_at is not null
+      and o.ended_at > v_now - pg_catalog.make_interval(secs => v_safety.cooldown_seconds)
+  ) then
+    raise exception 'station_cooldown_not_elapsed' using errcode = '23514';
+  end if;
+
+  if exists (
+    select 1 from public.irrigation_schedules s
+    where s.farm_id = p_farm_id and s.station_id = p_station_id
+      and s.status in ('pending', 'starting', 'running', 'cancelling')
+      and pg_catalog.tstzrange(s.scheduled_at, s.scheduled_end_at, '[)')
+          && pg_catalog.tstzrange(v_now,
+               v_now + pg_catalog.make_interval(secs => p_duration_seconds), '[)')
+  ) then
+    raise exception 'manual_start_conflicts_with_station_schedule'
+      using errcode = '23P01';
+  end if;
+
+  controller_device_id := v_device_id;
+  pump_actuator_id := v_actuator_id;
+  return next;
+end;
+$$;
+
+revoke all on function public.assert_station_manual_start_ready(uuid, uuid, uuid, integer)
+  from public, anon, authenticated, service_role;
+
+create function public.start_manual_irrigation(
+  p_farm_id uuid,
+  p_station_id uuid,
+  p_field_id uuid,
+  p_duration_seconds integer,
+  p_auto_restart_after_power_loss boolean,
+  p_junction_id uuid,
+  p_reason text,
+  p_idempotency_key uuid
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_operation_id uuid;
+  v_command_id uuid;
+  v_command_key uuid := pg_catalog.gen_random_uuid();
+  v_controller_id uuid;
+  v_actuator_id uuid;
+  v_junction public.station_field_junctions%rowtype;
+  v_farm_archived_at timestamptz;
+  v_station_archived_at timestamptz;
+  v_field_archived_at timestamptz;
+  v_existing public.station_operation_action_requests%rowtype;
+  v_now timestamptz := pg_catalog.now();
+  v_deadline timestamptz;
+  v_sequence bigint;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode = '28000'; end if;
+  if p_farm_id is null or p_station_id is null or p_field_id is null
+     or p_duration_seconds is null or p_duration_seconds <= 0
+     or p_auto_restart_after_power_loss is null or p_junction_id is null
+     or p_reason is null or pg_catalog.length(pg_catalog.btrim(p_reason)) not between 1 and 500
+     or p_idempotency_key is null then
+    raise exception 'invalid_manual_irrigation_request' using errcode = '22023';
+  end if;
+
+  select f.archived_at into v_farm_archived_at
+  from public.farms f where f.id = p_farm_id for update;
+  if not found then raise exception 'farm_not_found' using errcode = 'P0002'; end if;
+  if v_farm_archived_at is not null then raise exception 'farm_archived' using errcode = '55000'; end if;
+  if not public.has_farm_permission(p_farm_id, 'farm.irrigation.operate') then
+    raise exception 'insufficient_farm_permissions' using errcode = '42501';
+  end if;
+
+  select ps.archived_at into v_station_archived_at
+  from public.pump_stations ps
+  where ps.id = p_station_id and ps.farm_id = p_farm_id for update;
+  if not found then raise exception 'station_not_found' using errcode = 'P0002'; end if;
+  if v_station_archived_at is not null then raise exception 'station_archived' using errcode = '55000'; end if;
+
+  select f.archived_at into v_field_archived_at
+  from public.fields f where f.id = p_field_id and f.farm_id = p_farm_id for share;
+  if not found then raise exception 'field_not_found' using errcode = 'P0002'; end if;
+  if v_field_archived_at is not null then raise exception 'field_archived' using errcode = '55000'; end if;
+
+  select r.* into v_existing
+  from public.station_operation_action_requests r
+  where r.farm_id = p_farm_id and r.actor_user_id = v_actor
+    and r.idempotency_key = p_idempotency_key for update;
+  if found then
+    if v_existing.action_type <> 'manual_start'
+       or v_existing.station_id <> p_station_id then
+      raise exception 'idempotency_key_reused_for_different_operation_action'
+        using errcode = '23505';
+    end if;
+    return v_existing.operation_id;
+  end if;
+
+  perform public.assert_irrigation_schedule_assignment(
+    p_farm_id, p_station_id, p_field_id, v_now
+  );
+
+  select r.controller_device_id, r.pump_actuator_id
+    into v_controller_id, v_actuator_id
+  from public.assert_station_manual_start_ready(
+    p_farm_id, p_station_id, p_field_id, p_duration_seconds
+  ) r;
+
+  select j.* into v_junction
+  from public.station_field_junctions j
+  where j.id = p_junction_id and j.farm_id = p_farm_id
+    and j.station_id = p_station_id and j.field_id = p_field_id
+  for share;
+  if not found or v_junction.retired_at is not null
+     or v_junction.reported_status <> 'on' then
+    raise exception 'manual_start_destination_junction_must_be_active_and_reported_on'
+      using errcode = '23514';
+  end if;
+
+  v_deadline := v_now + pg_catalog.make_interval(secs => p_duration_seconds);
+
+  insert into public.station_operations (
+    farm_id, station_id, source, status, requested_by_user_id,
+    controller_device_id, auto_restart_after_power_loss,
+    requested_duration_seconds, remaining_duration_seconds,
+    stop_deadline_at, idempotency_key
+  ) values (
+    p_farm_id, p_station_id, 'manual', 'starting', v_actor,
+    v_controller_id, p_auto_restart_after_power_loss,
+    p_duration_seconds, p_duration_seconds, v_deadline, p_idempotency_key
+  ) returning id into v_operation_id;
+
+  insert into public.routing_acknowledgements (
+    farm_id, station_id, target_field_id, operation_id,
+    acknowledgement_type, destination_path_confirmed_open,
+    previous_path_confirmed_closed, acknowledged_by, note,
+    junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
+    idempotency_key
+  ) values (
+    p_farm_id, p_station_id, p_field_id, v_operation_id,
+    'manual_start', true, false, v_actor, pg_catalog.btrim(p_reason),
+    v_junction.id, v_junction.reported_status, v_junction.updated_at,
+    p_idempotency_key
+  );
+
+  select coalesce(pg_catalog.max(c.sequence_no), 0) + 1
+    into v_sequence
+  from public.device_commands c
+  where c.farm_id = p_farm_id and c.station_id = p_station_id;
+
+  insert into public.device_commands (
+    farm_id, station_id, device_id, actuator_id, operation_id,
+    command_type, sequence_no, idempotency_key, status, source,
+    requested_by_user_id, payload, requested_at, not_before, expires_at
+  ) values (
+    p_farm_id, p_station_id, v_controller_id, v_actuator_id, v_operation_id,
+    'pump_start', v_sequence, v_command_key, 'queued', 'user',
+    v_actor, pg_catalog.jsonb_build_object('stop_deadline_at', v_deadline),
+    v_now, v_now, v_deadline
+  ) returning id into v_command_id;
+
+  insert into public.device_command_events (
+    farm_id, station_id, command_id, event_type, previous_status,
+    new_status, actor_type, actor_user_id, reason, occurred_at
+  ) values (
+    p_farm_id, p_station_id, v_command_id, 'queued', null,
+    'queued', 'user', v_actor, pg_catalog.btrim(p_reason), v_now
+  );
+
+  insert into public.station_operation_history (
+    farm_id, station_id, operation_id, event_type, previous_status,
+    new_status, actor_type, actor_user_id, reason, metadata, occurred_at
+  ) values (
+    p_farm_id, p_station_id, v_operation_id, 'start_requested', null,
+    'starting', 'user', v_actor, pg_catalog.btrim(p_reason),
+    pg_catalog.jsonb_build_object('command_id', v_command_id,
+      'routing_acknowledgement_id', (
+        select ra.id from public.routing_acknowledgements ra
+        where ra.operation_id = v_operation_id
+          and ra.idempotency_key = p_idempotency_key
+      )),
+    v_now
+  );
+
+  insert into public.station_operation_action_requests (
+    farm_id, actor_user_id, station_id, idempotency_key, action_type, operation_id
+  ) values (
+    p_farm_id, v_actor, p_station_id, p_idempotency_key, 'manual_start', v_operation_id
+  );
+
+  return v_operation_id;
+end;
+$$;
+
+revoke all on function public.start_manual_irrigation(uuid, uuid, uuid, integer, boolean, uuid, text, uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.start_manual_irrigation(uuid, uuid, uuid, integer, boolean, uuid, text, uuid)
+  to authenticated;
+
+create function public.request_station_operation_stop(
+  p_farm_id uuid,
+  p_station_id uuid,
+  p_operation_id uuid,
+  p_action text,
+  p_execute_at timestamptz,
+  p_reason text,
+  p_idempotency_key uuid
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_operation public.station_operations%rowtype;
+  v_existing public.station_operation_action_requests%rowtype;
+  v_command_id uuid;
+  v_command_key uuid := pg_catalog.gen_random_uuid();
+  v_sequence bigint;
+  v_now timestamptz := pg_catalog.now();
+  v_execute_at timestamptz;
+  v_new_status text;
+  v_intent text;
+  v_schedule public.irrigation_schedules%rowtype;
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode = '28000'; end if;
+  if p_farm_id is null or p_station_id is null or p_operation_id is null
+     or p_action not in ('stop', 'pause', 'schedule_replacement')
+     or p_reason is null or pg_catalog.length(pg_catalog.btrim(p_reason)) not between 1 and 500
+     or p_idempotency_key is null then
+    raise exception 'invalid_station_operation_stop_request' using errcode = '22023';
+  end if;
+  v_execute_at := coalesce(p_execute_at, v_now);
+  if v_execute_at < v_now or (p_action = 'pause' and v_execute_at > v_now) then
+    raise exception 'invalid_stop_execution_time' using errcode = '22023';
+  end if;
+
+  perform 1 from public.farms f
+  where f.id = p_farm_id and f.archived_at is null for update;
+  if not found then raise exception 'farm_not_found_or_archived' using errcode = 'P0002'; end if;
+  if not public.has_farm_permission(p_farm_id, 'farm.irrigation.operate') then
+    raise exception 'insufficient_farm_permissions' using errcode = '42501';
+  end if;
+
+  perform 1 from public.pump_stations ps
+  where ps.id = p_station_id and ps.farm_id = p_farm_id
+    and ps.archived_at is null for update;
+  if not found then raise exception 'station_not_found_or_archived' using errcode = 'P0002'; end if;
+
+  select r.* into v_existing
+  from public.station_operation_action_requests r
+  where r.farm_id = p_farm_id and r.actor_user_id = v_actor
+    and r.idempotency_key = p_idempotency_key for update;
+  if found then
+    if v_existing.action_type <> case p_action
+       when 'stop' then 'manual_stop'
+       when 'pause' then 'manual_pause'
+       else 'schedule_replacement' end
+       or v_existing.station_id <> p_station_id
+       or v_existing.operation_id <> p_operation_id then
+      raise exception 'idempotency_key_reused_for_different_operation_action'
+        using errcode = '23505';
+    end if;
+    return v_existing.operation_id;
+  end if;
+
+  select o.* into v_operation
+  from public.station_operations o
+  where o.id = p_operation_id and o.farm_id = p_farm_id
+    and o.station_id = p_station_id for update;
+  if not found then raise exception 'station_operation_not_found' using errcode = 'P0002'; end if;
+  if v_operation.status not in ('starting', 'running') then
+    raise exception 'station_operation_not_stoppable_in_current_state' using errcode = '55000';
+  end if;
+  if v_execute_at > v_operation.stop_deadline_at then
+    raise exception 'requested_stop_is_after_existing_safety_deadline' using errcode = '23514';
+  end if;
+  if v_operation.status = 'starting' and v_execute_at > v_now then
+    raise exception 'cannot_defer_stop_before_start_is_confirmed' using errcode = '55000';
+  end if;
+
+  v_new_status := case when v_operation.status = 'starting'
+    then 'state_uncertain' else 'stop_pending' end;
+  v_intent := case p_action
+    when 'stop' then 'manual_stop'
+    when 'pause' then 'manual_pause'
+    else 'schedule_replacement' end;
+
+  update public.station_operations
+  set status = v_new_status,
+      stop_deadline_at = v_execute_at,
+      stop_intent = v_intent,
+      stop_requested_at = v_now,
+      stop_requested_by = v_actor
+  where id = p_operation_id and farm_id = p_farm_id;
+
+  select coalesce(pg_catalog.max(c.sequence_no), 0) + 1
+    into v_sequence
+  from public.device_commands c
+  where c.farm_id = p_farm_id and c.station_id = p_station_id;
+
+  insert into public.device_commands (
+    farm_id, station_id, device_id, actuator_id, operation_id,
+    command_type, sequence_no, idempotency_key, status, source,
+    requested_by_user_id, payload, requested_at, not_before, expires_at
+  ) values (
+    p_farm_id, p_station_id, v_operation.controller_device_id,
+    (select a.id from public.actuators a
+     where a.farm_id = p_farm_id and a.station_id = p_station_id
+       and a.device_id = v_operation.controller_device_id
+       and a.actuator_type = 'pump_relay' and a.enabled and a.retired_at is null),
+    p_operation_id, 'pump_stop', v_sequence, v_command_key, 'queued', 'user',
+    v_actor, pg_catalog.jsonb_build_object('intent', v_intent, 'reason', pg_catalog.btrim(p_reason)),
+    v_now, v_execute_at, 'infinity'::timestamptz
+  ) returning id into v_command_id;
+
+  update public.device_commands c
+  set status = 'superseded',
+      superseded_by_command_id = v_command_id,
+      superseded_at = v_now,
+      completed_at = v_now
+  where c.farm_id = p_farm_id and c.station_id = p_station_id
+    and c.operation_id = p_operation_id and c.command_type = 'pump_start'
+    and c.status in ('queued', 'delivered', 'acknowledged');
+
+  insert into public.device_command_events (
+    farm_id, station_id, command_id, event_type, previous_status,
+    new_status, actor_type, actor_user_id, reason, occurred_at
+  ) values (
+    p_farm_id, p_station_id, v_command_id, 'queued', null,
+    'queued', 'user', v_actor, pg_catalog.btrim(p_reason), v_now
+  );
+
+  insert into public.station_operation_history (
+    farm_id, station_id, operation_id, event_type, previous_status,
+    new_status, actor_type, actor_user_id, reason, metadata, occurred_at
+  ) values (
+    p_farm_id, p_station_id, p_operation_id,
+    case when p_action = 'pause' then 'pause_requested' else 'stop_requested' end,
+    v_operation.status, v_new_status, 'user', v_actor, pg_catalog.btrim(p_reason),
+    pg_catalog.jsonb_build_object('command_id', v_command_id,
+      'stop_intent', v_intent, 'execute_at', v_execute_at), v_now
+  );
+
+  if v_operation.schedule_id is not null then
+    select s.* into v_schedule from public.irrigation_schedules s
+    where s.id = v_operation.schedule_id and s.farm_id = p_farm_id for update;
+    if found and v_schedule.status in ('running', 'starting') then
+      update public.irrigation_schedules
+      set status = 'cancelling', updated_by = v_actor
+      where id = v_schedule.id and farm_id = p_farm_id;
+      insert into public.irrigation_schedule_history (
+        farm_id, schedule_id, schedule_version_id, event_type,
+        previous_status, new_status, actor_type, actor_user_id, reason, metadata
+      ) values (
+        p_farm_id, v_schedule.id,
+        (select sv.id from public.irrigation_schedule_versions sv
+         where sv.schedule_id = v_schedule.id and sv.farm_id = p_farm_id
+           and sv.version = v_schedule.version),
+        'stop_requested', v_schedule.status, 'cancelling', 'user', v_actor,
+        pg_catalog.btrim(p_reason),
+        pg_catalog.jsonb_build_object('operation_id', p_operation_id, 'execute_at', v_execute_at)
+      );
+    end if;
+  end if;
+
+  insert into public.station_operation_action_requests (
+    farm_id, actor_user_id, station_id, idempotency_key, action_type, operation_id
+  ) values (
+    p_farm_id, v_actor, p_station_id, p_idempotency_key,
+    case p_action when 'stop' then 'manual_stop'
+      when 'pause' then 'manual_pause' else 'schedule_replacement' end,
+    p_operation_id
+  );
+
+  return p_operation_id;
+end;
+$$;
+
+revoke all on function public.request_station_operation_stop(uuid, uuid, uuid, text, timestamptz, text, uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.request_station_operation_stop(uuid, uuid, uuid, text, timestamptz, text, uuid)
+  to authenticated;
+
+create function public.switch_operation_field(
+  p_farm_id uuid,
+  p_station_id uuid,
+  p_operation_id uuid,
+  p_destination_field_id uuid,
+  p_destination_junction_id uuid,
+  p_previous_junction_id uuid,
+  p_reason text,
+  p_idempotency_key uuid
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_operation public.station_operations%rowtype;
+  v_previous_segment public.field_irrigation_segments%rowtype;
+  v_destination_junction public.station_field_junctions%rowtype;
+  v_previous_junction public.station_field_junctions%rowtype;
+  v_existing public.station_operation_action_requests%rowtype;
+  v_ack_id uuid;
+  v_now timestamptz := pg_catalog.now();
+begin
+  if v_actor is null then raise exception 'authentication_required' using errcode = '28000'; end if;
+  if p_farm_id is null or p_station_id is null or p_operation_id is null
+     or p_destination_field_id is null or p_destination_junction_id is null
+     or p_previous_junction_id is null or p_destination_junction_id = p_previous_junction_id
+     or p_reason is null or pg_catalog.length(pg_catalog.btrim(p_reason)) not between 1 and 500
+     or p_idempotency_key is null then
+    raise exception 'invalid_operation_field_switch_request' using errcode = '22023';
+  end if;
+
+  perform 1 from public.farms f
+  where f.id = p_farm_id and f.archived_at is null for update;
+  if not found then raise exception 'farm_not_found_or_archived' using errcode = 'P0002'; end if;
+  if not public.has_farm_permission(p_farm_id, 'farm.irrigation.operate') then
+    raise exception 'insufficient_farm_permissions' using errcode = '42501';
+  end if;
+  perform 1 from public.pump_stations ps
+  where ps.id = p_station_id and ps.farm_id = p_farm_id
+    and ps.archived_at is null for update;
+  if not found then raise exception 'station_not_found_or_archived' using errcode = 'P0002'; end if;
+
+  select r.* into v_existing from public.station_operation_action_requests r
+  where r.farm_id = p_farm_id and r.actor_user_id = v_actor
+    and r.idempotency_key = p_idempotency_key for update;
+  if found then
+    if v_existing.action_type <> 'field_switch'
+       or v_existing.station_id <> p_station_id
+       or v_existing.operation_id <> p_operation_id then
+      raise exception 'idempotency_key_reused_for_different_operation_action'
+        using errcode = '23505';
+    end if;
+    select ra.id into v_ack_id from public.routing_acknowledgements ra
+    where ra.farm_id = p_farm_id and ra.operation_id = p_operation_id
+      and ra.idempotency_key = p_idempotency_key;
+    return v_ack_id;
+  end if;
+
+  select o.* into v_operation from public.station_operations o
+  where o.id = p_operation_id and o.farm_id = p_farm_id
+    and o.station_id = p_station_id for update;
+  if not found or v_operation.status <> 'running' then
+    raise exception 'field_switch_requires_confirmed_running_operation'
+      using errcode = '55000';
+  end if;
+
+  perform public.assert_irrigation_schedule_assignment(
+    p_farm_id, p_station_id, p_destination_field_id, v_now
+  );
+
+  select s.* into v_previous_segment
+  from public.field_irrigation_segments s
+  where s.farm_id = p_farm_id and s.station_id = p_station_id
+    and s.operation_id = p_operation_id and s.ended_at is null
+  for update;
+  if not found then raise exception 'open_field_segment_not_found' using errcode = 'P0002'; end if;
+  if v_previous_segment.field_id = p_destination_field_id then
+    raise exception 'field_switch_destination_is_already_active' using errcode = '22023';
+  end if;
+
+  perform 1 from public.station_field_junctions j
+  where j.id in (p_destination_junction_id, p_previous_junction_id)
+    and j.farm_id = p_farm_id and j.station_id = p_station_id
+  order by j.id for update;
+
+  select j.* into v_destination_junction
+  from public.station_field_junctions j
+  where j.id = p_destination_junction_id and j.farm_id = p_farm_id
+    and j.station_id = p_station_id and j.field_id = p_destination_field_id;
+  if not found or v_destination_junction.retired_at is not null
+     or v_destination_junction.reported_status <> 'on' then
+    raise exception 'destination_junction_must_be_active_and_reported_on'
+      using errcode = '23514';
+  end if;
+
+  select j.* into v_previous_junction
+  from public.station_field_junctions j
+  where j.id = p_previous_junction_id and j.farm_id = p_farm_id
+    and j.station_id = p_station_id and j.field_id = v_previous_segment.field_id;
+  if not found or v_previous_junction.retired_at is not null
+     or v_previous_junction.reported_status <> 'off' then
+    raise exception 'previous_junction_must_be_active_and_reported_off'
+      using errcode = '23514';
+  end if;
+
+  insert into public.routing_acknowledgements (
+    farm_id, station_id, target_field_id, previous_field_id, operation_id,
+    acknowledgement_type, destination_path_confirmed_open,
+    previous_path_confirmed_closed, acknowledged_by, note,
+    junction_id, junction_reported_status_at_ack, junction_updated_at_at_ack,
+    previous_junction_id, previous_junction_reported_status_at_ack,
+    previous_junction_updated_at_at_ack, idempotency_key
+  ) values (
+    p_farm_id, p_station_id, p_destination_field_id, v_previous_segment.field_id,
+    p_operation_id, 'field_switch', true, true, v_actor, pg_catalog.btrim(p_reason),
+    v_destination_junction.id, v_destination_junction.reported_status,
+    v_destination_junction.updated_at, v_previous_junction.id,
+    v_previous_junction.reported_status, v_previous_junction.updated_at,
+    p_idempotency_key
+  ) returning id into v_ack_id;
+
+  update public.field_irrigation_segments
+  set end_source = 'user', end_reason = pg_catalog.btrim(p_reason),
+      ended_at = v_now, ended_by_user_id = v_actor
+  where id = v_previous_segment.id;
+
+  insert into public.field_irrigation_segments (
+    farm_id, station_id, operation_id, field_id,
+    routing_acknowledgement_id, start_source, start_reason,
+    started_at, started_by_user_id
+  ) values (
+    p_farm_id, p_station_id, p_operation_id, p_destination_field_id,
+    v_ack_id, 'field_switch', pg_catalog.btrim(p_reason),
+    v_now, v_actor
+  );
+
+  insert into public.station_operation_history (
+    farm_id, station_id, operation_id, event_type, previous_status,
+    new_status, actor_type, actor_user_id, reason, metadata, occurred_at
+  ) values (
+    p_farm_id, p_station_id, p_operation_id, 'field_switched',
+    'running', 'running', 'user', v_actor, pg_catalog.btrim(p_reason),
+    pg_catalog.jsonb_build_object(
+      'previous_field_id', v_previous_segment.field_id,
+      'destination_field_id', p_destination_field_id,
+      'routing_acknowledgement_id', v_ack_id
+    ), v_now
+  );
+
+  insert into public.station_operation_action_requests (
+    farm_id, actor_user_id, station_id, idempotency_key, action_type, operation_id
+  ) values (
+    p_farm_id, v_actor, p_station_id, p_idempotency_key, 'field_switch', p_operation_id
+  );
+
+  return v_ack_id;
+end;
+$$;
+
+revoke all on function public.switch_operation_field(uuid, uuid, uuid, uuid, uuid, uuid, text, uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.switch_operation_field(uuid, uuid, uuid, uuid, uuid, uuid, text, uuid)
+  to authenticated;
+
+commit;
