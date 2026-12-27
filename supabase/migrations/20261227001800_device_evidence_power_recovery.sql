@@ -449,7 +449,7 @@ declare
   v_existing_command_id uuid;
   v_old_command public.device_commands%rowtype;
 begin
-  if p_reason_code not in ('power_loss', 'controller_fault', 'safety_interlock')
+  if p_reason_code is null or p_reason_code not in ('power_loss', 'controller_fault', 'safety_interlock')
      or p_reason is null or pg_catalog.length(pg_catalog.btrim(p_reason)) not between 1 and 500 then
     raise exception 'invalid_station_safety_stop_reason' using errcode = '22023';
   end if;
@@ -684,7 +684,7 @@ declare
   v_received_at timestamptz;
   v_operation_id uuid;
 begin
-  if p_device_id is null or p_reported_health not in ('healthy', 'degraded', 'fault', 'unknown')
+  if p_device_id is null or p_reported_health is null or p_reported_health not in ('healthy', 'degraded', 'fault', 'unknown')
      or p_reported_at is null or p_reported_at > pg_catalog.now()
      or (p_health_summary is not null and (
        pg_catalog.jsonb_typeof(p_health_summary) <> 'object'
@@ -766,7 +766,7 @@ declare
 begin
   if p_device_id is null or p_sensor_id is null or p_source_reading_id is null
      or p_recorded_at is null or p_recorded_at > pg_catalog.now()
-     or p_value is null or p_quality not in ('valid', 'suspect')
+     or p_value is null or p_quality is null or p_quality not in ('valid', 'suspect')
      or p_metadata is null or pg_catalog.jsonb_typeof(p_metadata) <> 'object'
      or pg_catalog.pg_column_size(p_metadata) > 2048 then
     raise exception 'invalid_sensor_reading_evidence' using errcode = '22023';
@@ -983,8 +983,8 @@ begin
           and earlier.status = 'queued'
       )
     order by c.station_id, c.sequence_no
-    for update skip locked
     limit p_limit
+    for update skip locked
   loop
     update public.device_commands c
     set status = 'delivered', delivered_at = v_now
