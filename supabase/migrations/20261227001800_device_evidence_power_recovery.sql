@@ -2045,7 +2045,7 @@ begin
   ) returning id into v_plan_id;
 
   insert into public.device_plan_items (
-    farm_id, plan_id, schedule_id, schedule_version_id,
+    farm_id, device_plan_id, schedule_id, schedule_version_id,
     station_id, field_id, scheduled_at, stop_deadline_at,
     planned_duration_seconds, auto_restart_after_power_loss,
     maximum_runtime_seconds, cooldown_seconds,
@@ -2125,7 +2125,7 @@ begin
     '[]'::jsonb
   ) into v_items
   from public.device_plan_items i
-  where i.plan_id = v_plan.id and i.farm_id = v_device.farm_id;
+  where i.device_plan_id = v_plan.id and i.farm_id = v_device.farm_id;
 
   return pg_catalog.jsonb_build_object(
     'plan', pg_catalog.to_jsonb(v_plan),
