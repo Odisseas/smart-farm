@@ -1,4 +1,4 @@
-const COLLECTIONS = ['fields','stations','sensors','readings','devices','deviceStates','actuators','actuatorStates','powerStates','operations','segments','junctions','junctionLinks','assignments','routingAcknowledgements','safetySettings'];
+const COLLECTIONS = ['fields','stations','sensors','readings','devices','deviceStates','actuators','actuatorStates','powerStates','operations','segments','junctions','junctionLinks','assignments','routingAcknowledgements','preparationAcknowledgements','safetySettings'];
 const time = value => {
   if (!value) return null;
   const parsed = Date.parse(value);
@@ -200,6 +200,7 @@ export function buildFarmReadModel(input, farmId, nowMs = Date.now()) {
     fields,
     stations,
     routingAcknowledgements: rows.routingAcknowledgements,
+    preparationAcknowledgements: rows.preparationAcknowledgements,
   };
 }
 
