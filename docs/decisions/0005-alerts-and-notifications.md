@@ -40,10 +40,21 @@ Suppressed external delivery is not delivery, reading, acknowledgement or incide
 - Alert resolution, per-member acknowledgement, inbox read state and channel delivery status require separate fields/records.
 - Push payloads must not leak cross-tenant information.
 
-## Open questions
+## V1 implementation decisions (migration 019)
 
-- Exact categories/default preferences, quiet-hours timezone handling, push provider/token lifecycle, retry policy and retention.
-- Whether preference configuration is global per user, farm-specific, or global with per-farm overrides.
+- Categories are `power`, `irrigation`, `safety`, `connectivity`, `device_health` and `administration`.
+- Missing preference rows default to in-app enabled and push/email disabled. Preferences are per user, category and channel.
+- Preference scope is global per user for v1; there are no per-farm overrides.
+- Quiet-hours settings use an IANA timezone stored with the user's settings. Quiet hours and silent mode do not suppress eligible in-app inbox items.
+- Critical categories remain subject to the same personal opt-out rules; no mandatory bypass exists.
+- Migration 019 implements the operational Manager/Operator stream. Owner-only, management-specific and individually targeted Viewer notifications are not yet fanned out; explicit targeting and those event classes remain future work.
+- The provider-ready delivery table is present, but no push/email provider, token lifecycle, worker, retry or external delivery attempt is implemented. No delivery is claimed.
+- Invitation events remain in the existing invitation-specific outbox rather than being silently moved into the operational inbox.
+
+## Remaining open questions
+
+- Push provider/token lifecycle, retry/backoff, delivery retention and notification/alert retention.
+- Whether future management/ownership/Viewer event classes need additional role-specific defaults or farm-level overrides.
 
 ## Related documentation
 
