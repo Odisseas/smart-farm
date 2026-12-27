@@ -81,3 +81,68 @@ test('running labels never claim that irrigation is physically running', () => {
   assert.doesNotMatch(getStationOperationLabel('start_confirmed_recent'), /ποτίζει|λειτουργεί τώρα/i);
   assert.match(getStationOperationLabel('start_evidence_stale'), /έχει λήξει/);
 });
+
+
+test('field irrigation uses temporary assignment over usual and associates operation by received segment', () => {
+  const input = base();
+  input.farmReadModel.fields[0].assignments = [
+    { id: 'usual', farm_id: farmId, field_id: 'field-a', station_id: 'station-a', assignment_type: 'usual', starts_at: '2026-01-01T00:00:00Z', ends_at: null },
+    { id: 'temporary', farm_id: farmId, field_id: 'field-a', station_id: 'station-b', assignment_type: 'temporary', starts_at: '2026-12-27T11:00:00Z', ends_at: '2026-12-27T13:00:00Z' },
+  ];
+  input.farmReadModel.fields[0].junctions = [
+    { id: 'junction-b', station_id: 'station-b', field_id: 'field-a', reported_status: 'on', updated_at: '2026-12-27T11:30:00Z' },
+  ];
+  input.farmReadModel.stations.push({
+    id: 'station-b', name: 'Temporary station', farm_id: farmId,
+    operation: { status: 'start_confirmed_recent', record: {
+      id: 'operation-b', status: 'running', stop_deadline_at: '2026-12-27T13:00:00Z',
+    } },
+    activeSegments: [{ id: 'segment-b', operation_id: 'operation-b', field_id: 'field-a' }],
+  });
+  const result = buildFarmDashboardModel(input, now);
+  const irrigation = result.fields[0].irrigation;
+  assert.equal(irrigation.assignment.id, 'temporary');
+  assert.equal(irrigation.station.id, 'station-b');
+  assert.equal(irrigation.status, 'start_confirmed_recent');
+  assert.equal(irrigation.junction.reported_status, 'on');
+});
+
+test('field irrigation can associate a start-pending operation through its routing acknowledgement', () => {
+  const input = base();
+  input.farmReadModel.stations[0].operation = {
+    status: 'starting',
+    record: { id: 'operation-a', station_id: 'station-a', status: 'starting' },
+  };
+  input.farmReadModel.routingAcknowledgements = [{
+    id: 'ack-a', operation_id: 'operation-a', station_id: 'station-a',
+    target_field_id: 'field-a', acknowledgement_type: 'manual_start',
+  }];
+  input.farmReadModel.fields[0].assignments = [{
+    id: 'assignment-a', field_id: 'field-a', station_id: 'station-a',
+    assignment_type: 'usual', starts_at: '2026-01-01T00:00:00Z', ends_at: null,
+  }];
+  const result = buildFarmDashboardModel(input, now);
+  assert.equal(result.fields[0].irrigation.status, 'starting');
+  assert.equal(result.fields[0].irrigation.operation.id, 'operation-a');
+});
+
+test('field without an effective assignment is explicitly unassigned', () => {
+  const result = buildFarmDashboardModel(base(), now);
+  assert.equal(result.fields[0].irrigation.status, 'unassigned');
+  assert.equal(result.fields[0].irrigation.assignment, null);
+});
+
+test('field with a scheduled irrigation exposes its next pending schedule', () => {
+  const input = base();
+  input.schedules = [{
+    id: 'schedule-a', farm_id: farmId, station_id: 'station-a', field_id: 'field-a',
+    status: 'pending', scheduled_at: '2026-12-27T13:00:00Z',
+  }];
+  input.farmReadModel.fields[0].assignments = [{
+    id: 'assignment-a', field_id: 'field-a', station_id: 'station-a',
+    assignment_type: 'usual', starts_at: '2026-01-01T00:00:00Z', ends_at: null,
+  }];
+  const result = buildFarmDashboardModel(input, now);
+  assert.equal(result.fields[0].irrigation.status, 'scheduled');
+  assert.equal(result.fields[0].irrigation.nextSchedule.id, 'schedule-a');
+});
