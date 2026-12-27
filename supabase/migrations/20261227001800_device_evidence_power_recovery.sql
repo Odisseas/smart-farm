@@ -235,7 +235,11 @@ begin
   where a.id = p_acknowledgement_id
     and a.farm_id = p_farm_id
     and a.station_id = p_station_id;
-  if not found then return false; end if;
+  if not found or not v_ack.destination_path_confirmed_open then return false; end if;
+  if v_ack.acknowledgement_type = 'field_switch'
+     and not v_ack.previous_path_confirmed_closed then
+    return false;
+  end if;
 
   select j.reported_status, j.updated_at, j.retired_at
     into v_status, v_updated_at, v_retired_at
@@ -1873,7 +1877,8 @@ begin
     if v_event.reported_state is distinct from p_reported_state
        or v_event.evidence_type is distinct from p_evidence_type
        or v_event.reported_at is distinct from p_reported_at
-       or v_event.command_id is distinct from p_command_id then
+       or v_event.command_id is distinct from p_command_id
+       or v_event.metadata is distinct from p_metadata then
       raise exception 'actuator_source_event_id_reused_with_different_evidence' using errcode = '23505';
     end if;
     return pg_catalog.jsonb_build_object(
