@@ -207,7 +207,21 @@ select is(
 );
 
 select throws_ok(
-  $$select public.create_irrigation_schedule_with_preparation(
+  $select public.create_irrigation_schedule_with_preparation(
+    '36000000-0000-0000-0000-000000000001',
+    '76000000-0000-0000-0000-000000000001',
+    '66000000-0000-0000-0000-000000000001',
+    pg_catalog.now() - interval '1 minute', 1800, false,
+    'reuse key with different duration', 'a6000000-0000-0000-0000-000000000003',
+    array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
+    'none', 'same occurrence, different duration'
+  )$,
+  '23505', 'idempotency_key_reused_for_different_schedule_request',
+  'schedule creation rejects reuse of an idempotency key with a different duration'
+);
+
+select throws_ok(
+  $select public.create_irrigation_schedule_with_preparation(
     '36000000-0000-0000-0000-000000000001',
     '76000000-0000-0000-0000-000000000001',
     '66000000-0000-0000-0000-000000000002',
