@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applySimulationBatch } = require('../src/adapter');
+const { applySimulationBatch, loadFarmTargets } = require('../src/adapter');
 
 test('apply adapter writes only through the trusted ingestion RPCs', async () => {
   const calls = [];
@@ -57,4 +57,33 @@ test('RPC errors stop the simulator rather than silently continuing', async () =
     }),
     /Sensor ingestion failed.*denied/,
   );
+});
+
+test('target inventory uses the farm-scoped service-only RPC', async () => {
+  const calls = [];
+  const inventory = {
+    farm_id: 'farm-a',
+    devices: [{ id: 'device-a', farm_id: 'farm-a' }],
+    sensors: [{ id: 'sensor-a', farm_id: 'farm-a' }],
+    actuators: [{ id: 'actuator-a', farm_id: 'farm-a' }],
+  };
+  const client = {
+    rpc: async (name, args) => {
+      calls.push({ name, args });
+      return { data: inventory, error: null };
+    },
+  };
+  const targets = await loadFarmTargets(client, 'farm-a');
+  assert.deepEqual(calls, [{ name: 'get_simulator_targets', args: { p_farm_id: 'farm-a' } }]);
+  assert.equal(targets.sensors[0].id, 'sensor-a');
+});
+
+test('target inventory rejects a mismatched farm response', async () => {
+  const client = {
+    rpc: async () => ({
+      data: { farm_id: 'farm-b', devices: [], sensors: [], actuators: [] },
+      error: null,
+    }),
+  };
+  await assert.rejects(loadFarmTargets(client, 'farm-a'), /did not match the requested farm/);
 });
