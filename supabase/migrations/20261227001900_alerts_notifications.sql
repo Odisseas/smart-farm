@@ -450,13 +450,14 @@ begin
       farm_id, station_id, schedule_id, operation_id, source_type,
       category, severity, status, deduplication_key, title, summary,
       first_occurred_at, last_occurred_at, context,
-      resolved_at, resolved_reason
+      resolved_at, resolved_by, resolved_reason
     ) values (
       p_farm_id, p_station_id, p_schedule_id, p_operation_id, p_source_type,
       p_category, p_severity, v_status, p_deduplication_key, p_title, p_summary,
       p_occurred_at, p_occurred_at, coalesce(p_context, '{}'::jsonb),
       case when p_resolve then p_occurred_at else null end,
-      case when p_resolve then 'event_resolved_at_creation' else null end
+      case when p_resolve then nullif(coalesce(p_context, '{}'::jsonb)->>'actor_user_id', '')::uuid else null end,
+      case when p_resolve then p_event_type else null end
     ) returning id into v_alert_id;
   else
     update public.alerts
@@ -468,6 +469,10 @@ begin
         context = coalesce(p_context, '{}'::jsonb),
         status = case when p_resolve then 'resolved' else status end,
         resolved_at = case when p_resolve then p_occurred_at else resolved_at end,
+        resolved_by = case when p_resolve then coalesce(
+          nullif(coalesce(p_context, '{}'::jsonb)->>'actor_user_id', '')::uuid,
+          resolved_by
+        ) else resolved_by end,
         resolved_reason = case when p_resolve then p_event_type else resolved_reason end
     where id = v_alert_id;
   end if;
@@ -611,7 +616,14 @@ begin
     'operation', v_category, v_severity, v_key,
     'station_operation_history:' || new.id::text, new.id,
     new.event_type, v_title, v_summary, new.occurred_at,
-    coalesce(new.metadata, '{}'::jsonb), v_resolve
+    coalesce(new.metadata, '{}'::jsonb) || jsonb_build_object(
+      'actor_user_id', case
+        when new.actor_user_id is not null then new.actor_user_id
+        when new.event_type = 'stop_confirmed' then v_operation.stop_requested_by
+        when v_operation.source = 'manual_resume' then v_operation.requested_by_user_id
+        else null
+      end
+    ), v_resolve
   );
   return new;
 end;
@@ -671,7 +683,9 @@ begin
     'schedule', v_category, v_severity, v_key,
     'irrigation_schedule_history:' || new.id::text, new.id,
     new.event_type, v_title, v_summary, new.occurred_at,
-    coalesce(new.metadata, '{}'::jsonb), v_resolve
+    coalesce(new.metadata, '{}'::jsonb) || jsonb_build_object(
+      'actor_user_id', new.actor_user_id
+    ), v_resolve
   );
   return new;
 end;
