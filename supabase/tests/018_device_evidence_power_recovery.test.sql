@@ -239,9 +239,10 @@ where sensor_id = 'b7000000-0000-0000-0000-000000000001'
   and source_reading_id = 'c7000000-0000-0000-0000-000000000009';
 
 -- Create a due schedule and publish an immutable controller plan.
+-- Routine schedule management is granted to Managers and Operators, not Owners.
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub',
-  '17000000-0000-0000-0000-000000000001', true);
+  '17000000-0000-0000-0000-000000000003', true);
 
 select ok(public.create_irrigation_schedule_with_operation_resolution(
   '37000000-0000-0000-0000-000000000001',
@@ -251,7 +252,7 @@ select ok(public.create_irrigation_schedule_with_operation_resolution(
   600, true, 'Controller plan test',
   'e7000000-0000-0000-0000-000000000010',
   'none'
-) is not null, 'Owner can create a due schedule with its exact route acknowledgement');
+) is not null, 'Manager can create a due schedule with its exact route acknowledgement');
 
 reset role;
 set local role service_role;
