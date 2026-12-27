@@ -506,7 +506,25 @@ select is(public.extend_station_operation(
   where idempotency_key = 'e7000000-0000-0000-0000-000000000005'),
   'extension retry returns the original operation without extending twice');
 
-select throws_ok($select public.create_irrigation_schedule_with_operation_resolution(
+select is(public.edit_irrigation_schedule_with_operation_resolution(
+  '37000000-0000-0000-0000-000000000001',
+  (select id from public.irrigation_schedules
+   where station_id = '77000000-0000-0000-0000-000000000001'
+     and field_id = '67000000-0000-0000-0000-000000000002'
+     and scheduled_at = pg_catalog.now() + interval '500 seconds'),
+  '77000000-0000-0000-0000-000000000001',
+  '67000000-0000-0000-0000-000000000002',
+  pg_catalog.now() + interval '700 seconds',
+  120, true, 'Move the displaced schedule later',
+  'e7000000-0000-0000-0000-000000000012',
+  'none'
+), (select id from public.irrigation_schedules
+  where station_id = '77000000-0000-0000-0000-000000000001'
+    and field_id = '67000000-0000-0000-0000-000000000002'
+    and scheduled_at = pg_catalog.now() + interval '700 seconds'),
+  'schedule edit wrapper safely edits a schedule outside the active operation window');
+
+select throws_ok($q$select public.create_irrigation_schedule_with_operation_resolution(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
   '67000000-0000-0000-0000-000000000002',
@@ -514,7 +532,7 @@ select throws_ok($select public.create_irrigation_schedule_with_operation_resolu
   300, true, 'Require explicit conflict choice',
   'e7000000-0000-0000-0000-000000000006',
   'none'
-)$, 'P0001', 'active_operation_conflict_confirmation_required',
+)$q$, 'P0001', 'active_operation_conflict_confirmation_required',
   'new schedule creation refuses to overlap an active operation without an explicit choice');
 
 select ok(public.create_irrigation_schedule_with_operation_resolution(
@@ -567,7 +585,7 @@ select is(public.create_irrigation_schedule_with_operation_resolution(
     )),
   'retrying schedule creation returns the original schedule without another stop request');
 
-select throws_ok($select public.create_irrigation_schedule(
+select throws_ok($q$select public.create_irrigation_schedule(
   '37000000-0000-0000-0000-000000000001',
   '77000000-0000-0000-0000-000000000001',
   '67000000-0000-0000-0000-000000000002',
