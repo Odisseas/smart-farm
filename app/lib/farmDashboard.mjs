@@ -25,13 +25,20 @@ export function buildFarmDashboardModel(input, nowMs = Date.now(), scheduleWindo
     }));
 
   const windowEnd = nowMs + Math.max(1, Number(scheduleWindowHours) || 12) * 60 * 60 * 1000;
-  const upcomingSchedules = schedules
-    .filter(row => row.status === 'pending')
+  const pendingSchedules = schedules.filter(row => row.status === 'pending');
+  const upcomingSchedules = pendingSchedules
     .filter(row => {
       const start = validTime(row.scheduled_at);
       return start !== null && start >= nowMs && start <= windowEnd;
     })
     .sort((a, b) => newestFirst(a, b, 'scheduled_at') * -1);
+  const overdueSchedules = pendingSchedules
+    .filter(row => {
+      const start = validTime(row.scheduled_at);
+      return start !== null && start < nowMs;
+    })
+    .sort((a, b) => newestFirst(a, b, 'scheduled_at'))
+    .slice(0, 20);
 
   const heldSchedules = schedules
     .filter(row => row.status === 'held')
@@ -67,6 +74,7 @@ export function buildFarmDashboardModel(input, nowMs = Date.now(), scheduleWindo
     stations: farm.stations,
     alerts,
     upcomingSchedules,
+    overdueSchedules,
     heldSchedules,
     pausedSchedules,
     recentOperations,
@@ -79,6 +87,7 @@ export function buildFarmDashboardModel(input, nowMs = Date.now(), scheduleWindo
       openAlertCount: alerts.length,
       criticalAlertCount: alerts.filter(alert => alert.severity === 'critical').length,
       upcomingScheduleCount: upcomingSchedules.length,
+      overdueScheduleCount: overdueSchedules.length,
     },
   };
 }
