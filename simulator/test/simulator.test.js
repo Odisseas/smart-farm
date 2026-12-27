@@ -119,3 +119,15 @@ test('operation transitions and safety-stop scenarios require separate opt-ins',
   });
   assert.throws(() => assertScenarioAllowed(safety), /SIMULATOR_ALLOW_SAFETY_STOP_TRIGGERS/);
 });
+
+test('device fault scenario is also guarded as a safety-stop trigger', () => {
+  const config = parseConfig({
+    SIMULATOR_MODE: 'apply',
+    SIMULATOR_CONFIRM: APPLY_CONFIRMATION,
+    SUPABASE_URL: 'https://czrzabklbaqtivgjkyno.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY: 'test',
+    SIMULATOR_FARM_ID: demoFarm.farmId,
+    SIMULATOR_SCENARIO: 'device_fault',
+  });
+  assert.throws(() => assertScenarioAllowed(config), /SIMULATOR_ALLOW_SAFETY_STOP_TRIGGERS/);
+});
