@@ -394,30 +394,21 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         p_auto_restart_after_power_loss: scheduleAutoRestart,
         p_reason: editingSchedule ? 'Schedule edited from Home field sheet' : 'Schedule created from Home field sheet',
         p_idempotency_key: makeIdempotencyKey(),
+        p_junction_id: scheduleJunction.id,
         p_operation_resolution: hasOperationConflict ? operationResolution : 'none',
+        p_note: 'Scheduled route acknowledged from Home field sheet',
       };
-      const { data: scheduleId, error } = editingSchedule
-        ? await supabase.rpc('edit_irrigation_schedule_with_operation_resolution', {
+      const { error } = editingSchedule
+        ? await supabase.rpc('edit_irrigation_schedule_with_operation_resolution_and_routing', {
             ...common,
             p_schedule_id: editingSchedule.id,
           })
-        : await supabase.rpc('create_irrigation_schedule_with_operation_resolution', common);
+        : await supabase.rpc('create_irrigation_schedule_with_operation_resolution_and_routing', common);
       if (error) throw error;
 
-      const { error: acknowledgementError } = await supabase.rpc('acknowledge_scheduled_routing', {
-        p_farm_id: farmId,
-        p_schedule_id: scheduleId,
-        p_junction_id: scheduleJunction.id,
-        p_note: 'Scheduled route acknowledged from Home field sheet',
-      });
-
-      if (acknowledgementError) {
-        await complete('Το πρόγραμμα αποθηκεύτηκε, αλλά η διαδρομή δεν επιβεβαιώθηκε. Θα παραμείνει σε αναμονή/αναστολή μέχρι να επιβεβαιωθεί έγκυρη διαδρομή.');
-      } else {
-        await complete(editingSchedule
-          ? 'Το πρόγραμμα ενημερώθηκε και η διαδρομή επιβεβαιώθηκε για αυτή την έκδοση.'
-          : 'Το πρόγραμμα δημιουργήθηκε και η διαδρομή επιβεβαιώθηκε.');
-      }
+      await complete(editingSchedule
+        ? 'Το πρόγραμμα ενημερώθηκε και η διαδρομή επιβεβαιώθηκε ατομικά για αυτή την έκδοση.'
+        : 'Το πρόγραμμα δημιουργήθηκε και η διαδρομή επιβεβαιώθηκε ατομικά.');
       setMode('overview');
       setEditingSchedule(null);
     } catch (error) {
