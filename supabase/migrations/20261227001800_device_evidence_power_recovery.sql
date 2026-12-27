@@ -896,7 +896,7 @@ security definer
 set search_path = ''
 as $claim_device_commands$
 declare
-  v_now timestamptz := pg_catalog.now();
+  v_now timestamptz := pg_catalog.clock_timestamp();
   v_device public.devices%rowtype;
   v_command public.device_commands%rowtype;
   v_operation public.station_operations%rowtype;
