@@ -3,11 +3,14 @@ import {
   ActivityIndicator,
   RefreshControl,
   ScrollView,
+  Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { supabase } from '../lib/supabase';
 import { Colors } from '../constants/colors';
 import { useFarm } from '../context/FarmContext';
 import { getFarmReadModel } from '../lib/farmApi';
@@ -216,6 +219,8 @@ function StationCard({ station }) {
 
 export default function FarmReadScreen({ mode, recordId = null }) {
   const { activeFarm, loading: farmLoading } = useFarm();
+  const router = useRouter();
+  const [canManageStructure, setCanManageStructure] = useState(false);
   const farmId = activeFarm?.id ?? null;
   const [model, setModel] = useState({ fields: [], stations: [] });
   const [loading, setLoading] = useState(true);
@@ -224,6 +229,23 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const [clockNow, setClockNow] = useState(Date.now());
   const [lastLoadedAt, setLastLoadedAt] = useState(null);
   const requestVersion = useRef(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function checkStructurePermission() {
+      if (!farmId) {
+        setCanManageStructure(false);
+        return;
+      }
+      const { data, error } = await supabase.rpc('has_farm_permission', {
+        p_farm_id: farmId,
+        p_permission: 'farm.structure.manage',
+      });
+      if (!cancelled) setCanManageStructure(!error && Boolean(data));
+    }
+    checkStructurePermission();
+    return () => { cancelled = true; };
+  }, [farmId]);
 
   const loadData = useCallback(async () => {
     const version = ++requestVersion.current;
@@ -305,8 +327,20 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
       >
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.subtitle}>{activeFarm?.name ?? 'No active farm selected'}</Text>
+        <View style={styles.titleRow}>
+          <View style={styles.titleCopy}>
+            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.subtitle}>{activeFarm?.name ?? 'No active farm selected'}</Text>
+          </View>
+          {canManageStructure ? (
+            <Pressable
+              style={styles.addButton}
+              onPress={() => router.push(`/structure/new?kind=${mode === 'fields' ? 'field' : 'station'}`)}
+            >
+              <Text style={styles.addButtonText}>+ Add</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <Text style={styles.muted}>Last fetched: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Pull down to refresh</Text>
         <View style={styles.notice}>
           <Text style={styles.noticeText}>Read-only view. Pull down to refresh; evidence freshness ages locally. Live database updates are not enabled for these tables. Operational controls remain unavailable until the new command and evidence workflow is connected.</Text>
@@ -330,7 +364,11 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: Colors.background },
   content: { padding: 16, paddingBottom: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  titleCopy: { flex: 1 },
   title: { fontSize: 26, fontWeight: '700', color: Colors.text },
+  addButton: { backgroundColor: Colors.primary, borderRadius: 9, paddingHorizontal: 13, paddingVertical: 9 },
+  addButtonText: { color: Colors.white, fontSize: 12, fontWeight: '800' },
   subtitle: { color: Colors.subtle, marginTop: 4, marginBottom: 12 },
   notice: { backgroundColor: '#fff7e6', borderRadius: 10, padding: 11, marginBottom: 14 },
   noticeText: { color: '#805500', fontSize: 12, lineHeight: 18 },
