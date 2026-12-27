@@ -336,6 +336,7 @@ begin
   select
     pg_catalog.count(*) > 0
     and pg_catalog.min(r.received_at) <= v_window_start
+    and pg_catalog.max(r.received_at) >= v_window_start
     and pg_catalog.max(r.received_at) >= v_at - v_max_age
     and pg_catalog.bool_and(r.quality = 'valid' and r.value = 1)
     and pg_catalog.bool_and(
