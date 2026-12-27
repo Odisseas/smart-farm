@@ -645,12 +645,14 @@ set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub',
   '17000000-0000-0000-0000-000000000002', true);
 
-update public.station_field_junctions
-set reported_status = 'off', updated_by = '17000000-0000-0000-0000-000000000002'
-where id = 'd7000000-0000-0000-0000-000000000001';
-update public.station_field_junctions
-set reported_status = 'on', updated_by = '17000000-0000-0000-0000-000000000002'
-where id = 'd7000000-0000-0000-0000-000000000002';
+select public.set_station_field_junction_status(
+  'd7000000-0000-0000-0000-000000000001',
+  'off', false, 'Prepare the field switch test'
+);
+select public.set_station_field_junction_status(
+  'd7000000-0000-0000-0000-000000000002',
+  'on', false, 'Prepare the field switch test'
+);
 
 select ok(public.switch_operation_field(
   '37000000-0000-0000-0000-000000000001',
