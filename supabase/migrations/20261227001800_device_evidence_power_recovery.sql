@@ -235,11 +235,7 @@ begin
   where a.id = p_acknowledgement_id
     and a.farm_id = p_farm_id
     and a.station_id = p_station_id;
-  if not found or not v_ack.destination_path_confirmed_open then return false; end if;
-  if v_ack.acknowledgement_type = 'field_switch'
-     and not v_ack.previous_path_confirmed_closed then
-    return false;
-  end if;
+  if not found then return false; end if;
 
   select j.reported_status, j.updated_at, j.retired_at
     into v_status, v_updated_at, v_retired_at
@@ -2100,6 +2096,7 @@ begin
   from public.device_plans p
   where p.farm_id = v_device.farm_id and p.station_id = v_device.station_id
     and p.device_id = p_device_id and p.status = 'published'
+    and p.expires_at > pg_catalog.now()
   order by p.version desc limit 1;
 
   if not found then return null; end if;
@@ -2265,13 +2262,30 @@ begin
   from public.station_operations o
   where o.farm_id = p_farm_id and o.station_id = p_station_id
     and o.resumed_from_operation_id = p_parent_operation_id
+    and o.source = 'automatic_power_recovery'
   order by o.created_at desc limit 1;
   if found then
     return public.record_station_operation_recovery_attempt(
       p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
-      'started', 'continuation_already_exists',
+      'started', 'automatic_recovery_continuation_already_exists',
       pg_catalog.jsonb_build_object('existing_child_operation_id', v_existing_child.id),
       v_existing_child.id
+    );
+  end if;
+
+  select o.* into v_existing_child
+  from public.station_operations o
+  where o.farm_id = p_farm_id and o.station_id = p_station_id
+    and o.resumed_from_operation_id = p_parent_operation_id
+  order by o.created_at desc limit 1;
+  if found then
+    return public.record_station_operation_recovery_attempt(
+      p_farm_id, p_station_id, p_parent_operation_id, p_idempotency_key,
+      'skipped', 'continuation_already_created_by_another_action',
+      pg_catalog.jsonb_build_object(
+        'existing_child_operation_id', v_existing_child.id,
+        'existing_child_source', v_existing_child.source
+      )
     );
   end if;
 
