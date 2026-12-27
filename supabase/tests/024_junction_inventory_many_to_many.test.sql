@@ -1,6 +1,6 @@
 begin;
 
-select plan(17);
+select plan(18);
 
 insert into auth.users (id,email,email_confirmed_at) values
  ('12000000-0000-0000-0000-000000000001','junction-owner@example.test',now()),
@@ -174,6 +174,16 @@ select throws_ok(
  'must wait until irrigation finishes')$$,
  '55000','field_valve_attachments_locked_by_active_operation',
  'valve attachments cannot change while the field operation is active'
+);
+
+select throws_ok(
+ $$select public.attach_junction_to_field(
+ '32000000-0000-0000-0000-000000000001',
+ current_setting('test.junction_two')::uuid,
+ '62000000-0000-0000-0000-000000000002',
+ 'shared valve cannot be attached during irrigation')$$,
+ '55000','field_valve_attachments_locked_by_active_operation',
+ 'a shared valve cannot be attached to another field while its current field is irrigating'
 );
 
 reset role;
