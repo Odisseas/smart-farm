@@ -1,11 +1,15 @@
 # ADR-0010 — Station scheduling, manual field routing and irrigation segments
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0011](0011-station-owned-junctions-and-field-preparation.md)
 - **Date:** 2026-12-26
 - **Decision owners:** Smart Farm project
 - **Related:** [Irrigation scheduling and field-routing specification](../irrigation-scheduling-specification.md), [Irrigation state machine](../irrigation-state-machine.md)
 
-## Context
+## Supersession note
+
+ADR-0011 replaces this document's mutually exclusive junction ON/OFF indicators, single-active-field assumption, and single-junction routing acknowledgements. Junctions are station-owned physical valves, can be attached to multiple fields, and are acknowledged as a field-level preparation checklist. Other station-level operation, scheduling conflict, audit and safety requirements remain applicable only where they do not conflict with ADR-0011.
+
+## Historical context
 
 A pump station can serve multiple fields through manually operated junctions. The pump may remain running while an operator redirects water from one field to another. Treating an entire pump run as one field-specific irrigation event loses the actual field history. Treating manual junction state as verified hardware state is also unsafe because junctions may be remote from the station and have no electronics or connectivity.
 
