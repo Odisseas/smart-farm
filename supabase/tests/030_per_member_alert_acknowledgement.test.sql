@@ -29,14 +29,14 @@ insert into public.alerts (
  ('54000000-0000-0000-0000-000000000001','34000000-0000-0000-0000-000000000001','station','connectivity','warning','station:test:connectivity','Controller offline','The controller has stopped reporting.',now(),now()),
  ('54000000-0000-0000-0000-000000000002','34000000-0000-0000-0000-000000000002','station','connectivity','warning','station:other:connectivity','Other farm controller offline','Other farm controller has stopped reporting.',now(),now());
 
-select ok(has_function_privilege('authenticated','public.acknowledge_farm_alert(uuid,uuid,text)','EXECUTE'),'authenticated can acknowledge farm alerts');
-select ok(not has_function_privilege('anon','public.acknowledge_farm_alert(uuid,uuid,text)','EXECUTE'),'anon cannot acknowledge farm alerts');
+select ok(has_function_privilege('authenticated','public.acknowledge_farm_alert(uuid,text)','EXECUTE'),'authenticated can acknowledge farm alerts');
+select ok(not has_function_privilege('anon','public.acknowledge_farm_alert(uuid,text)','EXECUTE'),'anon cannot acknowledge farm alerts');
 select ok(not has_table_privilege('authenticated','public.alert_acknowledgements','INSERT'),'authenticated cannot insert acknowledgement rows directly');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','14000000-0000-0000-0000-000000000001',true);
 select lives_ok(
- $$select public.acknowledge_farm_alert('34000000-0000-0000-0000-000000000001','54000000-0000-0000-0000-000000000001','Checked the incident')$$,
+ $$select public.acknowledge_farm_alert('54000000-0000-0000-0000-000000000001','Checked the incident')$$,
  'Owner can acknowledge an alert'
 );
 select is(
@@ -46,7 +46,7 @@ select is(
  'acknowledgement records actor and optional note'
 );
 select is(
- public.acknowledge_farm_alert('34000000-0000-0000-0000-000000000001','54000000-0000-0000-0000-000000000001','A different note'),
+ public.acknowledge_farm_alert('54000000-0000-0000-0000-000000000001','Checked the incident'),
  (select id from public.alert_acknowledgements where alert_id='54000000-0000-0000-0000-000000000001' and farm_member_id='44000000-0000-0000-0000-000000000001'),
  'repeated acknowledgement is idempotent and returns the original record'
 );
@@ -58,7 +58,7 @@ select is(
 
 select set_config('request.jwt.claim.sub','14000000-0000-0000-0000-000000000002',true);
 select lives_ok(
- $$select public.acknowledge_farm_alert('34000000-0000-0000-0000-000000000001','54000000-0000-0000-0000-000000000001',null)$$,
+ $$select public.acknowledge_farm_alert('54000000-0000-0000-0000-000000000001',null)$$,
  'Manager can acknowledge the same alert independently'
 );
 select is(
@@ -69,23 +69,23 @@ select is(
 
 select set_config('request.jwt.claim.sub','14000000-0000-0000-0000-000000000004',true);
 select lives_ok(
- $$select public.acknowledge_farm_alert('34000000-0000-0000-0000-000000000001','54000000-0000-0000-0000-000000000001',null)$$,
+ $$select public.acknowledge_farm_alert('54000000-0000-0000-0000-000000000001',null)$$,
  'Viewer can acknowledge an alert'
 );
 
 select set_config('request.jwt.claim.sub','14000000-0000-0000-0000-000000000003',true);
 select lives_ok(
- $$select public.acknowledge_farm_alert('34000000-0000-0000-0000-000000000001','54000000-0000-0000-0000-000000000001',null)$$,
+ $$select public.acknowledge_farm_alert('54000000-0000-0000-0000-000000000001',null)$$,
  'Operator can acknowledge an alert'
 );
 
 select set_config('request.jwt.claim.sub','14000000-0000-0000-0000-000000000002',true);
 select throws_ok(
- $$select public.acknowledge_farm_alert('34000000-0000-0000-0000-000000000002','54000000-0000-0000-0000-000000000002',null)$$,
+ $$select public.acknowledge_farm_alert('54000000-0000-0000-0000-000000000002',null)$$,
  '42501',null,'member cannot acknowledge another farm alert'
 );
 select throws_ok(
- $$select public.acknowledge_farm_alert('34000000-0000-0000-0000-000000000001','54000000-0000-0000-0000-000000000001',pg_catalog.repeat('x',501))$$,
+ $$select public.acknowledge_farm_alert('54000000-0000-0000-0000-000000000001',pg_catalog.repeat('x',501))$$,
  '22023',null,'oversized acknowledgement note is rejected'
 );
 
