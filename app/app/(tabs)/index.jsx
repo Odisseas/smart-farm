@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'expo-router';
@@ -175,22 +175,35 @@ function WeatherStrip({ weather, preferences }) {
   );
 }
 
-function AlertCard({ alert, onPress }) {
+function AlertCard({ alert, onPress, acknowledged, onAcknowledge, acknowledging }) {
   const color = alert.severity === 'critical' ? Colors.danger
     : alert.severity === 'warning' ? Colors.warning : Colors.info;
   return (
-    <Pressable
-      style={({ pressed }) => [styles.alertCard, { borderLeftColor: color }, pressed && { opacity: 0.75 }]}
-      onPress={onPress}
-      disabled={!alert.station_id}
-    >
-      <View style={styles.alertTop}>
-        <Text style={styles.alertTitle}>{alert.title}</Text>
-        <Text style={[styles.alertSeverity, { color }]}>{alert.severity === 'critical' ? 'ΚΡΙΣΙΜΟ' : alert.severity === 'warning' ? 'ΠΡΟΕΙΔΟΠΟΙΗΣΗ' : 'ΕΝΗΜΕΡΩΣΗ'}</Text>
+    <View style={[styles.alertCard, { borderLeftColor: color }]}>
+      <Pressable
+        onPress={onPress}
+        disabled={!alert.station_id}
+        style={({ pressed }) => [pressed && { opacity: 0.75 }]}
+      >
+        <View style={styles.alertTop}>
+          <Text style={styles.alertTitle}>{alert.title}</Text>
+          <Text style={[styles.alertSeverity, { color }]}>{alert.severity === 'critical' ? 'ΚΡΙΣΙΜΟ' : alert.severity === 'warning' ? 'ΠΡΟΕΙΔΟΠΟΙΗΣΗ' : 'ΕΝΗΜΕΡΩΣΗ'}</Text>
+        </View>
+        <Text style={styles.alertSummary}>{alert.summary}</Text>
+        <Text style={styles.cardMeta}>{formatDateTime(alert.last_occurred_at)} · {alert.occurrence_count > 1 ? `${alert.occurrence_count} καταγραφές` : '1 καταγραφή'}</Text>
+      </Pressable>
+      <View style={styles.alertAckRow}>
+        {acknowledged ? (
+          <Text style={styles.alertAcknowledged}>Έχεις αναγνωρίσει αυτή την ειδοποίηση</Text>
+        ) : (
+          <Pressable onPress={onAcknowledge} disabled={acknowledging} style={styles.alertAckButton}>
+            {acknowledging
+              ? <ActivityIndicator size="small" color={Colors.primary} />
+              : <Text style={styles.alertAckText}>Αναγνώριση ειδοποίησης</Text>}
+          </Pressable>
+        )}
       </View>
-      <Text style={styles.alertSummary}>{alert.summary}</Text>
-      <Text style={styles.cardMeta}>{formatDateTime(alert.last_occurred_at)} · {alert.occurrence_count > 1 ? `${alert.occurrence_count} καταγραφές` : '1 καταγραφή'}</Text>
-    </Pressable>
+    </View>
   );
 }
 
@@ -271,12 +284,51 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [userName, setUserName] = useState('');
   const [selectedFieldId, setSelectedFieldId] = useState(null);
+  const [acknowledgedAlertIds, setAcknowledgedAlertIds] = useState(() => new Set());
+  const [acknowledgingAlertId, setAcknowledgingAlertId] = useState(null);
   const irrigationSheetRef = useRef(null);
   const selectedField = dashboard.fields.find(field => field.id === selectedFieldId) ?? null;
 
   useEffect(() => {
     if (selectedFieldId) irrigationSheetRef.current?.snapToIndex(0);
   }, [selectedFieldId]);
+
+  const loadAlertAcknowledgements = useCallback(async () => {
+    if (!activeFarm?.id || !user?.id) {
+      setAcknowledgedAlertIds(new Set());
+      return;
+    }
+    const { data, error: acknowledgementError } = await supabase.from('alert_acknowledgements')
+      .select('alert_id')
+      .eq('farm_id', activeFarm.id)
+      .eq('acknowledged_by_user_id', user.id);
+    if (acknowledgementError) {
+      console.warn('Unable to load personal alert acknowledgements:', acknowledgementError.message);
+      return;
+    }
+    setAcknowledgedAlertIds(new Set((data ?? []).map(row => row.alert_id)));
+  }, [activeFarm?.id, user?.id]);
+
+  useEffect(() => {
+    loadAlertAcknowledgements();
+  }, [loadAlertAcknowledgements]);
+
+  const acknowledgeAlert = async alert => {
+    if (!activeFarm?.id || !alert?.id || acknowledgingAlertId) return;
+    setAcknowledgingAlertId(alert.id);
+    try {
+      const { error: acknowledgementError } = await supabase.rpc('acknowledge_farm_alert', {
+        p_alert_id: alert.id,
+        p_note: null,
+      });
+      if (acknowledgementError) throw acknowledgementError;
+      setAcknowledgedAlertIds(current => new Set([...current, alert.id]));
+    } catch (acknowledgementError) {
+      Alert.alert('Δεν καταχωρίστηκε η αναγνώριση', acknowledgementError.message || 'Δοκιμάστε ξανά.');
+    } finally {
+      setAcknowledgingAlertId(null);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -291,9 +343,9 @@ export default function HomeScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await loadAll();
+    await Promise.all([loadAll(), loadAlertAcknowledgements()]);
     setRefreshing(false);
-  }, [loadAll]);
+  }, [loadAll, loadAlertAcknowledgements]);
 
   const summary = dashboard.summary;
   const noFarmRecords = dashboard.fields.length === 0 && dashboard.stations.length === 0;
@@ -352,7 +404,14 @@ export default function HomeScreen() {
         {dashboard.alerts.length ? (
           <Section title="Ειδοποιήσεις εκμετάλλευσης" count={dashboard.alerts.length}>
             {dashboard.alerts.map(alert => (
-              <AlertCard key={alert.id} alert={alert} onPress={() => router.push(`/station/${alert.station_id}`)} />
+              <AlertCard
+                key={alert.id}
+                alert={alert}
+                onPress={() => router.push(`/station/${alert.station_id}`)}
+                acknowledged={acknowledgedAlertIds.has(alert.id)}
+                onAcknowledge={() => acknowledgeAlert(alert)}
+                acknowledging={acknowledgingAlertId === alert.id}
+              />
             ))}
           </Section>
         ) : showDashboardData ? (
@@ -455,6 +514,10 @@ const styles = StyleSheet.create({
   alertTitle: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '800' },
   alertSeverity: { fontSize: 9, fontWeight: '900' },
   alertSummary: { color: Colors.text, fontSize: 12, lineHeight: 18, marginTop: 5 },
+  alertAckRow: { borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 9, paddingTop: 8, alignItems: 'flex-start' },
+  alertAckButton: { paddingVertical: 5, paddingHorizontal: 2 },
+  alertAckText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
+  alertAcknowledged: { color: Colors.success, fontSize: 10, fontWeight: '700' },
   stationCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
   fieldCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   fieldCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 12 },
