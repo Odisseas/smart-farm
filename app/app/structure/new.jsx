@@ -76,7 +76,7 @@ export default function CreateStructureScreen() {
   const [saving, setSaving] = useState(false);
   const [stationName, setStationName] = useState('');
   const [values, setValues] = useState({
-    name: '', area: '', crop: '', variety: '', irrigation: '',
+    name: '', area: '', crop: '', variety: '', irrigation: '', owner: '', rented: 'owned', renter: '', taxRef: '', agrotikoCode: '',
     location: '', latitude: '', longitude: '', power: '', pump: '', reel: '', notes: '',
   });
 
@@ -136,7 +136,7 @@ export default function CreateStructureScreen() {
         if (area !== null && (!Number.isFinite(area) || area <= 0)) {
           throw new Error('Area must be a positive number of στρέμματα.');
         }
-        rpc = 'create_farm_field';
+        rpc = 'create_farm_field_profile';
         args = {
           p_farm_id: activeFarm.id,
           p_name: values.name.trim(),
@@ -144,9 +144,11 @@ export default function CreateStructureScreen() {
           p_crop_type: values.crop.trim() || null,
           p_seed_variety: values.variety.trim() || null,
           p_irrigation_type: values.irrigation || null,
-          p_owner_name: null,
-          p_is_rented: false,
-          p_renter_name: null,
+          p_owner_name: values.owner.trim() || null,
+          p_is_rented: values.rented === 'rented',
+          p_renter_name: values.rented === 'rented' ? (values.renter.trim() || null) : null,
+          p_tax_declaration_ref: values.taxRef.trim() || null,
+          p_agrotiko_code: values.agrotikoCode.trim() || null,
           p_notes: values.notes.trim() || null,
         };
       } else if (isStation) {
@@ -226,6 +228,11 @@ export default function CreateStructureScreen() {
               <Field label="Crop" value={values.crop} onChangeText={v => set('crop', v)} />
               <Field label="Seed variety" value={values.variety} onChangeText={v => set('variety', v)} />
               <Choice label="Irrigation type" options={IRRIGATION_TYPES} value={values.irrigation} onChange={v => set('irrigation', v)} />
+              <Field label="Owner" value={values.owner} onChangeText={v => set('owner', v)} />
+              <Choice label="Ownership" options={[{ label: 'Owned', value: 'owned' }, { label: 'Rented', value: 'rented' }]} value={values.rented} onChange={v => set('rented', v)} />
+              {values.rented === 'rented' ? <Field label="Renter" value={values.renter} onChangeText={v => set('renter', v)} /> : null}
+              <Field label="Tax declaration reference" value={values.taxRef} onChangeText={v => set('taxRef', v)} />
+              <Field label="Agricultural code" value={values.agrotikoCode} onChangeText={v => set('agrotikoCode', v)} />
             </>
           ) : isStation ? (
             <>
