@@ -112,6 +112,7 @@ function RootLayoutNav() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="field/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="station/[id]" options={{ headerShown: false }} />
+      <Stack.Screen name="junction/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="members" options={{ headerShown: false }} />
       <Stack.Screen name="structure/new" options={{ headerShown: false }} />
       <Stack.Screen name="structure/link" options={{ headerShown: false }} />

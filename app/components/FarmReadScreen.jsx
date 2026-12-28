@@ -139,7 +139,7 @@ function FieldCard({ field, canManageStructure, onManageJunctions, onEdit }) {
   );
 }
 
-function StationCard({ station, canManageStructure, canManageSafety, onAddJunction, onManageJunctions, onManageSafety, onEditStation, onEditJunction }) {
+function StationCard({ station, canManageStructure, canManageSafety, onAddJunction, onManageJunctions, onManageSafety, onEditStation, onEditJunction, onViewJunction }) {
   const operation = station.operation;
   const activeFields = station.activeSegments.map(segment => segment.field?.name).filter(Boolean);
   const powerText = station.power.freshness === 'fresh'
@@ -175,13 +175,14 @@ function StationCard({ station, canManageStructure, canManageSafety, onAddJuncti
       <Section title={`Manual valve inventory · ${station.junctions.length}`}>
         {station.junctions.length ? station.junctions.map(junction => (
           <View key={junction.id} style={styles.row}>
-            <View style={styles.flex}>
+            <Pressable onPress={() => onViewJunction(junction)} style={styles.flex}>
               <Text style={styles.rowTitle}>{junction.name}</Text>
               <Text style={styles.muted}>
                 Attached to: {junction.fields.length ? junction.fields.map(field => field.name).join(', ') : 'No fields'}
               </Text>
               {junction.notes ? <Text style={styles.muted}>{junction.notes}</Text> : null}
-            </View>
+              <Text style={styles.inlineActionText}>View valve details</Text>
+            </Pressable>
             {canManageStructure ? (
               <Pressable onPress={() => onEditJunction(junction)} style={styles.inlineAction}>
                 <Text style={styles.inlineActionText}>Edit</Text>
@@ -457,7 +458,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         {collection.length
           ? (mode === 'fields'
             ? collection.map(field => <FieldCard key={field.id} field={field} canManageStructure={canManageStructure} onEdit={() => router.push(`/field-profile/${field.id}`)} onManageJunctions={() => router.push(`/structure/link?fieldId=${field.id}`)} />)
-            : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} onEditJunction={junction => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} />))
+            : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} onEditJunction={junction => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} onViewJunction={junction => router.push(`/junction/${junction.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Record not found' : `No ${mode === 'fields' ? 'fields' : 'stations'} yet`}</Text>
             <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>
