@@ -747,6 +747,7 @@ DECLARE
   v_result jsonb;
   v_results jsonb := '[]'::jsonb;
   v_claimed integer := 0;
+  v_released integer := 0;
 BEGIN
   IF p_apply IS NULL OR p_batch_size IS NULL OR p_batch_size NOT BETWEEN 1 AND 50 THEN
     RAISE EXCEPTION 'invalid_irrigation_scheduler_worker_parameters'
@@ -808,6 +809,8 @@ BEGIN
     );
   END IF;
 
+  v_released := public.release_expired_irrigation_schedule_claims(p_batch_size);
+
   FOR v_claim IN
     SELECT *
     FROM public.claim_due_irrigation_schedules(p_batch_size, 60)
@@ -838,6 +841,7 @@ BEGIN
 
   RETURN pg_catalog.jsonb_build_object(
     'mode', 'apply',
+    'released_expired_claims', v_released,
     'claimed_count', v_claimed,
     'results', v_results
   );
