@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(14);
 
 insert into auth.users (id,email,email_confirmed_at) values
  ('14000000-0000-0000-0000-000000000001','owner-alert-ack@example.test',now()),
