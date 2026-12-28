@@ -43,7 +43,7 @@ function Summary({ items, compact = false }) {
       {items.map(item => (
         <View key={item.label} style={[styles.summaryItem, compact && styles.summaryItemCompact]}>
           <Text style={styles.summaryValue}>{item.value}</Text>
-          <Text style={styles.summaryLabel}>{item.label}</Text>
+          <Text style={[styles.summaryLabel, compact && styles.summaryLabelCompact]}>{item.label}</Text>
         </View>
       ))}
     </View>
@@ -381,6 +381,7 @@ const styles = StyleSheet.create({
   summaryItem: { width: '50%', alignItems: 'center', paddingVertical: 7 },
   summaryValue: { fontSize: 23, fontWeight: '700', color: Colors.text },
   summaryLabel: { fontSize: 12, color: Colors.subtle, marginTop: 2 },
+  summaryLabelCompact: { fontSize: 10, lineHeight: 13, textAlign: 'center' },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2 },
   cardTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
   fieldTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
