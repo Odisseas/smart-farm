@@ -1,7 +1,7 @@
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/auth';
@@ -175,7 +175,7 @@ function WeatherStrip({ weather, preferences }) {
   );
 }
 
-function AlertCard({ alert, onPress, acknowledged, onAcknowledge, acknowledging }) {
+function AlertCard({ alert, onPress, acknowledged, onAcknowledge, acknowledging, canResolve, onResolve }) {
   const color = alert.severity === 'critical' ? Colors.danger
     : alert.severity === 'warning' ? Colors.warning : Colors.info;
   return (
@@ -199,9 +199,14 @@ function AlertCard({ alert, onPress, acknowledged, onAcknowledge, acknowledging 
           <Pressable onPress={onAcknowledge} disabled={acknowledging} style={styles.alertAckButton}>
             {acknowledging
               ? <ActivityIndicator size="small" color={Colors.primary} />
-              : <Text style={styles.alertAckText}>Αναγνώριση ειδοποίησης</Text>}
+              : <Text style={styles.alertAckText}>Αναγνώριση</Text>}
           </Pressable>
         )}
+        {canResolve ? (
+          <Pressable onPress={onResolve} style={styles.alertResolveButton}>
+            <Text style={styles.alertResolveText}>Επίλυση</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -286,6 +291,7 @@ export default function HomeScreen() {
   const [selectedFieldId, setSelectedFieldId] = useState(null);
   const [acknowledgedAlertIds, setAcknowledgedAlertIds] = useState(() => new Set());
   const [acknowledgingAlertId, setAcknowledgingAlertId] = useState(null);
+  const [canResolveAlerts, setCanResolveAlerts] = useState(false);
   const irrigationSheetRef = useRef(null);
   const selectedField = dashboard.fields.find(field => field.id === selectedFieldId) ?? null;
 
@@ -310,8 +316,26 @@ export default function HomeScreen() {
   }, [activeFarm?.id, user?.id]);
 
   useEffect(() => {
+    let cancelled = false;
+    async function checkResolutionPermission() {
+      if (!activeFarm?.id || !user?.id) {
+        setCanResolveAlerts(false);
+        return;
+      }
+      const { data, error: permissionError } = await supabase.rpc('has_farm_permission', {
+        p_farm_id: activeFarm.id,
+        p_permission: 'farm.alerts.resolve',
+      });
+      if (!cancelled) setCanResolveAlerts(!permissionError && Boolean(data));
+    }
+    checkResolutionPermission();
+    return () => { cancelled = true; };
+  }, [activeFarm?.id, user?.id]);
+
+  useFocusEffect(useCallback(() => {
+    loadAll();
     loadAlertAcknowledgements();
-  }, [loadAlertAcknowledgements]);
+  }, [loadAll, loadAlertAcknowledgements]));
 
   const acknowledgeAlert = async alert => {
     if (!activeFarm?.id || !alert?.id || acknowledgingAlertId) return;
@@ -411,6 +435,8 @@ export default function HomeScreen() {
                 acknowledged={acknowledgedAlertIds.has(alert.id)}
                 onAcknowledge={() => acknowledgeAlert(alert)}
                 acknowledging={acknowledgingAlertId === alert.id}
+                canResolve={canResolveAlerts}
+                onResolve={() => router.push(`/alert-resolution/${alert.id}`)}
               />
             ))}
           </Section>
@@ -514,10 +540,12 @@ const styles = StyleSheet.create({
   alertTitle: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '800' },
   alertSeverity: { fontSize: 9, fontWeight: '900' },
   alertSummary: { color: Colors.text, fontSize: 12, lineHeight: 18, marginTop: 5 },
-  alertAckRow: { borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 9, paddingTop: 8, alignItems: 'flex-start' },
+  alertAckRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 9, paddingTop: 8 },
   alertAckButton: { paddingVertical: 5, paddingHorizontal: 2 },
   alertAckText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
-  alertAcknowledged: { color: Colors.success, fontSize: 10, fontWeight: '700' },
+  alertAcknowledged: { color: Colors.success, fontSize: 10, fontWeight: '700', flex: 1 },
+  alertResolveButton: { paddingVertical: 5, paddingHorizontal: 2 },
+  alertResolveText: { color: Colors.danger, fontSize: 11, fontWeight: '800' },
   stationCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
   fieldCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   fieldCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 12 },
