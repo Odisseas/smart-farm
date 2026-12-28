@@ -154,6 +154,9 @@ export default function FieldDetailScreen() {
   const operation = irrigation?.operation ?? null;
   const activeOperation = operation && ['starting','running','stop_pending','state_uncertain'].includes(operation.status);
   const nextSchedule = irrigation?.nextSchedule;
+  const powerLabel = station?.power?.freshness === 'fresh'
+    ? station.power.status === 'available' ? 'Διαθέσιμη' : station.power.status === 'unavailable' ? 'Μη διαθέσιμη' : 'Άγνωστη'
+    : station?.power?.freshness === 'stale' ? 'Παλιότερη αναφορά' : 'Άγνωστη';
 
   const onRefresh = useCallback(() => { setRefreshing(true); loadData(); }, [loadData]);
 
@@ -184,12 +187,19 @@ export default function FieldDetailScreen() {
       <View style={styles.stationBanner}><View style={styles.rowMain}>
         <Text style={styles.stationLabel}>ΑΝΤΛΙΟΣΤΑΣΙΟ</Text><Text style={styles.stationName}>{station?.name ?? 'Δεν έχει οριστεί σύνδεση'}</Text>
         <Text style={styles.muted}>{station ? 'Στατική σύνδεση εγκατάστασης' : 'Το χωράφι δεν έχει συνδεθεί με φυσικό σταθμό.'}</Text>
+        {station ? <Text style={styles.muted}>Τροφοδοσία: {powerLabel} · {station.power?.freshness === 'fresh' ? 'Πρόσφατη αναφορά' : 'Χωρίς πρόσφατη επιβεβαίωση'}</Text> : null}
       </View>{station ? <Pressable onPress={() => router.push(`/station/${station.id}`)} style={styles.stationLink}><Text style={styles.stationLinkText}>Προβολή ›</Text></Pressable> : null}</View>
 
       <View style={styles.card}>
         <View style={styles.cardHeading}><Text style={styles.cardTitle}>Έλεγχος ποτίσματος</Text><Pill tone={activeOperation ? 'warning' : 'neutral'}>{activeOperation ? 'Υπάρχει λειτουργία' : 'Κατάσταση'}</Pill></View>
         <Text style={styles.operationText}>{STATUS[status] ?? 'Η κατάσταση δεν είναι διαθέσιμη.'}</Text>
-        {operation ? <Text style={styles.muted}>Καταχώριση λειτουργίας: {operation.status}{operation.start_received_at ? ` · Στοιχείο έναρξης: ${dateTime(operation.start_received_at)}` : ''}</Text> : null}
+        {operation ? <View style={styles.operationDetails}>
+          <Text style={styles.muted}>Καταχώριση λειτουργίας: {operation.status}</Text>
+          {operation.requested_duration_seconds != null ? <Text style={styles.muted}>Ζητηθείσα διάρκεια: {duration(operation.requested_duration_seconds)}</Text> : null}
+          {operation.started_at ? <Text style={styles.muted}>Καταγεγραμμένη έναρξη: {dateTime(operation.started_at)}</Text> : null}
+          {operation.stop_deadline_at ? <Text style={styles.muted}>Προγραμματισμένο όριο διακοπής: {dateTime(operation.stop_deadline_at)}</Text> : null}
+          <Text style={styles.muted}>{operation.start_received_at ? `Λήψη στοιχείου επιβεβαίωσης έναρξης: ${dateTime(operation.start_received_at)}` : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.'}</Text>
+        </View> : null}
         {irrigation?.busyOperation ? <Text style={styles.warningText}>Το αντλιοστάσιο έχει άλλη ενεργή ή αβέβαιη λειτουργία. Δεν μπορεί να ξεκινήσει ανεξάρτητη λειτουργία για αυτό το χωράφι.</Text> : null}
         <Text style={styles.muted}>Η αποστολή ή αποδοχή αιτήματος δεν αποτελεί απόδειξη φυσικής ροής νερού. Η πραγματική κατάσταση εμφανίζεται μόνο όταν υπάρχουν κατάλληλα και πρόσφατα στοιχεία.</Text>
         <View style={styles.buttonRow}><ActionButton label="Άρδευση / Πρόγραμμα" onPress={() => sheetRef.current?.snapToIndex(0)} />
@@ -252,7 +262,7 @@ const styles = StyleSheet.create({
   stationLink: { backgroundColor: Colors.background, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9 }, stationLinkText: { color: Colors.primary, fontSize: 12, fontWeight: '800' },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, cardTitle: { color: Colors.text, fontSize: 17, fontWeight: '800' },
-  operationText: { color: Colors.text, fontSize: 15, fontWeight: '700', marginTop: 10 }, muted: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  operationText: { color: Colors.text, fontSize: 15, fontWeight: '700', marginTop: 10 }, operationDetails: { marginTop: 5 }, muted: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 4 },
   warningText: { color: Colors.warning, fontSize: 11, lineHeight: 16, marginTop: 5 }, buttonRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   actionButton: { flex: 1, minHeight: 43, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary },
   actionText: { color: Colors.white, fontSize: 12, fontWeight: '800', textAlign: 'center' }, secondaryAction: { backgroundColor: Colors.background }, secondaryActionText: { color: Colors.primary },
