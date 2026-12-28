@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
+import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { getFarmDashboardData, getStationOperationHistory } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
@@ -170,8 +171,8 @@ export default function StationDetailScreen() {
     async function checkPermissions() {
       if (!farmId) { setCanManageStructure(false); setCanManageSafety(false); return; }
       const [structure, safety] = await Promise.all([
-        import('../../lib/supabase').then(({ supabase }) => supabase.rpc('has_farm_permission', { p_farm_id: farmId, p_permission: 'farm.structure.manage' })),
-        import('../../lib/supabase').then(({ supabase }) => supabase.rpc('has_farm_permission', { p_farm_id: farmId, p_permission: 'farm.safety.manage' })),
+        supabase.rpc('has_farm_permission', { p_farm_id: farmId, p_permission: 'farm.structure.manage' }),
+        supabase.rpc('has_farm_permission', { p_farm_id: farmId, p_permission: 'farm.safety.manage' }),
       ]);
       if (!cancelled) {
         setCanManageStructure(!structure.error && Boolean(structure.data));
