@@ -1,4 +1,4 @@
--- Prevent overlapping pending or held schedule windows on one physical pump station.
+-- Prevent overlapping executable schedule windows on one physical pump station.
 -- Station-row locking serializes schedule writes so concurrent requests cannot
 -- both pass this check for overlapping intervals.
 begin;
@@ -13,6 +13,7 @@ declare
   v_operation public.station_operations%rowtype;
   v_conflicting_schedule public.irrigation_schedules%rowtype;
   v_schedule_end timestamptz;
+  v_now timestamptz := pg_catalog.clock_timestamp();
 begin
   if tg_op = 'UPDATE'
      and new.station_id is not distinct from old.station_id
@@ -38,6 +39,7 @@ begin
     and o.status in ('starting', 'running', 'stop_pending', 'state_uncertain')
     and o.schedule_id is distinct from new.id
     and o.stop_deadline_at > new.scheduled_at
+    and v_schedule_end > v_now
   order by o.created_at desc
   limit 1
   for update;
