@@ -67,9 +67,21 @@ function buildFieldIrrigation(
   } else if (busyOperation) {
     status = 'station_busy';
   } else if (nextSchedule) {
-    status = nextSchedule.status === 'pending'
-      ? (validTime(nextSchedule.scheduled_at) < nowMs ? 'overdue' : 'scheduled')
-      : nextSchedule.status;
+    const scheduledAt = validTime(nextSchedule.scheduled_at);
+    const scheduledEndAt = validTime(nextSchedule.scheduled_end_at);
+    const dueWindowActive = scheduledAt !== null && scheduledAt <= nowMs
+      && scheduledEndAt !== null && scheduledEndAt > nowMs;
+    const waitingForPreparation = nextSchedule.status === 'pending'
+      || (nextSchedule.status === 'held' && [
+        'field_preparation_acknowledgement_required',
+        'field_preparation_acknowledgement_expired',
+        'field_preparation_snapshot_stale',
+      ].includes(nextSchedule.hold_reason));
+    status = dueWindowActive && waitingForPreparation
+      ? 'preparation_due'
+      : nextSchedule.status === 'pending'
+        ? (scheduledAt !== null && scheduledAt < nowMs ? 'overdue' : 'scheduled')
+        : nextSchedule.status;
   } else if (!assignedStation) {
     status = 'unassigned';
   } else if (!junctions.length) {
