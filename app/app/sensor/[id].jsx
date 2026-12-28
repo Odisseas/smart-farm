@@ -22,7 +22,7 @@ function freshnessLabel(value) {
     suspect: 'Ένδειξη με επιφύλαξη',
     unknown: 'Άγνωστη επικαιρότητα',
     clock_skew: 'Ασυμφωνία ώρας συσκευής',
-  })[value] ?? 'Unknown';
+  })[value] ?? 'Άγνωστη κατάσταση';
 }
 
 function Panel({ title, children }) {
