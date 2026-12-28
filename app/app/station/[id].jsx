@@ -9,6 +9,7 @@ import { getFarmDashboardData, getStationOperationHistory } from '../../lib/farm
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
+import TelemetryGrid from '../../components/TelemetryGrid';
 
 const POWER_LABELS = {
   available: 'Τροφοδοσία διαθέσιμη',
@@ -65,19 +66,6 @@ function Section({ title, action, onAction, children }) {
 }
 function Metric({ label, value }) {
   return <View style={styles.metric}><Text style={styles.metricValue}>{value}</Text><Text style={styles.metricLabel}>{label}</Text></View>;
-}
-function SensorRow({ sensor, onPress }) {
-  const reading = sensor.latestReading;
-  const tone = sensor.freshness === 'fresh' ? 'good' : ['stale','suspect','clock_skew'].includes(sensor.freshness) ? 'warning' : 'neutral';
-  return <Pressable onPress={onPress} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
-    <View style={styles.rowMain}><Text style={styles.rowTitle}>{sensor.code || sensor.measurement_type || 'Αισθητήρας'}</Text>
-      <Text style={styles.muted}>{sensor.measurement_type || 'Μέτρηση'}{sensor.placement ? ` · ${sensor.placement}` : ''}</Text>
-      <Text style={styles.muted}>{reading ? `Καταγράφηκε: ${dateTime(reading.recorded_at)}` : 'Δεν υπάρχει καταγεγραμμένη τηλεμετρία.'}</Text>
-    </View>
-    <View style={styles.right}><Text style={styles.value}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
-      <Pill tone={tone}>{FRESHNESS_LABELS[sensor.freshness] ?? 'Επικαιρότητα άγνωστη'}</Pill>
-    </View>
-  </Pressable>;
 }
 function DeviceRow({ device }) {
   const state = device.state;
@@ -350,7 +338,7 @@ export default function StationDetailScreen() {
       </Section>
 
       <Section title={`Αισθητήρες · ${sensorCount}`}>
-        {station.sensors.length ? station.sensors.map(sensor => <SensorRow key={sensor.id} sensor={sensor} onPress={() => router.push(`/sensor/${sensor.id}`)} />)
+        {station.sensors.length ? <TelemetryGrid sensors={station.sensors} onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)} />
           : <Text style={styles.muted}>Δεν υπάρχουν ενεργοί αισθητήρες συνδεδεμένοι με αυτό το αντλιοστάσιο.</Text>}
       </Section>
 
