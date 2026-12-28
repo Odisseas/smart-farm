@@ -16,32 +16,24 @@ import { useFarm } from '../context/FarmContext';
 import { getFarmReadModel, getFarmDashboardData } from '../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../lib/farmReadModel.mjs';
 
-const SENSOR_LABELS = {
-  fresh: 'Fresh',
-  stale: 'Stale',
-  suspect: 'Quality flagged',
-  missing: 'No reading',
-  unknown: 'Freshness unknown',
-  clock_skew: 'Clock issue',
-};
 const OPERATION_LABELS = {
-  none: 'No operation recorded',
-  starting: 'Start requested · awaiting confirmation',
-  start_confirmed_recent: 'Start confirmed recently · current state not continuously verified',
-  start_evidence_stale: 'Start was confirmed earlier · current state unknown (stale evidence)',
-  stop_pending: 'Stop requested · awaiting confirmation',
-  state_uncertain: 'State uncertain',
-  uncertain: 'State uncertain · incomplete start evidence',
-  completed: 'Completed · end evidence received',
-  interrupted: 'Interrupted',
-  failed: 'Failed',
-  unknown: 'Unknown operation state',
+  none: 'Δεν υπάρχει καταγεγραμμένη λειτουργία',
+  starting: 'Αίτημα έναρξης · αναμονή επιβεβαίωσης',
+  start_confirmed_recent: 'Η έναρξη επιβεβαιώθηκε πρόσφατα',
+  start_evidence_stale: 'Η επιβεβαίωση έναρξης έχει παλιώσει',
+  stop_pending: 'Αίτημα διακοπής · αναμονή επιβεβαίωσης',
+  state_uncertain: 'Αβέβαιη κατάσταση',
+  uncertain: 'Ελλιπή στοιχεία έναρξης',
+  completed: 'Ολοκληρώθηκε',
+  interrupted: 'Διακόπηκε',
+  failed: 'Απέτυχε',
+  unknown: 'Άγνωστη κατάσταση λειτουργίας',
 };
 
 function formatTime(value) {
-  if (!value) return 'No timestamp';
+  if (!value) return '—';
   const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString() : 'Invalid timestamp';
+  return Number.isFinite(date.getTime()) ? date.toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
 }
 
 function Summary({ items, compact = false }) {
@@ -56,119 +48,6 @@ function Summary({ items, compact = false }) {
     </View>
   );
 }
-
-function Section({ title, children }) {
-  return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {children}
-    </View>
-  );
-}
-
-const IRRIGATION_LABELS = {
-  idle: 'Ready · no active irrigation',
-  unassigned: 'Station connection needed',
-  junction_missing: 'Manual valves need to be attached',
-  station_busy: 'Station occupied by another operation',
-  starting: 'Start requested · awaiting confirmation',
-  running: 'Operation running · confirmation freshness shown on station',
-  start_confirmed_recent: 'Start confirmed recently',
-  start_evidence_stale: 'Previous start confirmation is stale',
-  stop_pending: 'Stop requested · awaiting confirmation',
-  state_uncertain: 'Operation state uncertain',
-  uncertain: 'Operation evidence incomplete',
-  pending: 'Scheduled',
-  scheduled: 'Scheduled',
-  overdue: 'Schedule overdue',
-  preparation_due: 'Due · operator preparation required',
-  held: 'On hold',
-  paused: 'Paused',
-};
-
-function formatScheduleDuration(seconds) {
-  if (!Number.isFinite(seconds) || seconds <= 0) return 'Duration not set';
-  const minutes = Math.round(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
-}
-
-function FieldIrrigation({ irrigation }) {
-  if (!irrigation) return null;
-  const current = irrigation.currentSchedule;
-  const next = irrigation.nextSchedule;
-  const schedules = (irrigation.schedules ?? []).slice(0, 4);
-  const operation = irrigation.operation;
-  return (
-    <Section title="Irrigation plan">
-      <Text style={styles.operation}>{IRRIGATION_LABELS[irrigation.status] ?? 'Irrigation status unknown'}</Text>
-      {operation ? (
-        <Text style={styles.muted}>
-          {operation.status === 'running'
-            ? 'A running operation is recorded; its confirmation freshness is shown on the station screen.'
-            : `Operation record: ${operation.status}`}
-        </Text>
-      ) : null}
-      {irrigation.busyOperation ? (
-        <Text style={styles.muted}>The connected station has another active or uncertain operation. This field cannot start independently while the station is occupied.</Text>
-      ) : null}
-      {current ? (
-        <View style={styles.row}>
-          <View style={styles.flex}>
-            <Text style={styles.rowTitle}>Current schedule</Text>
-            <Text style={styles.muted}>{formatTime(current.scheduled_at)} · {formatScheduleDuration(current.planned_duration_seconds)}</Text>
-          </View>
-          <Text style={styles.small}>{current.status}</Text>
-        </View>
-      ) : null}
-      {next && next.id !== current?.id ? (
-        <View style={styles.row}>
-          <View style={styles.flex}>
-            <Text style={styles.rowTitle}>Next schedule</Text>
-            <Text style={styles.muted}>{formatTime(next.scheduled_at)} · {formatScheduleDuration(next.planned_duration_seconds)}</Text>
-            {next.hold_reason ? <Text style={styles.muted}>Hold reason: {next.hold_reason.replaceAll('_', ' ')}</Text> : null}
-          </View>
-          <Text style={styles.small}>{next.status}</Text>
-        </View>
-      ) : null}
-      {schedules.length ? (
-        <View style={styles.scheduleList}>
-          <Text style={styles.muted}>Upcoming and held schedules</Text>
-          {schedules.map(schedule => (
-            <View key={schedule.id} style={styles.scheduleRow}>
-              <Text style={styles.scheduleText}>{formatTime(schedule.scheduled_at)}</Text>
-              <Text style={styles.scheduleMeta}>{formatScheduleDuration(schedule.planned_duration_seconds)} · {schedule.status}</Text>
-            </View>
-          ))}
-        </View>
-      ) : !current ? <Text style={styles.muted}>No pending, held or paused schedules for this field.</Text> : null}
-      <Text style={styles.muted}>Manual valve positions are not monitored. Before a start, the operator must confirm physical preparation of every attached valve in the irrigation workflow.</Text>
-    </Section>
-  );
-}
-
-function getFieldTelemetry(field) {
-  const sensors = field.sensors ?? [];
-  const readings = sensors.map(sensor => sensor.latestReading).filter(Boolean);
-  const attention = sensors.filter(sensor => ['stale','suspect','clock_skew'].includes(sensor.freshness)).length;
-  const missing = sensors.filter(sensor => sensor.freshness === 'missing').length;
-  const latest = readings
-    .map(reading => reading.recorded_at)
-    .filter(Boolean)
-    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
-
-  if (!sensors.length) return { tone: 'offline', message: 'Δεν έχουν συνδεθεί αισθητήρες', lastSeen: 'Χωρίς ενδείξεις', rank: 2 };
-  if (attention) return { tone: 'warning', message: 'Απαιτείται έλεγχος επικαιρότητας ενδείξεων', lastSeen: latest ? new Date(latest).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' }) : 'Χωρίς ενδείξεις', rank: 0 };
-  if (missing === sensors.length) return { tone: 'offline', message: 'Δεν έχει ληφθεί τηλεμετρία', lastSeen: 'Χωρίς ενδείξεις', rank: 2 };
-  if (missing) return { tone: 'warning', message: 'Λείπουν ορισμένες ενδείξεις', lastSeen: latest ? new Date(latest).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' }) : 'Χωρίς ενδείξεις', rank: 1 };
-  return { tone: 'good', message: 'Οι ενδείξεις είναι πρόσφατες', lastSeen: latest ? new Date(latest).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' }) : '—', rank: 3 };
-}
-
-const IRRIGATION_TYPE_LABELS = {
-  water_gun: 'Πύραυλος',
-  arti_rain: 'Πολυμπέκ',
-  drip: 'Σταγονίδια',
-};
 
 function FieldCard({ field, onPress }) {
   const telemetry = getFieldTelemetry(field);
@@ -212,14 +91,21 @@ function FieldCard({ field, onPress }) {
   );
 }
 
-function StationCard({ station, canManageStructure, canManageSafety, onViewStation, onAddJunction, onManageJunctions, onManageSafety, onEditStation, onEditJunction, onViewJunction, onViewSensor }) {
+function StationCard({ station, fields, canManageStructure, canManageSafety, onViewStation, onAddJunction, onManageJunctions, onManageSafety, onEditStation }) {
   const operation = station.operation;
-  const activeFields = station.activeSegments.map(segment => segment.field?.name).filter(Boolean);
-  const powerText = station.power.freshness === 'fresh'
-    ? (station.power.status === 'available' ? 'Mains available' : station.power.status === 'unavailable' ? 'Mains unavailable' : 'Mains unknown')
+  const needsAttention = ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(operation.status);
+  const operationColor = operation.status === 'start_confirmed_recent' ? Colors.success
+    : needsAttention ? Colors.warning
+      : operation.status === 'failed' ? Colors.danger : Colors.subtle;
+  const powerFresh = station.power.freshness === 'fresh';
+  const powerText = powerFresh
+    ? station.power.status === 'available' ? 'Τροφοδοσία διαθέσιμη'
+      : station.power.status === 'unavailable' ? 'Τροφοδοσία μη διαθέσιμη' : 'Τροφοδοσία άγνωστη'
     : station.power.freshness === 'stale' || station.power.freshness === 'clock_skew'
-      ? 'Power report stale'
-      : 'Power state unknown';
+      ? 'Η αναφορά τροφοδοσίας έχει παλιώσει'
+      : 'Δεν υπάρχει πρόσφατη αναφορά τροφοδοσίας';
+  const powerColor = powerFresh && station.power.status === 'available' ? Colors.success
+    : powerFresh && station.power.status === 'unavailable' ? Colors.warning : Colors.subtle;
 
   return (
     <View style={styles.card}>
@@ -230,148 +116,51 @@ function StationCard({ station, canManageStructure, canManageSafety, onViewStati
         </Pressable>
         {canManageStructure ? (
           <Pressable onPress={onEditStation} style={styles.inlineAction}>
-            <Text style={styles.inlineActionText}>Edit station</Text>
+            <Text style={styles.inlineActionText}>Επεξεργασία</Text>
           </Pressable>
         ) : null}
       </View>
-      <Text style={styles.muted}>{station.location_notes || 'Location not specified'}</Text>
+      <Text style={styles.muted}>{station.location_notes || 'Δεν έχει καταχωριστεί τοποθεσία'}</Text>
       <View style={styles.pills}>
         {station.power_source ? <Text style={styles.pill}>{station.power_source}</Text> : null}
-        <Text style={styles.pill}>{station.devices.length} device(s)</Text>
-        <Text style={styles.pill}>{station.junctions.length} manual valve(s)</Text>
+        <Text style={styles.pill}>{fields.length} χωράφια</Text>
+        <Text style={styles.pill}>{station.junctions.length} χειροκίνητες βάνες</Text>
       </View>
-      <Section title="Station profile">
-        <Text style={styles.muted}>Pump model: {station.pump_model || 'Not recorded'}</Text>
-        <Text style={styles.muted}>Reel model: {station.reel_model || 'Not recorded'}</Text>
-        {station.latitude != null && station.longitude != null
-          ? <Text style={styles.muted}>Coordinates: {station.latitude}, {station.longitude}</Text>
-          : null}
-        {station.notes ? <Text style={styles.muted}>Notes: {station.notes}</Text> : null}
-      </Section>
-      <Section title={`Manual valve inventory · ${station.junctions.length}`}>
-        {station.junctions.length ? station.junctions.map(junction => (
-          <View key={junction.id} style={styles.row}>
-            <Pressable onPress={() => onViewJunction(junction)} style={styles.flex}>
-              <Text style={styles.rowTitle}>{junction.name}</Text>
-              <Text style={styles.muted}>
-                Attached to: {junction.fields.length ? junction.fields.map(field => field.name).join(', ') : 'No fields'}
-              </Text>
-              {junction.notes ? <Text style={styles.muted}>{junction.notes}</Text> : null}
-              <Text style={styles.inlineActionText}>View valve details</Text>
-            </Pressable>
-            {canManageStructure ? (
-              <Pressable onPress={() => onEditJunction(junction)} style={styles.inlineAction}>
-                <Text style={styles.inlineActionText}>Edit</Text>
-              </Pressable>
-            ) : null}
-            <Text style={styles.small}>Manual · unmonitored</Text>
-          </View>
-        )) : <Text style={styles.muted}>No manual valves registered for this station.</Text>}
-        {canManageStructure ? (
-          <View style={styles.actionRow}>
-            <Pressable onPress={onAddJunction} style={styles.inlineAction}>
-              <Text style={styles.inlineActionText}>+ Add valve</Text>
-            </Pressable>
-            <Pressable onPress={onManageJunctions} style={styles.inlineAction}>
-              <Text style={styles.inlineActionText}>Manage attachments</Text>
-            </Pressable>
-            {canManageSafety ? (
-              <Pressable onPress={onManageSafety} style={styles.inlineAction}>
-                <Text style={styles.inlineActionText}>Safety profile</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-      </Section>
-      <Section title="Operation record">
-        <Text style={[
-          styles.operation,
-          operation.status === 'start_confirmed_recent' ? styles.good : styles.warning,
-        ]}>
-          {OPERATION_LABELS[operation.status] ?? OPERATION_LABELS.unknown}
-        </Text>
-        {operation.record ? <Text style={styles.muted}>{operation.record.start_received_at ? `Start evidence received: ${formatTime(operation.record.start_received_at)}` : `Last operation update: ${formatTime(operation.record.updated_at)}`}</Text> : null}
-        {activeFields.length ? <Text style={styles.muted}>Active field routing recorded: {activeFields.join(', ')}</Text> : null}
-      </Section>
-      <Section title="Power">
-        <Text style={[styles.body, station.power.status === 'unavailable' || station.power.freshness !== 'fresh' ? styles.warning : null]}>{powerText}</Text>
-        <Text style={styles.muted}>Report received: {formatTime(station.power.receivedAt)}</Text>
-      </Section>
-      <Section title={`Devices · ${station.devices.length}`}>
-        {station.devices.length ? station.devices.map(device => {
-          const state = device.state;
-          const healthText = !device.enabled
-            ? 'Device disabled'
-            : state.freshness === 'fresh'
-              ? state.reportedHealth
-              : state.freshness === 'stale' || state.freshness === 'clock_skew'
-                ? 'Health report stale'
-                : 'Health / freshness unknown';
-          const healthStyle = !device.enabled
-            ? styles.warning
-            : state.freshness === 'fresh' && state.reportedHealth === 'healthy'
-            ? styles.good
-            : state.freshness === 'fresh' && state.reportedHealth === 'fault'
-              ? styles.danger
-              : styles.warning;
-          return (
-            <View key={device.id} style={styles.row}>
-              <View style={styles.flex}>
-                <Text style={styles.rowTitle}>{device.name}</Text>
-                <Text style={styles.muted}>{device.device_role} · {device.device_type}</Text>
-                <Text style={styles.muted}>Last received: {formatTime(state.lastReceivedAt)}</Text>
-              </View>
-              <Text style={[styles.small, healthStyle]}>{healthText}</Text>
-            </View>
-          );
-        }) : <Text style={styles.muted}>No registered devices for this station.</Text>}
-      </Section>
-      <Section title={`Sensor telemetry · ${station.sensors.length}`}>
-        {station.sensors.length ? station.sensors.map(sensor => {
-          const reading = sensor.latestReading;
-          return (
-            <Pressable key={sensor.id} onPress={() => onViewSensor(sensor)} style={styles.row}>
-              <View style={styles.flex}>
-                <Text style={styles.rowTitle}>{sensor.code || sensor.measurement_type}</Text>
-                <Text style={styles.muted}>{sensor.measurement_type} · {sensor.placement || 'Placement not set'}</Text>
-                <Text style={styles.muted}>{reading ? `Recorded: ${formatTime(reading.recorded_at)}` : 'No telemetry received yet'}</Text>
-                <Text style={styles.inlineActionText}>View sensor history</Text>
-              </View>
-              <View style={styles.right}>
-                <Text style={styles.value}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
-                <Text style={[styles.small, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>
-                  {SENSOR_LABELS[sensor.freshness] ?? 'Unknown'}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        }) : <Text style={styles.muted}>No enabled sensors attached to this station.</Text>}
-      </Section>
-      <Section title={`Actuators · ${station.actuators.length}`}>
-        {station.actuators.length ? station.actuators.map(actuator => {
-          const state = actuator.state;
-          let evidenceText = 'No actuator state evidence';
-          if (state.evidence === 'independent_feedback') {
-            evidenceText = state.independentlyConfirmed
-              ? `Independently confirmed: ${state.reportedState}`
-              : state.freshness === 'stale'
-                ? `Independent feedback stale: ${state.reportedState}; current state unknown`
-                : `Independent feedback: ${state.reportedState}; freshness not established`;
-          } else if (state.evidence === 'controller_output') {
-            evidenceText = `Controller output: ${state.reportedState}; physical state unconfirmed`;
-          }
-          return (
-            <View key={actuator.id} style={styles.row}>
-              <View style={styles.flex}>
-                <Text style={styles.rowTitle}>{actuator.name}</Text>
-                <Text style={styles.muted}>{actuator.actuator_type} · desired: {state.desiredState}</Text>
-                <Text style={styles.muted}>{formatTime(state.reportedAt)}</Text>
-              </View>
-              <Text style={[styles.small, state.independentlyConfirmed ? styles.good : styles.warning]}>{evidenceText}</Text>
-            </View>
-          );
-        }) : <Text style={styles.muted}>No enabled actuators registered.</Text>}
-      </Section>
+
+      <View style={styles.networkStatusBlock}>
+        <View style={styles.networkStatusRow}>
+          <Text style={styles.networkStatusLabel}>Λειτουργία</Text>
+          <Text style={[styles.networkStatusValue, { color: operationColor }]}>{OPERATION_LABELS[operation.status] ?? OPERATION_LABELS.unknown}</Text>
+        </View>
+        {operation.record ? <Text style={styles.muted}>
+          {operation.record.start_received_at
+            ? `Λήψη στοιχείου έναρξης: ${formatTime(operation.record.start_received_at)}`
+            : `Τελευταία ενημέρωση: ${formatTime(operation.record.updated_at)}`}
+        </Text> : null}
+        {station.activeSegments.length ? <Text style={styles.muted}>Ενεργές αναθέσεις: {station.activeSegments.map(segment => segment.field?.name).filter(Boolean).join(', ')}</Text> : null}
+        <View style={styles.networkStatusRow}>
+          <Text style={styles.networkStatusLabel}>Τροφοδοσία</Text>
+          <Text style={[styles.networkStatusValue, { color: powerColor }]}>{powerText}</Text>
+        </View>
+        <Text style={styles.muted}>Τελευταία λήψη: {formatTime(station.power.receivedAt)}</Text>
+      </View>
+
+      <View style={styles.fieldOverviewMeta}>
+        <View style={styles.fieldMetaItem}><Text style={styles.fieldMetaValue}>{fields.length}</Text><Text style={styles.fieldMetaLabel}>Χωράφια</Text></View>
+        <View style={styles.fieldMetaItem}><Text style={styles.fieldMetaValue}>{station.junctions.length}</Text><Text style={styles.fieldMetaLabel}>Βάνες</Text></View>
+        <View style={styles.fieldMetaItem}><Text style={styles.fieldMetaValue}>{station.sensors.length}</Text><Text style={styles.fieldMetaLabel}>Αισθητήρες</Text></View>
+        <View style={styles.fieldMetaItem}><Text style={styles.fieldMetaValue}>{station.devices.length}</Text><Text style={styles.fieldMetaLabel}>Συσκευές</Text></View>
+      </View>
+      {fields.length ? <Text style={styles.muted}>Συνδεδεμένα χωράφια: {fields.map(field => field.name).join(' · ')}</Text> : <Text style={styles.warning}>Δεν έχουν συνδεθεί χωράφια με αυτό το αντλιοστάσιο.</Text>}
+      <Text style={styles.muted}>Οι χειροκίνητες βάνες δεν διαθέτουν παρακολούθηση φυσικής θέσης.</Text>
+
+      {canManageStructure ? (
+        <View style={styles.actionRow}>
+          <Pressable onPress={onAddJunction} style={styles.inlineAction}><Text style={styles.inlineActionText}>+ Νέα βάνα</Text></Pressable>
+          <Pressable onPress={onManageJunctions} style={styles.inlineAction}><Text style={styles.inlineActionText}>Διαχείριση συνδέσεων</Text></Pressable>
+          {canManageSafety ? <Pressable onPress={onManageSafety} style={styles.inlineAction}><Text style={styles.inlineActionText}>Προφίλ ασφαλείας</Text></Pressable> : null}
+        </View>
+      ) : null}
     </View>
   );
 }
