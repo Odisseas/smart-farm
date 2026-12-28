@@ -147,77 +147,85 @@ function FieldIrrigation({ irrigation }) {
   );
 }
 
-function FieldCard({ field, canManageStructure, onManageJunctions, onEdit, onViewSensor }) {
+function FieldCard({ field, canManageStructure, onManageJunctions, onViewField, onViewSensor }) {
+  const sensors = field.sensors ?? [];
+  const freshSensors = sensors.filter(sensor => sensor.freshness === 'fresh').length;
+  const needsAttention = sensors.filter(sensor => ['stale','suspect','clock_skew'].includes(sensor.freshness)).length;
+  const irrigationStatus = field.irrigation?.status ?? 'unknown';
+  const irrigationLabel = {
+    idle: 'Χωρίς ενεργό πότισμα',
+    scheduled: 'Υπάρχει πρόγραμμα',
+    pending: 'Εκκρεμεί',
+    held: 'Σε αναστολή',
+    paused: 'Σε παύση',
+    preparation_due: 'Απαιτείται προετοιμασία',
+    station_busy: 'Σταθμός απασχολημένος',
+    starting: 'Αίτημα έναρξης',
+    running: 'Λειτουργία καταγεγραμμένη',
+    start_confirmed_recent: 'Έναρξη επιβεβαιώθηκε',
+    start_evidence_stale: 'Παλιό στοιχείο έναρξης',
+    state_uncertain: 'Αβέβαιη κατάσταση',
+    uncertain: 'Ελλιπή στοιχεία',
+    unassigned: 'Χωρίς αντλιοστάσιο',
+    junction_missing: 'Χωρίς συνδεδεμένες βάνες',
+  }[irrigationStatus] ?? 'Άγνωστη κατάσταση';
+
   return (
     <View style={styles.card}>
-      <View style={styles.fieldTitleRow}>
-        <Text style={styles.cardTitle}>{field.name}</Text>
-        {canManageStructure ? (
-          <Pressable onPress={onEdit} style={styles.inlineAction}>
-            <Text style={styles.inlineActionText}>Edit profile</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      <Text style={styles.muted}>
-        {field.crop_type || 'Crop not specified'}
-        {field.seed_variety ? ` · ${field.seed_variety}` : ''}
-        {field.area_stremma != null ? ` · ${field.area_stremma} στρ.` : ''}
-      </Text>
+      <Pressable onPress={onViewField} style={({ pressed }) => [styles.fieldTitleRow, pressed && { opacity: 0.72 }]}>
+        <View style={styles.flex}>
+          <Text style={styles.cardTitle}>{field.name}</Text>
+          <Text style={styles.muted}>
+            {field.crop_type || 'Καλλιέργεια δεν έχει οριστεί'}
+            {field.seed_variety ? ` · ${field.seed_variety}` : ''}
+            {field.area_stremma != null ? ` · ${field.area_stremma} στρ.` : ''}
+          </Text>
+        </View>
+        <Text style={styles.cardChevron}>›</Text>
+      </Pressable>
       <View style={styles.pills}>
+        <Text style={styles.pill}>{irrigationLabel}</Text>
         {field.irrigation_type ? <Text style={styles.pill}>{field.irrigation_type}</Text> : null}
-        <Text style={styles.pill}>{field.is_rented === true ? 'Rented' : field.is_rented === false ? 'Owned' : 'Ownership not set'}</Text>
       </View>
-      <Section title="Field details">
-        <Text style={styles.muted}>Owner: {field.owner_name || 'Not recorded'}</Text>
-        <Text style={styles.muted}>Ownership: {field.is_rented ? 'Rented' : 'Owned'}</Text>
-        {field.is_rented ? <Text style={styles.muted}>Renter: {field.renter_name || 'Not recorded'}</Text> : null}
-        <Text style={styles.muted}>Tax declaration reference: {field.tax_declaration_ref || 'Not recorded'}</Text>
-        <Text style={styles.muted}>Agricultural code: {field.agrotiko_code || 'Not recorded'}</Text>
-        {field.notes ? <Text style={styles.muted}>Notes: {field.notes}</Text> : null}
-      </Section>
-      <Section title="Physical station">
-        {field.station
-          ? <Text style={styles.body}>{field.station.name}</Text>
-          : <Text style={styles.muted}>No physical station connection established.</Text>}
-        <Text style={styles.muted}>This is the field's static installation connection, not a temporary irrigation assignment.</Text>
-      </Section>
-      <FieldIrrigation irrigation={field.irrigation} />
-      <Section title={`Attached manual valves · ${field.junctions.length}`}>
-        {field.junctions.length
-          ? field.junctions.map(junction => (
-            <View key={junction.link_id} style={styles.row}>
-              <Text style={styles.rowTitle}>{junction.name}</Text>
-              <Text style={styles.muted}>Manual valve · position not monitored</Text>
-            </View>
-          ))
-          : <Text style={styles.muted}>No valves are attached to this field.</Text>}
+      <View style={styles.fieldOverviewMeta}>
+        <View style={styles.fieldMetaItem}>
+          <Text style={styles.fieldMetaValue}>{sensors.length}</Text>
+          <Text style={styles.fieldMetaLabel}>Αισθητήρες</Text>
+        </View>
+        <View style={styles.fieldMetaItem}>
+          <Text style={styles.fieldMetaValue}>{freshSensors}</Text>
+          <Text style={styles.fieldMetaLabel}>Πρόσφατοι</Text>
+        </View>
+        <View style={styles.fieldMetaItem}>
+          <Text style={[styles.fieldMetaValue, needsAttention > 0 && styles.warning]}>{needsAttention}</Text>
+          <Text style={styles.fieldMetaLabel}>Προσοχή</Text>
+        </View>
+        <View style={styles.fieldMetaItem}>
+          <Text style={styles.fieldMetaValue}>{field.junctions?.length ?? 0}</Text>
+          <Text style={styles.fieldMetaLabel}>Βάνες</Text>
+        </View>
+      </View>
+      <View style={styles.fieldOverviewFooter}>
+        <Text style={styles.muted}>Αντλιοστάσιο: {field.station?.name ?? 'Δεν έχει οριστεί'}</Text>
         {canManageStructure ? (
           <Pressable onPress={onManageJunctions} style={styles.inlineAction}>
-            <Text style={styles.inlineActionText}>Manage field attachments</Text>
+            <Text style={styles.inlineActionText}>Σύνδεση βανών</Text>
           </Pressable>
         ) : null}
-      </Section>
-      <Section title={`Sensor telemetry · ${field.sensors.length}`}>
-        {field.sensors.length ? field.sensors.map(sensor => {
-          const reading = sensor.latestReading;
-          return (
-            <Pressable key={sensor.id} onPress={() => onViewSensor(sensor)} style={styles.row}>
-              <View style={styles.flex}>
-                <Text style={styles.rowTitle}>{sensor.code || sensor.measurement_type}</Text>
-                <Text style={styles.muted}>{sensor.measurement_type} · {sensor.placement || 'Placement not set'}</Text>
-                <Text style={styles.muted}>{reading ? `Recorded: ${formatTime(reading.recorded_at)}` : 'No telemetry received yet'}</Text>
-                <Text style={styles.inlineActionText}>View sensor history</Text>
-              </View>
-              <View style={styles.right}>
-                <Text style={styles.value}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
-                <Text style={[styles.small, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>
-                  {SENSOR_LABELS[sensor.freshness] ?? 'Unknown'}
-                </Text>
-              </View>
+      </View>
+      {sensors.length ? (
+        <View style={styles.fieldSensorPreview}>
+          {sensors.slice(0, 2).map(sensor => (
+            <Pressable key={sensor.id} onPress={() => onViewSensor(sensor)} style={styles.fieldSensorPreviewRow}>
+              <Text style={styles.muted}>{sensor.code || sensor.measurement_type}</Text>
+              <Text style={styles.small}>{sensor.latestReading ? `${sensor.latestReading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
             </Pressable>
-          );
-        }) : <Text style={styles.muted}>No enabled sensors assigned to this field.</Text>}
-      </Section>
+          ))}
+        </View>
+      ) : null}
+      <Pressable onPress={onViewField} style={styles.openFieldAction}>
+        <Text style={styles.inlineActionText}>Άνοιγμα χωραφιού ›</Text>
+      </Pressable>
     </View>
   );
 }
@@ -545,7 +553,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         <Summary items={summary} />
         {collection.length
           ? (mode === 'fields'
-            ? collection.map(field => <FieldCard key={field.id} field={field} canManageStructure={canManageStructure} onEdit={() => router.push(`/field-profile/${field.id}`)} onManageJunctions={() => router.push(`/structure/link?fieldId=${field.id}`)} onViewSensor={sensor => router.push(`/sensor/${sensor.id}`)} />)
+            ? collection.map(field => <FieldCard key={field.id} field={field} canManageStructure={canManageStructure} onViewField={() => router.push(`/field/${field.id}`)} onManageJunctions={() => router.push(`/structure/link?fieldId=${field.id}`)} onViewSensor={sensor => router.push(`/sensor/${sensor.id}`)} />)
             : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} onEditJunction={junction => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} onViewJunction={junction => router.push(`/junction/${junction.id}`)} onViewSensor={sensor => router.push(`/sensor/${sensor.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Record not found' : `No ${mode === 'fields' ? 'fields' : 'stations'} yet`}</Text>
@@ -580,7 +588,7 @@ const styles = StyleSheet.create({
   summaryLabel: { fontSize: 12, color: Colors.subtle, marginTop: 2 },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2 },
   cardTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
-  fieldTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  fieldTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },\n  cardChevron: { color: Colors.primary, fontSize: 28, fontWeight: '400' },\n  fieldOverviewMeta: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: Colors.background, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 6, marginTop: 12 },\n  fieldMetaItem: { flex: 1, alignItems: 'center' },\n  fieldMetaValue: { color: Colors.text, fontSize: 16, fontWeight: '800' },\n  fieldMetaLabel: { color: Colors.subtle, fontSize: 10, marginTop: 2 },\n  fieldOverviewFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 },\n  fieldSensorPreview: { borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 8, paddingTop: 5 },\n  fieldSensorPreviewRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 },\n  openFieldAction: { alignSelf: 'flex-end', marginTop: 8, paddingVertical: 5 },
   muted: { color: Colors.subtle, fontSize: 12, marginTop: 3 },
   body: { color: Colors.text, fontSize: 13 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 10 },
