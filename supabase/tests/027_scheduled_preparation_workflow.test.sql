@@ -1,6 +1,6 @@
 begin;
 
-select plan(14);
+select plan(18);
 
 select ok(
   has_function_privilege(
@@ -106,6 +106,38 @@ select ok(
     from pg_indexes
     where schemaname='public' and indexname='field_preparation_ack_schedule_version_history_idx'), false),
   'the preparation acknowledgement history permits fresh repeat attestations for the same schedule version'
+);
+
+select ok(
+  not has_function_privilege(
+    'authenticated',
+    'private.process_due_irrigation_schedules(boolean,integer)',
+    'EXECUTE'
+  ),
+  'farm clients cannot invoke the internal scheduler worker'
+);
+
+select ok(
+  not has_function_privilege(
+    'service_role',
+    'private.process_due_irrigation_schedules(boolean,integer)',
+    'EXECUTE'
+  ),
+  'the scheduler worker is not exposed as a general service-role API'
+);
+
+select is(
+  private.process_due_irrigation_schedules()->>'mode',
+  'dry_run',
+  'the scheduler worker defaults to a read-only dry run'
+);
+
+select ok(
+  position('IF p_apply IS NOT TRUE THEN' in
+    pg_get_functiondef('private.process_due_irrigation_schedules(boolean,integer)'::regprocedure))
+    < position('start_claimed_irrigation_schedule' in
+    pg_get_functiondef('private.process_due_irrigation_schedules(boolean,integer)'::regprocedure)),
+  'the worker returns from dry-run mode before reaching any pump-start function'
 );
 
 select * from finish();
