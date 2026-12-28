@@ -203,7 +203,7 @@ select is(
   ),
   (select id from public.irrigation_schedules
    where created_by = '16000000-0000-0000-0000-000000000002'),
-  'schedule creation and preparation acknowledgement are idempotent for a repeated actor/key'
+  'schedule creation is idempotent for a repeated actor/key'
 );
 
 select throws_ok(
@@ -245,7 +245,7 @@ reset role;
 select is((
   select status from public.irrigation_schedules
   where created_by = '16000000-0000-0000-0000-000000000002'
-), 'held', 'scheduler holds a due schedule when the station safety profile is missing');
+), 'held', 'scheduler holds a due schedule until the operator confirms physical preparation');
 
 select is((
   select hold_reason from public.irrigation_schedules
@@ -257,13 +257,13 @@ select pg_catalog.set_config('request.jwt.claim.sub',
   '16000000-0000-0000-0000-000000000002', true);
 set local role authenticated;
 select lives_ok(
-  $select public.acknowledge_scheduled_preparation(
+  $$select public.acknowledge_scheduled_preparation(
     '36000000-0000-0000-0000-000000000001',
     (select id from public.irrigation_schedules
      where created_by = '16000000-0000-0000-0000-000000000002'),
     array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
     'Operator physically checked and prepared both valves immediately before this due occurrence'
-  )$,
+  )$$,
   'operator can acknowledge the complete valve set after the schedule is due'
 );
 select is((
@@ -348,13 +348,13 @@ select is((
 ), 2, 'editing a schedule creates a new version without prematurely attesting physical preparation');
 
 select throws_ok(
-  $select public.acknowledge_scheduled_preparation(
+  $$select public.acknowledge_scheduled_preparation(
     '36000000-0000-0000-0000-000000000001',
     (select id from public.irrigation_schedules
      where created_by = '16000000-0000-0000-0000-000000000002'),
     array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
     'early confirmation attempt'
-  )$,
+  )$$,
   '55000', 'scheduled_preparation_acknowledgement_not_due',
   'operators cannot acknowledge a future occurrence early'
 );
