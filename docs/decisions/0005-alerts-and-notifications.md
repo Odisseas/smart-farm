@@ -38,6 +38,8 @@ Suppressed external delivery is not delivery, reading, acknowledgement or incide
 - In-app inbox creation must be preserved even when external channels are suppressed.
 - Delivery retries must not duplicate inbox items.
 - Alert resolution, per-member acknowledgement, inbox read state and channel delivery status require separate fields/records.
+- The `farm.alerts.acknowledge` permission is available to Owner, Manager, Operator and Viewer; each acknowledgement is personal.
+- The `farm.alerts.resolve` permission is Manager-only. Resolution requires a reason and writes immutable alert-event history; it never creates acknowledgements for other members.
 - Push payloads must not leak cross-tenant information.
 
 ## V1 implementation decisions (migration 019)
