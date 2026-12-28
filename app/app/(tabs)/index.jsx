@@ -229,10 +229,14 @@ function ScheduleCard({ schedule, kind, onPress }) {
 }
 
 function RecentOperationCard({ operation, onPress }) {
-  const label = operation.status === 'completed' ? 'Ολοκληρώθηκε με ληφθείσα επιβεβαίωση λήξης'
-    : operation.status === 'interrupted' ? 'Διακόπηκε με ληφθείσα επιβεβαίωση λήξης'
-      : 'Απέτυχε';
-  const elapsed = operation.started_at && operation.ended_at
+  const hasEndEvidence = Boolean(operation.end_received_at);
+  const label = operation.status === 'completed'
+    ? hasEndEvidence ? 'Ολοκληρώθηκε · λήφθηκε στοιχείο λήξης' : 'Ολοκληρώθηκε · χωρίς επιβεβαίωση λήξης'
+    : operation.status === 'interrupted'
+      ? hasEndEvidence ? 'Διακόπηκε · λήφθηκε στοιχείο λήξης' : 'Διακόπηκε · χωρίς επιβεβαίωση λήξης'
+        : 'Απέτυχε';
+  const hasRecordedDuration = Boolean(operation.started_at && operation.ended_at);
+  const elapsed = hasRecordedDuration
     ? Math.max(0, (Date.parse(operation.ended_at) - Date.parse(operation.started_at)) / 1000)
     : operation.requested_duration_seconds;
   return (
@@ -242,8 +246,8 @@ function RecentOperationCard({ operation, onPress }) {
         <Text style={styles.recentField}>{label}</Text>
       </View>
       <View style={styles.recentRight}>
-        <Text style={styles.recentTime}>{formatDateTime(operation.end_received_at)}</Text>
-        <Text style={styles.recentDuration}>{formatDuration(elapsed)}</Text>
+        <Text style={styles.recentTime}>{formatDateTime(operation.ended_at)}</Text>
+        <Text style={styles.recentDuration}>{hasRecordedDuration ? 'Καταγεγραμμένη διάρκεια' : 'Διάρκεια αιτήματος'}: {formatDuration(elapsed)}</Text>
       </View>
     </Pressable>
   );
