@@ -442,7 +442,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     }
     setError(null);
     try {
-      const result = mode === 'fields' && recordId
+      const result = mode === 'fields'
         ? await getFarmDashboardData(farmId)
         : await getFarmReadModel(farmId);
       if (version === requestVersion.current) {
@@ -588,7 +588,8 @@ const styles = StyleSheet.create({
   summaryLabel: { fontSize: 12, color: Colors.subtle, marginTop: 2 },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2 },
   cardTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
-  fieldTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },\n  cardChevron: { color: Colors.primary, fontSize: 28, fontWeight: '400' },\n  fieldOverviewMeta: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: Colors.background, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 6, marginTop: 12 },\n  fieldMetaItem: { flex: 1, alignItems: 'center' },\n  fieldMetaValue: { color: Colors.text, fontSize: 16, fontWeight: '800' },\n  fieldMetaLabel: { color: Colors.subtle, fontSize: 10, marginTop: 2 },\n  fieldOverviewFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 },\n  fieldSensorPreview: { borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 8, paddingTop: 5 },\n  fieldSensorPreviewRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 },\n  openFieldAction: { alignSelf: 'flex-end', marginTop: 8, paddingVertical: 5 },
+  fieldTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  cardChevron: { color: Colors.primary, fontSize: 28, fontWeight: '400' },\n  fieldOverviewMeta: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: Colors.background, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 6, marginTop: 12 },\n  fieldMetaItem: { flex: 1, alignItems: 'center' },\n  fieldMetaValue: { color: Colors.text, fontSize: 16, fontWeight: '800' },\n  fieldMetaLabel: { color: Colors.subtle, fontSize: 10, marginTop: 2 },\n  fieldOverviewFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 },\n  fieldSensorPreview: { borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 8, paddingTop: 5 },\n  fieldSensorPreviewRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 },\n  openFieldAction: { alignSelf: 'flex-end', marginTop: 8, paddingVertical: 5 },
   muted: { color: Colors.subtle, fontSize: 12, marginTop: 3 },
   body: { color: Colors.text, fontSize: 13 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 10 },
