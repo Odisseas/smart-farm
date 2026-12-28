@@ -52,6 +52,15 @@ function EmptyCard({ children }) {
   return <View style={styles.emptyCard}><Text style={styles.emptyText}>{children}</Text></View>;
 }
 
+const SENSOR_FRESHNESS_LABELS = {
+  fresh: 'Πρόσφατη ένδειξη',
+  stale: 'Παλιότερη ένδειξη',
+  suspect: 'Ύποπτη ένδειξη',
+  clock_skew: 'Απόκλιση ώρας',
+  missing: 'Δεν υπάρχουν ενδείξεις',
+  unknown: 'Άγνωστη κατάσταση',
+};
+
 const FIELD_IRRIGATION_LABELS = {
   starting: 'Έναρξη σε αναμονή',
   running: 'Πρόγραμμα σε εξέλιξη',
@@ -302,6 +311,24 @@ export default function HomeScreen() {
   const [canResolveAlerts, setCanResolveAlerts] = useState(false);
   const irrigationSheetRef = useRef(null);
   const selectedField = dashboard.fields.find(field => field.id === selectedFieldId) ?? null;
+  const dashboardSensors = (() => {
+    const sensorsById = new Map();
+    dashboard.fields.forEach(field => {
+      (field.sensors ?? []).forEach(sensor => {
+        if (!sensorsById.has(sensor.id)) sensorsById.set(sensor.id, { sensor, location: field.name });
+      });
+    });
+    dashboard.stations.forEach(station => {
+      (station.sensors ?? []).forEach(sensor => {
+        if (!sensorsById.has(sensor.id)) sensorsById.set(sensor.id, { sensor, location: station.name });
+      });
+    });
+    return [...sensorsById.values()].sort((a, b) => {
+      const priority = value => value === 'fresh' ? 1 : value === 'missing' ? 2 : 0;
+      return priority(a.sensor.freshness) - priority(b.sensor.freshness)
+        || String(a.sensor.code || a.sensor.measurement_type).localeCompare(String(b.sensor.code || b.sensor.measurement_type));
+    });
+  })();
 
   useEffect(() => {
     if (selectedFieldId) irrigationSheetRef.current?.snapToIndex(0);
@@ -435,6 +462,39 @@ export default function HomeScreen() {
                 />
               ))
               : <EmptyCard>Δεν έχουν καταχωριστεί χωράφια σε αυτή την εκμετάλλευση.</EmptyCard>}
+          </Section>
+        ) : null}
+
+        {showDashboardData && dashboardSensors.length ? (
+          <Section title="Αισθητήρες" count={dashboardSensors.length}>
+            {dashboardSensors.map(({ sensor, location }) => {
+              const reading = sensor.latestReading;
+              const freshnessColor = sensor.freshness === 'fresh' ? Colors.success
+                : sensor.freshness === 'missing' ? Colors.subtle : Colors.warning;
+              return (
+                <Pressable
+                  key={sensor.id}
+                  style={styles.sensorCard}
+                  onPress={() => router.push(`/sensor/${sensor.id}`)}
+                >
+                  <View style={styles.sensorCardMain}>
+                    <View style={styles.sensorCardCopy}>
+                      <Text style={styles.cardTitle}>{sensor.code || sensor.measurement_type}</Text>
+                      <Text style={styles.cardMeta}>{sensor.measurement_type} · {location}</Text>
+                      <Text style={styles.cardMeta}>
+                        {reading ? `Καταγραφή: ${formatDateTime(reading.recorded_at)}` : 'Δεν έχει ληφθεί ακόμη ένδειξη'}
+                      </Text>
+                    </View>
+                    <View style={styles.sensorReading}>
+                      <Text style={styles.sensorValue}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
+                      <Text style={[styles.sensorFreshness, { color: freshnessColor }]}>
+                        {SENSOR_FRESHNESS_LABELS[sensor.freshness] ?? SENSOR_FRESHNESS_LABELS.unknown}
+                      </Text>
+                    </View>
+                  </View>
+                </Pressable>
+              );
+            })}
           </Section>
         ) : null}
 
@@ -580,6 +640,12 @@ const styles = StyleSheet.create({
   operationStatus: { color: '#344b42', fontSize: 13, fontWeight: '700', marginTop: 8, lineHeight: 19 },
   cardMeta: { color: '#858d90', fontSize: 12, lineHeight: 17, marginTop: 5 },
   stationDivider: { height: 1, backgroundColor: '#edf0ef', marginTop: 12, marginBottom: 7 },
+  sensorCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginBottom: 9, borderWidth: 1, borderColor: '#f0f1f2' },
+  sensorCardMain: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sensorCardCopy: { flex: 1 },
+  sensorReading: { alignItems: 'flex-end', flexShrink: 0 },
+  sensorValue: { color: '#174b38', fontSize: 17, fontWeight: '800' },
+  sensorFreshness: { fontSize: 10, fontWeight: '800', marginTop: 4, textAlign: 'right' },
   scheduleCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: '#f0f1f2', shadowColor: '#193d30', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.035, shadowRadius: 7, elevation: 1 },
   scheduleMainRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   scheduleCopy: { flex: 1 },
