@@ -97,6 +97,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [preparationConfirmed, setPreparationConfirmed] = useState(false);
   const [schedulePreparationConfirmed, setSchedulePreparationConfirmed] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState(null);
+  const [preparingScheduleId, setPreparingScheduleId] = useState(null);
   const [operationResolution, setOperationResolution] = useState('none');
   const [datePickerMode, setDatePickerMode] = useState(null);
   const [extensionMinutes, setExtensionMinutes] = useState('30');
@@ -336,6 +337,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setScheduleAt(schedule ? new Date(schedule.scheduled_at) : new Date(Date.now() + 15 * 60 * 1000));
     setScheduleDurationMinutes(String(Math.max(1, Math.round((schedule?.planned_duration_seconds ?? 3600) / 60))));
     setSchedulePreparationConfirmed(false);
+    setPreparingScheduleId(null);
     setOperationResolution('none');
     setMode('schedule');
   };
@@ -347,7 +349,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const scheduleValid = Number.isInteger(scheduleMinutes) && scheduleMinutes > 0
     && scheduleAt instanceof Date && Number.isFinite(scheduleAt.getTime())
     && scheduleAt.getTime() > Date.now()
-    && Boolean(scheduleStation && scheduleJunctions.length && schedulePreparationConfirmed);
+    && Boolean(scheduleStation && scheduleJunctions.length);
   const scheduleEnd = scheduleAt.getTime() + (Number.isFinite(scheduleMinutes) ? scheduleMinutes * 60_000 : 0);
   const candidateOperation = scheduleStation?.operation?.record;
   const hasOperationConflict = Boolean(
@@ -414,6 +416,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
   useEffect(() => {
     setSchedulePreparationConfirmed(false);
+    setPreparingScheduleId(null);
   }, [field?.id, schedulePreparationSetKey]);
 
   const saveSchedule = async () => {
@@ -437,7 +440,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         p_idempotency_key: makeIdempotencyKey(),
         p_junction_ids: scheduleJunctions.map(junction => junction.id),
         p_operation_resolution: hasOperationConflict ? operationResolution : 'none',
-        p_note: 'Manual valve preparation acknowledged from Home field sheet',
+        p_note: 'Current manual-valve inventory checked when scheduling; physical preparation is deferred until the occurrence is due',
       };
       const { error } = editingSchedule
         ? await supabase.rpc('edit_irrigation_schedule_with_preparation', {
@@ -448,8 +451,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       if (error) throw error;
 
       await complete(editingSchedule
-        ? 'Το πρόγραμμα ενημερώθηκε και η προετοιμασία των βανών καταγράφηκε για αυτή την έκδοση.'
-        : 'Το πρόγραμμα δημιουργήθηκε και η προετοιμασία των βανών καταγράφηκε.');
+        ? 'Το πρόγραμμα ενημερώθηκε. Η φυσική προετοιμασία των βανών θα ζητηθεί όταν έρθει η ώρα της έναρξης.'
+        : 'Το πρόγραμμα δημιουργήθηκε. Δεν καταγράφηκε φυσική προετοιμασία· θα ζητηθεί αμέσως πριν από την προγραμματισμένη έναρξη.');
       setMode('overview');
       setEditingSchedule(null);
     } catch (error) {
@@ -459,6 +462,43 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     }
   };
 
+
+  const prepareDueSchedule = async schedule => {
+    if (!permissions.operate || !schedule || saving) return;
+    if (!schedulePreparationConfirmed) {
+      Alert.alert('Απαιτείται επιβεβαίωση', 'Ελέγξτε φυσικά όλες τις συνδεδεμένες βάνες και επιβεβαιώστε την προετοιμασία τους τώρα.');
+      return;
+    }
+    const scheduledAt = Date.parse(schedule.scheduled_at);
+    const scheduledEndAt = Date.parse(schedule.scheduled_end_at);
+    const now = Date.now();
+    if (!Number.isFinite(scheduledAt) || !Number.isFinite(scheduledEndAt) || scheduledAt > now || scheduledEndAt <= now) {
+      Alert.alert('Το πρόγραμμα δεν είναι διαθέσιμο', 'Η προγραμματισμένη ώρα δεν έχει φτάσει ή το χρονικό παράθυρο έχει λήξει.');
+      return;
+    }
+    if (!assignedJunctions.length) {
+      Alert.alert('Δεν υπάρχουν συνδεδεμένες βάνες', 'Συνδέστε πρώτα τις απαιτούμενες χειροκίνητες βάνες στο χωράφι.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc('acknowledge_scheduled_preparation', {
+        p_farm_id: farmId,
+        p_schedule_id: schedule.id,
+        p_junction_ids: assignedJunctions.map(junction => junction.id),
+        p_note: 'Operator physically checked and prepared the complete attached manual-valve set immediately before this due occurrence',
+      });
+      if (error) throw error;
+      setPreparingScheduleId(null);
+      setSchedulePreparationConfirmed(false);
+      Alert.alert('Η επιβεβαίωση καταγράφηκε', 'Η φυσική προετοιμασία δηλώθηκε για αυτή την προγραμματισμένη έναρξη. Δεν στάλθηκε εντολή αντλίας· η αυτόματη εκτέλεση δεν είναι ενεργοποιημένη σε αυτό το περιβάλλον.');
+      await complete('Η φρέσκια επιβεβαίωση προετοιμασίας καταγράφηκε για αυτή την προγραμματισμένη έναρξη. Η έναρξη παραμένει ανεπιβεβαίωτη μέχρι να ολοκληρωθούν οι τελικοί έλεγχοι και να ληφθεί ανεξάρτητη ανάδραση.');
+    } catch (error) {
+      Alert.alert('Δεν καταγράφηκε η προετοιμασία', error.message || 'Ο διακομιστής απέρριψε την επιβεβαίωση.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const openExtensionEditor = async () => {
     if (!currentOperation || !currentOperationStation || !permissions.operate) return;
@@ -658,6 +698,41 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                   </View>
                   <Text style={styles.bodyText}>{schedule.station?.name ?? 'Σταθμός'} · {formatDuration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)}</Text>
                   {schedule.hold_reason ? <Text style={styles.muted}>Αιτία: {schedule.hold_reason}</Text> : null}
+                  {['pending', 'held'].includes(schedule.status)
+                    && Date.parse(schedule.scheduled_at) <= Date.now()
+                    && Date.parse(schedule.scheduled_end_at) > Date.now() ? (
+                    permissions.operate ? (
+                      preparingScheduleId === schedule.id ? (
+                        <View style={styles.duePreparation}>
+                          <Text style={styles.label}>Ελέγξτε τώρα όλες τις συνδεδεμένες βάνες</Text>
+                          {assignedJunctions.length ? assignedJunctions.map(junction => (
+                            <View key={junction.id} style={styles.preparationValve}>
+                              <Text style={styles.preparationValveName}>{junction.name}</Text>
+                              <Text style={styles.muted}>Χειροκίνητη βάνα · επιβεβαιώστε τη φυσική της κατάσταση επιτόπου</Text>
+                              {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή με: {junction.sharedWithFields.map(item => item.name).join(', ')}.</Text> : null}
+                            </View>
+                          )) : <Text style={styles.warningText}>Δεν υπάρχουν ενεργές βάνες συνδεδεμένες με αυτό το χωράφι.</Text>}
+                          <Pressable
+                            onPress={() => setSchedulePreparationConfirmed(value => !value)}
+                            disabled={!assignedJunctions.length || saving}
+                            style={[styles.preparationConfirm, schedulePreparationConfirmed && styles.preparationConfirmSelected]}
+                          >
+                            <View style={[styles.preparationCheck, schedulePreparationConfirmed && styles.preparationCheckSelected]}>
+                              {schedulePreparationConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
+                            </View>
+                            <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει φυσικά όλες τις παραπάνω βάνες για αυτή την έναρξη τώρα.</Text>
+                          </Pressable>
+                          <ActionButton label="Επιβεβαίωση προετοιμασίας" onPress={() => prepareDueSchedule(schedule)} disabled={!assignedJunctions.length || !schedulePreparationConfirmed || saving} loading={saving} />
+                          <ActionButton label="Πίσω" secondary onPress={() => { setPreparingScheduleId(null); setSchedulePreparationConfirmed(false); }} />
+                          <Text style={styles.muted}>Η επιβεβαίωση καταγράφει τη δήλωσή σας, όχι τη θέση της βάνας. Η αντλία δεν θεωρείται ενεργή χωρίς ανεξάρτητη φυσική ανάδραση.</Text>
+                        </View>
+                      ) : (
+                        <Pressable onPress={() => { setPreparingScheduleId(schedule.id); setSchedulePreparationConfirmed(false); }} style={styles.duePreparationAction}>
+                          <Text style={styles.linkAction}>Ήρθε η ώρα · προετοιμασία βανών τώρα</Text>
+                        </Pressable>
+                      )
+                    ) : <Text style={styles.muted}>Απαιτείται δικαίωμα Operator ή Manager για επιβεβαίωση φυσικής προετοιμασίας.</Text>
+                  ) : null}
                   {permissions.schedules && ['pending', 'held'].includes(schedule.status) ? (
                     <View style={styles.scheduleActions}>
                       <Pressable onPress={() => openScheduleEditor(schedule)} disabled={saving}>
@@ -895,27 +970,17 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             <TextInput value={scheduleDurationMinutes} onChangeText={setScheduleDurationMinutes} keyboardType="number-pad" style={styles.input} />
             {!scheduleStation ? <Text style={styles.warningText}>Το χωράφι δεν έχει στατική σύνδεση με αντλιοστάσιο.</Text> : null}
             {!scheduleJunctions.length ? <Text style={styles.warningText}>Δεν υπάρχουν ενεργές χειροκίνητες βάνες συνδεδεμένες με αυτό το χωράφι.</Text> : null}
-            <Text style={styles.label}>Βάνες για αυτή την προγραμματισμένη έναρξη</Text>
+            <Text style={styles.label}>Βάνες που θα χρειαστεί να ελέγξετε όταν έρθει η ώρα</Text>
             <View style={styles.preparationList}>
               {scheduleJunctions.map(junction => (
                 <View key={junction.id} style={styles.preparationValve}>
                   <Text style={styles.preparationValveName}>{junction.name}</Text>
-                  <Text style={styles.muted}>Χειροκίνητη βάνα · χωρίς ηλεκτρονική επιβεβαίωση θέσης</Text>
+                  <Text style={styles.muted}>Χειροκίνητη βάνα · η θέση δεν παρακολουθείται ηλεκτρονικά</Text>
                   {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή με: {junction.sharedWithFields.map(item => item.name).join(', ')}. Η πραγματική ροή δεν επιβεβαιώνεται ανά χωράφι.</Text> : null}
                 </View>
               ))}
             </View>
-            <Pressable
-              onPress={() => setSchedulePreparationConfirmed(value => !value)}
-              disabled={!scheduleJunctions.length || saving}
-              style={[styles.preparationConfirm, schedulePreparationConfirmed && styles.preparationConfirmSelected]}
-            >
-              <View style={[styles.preparationCheck, schedulePreparationConfirmed && styles.preparationCheckSelected]}>
-                {schedulePreparationConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
-              </View>
-              <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει φυσικά όλες τις παραπάνω βάνες για τη συγκεκριμένη προγραμματισμένη έναρξη.</Text>
-            </Pressable>
-            <Text style={styles.muted}>Η επιβεβαίωση συνδέεται με τη συγκεκριμένη έκδοση του προγράμματος. Αν αλλάξουν οι συνδέσεις βανών, ο scheduler θα θέσει το πρόγραμμα σε αναστολή για νέο έλεγχο.</Text>
+            <Text style={styles.muted}>Η αποθήκευση δεν αποτελεί επιβεβαίωση φυσικής προετοιμασίας. Όταν φτάσει η ώρα, ανοίξτε ξανά το φύλλο άρδευσης, ελέγξτε επιτόπου τις βάνες και επιβεβαιώστε τις τότε. Η αυτόματη εκτέλεση δεν είναι ενεργοποιημένη σε αυτό το περιβάλλον· η αποθήκευση ή η επιβεβαίωση δεν θα ξεκινήσει από μόνη της την αντλία. Κάθε αλλαγή στις συνδέσεις θα ελεγχθεί ξανά.</Text>
             {scheduleStation && !scheduleStation.safetySettings ? (
               <Text style={styles.warningText}>Δεν υπάρχει προφίλ ασφαλείας. Το πρόγραμμα μπορεί να αποθηκευτεί, αλλά ο scheduler θα το θέσει σε αναστολή όταν φτάσει η ώρα εκτέλεσης.</Text>
             ) : null}
@@ -960,6 +1025,8 @@ const styles = StyleSheet.create({
   noticeText: { color: Colors.text, fontSize: 12, lineHeight: 18 },
   loading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   scheduleCard: { borderWidth: 1, borderColor: Colors.background, borderRadius: 11, padding: 12, marginBottom: 8 },
+  duePreparation: { marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: Colors.background },
+  duePreparationAction: { marginTop: 10, paddingVertical: 8 },
   scheduleHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   scheduleTitle: { color: Colors.text, fontSize: 12, fontWeight: '800', flex: 1 },
   scheduleTime: { color: Colors.subtle, fontSize: 10 },

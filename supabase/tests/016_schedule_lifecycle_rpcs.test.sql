@@ -19,7 +19,7 @@ select ok(not has_table_privilege('authenticated',
 
 select ok(has_function_privilege('authenticated',
   'public.create_irrigation_schedule_with_preparation(uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid[],text,text)',
-  'EXECUTE'), 'authenticated users can create schedules with a full valve preparation set');
+  'EXECUTE'), 'authenticated users can create schedules while deferring physical preparation until due');
 select ok(not has_function_privilege('authenticated',
   'public.create_irrigation_schedule(uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid)',
   'EXECUTE'), 'legacy schedule creation without preparation is disabled');
@@ -28,7 +28,7 @@ select ok(not has_function_privilege('authenticated',
   'EXECUTE'), 'legacy single-valve schedule creation is disabled');
 select ok(has_function_privilege('authenticated',
   'public.edit_irrigation_schedule_with_preparation(uuid,uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid[],text,text)',
-  'EXECUTE'), 'authenticated users can edit schedules with a new preparation snapshot');
+  'EXECUTE'), 'authenticated users can edit schedules without attesting physical preparation');
 select ok(has_function_privilege('authenticated',
   'public.cancel_irrigation_schedule(uuid,uuid,text,uuid)',
   'EXECUTE'), 'authenticated users can cancel schedules');
@@ -181,15 +181,15 @@ select is((
     select id from public.irrigation_schedules
     where created_by = '16000000-0000-0000-0000-000000000002'
   ) and acknowledgement_type = 'scheduled_start'
-), 1, 'schedule creation records one occurrence-specific preparation acknowledgement');
+), 0, 'schedule creation does not attest physical preparation before the occurrence is due');
 
 select is((
-  select pg_catalog.cardinality(junction_ids) from public.field_preparation_acknowledgements
+  select count(*)::integer from public.field_preparation_acknowledgements
   where schedule_id = (
     select id from public.irrigation_schedules
     where created_by = '16000000-0000-0000-0000-000000000002'
   )
-), 2, 'the scheduled acknowledgement stores the complete attached valve set');
+), 0, 'no scheduled preparation acknowledgement exists until the occurrence is due');
 
 select is(
   public.create_irrigation_schedule_with_preparation(
@@ -203,7 +203,7 @@ select is(
   ),
   (select id from public.irrigation_schedules
    where created_by = '16000000-0000-0000-0000-000000000002'),
-  'schedule creation and preparation acknowledgement are idempotent for a repeated actor/key'
+  'schedule creation is idempotent for a repeated actor/key'
 );
 
 select throws_ok(
@@ -245,13 +245,44 @@ reset role;
 select is((
   select status from public.irrigation_schedules
   where created_by = '16000000-0000-0000-0000-000000000002'
-), 'held', 'scheduler holds a due schedule when the station safety profile is missing');
+), 'held', 'scheduler holds a due schedule until the operator confirms physical preparation');
 
 select is((
   select hold_reason from public.irrigation_schedules
   where created_by = '16000000-0000-0000-0000-000000000002'
-), 'station_safety_profile_missing',
-  'scheduler records the specific missing safety profile reason');
+), 'field_preparation_acknowledgement_required',
+  'scheduler holds a due occurrence until the operator prepares the valves');
+
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '16000000-0000-0000-0000-000000000002', true);
+set local role authenticated;
+select lives_ok(
+  $$select public.acknowledge_scheduled_preparation(
+    '36000000-0000-0000-0000-000000000001',
+    (select id from public.irrigation_schedules
+     where created_by = '16000000-0000-0000-0000-000000000002'),
+    array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
+    'Operator physically checked and prepared both valves immediately before this due occurrence'
+  )$$,
+  'operator can acknowledge the complete valve set after the schedule is due'
+);
+select is((
+  select status from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+), 'pending', 'fresh preparation acknowledgement returns a missing-preparation hold to pending for final checks');
+reset role;
+
+set local role service_role;
+select * from public.claim_due_irrigation_schedules(10, 60);
+reset role;
+select is((
+  select status from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+), 'held', 'scheduler continues to hold the occurrence when the station safety profile is missing');
+select is((
+  select hold_reason from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+), 'station_safety_profile_missing', 'fresh acknowledgement does not bypass station safety validation');
 
 select pg_catalog.set_config('request.jwt.claim.sub',
   '16000000-0000-0000-0000-000000000002', true);
@@ -314,7 +345,19 @@ select is((
     select id from public.irrigation_schedules
     where created_by = '16000000-0000-0000-0000-000000000002'
   )
-), 3, 'editing a schedule creates a new acknowledgement instead of reusing an older one');
+), 2, 'editing a schedule creates a new version without prematurely attesting physical preparation');
+
+select throws_ok(
+  $$select public.acknowledge_scheduled_preparation(
+    '36000000-0000-0000-0000-000000000001',
+    (select id from public.irrigation_schedules
+     where created_by = '16000000-0000-0000-0000-000000000002'),
+    array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
+    'early confirmation attempt'
+  )$$,
+  '55000', 'scheduled_preparation_acknowledgement_not_due',
+  'operators cannot acknowledge a future occurrence early'
+);
 
 select lives_ok(
   $$select public.cancel_irrigation_schedule(
