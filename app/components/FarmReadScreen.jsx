@@ -20,7 +20,7 @@ const OPERATION_LABELS = {
   none: 'Δεν υπάρχει καταγεγραμμένη λειτουργία',
   starting: 'Αίτημα έναρξης · αναμονή επιβεβαίωσης',
   running: 'Υπάρχει καταγεγραμμένη λειτουργία',
-  start_confirmed_recent: 'Η έναρξη επιβεβαιώθηκε πρόσφατα',
+  start_confirmed_recent: 'Λήφθηκε στοιχείο έναρξης πρόσφατα',
   start_evidence_stale: 'Η επιβεβαίωση έναρξης έχει παλιώσει',
   stop_pending: 'Αίτημα διακοπής · αναμονή επιβεβαίωσης',
   state_uncertain: 'Αβέβαιη κατάσταση',
@@ -97,7 +97,8 @@ function StationCard({ station, fields, canManageStructure, canManageSafety, onV
   const needsAttention = ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(operation.status);
   const operationColor = operation.status === 'start_confirmed_recent' ? Colors.success
     : needsAttention ? Colors.warning
-      : operation.status === 'failed' ? Colors.danger : Colors.subtle;
+      : operation.status === 'failed' ? Colors.danger
+        : operation.status === 'running' ? Colors.info : Colors.subtle;
   const powerFresh = station.power.freshness === 'fresh';
   const powerText = powerFresh
     ? station.power.status === 'available' ? 'Τροφοδοσία διαθέσιμη'
@@ -268,7 +269,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     }
     return [
       { value: displayModel.stations.length, label: 'Σύνολο' },
-      { value: displayModel.stations.filter(station => station.operation.status === 'start_confirmed_recent').length, label: 'Επιβεβαιωμένες εκκινήσεις' },
+      { value: displayModel.stations.filter(station => station.operation.status === 'start_confirmed_recent').length, label: 'Λήφθηκε στοιχείο έναρξης' },
       { value: displayModel.stations.filter(station => ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(station.operation.status)).length, label: 'Σε αναμονή / αβέβαιες' },
       { value: displayModel.stations.filter(station => station.power.freshness !== 'fresh').length, label: 'Χωρίς πρόσφατη αναφορά' },
     ];
