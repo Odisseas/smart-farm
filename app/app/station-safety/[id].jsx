@@ -198,7 +198,7 @@ export default function StationSafetyScreen() {
           {!canManage ? (
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Manager permission required</Text>
-              <Text style={styles.muted}>Only farm Owners and Managers can configure station safety limits.</Text>
+              <Text style={styles.muted}>Only farm Managers can configure station safety limits. Owner access to farm structure does not include safety configuration.</Text>
             </View>
           ) : (
             <>
