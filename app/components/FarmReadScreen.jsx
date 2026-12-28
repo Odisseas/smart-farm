@@ -145,6 +145,7 @@ function StationCard({ station, fields, canManageStructure, canManageSafety, onV
           <Text style={[styles.networkStatusValue, { color: powerColor }]}>{powerText}</Text>
         </View>
         <Text style={styles.muted}>Τελευταία λήψη: {formatTime(station.power.receivedAt)}</Text>
+        <Text style={styles.muted}>Η αναφορά λειτουργίας δεν αποτελεί από μόνη της απόδειξη ροής νερού.</Text>
         <Text style={[styles.muted, !station.safetySettings && styles.warning]}>Προφίλ ασφαλείας: {station.safetySettings ? 'Καταχωρισμένο' : 'Δεν έχει οριστεί'}</Text>
       </View>
 
