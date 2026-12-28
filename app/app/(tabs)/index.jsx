@@ -388,7 +388,7 @@ export default function HomeScreen() {
             {preferences.weather_enabled && weather?.warnings?.length ? <StatusPill label={`Καιρός · ${weather.warnings.length}`} tone="info" /> : null}
           </View>
           {lastUpdated
-            ? <Text style={styles.lastUpdated}>Τελευταία ενημέρωση: {lastUpdated.toLocaleTimeString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</Text>
+            ? <Text style={styles.lastUpdated}>Τελευταία ενημέρωση: {lastUpdated.toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</Text>
             : <Text style={styles.lastUpdated}>Τα δεδομένα ενημερώνονται από την ενεργή εκμετάλλευση.</Text>}
         </View>
 
