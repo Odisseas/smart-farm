@@ -156,7 +156,7 @@ export default function FarmManagementScreen() {
                   </View>
                 ))}
                 <Pressable style={styles.inlineAdd} onPress={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)}>
-                  <Text style={styles.inlineAddText}>+ Προσθήκη manual valve to {station.name}</Text>
+                  <Text style={styles.inlineAddText}>+ Προσθήκη χειροκίνητης βάνας στο {station.name}</Text>
                 </Pressable>
               </View>
             );
