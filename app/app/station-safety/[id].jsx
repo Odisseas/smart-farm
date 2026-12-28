@@ -18,10 +18,10 @@ import { useFarm } from '../../context/FarmContext';
 import { supabase } from '../../lib/supabase';
 
 const SETTING_FIELDS = [
-  { key: 'maximum_runtime_seconds', label: 'Maximum continuous runtime', suffix: 'seconds', allowZero: false },
-  { key: 'cooldown_seconds', label: 'Cooldown between operations', suffix: 'seconds', allowZero: true },
-  { key: 'power_stable_seconds', label: 'Power stability period', suffix: 'seconds', allowZero: false },
-  { key: 'telemetry_max_age_seconds', label: 'Maximum telemetry age', suffix: 'seconds', allowZero: false },
+  { key: 'maximum_runtime_seconds', label: 'Μέγιστη συνεχόμενη διάρκεια λειτουργίας', suffix: 'δευτ.', allowZero: false },
+  { key: 'cooldown_seconds', label: 'Χρόνος αναμονής μεταξύ λειτουργιών', suffix: 'δευτ.', allowZero: true },
+  { key: 'power_stable_seconds', label: 'Χρόνος σταθεροποίησης τροφοδοσίας', suffix: 'δευτ.', allowZero: false },
+  { key: 'telemetry_max_age_seconds', label: 'Μέγιστη ηλικία τηλεμετρίας', suffix: 'δευτ.', allowZero: false },
 ];
 
 function NumberField({ label, suffix, value, onChangeText }) {
@@ -33,7 +33,7 @@ function NumberField({ label, suffix, value, onChangeText }) {
           value={value}
           onChangeText={onChangeText}
           keyboardType="number-pad"
-          placeholder="Required"
+          placeholder="Υποχρεωτικό"
           placeholderTextColor={Colors.subtle}
           style={styles.input}
         />
@@ -47,7 +47,7 @@ function formatDate(value) {
   const date = new Date(value);
   return Number.isFinite(date.getTime())
     ? date.toLocaleString('el-GR', { dateStyle: 'medium', timeStyle: 'short' })
-    : 'Unknown time';
+    : 'Άγνωστη ώρα';
 }
 
 export default function StationSafetyScreen() {
@@ -142,18 +142,18 @@ export default function StationSafetyScreen() {
     for (const field of SETTING_FIELDS) {
       const raw = settings[field.key].trim();
       if (!/^[0-9]+$/.test(raw)) {
-        Alert.alert('Invalid value', `${field.label} must be a whole number of seconds.`);
+        Alert.alert('Μη έγκυρη τιμή', `${field.label} πρέπει να είναι ακέραιος αριθμός δευτερολέπτων.`);
         return;
       }
       const value = Number(raw);
       if (!Number.isSafeInteger(value) || (field.allowZero ? value < 0 : value <= 0)) {
-        Alert.alert('Invalid value', `${field.label} must be ${field.allowZero ? 'zero or greater' : 'greater than zero'}.`);
+        Alert.alert('Μη έγκυρη τιμή', `${field.label} must be ${field.allowZero ? 'μηδέν ή μεγαλύτερη τιμή' : 'μεγαλύτερη από το μηδέν'}.`);
         return;
       }
       parsed[field.key] = value;
     }
     if (!reason.trim()) {
-      Alert.alert('Reason required', 'Explain why this safety profile is being created or changed.');
+      Alert.alert('Απαιτείται αιτιολόγηση', 'Εξήγησε γιατί δημιουργείται ή αλλάζει αυτό το προφίλ ασφαλείας.');
       return;
     }
 
@@ -171,9 +171,9 @@ export default function StationSafetyScreen() {
       if (saveError) throw saveError;
       setReason('');
       await load();
-      Alert.alert('Safety profile saved', 'The station safety settings and audit history have been updated.');
+      Alert.alert('Το προφίλ ασφαλείας αποθηκεύτηκε', 'Οι ρυθμίσεις ασφαλείας του αντλιοστασίου και το ιστορικό ελέγχου ενημερώθηκαν.');
     } catch (saveError) {
-      Alert.alert('Could not save safety profile', saveError.message || 'Please review the values and try again.');
+      Alert.alert('Δεν ήταν δυνατή η αποθήκευση του προφίλ ασφαλείας', saveError.message || 'Έλεγξε τις τιμές και δοκίμασε ξανά.');
     } finally {
       setSaving(false);
     }
@@ -182,7 +182,7 @@ export default function StationSafetyScreen() {
   if (loading) {
     return <SafeAreaView style={styles.safe}><View style={styles.center}>
       <ActivityIndicator size="large" color={Colors.primary} />
-      <Text style={styles.muted}>Loading station safety profile…</Text>
+      <Text style={styles.muted}>Φόρτωση προφίλ ασφαλείας αντλιοστασίου…</Text>
     </View></SafeAreaView>;
   }
 
@@ -190,26 +190,26 @@ export default function StationSafetyScreen() {
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back to station</Text></Pressable>
-          <Text style={styles.title}>Station safety profile</Text>
-          <Text style={styles.subtitle}>{stationName || 'Station'}</Text>
+          <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω στο αντλιοστάσιο</Text></Pressable>
+          <Text style={styles.title}>Προφίλ ασφαλείας αντλιοστασίου</Text>
+          <Text style={styles.subtitle}>{stationName || 'Αντλιοστάσιο'}</Text>
 
           {error ? <View style={styles.card}><Text style={styles.error}>{error}</Text></View> : null}
           {!canManage ? (
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Manager permission required</Text>
-              <Text style={styles.muted}>Only farm Managers can configure station safety limits. Owner access to farm structure does not include safety configuration.</Text>
+              <Text style={styles.cardTitle}>Απαιτείται δικαίωμα Διαχειριστή</Text>
+              <Text style={styles.muted}>Μόνο οι Διαχειριστές της εκμετάλλευσης μπορούν να ρυθμίσουν τα όρια ασφαλείας. Η πρόσβαση Ιδιοκτήτη στη δομή της εκμετάλλευσης δεν περιλαμβάνει ρυθμίσεις ασφαλείας.</Text>
             </View>
           ) : (
             <>
               <View style={styles.warningCard}>
-                <Text style={styles.warningTitle}>Use installation-specific values</Text>
+                <Text style={styles.warningTitle}>Χρησιμοποίησε τιμές που αντιστοιχούν στη συγκεκριμένη εγκατάσταση</Text>
                 <Text style={styles.warningText}>
                   These values are operational safety limits, not recommended defaults. Enter values established for this station's actual pump, plumbing, controller and operating conditions. Do not guess or copy values from another station.
                 </Text>
               </View>
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>{hasSettings ? 'Current configuration' : 'Configure this station'}</Text>
+                <Text style={styles.cardTitle}>{hasSettings ? 'Τρέχουσα διαμόρφωση' : 'Διαμόρφωση αντλιοστασίου'}</Text>
                 {SETTING_FIELDS.map(field => (
                   <NumberField
                     key={field.key}
@@ -220,11 +220,11 @@ export default function StationSafetyScreen() {
                   />
                 ))}
                 <View style={styles.field}>
-                  <Text style={styles.label}>Reason for this change *</Text>
+                  <Text style={styles.label}>Αιτιολόγηση αλλαγής *</Text>
                   <TextInput
                     value={reason}
                     onChangeText={setReason}
-                    placeholder="Describe the source or purpose of these settings"
+                    placeholder="Περιέγραψε την πηγή ή τον σκοπό αυτών των ρυθμίσεων"
                     placeholderTextColor={Colors.subtle}
                     multiline
                     style={[styles.input, styles.multiline]}
@@ -233,27 +233,27 @@ export default function StationSafetyScreen() {
                 <Pressable disabled={saving} onPress={save} style={[styles.saveButton, saving && styles.disabled]}>
                   {saving
                     ? <ActivityIndicator color={Colors.white} />
-                    : <Text style={styles.saveText}>{hasSettings ? 'Save safety profile' : 'Create safety profile'}</Text>}
+                    : <Text style={styles.saveText}>{hasSettings ? 'Αποθήκευση προφίλ ασφαλείας' : 'Δημιουργία προφίλ ασφαλείας'}</Text>}
                 </Pressable>
               </View>
             </>
           )}
 
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Configuration history</Text>
+            <Text style={styles.cardTitle}>Ιστορικό διαμορφώσεων</Text>
             {history.length ? history.map(item => (
               <View key={item.id} style={styles.historyItem}>
-                <Text style={styles.historyTitle}>{item.event_type === 'created' ? 'Profile created' : 'Profile updated'}</Text>
+                <Text style={styles.historyTitle}>{item.event_type === 'created' ? 'Δημιουργήθηκε προφίλ' : 'Ενημερώθηκε το προφίλ'}</Text>
                 <Text style={styles.muted}>{formatDate(item.created_at)}</Text>
                 <Text style={styles.historyValues}>
-                  Runtime {item.maximum_runtime_seconds}s · Cooldown {item.cooldown_seconds}s
+                  Διάρκεια λειτουργίας {item.maximum_runtime_seconds} δευτ. · Αναμονή {item.cooldown_seconds} δευτ.
                 </Text>
                 <Text style={styles.historyValues}>
-                  Power stability {item.power_stable_seconds}s · Telemetry age {item.telemetry_max_age_seconds}s
+                  Σταθεροποίηση τροφοδοσίας {item.power_stable_seconds} δευτ. · Ηλικία τηλεμετρίας {item.telemetry_max_age_seconds} δευτ.
                 </Text>
-                <Text style={styles.muted}>Reason: {item.reason}</Text>
+                <Text style={styles.muted}>Αιτιολογία: {item.reason}</Text>
               </View>
-            )) : <Text style={styles.muted}>No safety profile changes have been recorded.</Text>}
+            )) : <Text style={styles.muted}>Δεν έχουν καταγραφεί αλλαγές στο προφίλ ασφαλείας.</Text>}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
