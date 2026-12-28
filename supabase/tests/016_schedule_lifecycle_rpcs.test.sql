@@ -235,9 +235,39 @@ select throws_ok(
 );
 
 reset role;
+
+select is(
+  private.process_due_irrigation_schedules(false, 10)->'due_schedules'->0->>'schedule_id',
+  (select id::text from public.irrigation_schedules
+   where created_by = '16000000-0000-0000-0000-000000000002'),
+  'dry-run reports the due schedule without claiming it'
+);
+
+select is(
+  private.process_due_irrigation_schedules(false, 10)->'due_schedules'->0->>'preparation_fresh',
+  'false',
+  'dry-run reports that the due occurrence still lacks a fresh preparation acknowledgement'
+);
+
+select is((
+  select status from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+), 'pending', 'dry-run leaves the due schedule pending');
+
+select ok((
+  select claim_token is null and claimed_at is null and claim_expires_at is null
+  from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+), 'dry-run does not create or retain a scheduler claim');
+
+select is((
+  select count(*)::integer from public.device_commands
+  where farm_id = '36000000-0000-0000-0000-000000000001'
+), 0, 'dry-run does not queue any device command');
+
 set local role service_role;
 select lives_ok(
-  $$select * from public.claim_due_irrigation_schedules(10, 60)$$,
+  $select * from public.claim_due_irrigation_schedules(10, 60)$,
   'trusted scheduler can process due schedules'
 );
 reset role;
