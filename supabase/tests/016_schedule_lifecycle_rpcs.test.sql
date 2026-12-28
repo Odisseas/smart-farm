@@ -345,6 +345,39 @@ select lives_ok(
 );
 reset role;
 
+-- Change the field's physical attachment set after the operator's attestation.
+-- The old acknowledgement must not authorize this changed configuration.
+DELETE FROM public.junction_field_links
+WHERE id = 'c6000000-0000-0000-0000-000000000002';
+
+set local role service_role;
+select * from public.claim_due_irrigation_schedules(10, 60);
+reset role;
+select is((
+  select status from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+), 'held', 'scheduler holds the occurrence after its junction attachments change');
+select is((
+  select hold_reason from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+), 'field_preparation_snapshot_stale',
+  'scheduler rejects a preparation acknowledgement for an outdated attachment snapshot');
+
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '16000000-0000-0000-0000-000000000002', true);
+set local role authenticated;
+select lives_ok(
+  $ack$select public.acknowledge_scheduled_preparation(
+    '36000000-0000-0000-0000-000000000001',
+    (select id from public.irrigation_schedules
+     where created_by = '16000000-0000-0000-0000-000000000002'),
+    array['b6000000-0000-0000-0000-000000000001'::uuid],
+    'Operator rechecked the field after its junction attachment changed'
+  )$ack$,
+  'operator can acknowledge the updated attachment set after physically rechecking it'
+);
+reset role;
+
 set local role service_role;
 select * from public.claim_due_irrigation_schedules(10, 60);
 reset role;
