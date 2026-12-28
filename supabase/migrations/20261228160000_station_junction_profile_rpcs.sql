@@ -103,21 +103,31 @@ begin
     raise exception 'insufficient_farm_permissions' using errcode = '42501';
   end if;
 
-  select j.id, j.station_id into v_existing_id, v_station_id
+  select j.station_id into v_station_id
   from public.junctions j
-  where j.id = p_junction_id and j.farm_id = p_farm_id and j.retired_at is null
-  for update;
+  where j.id = p_junction_id and j.farm_id = p_farm_id and j.retired_at is null;
   if not found then
     raise exception 'junction_not_found_or_retired' using errcode = 'P0002';
   end if;
 
-  -- Serialize with station operations and avoid changing the valve label while
-  -- an operator may be relying on the current preparation snapshot.
+  -- Lock station before junction, matching the station-scoped operation and
+  -- inventory lock order. This also serializes the active-operation check.
   perform 1 from public.pump_stations s
   where s.id = v_station_id and s.farm_id = p_farm_id and s.archived_at is null
   for update;
   if not found then
     raise exception 'station_not_found_or_archived' using errcode = 'P0002';
+  end if;
+
+  select j.id into v_existing_id
+  from public.junctions j
+  where j.id = p_junction_id
+    and j.farm_id = p_farm_id
+    and j.station_id = v_station_id
+    and j.retired_at is null
+  for update;
+  if not found then
+    raise exception 'junction_not_found_or_retired' using errcode = 'P0002';
   end if;
 
   if exists (
