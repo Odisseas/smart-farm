@@ -384,12 +384,22 @@ select is((
 ), 2, 'Start now creates a new immutable schedule version');
 
 select is((
-  select count(*)::integer from public.field_preparation_acknowledgements
-  where schedule_id = (
+  select count(*)::integer
+  from public.field_preparation_acknowledgements acknowledgement
+  join public.irrigation_schedule_versions version
+    on version.id = acknowledgement.schedule_version_id
+   and version.farm_id = acknowledgement.farm_id
+   and version.schedule_id = acknowledgement.schedule_id
+  where acknowledgement.schedule_id = (
     select id from public.irrigation_schedules
     where created_by = '16000000-0000-0000-0000-000000000002'
   )
-), 2, 'Start now requires and stores a new acknowledgement for its new version');
+    and version.version = (
+      select version from public.irrigation_schedules
+      where created_by = '16000000-0000-0000-0000-000000000002'
+    )
+    and acknowledgement.acknowledgement_type = 'scheduled_start'
+), 1, 'Start now requires and stores an acknowledgement for its new version');
 
 select lives_ok(
   $$select public.edit_irrigation_schedule_with_preparation(
@@ -413,12 +423,22 @@ select is((
 ), 3, 'schedule edit increments the immutable version');
 
 select is((
-  select count(*)::integer from public.field_preparation_acknowledgements
-  where schedule_id = (
+  select count(*)::integer
+  from public.field_preparation_acknowledgements acknowledgement
+  join public.irrigation_schedule_versions version
+    on version.id = acknowledgement.schedule_version_id
+   and version.farm_id = acknowledgement.farm_id
+   and version.schedule_id = acknowledgement.schedule_id
+  where acknowledgement.schedule_id = (
     select id from public.irrigation_schedules
     where created_by = '16000000-0000-0000-0000-000000000002'
   )
-), 2, 'editing a schedule creates a new version without prematurely attesting physical preparation');
+    and version.version = (
+      select version from public.irrigation_schedules
+      where created_by = '16000000-0000-0000-0000-000000000002'
+    )
+    and acknowledgement.acknowledgement_type = 'scheduled_start'
+), 0, 'editing a schedule creates a new version without prematurely attesting physical preparation');
 
 select throws_ok(
   $$select public.acknowledge_scheduled_preparation(
