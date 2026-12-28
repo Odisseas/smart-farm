@@ -84,7 +84,7 @@ function ChoiceRow({ label, selected, onPress, disabled }) {
   );
 }
 
-export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, onComplete, onClose }) {
+export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, onComplete, onClose }) {
   const snapPoints = useMemo(() => ['72%', '92%'], []);
   const [permissions, setPermissions] = useState({ operate: false, schedules: false });
   const [checkingPermissions, setCheckingPermissions] = useState(true);
@@ -617,6 +617,12 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         </View>
 
         {notice ? <View style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
+        {demoMode ? (
+          <View style={styles.demoModeNotice}>
+            <Text style={styles.demoModeNoticeTitle}>DEMO · ΠΕΡΙΒΑΛΛΟΝ ΕΚΠΑΙΔΕΥΣΗΣ</Text>
+            <Text style={styles.demoModeNoticeText}>Μπορείτε να δημιουργείτε, να επεξεργάζεστε και να ακυρώνετε δοκιμαστικά προγράμματα και να εξασκείστε στην επιβεβαίωση προετοιμασίας βανών. Ο scheduler λειτουργεί μόνο σε dry-run και δεν στέλνει εντολές σε εξοπλισμό. Η επιβεβαίωση προετοιμασίας είναι δήλωση χειριστή, όχι απόδειξη θέσης βάνας. Δεν υπάρχουν πραγματικές ενδείξεις αισθητήρων ή φυσικής κατάστασης. Η χειροκίνητη εκκίνηση παραμένει αποκλεισμένη χωρίς πραγματική εγκατάσταση και επικυρωμένο προφίλ ασφαλείας.</Text>
+          </View>
+        ) : null}
         {checkingPermissions ? (
           <View style={styles.loading}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Έλεγχος δικαιωμάτων…</Text></View>
         ) : null}
@@ -1023,6 +1029,9 @@ const styles = StyleSheet.create({
   evidenceNote: { color: Colors.warning, fontSize: 11, lineHeight: 16, marginTop: 4 },
   notice: { backgroundColor: Colors.info + '18', borderRadius: 10, padding: 11, marginBottom: 12 },
   noticeText: { color: Colors.text, fontSize: 12, lineHeight: 18 },
+  demoModeNotice: { backgroundColor: '#fff7e6', borderColor: '#e7c98b', borderWidth: 1, borderRadius: 10, padding: 11, marginBottom: 12 },
+  demoModeNoticeTitle: { color: '#76551b', fontSize: 11, fontWeight: '900', marginBottom: 5 },
+  demoModeNoticeText: { color: '#76551b', fontSize: 11, lineHeight: 16 },
   loading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   scheduleCard: { borderWidth: 1, borderColor: Colors.background, borderRadius: 11, padding: 12, marginBottom: 8 },
   duePreparation: { marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: Colors.background },
