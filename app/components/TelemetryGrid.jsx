@@ -52,6 +52,7 @@ function getStatusColor(sensor) {
 
 function SensorCard({ sensor, onPress }) {
   const reading = sensor.latestReading;
+  const hasValue = reading?.value !== null && reading?.value !== undefined;
   const statusColor = getStatusColor(sensor);
   const title = getMeasurementLabel(sensor.measurement_type);
 
@@ -60,7 +61,7 @@ function SensorCard({ sensor, onPress }) {
       onPress={onPress}
       style={({ pressed }) => [styles.sensorCard, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${reading ? `${reading.value} ${sensor.unit ?? ''}` : 'χωρίς ένδειξη'}`}
+      accessibilityLabel={`${title}, ${hasValue ? `${reading.value} ${sensor.unit ?? ''}` : 'χωρίς ένδειξη'}`}
     >
       <View style={styles.sensorCardHeader}>
         <View style={styles.sensorTitleBlock}>
@@ -70,8 +71,8 @@ function SensorCard({ sensor, onPress }) {
         <View style={[styles.sensorDot, { backgroundColor: statusColor }]} />
       </View>
       <View style={styles.sensorValueRow}>
-        <Text style={styles.sensorValue} numberOfLines={1}>{reading ? String(reading.value) : '—'}</Text>
-        {reading && sensor.unit ? <Text style={styles.sensorUnit}>{sensor.unit}</Text> : null}
+        <Text style={styles.sensorValue} numberOfLines={1}>{hasValue ? String(reading.value) : '—'}</Text>
+        {hasValue && sensor.unit ? <Text style={styles.sensorUnit}>{sensor.unit}</Text> : null}
       </View>
       <Text style={styles.sensorFreshness}>{FRESHNESS_LABELS[sensor.freshness] ?? 'Άγνωστη επικαιρότητα'}</Text>
       <Text style={styles.sensorTimestamp}>{reading ? formatTime(reading.recorded_at) : 'Δεν έχει καταγραφεί μέτρηση'}</Text>
