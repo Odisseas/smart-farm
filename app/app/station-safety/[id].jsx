@@ -67,6 +67,7 @@ export default function StationSafetyScreen() {
   });
   const [reason, setReason] = useState('');
   const [history, setHistory] = useState([]);
+  const [hasSettings, setHasSettings] = useState(false);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -105,6 +106,7 @@ export default function StationSafetyScreen() {
     if (!stationResult.data) throw new Error('Station not found in the active farm.');
     setCanManage(Boolean(permission.data));
     setStationName(stationResult.data.name);
+    setHasSettings(Boolean(settingsResult.data));
     if (settingsResult.data) {
       setSettings({
         maximum_runtime_seconds: String(settingsResult.data.maximum_runtime_seconds),
@@ -207,7 +209,7 @@ export default function StationSafetyScreen() {
                 </Text>
               </View>
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>{history.length ? 'Current configuration' : 'Configure this station'}</Text>
+                <Text style={styles.cardTitle}>{hasSettings ? 'Current configuration' : 'Configure this station'}</Text>
                 {SETTING_FIELDS.map(field => (
                   <NumberField
                     key={field.key}
@@ -231,7 +233,7 @@ export default function StationSafetyScreen() {
                 <Pressable disabled={saving} onPress={save} style={[styles.saveButton, saving && styles.disabled]}>
                   {saving
                     ? <ActivityIndicator color={Colors.white} />
-                    : <Text style={styles.saveText}>{history.length ? 'Save safety profile' : 'Create safety profile'}</Text>}
+                    : <Text style={styles.saveText}>{hasSettings ? 'Save safety profile' : 'Create safety profile'}</Text>}
                 </Pressable>
               </View>
             </>
