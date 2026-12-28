@@ -190,3 +190,19 @@ export async function getFieldIrrigationHistory(farmId, fieldId, limit = 12) {
   if (error) throw new Error(`Unable to load field irrigation history: ${error.message}`);
   return data ?? [];
 }
+
+
+export async function getStationOperationHistory(farmId, stationId, limit = 12) {
+  if (!farmId || !stationId) throw new Error('An active farm and station are required.');
+  const boundedLimit = Math.min(50, Math.max(1, Number(limit) || 12));
+  const { data, error } = await supabase
+    .from('station_operations')
+    .select('id,farm_id,station_id,schedule_id,source,status,requested_duration_seconds,remaining_duration_seconds,stop_deadline_at,stop_intent,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at,updated_at')
+    .eq('farm_id', farmId)
+    .eq('station_id', stationId)
+    .not('ended_at', 'is', null)
+    .order('end_received_at', { ascending: false })
+    .limit(boundedLimit);
+  if (error) throw new Error(`Unable to load station operation history: ${error.message}`);
+  return data ?? [];
+}
