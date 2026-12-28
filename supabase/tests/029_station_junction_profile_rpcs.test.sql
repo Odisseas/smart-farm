@@ -74,11 +74,11 @@ select is(
 );
 
 select throws_ok(
- $select public.update_farm_junction_profile(
+ $$select public.update_farm_junction_profile(
    '33000000-0000-0000-0000-000000000001',
    (select id from public.junctions where farm_id='33000000-0000-0000-0000-000000000001' and name='North main valve'),
    'South valve',null
- )$,
+ )$$,
  '23505',null,'active junction names remain unique within a station'
 );
 
@@ -95,11 +95,11 @@ from public.pump_stations where farm_id='33000000-0000-0000-0000-000000000001';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','13000000-0000-0000-0000-000000000002',true);
 select throws_ok(
- $select public.update_farm_junction_profile(
+ $$select public.update_farm_junction_profile(
    '33000000-0000-0000-0000-000000000001',
    (select id from public.junctions where farm_id='33000000-0000-0000-0000-000000000001' and name='North main valve'),
    'Renamed during operation',null
- )$,
+ )$$,
  '55000',null,'junction label cannot change during a station operation'
 );
 
