@@ -1,6 +1,6 @@
 # Smart Farm — alerts and notifications
 
-**Status:** confirmed product behaviour; v1 database implementation is in draft PR #13. Push/email provider integration remains deferred.  
+**Status:** confirmed product behaviour; the v1 operational-alert and personal-inbox database implementation is merged to `development`. The in-app inbox, category preferences and per-member acknowledgement UI are implemented. Push/email provider integration remains deferred.  
 **Branch:** `development`  
 **Purpose:** define the difference between shared farm incidents and personal notifications, including role eligibility and per-user controls.
 
@@ -241,6 +241,13 @@ Alerts are created from trusted, committed state/evidence history, not from user
 - Operational notifications are sent to active Managers and Operators by default. Manager inherits Operator eligibility; an Owner receives the operational stream only when also assigned Manager. Viewers are not included in the general operational stream by default.
 
 This is the initial operational slice, not a complete notification platform: explicit targeting for other event types, invitation inbox fan-out, push-token registration, provider selection, retry/backoff and external delivery execution remain future work.
+
+### Current app workflows
+
+- Account → Notifications provides the recipient's active-farm inbox, read/unread state, mark-all-read and global per-category in-app preferences. Missing preference rows continue to default to enabled in-app delivery.
+- Home alert cards provide per-member acknowledgement using the established `acknowledge_farm_alert(alert_id, note)` RPC. The action never resolves or hides the shared alert.
+- Manual alert resolution is Manager-only, requires a reason, records an immutable `alert_events` entry and sends a resolution inbox item to eligible Managers and Operators. Resolution is independent of every member's acknowledgement and inbox read state.
+- The permission `farm.alerts.resolve` is granted to Managers only. Owner remains a distinct role; an Owner who also holds Manager receives the permission through the Manager role.
 
 ## 11. Related specifications
 
