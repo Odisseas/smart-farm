@@ -381,6 +381,7 @@ export default function HomeScreen() {
 
   const noFarmRecords = dashboard.fields.length === 0 && dashboard.stations.length === 0;
   const showDashboardData = !error || Boolean(lastUpdated);
+  const isDemoFarm = activeFarm?.name?.startsWith('DEMO ·') === true;
 
   if (loading) {
     return (
@@ -404,6 +405,13 @@ export default function HomeScreen() {
           </View>
           {lastUpdated ? <Text style={styles.lastUpdated}>Τελευταία ενημέρωση: {lastUpdated.toLocaleDateString('el-GR', { day: 'numeric', month: 'long' })} στις {lastUpdated.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false })}</Text> : <Text style={styles.lastUpdated}>Τα δεδομένα ενημερώνονται από την εκμετάλλευσή σου</Text>}
         </View>
+
+        {isDemoFarm ? (
+          <View style={styles.demoNotice}>
+            <Text style={styles.demoNoticeTitle}>DEMO · Εκπαιδευτική εκμετάλλευση</Text>
+            <Text style={styles.demoNoticeText}>Τα χωράφια, ο σταθμός και οι βάνες είναι φανταστικά δεδομένα για δοκιμή. Δεν υπάρχουν πραγματικές ενδείξεις αισθητήρων, επιβεβαιώσεις εξοπλισμού ή έλεγχος υλικού.</Text>
+          </View>
+        ) : null}
 
         {preferences.weather_enabled ? <WeatherStrip weather={weather} preferences={preferences} /> : null}
 
@@ -513,6 +521,9 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  demoNotice: { backgroundColor: '#fff7e6', borderColor: '#e7c98b', borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 16 },
+  demoNoticeTitle: { color: '#76551b', fontSize: 12, fontWeight: '800', marginBottom: 4 },
+  demoNoticeText: { color: '#76551b', fontSize: 11, lineHeight: 16 },
   safeArea: { flex: 1, backgroundColor: '#f7f8fa' },
   content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
