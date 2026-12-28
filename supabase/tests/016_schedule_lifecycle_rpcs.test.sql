@@ -163,7 +163,7 @@ select lives_ok(
 );
 
 select throws_ok(
-  $select public.create_irrigation_schedule_with_preparation(
+  $$select public.create_irrigation_schedule_with_preparation(
     '36000000-0000-0000-0000-000000000001',
     '76000000-0000-0000-0000-000000000001',
     '66000000-0000-0000-0000-000000000001',
@@ -171,7 +171,7 @@ select throws_ok(
     'overlapping station schedule', 'a6000000-0000-0000-0000-000000000008',
     array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
     'none', 'overlap must be rejected station-wide'
-  )$,
+  )$$,
   '23P01', 'schedule_overlaps_another_station_schedule',
   'station rejects overlapping schedule windows before any operation is active'
 );
