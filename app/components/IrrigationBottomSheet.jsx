@@ -96,6 +96,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [scheduleAt, setScheduleAt] = useState(() => new Date(Date.now() + 15 * 60 * 1000));
   const [scheduleDurationHours, setScheduleDurationHours] = useState(1);
   const [scheduleDurationMins, setScheduleDurationMins] = useState(0);
+  const [scheduleHourLimit, setScheduleHourLimit] = useState(23);
   const [preparationConfirmed, setPreparationConfirmed] = useState(false);
   const [schedulePreparationConfirmed, setSchedulePreparationConfirmed] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState(null);
@@ -338,8 +339,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setEditingSchedule(schedule ?? null);
     setScheduleAt(schedule ? new Date(schedule.scheduled_at) : new Date(Date.now() + 15 * 60 * 1000));
     const totalMinutes = Math.max(1, Math.round((schedule?.planned_duration_seconds ?? 3600) / 60));
-    setScheduleDurationHours(Math.min(23, Math.floor(totalMinutes / 60)));
-    setScheduleDurationMins(totalMinutes > 1439 ? 59 : totalMinutes % 60);
+    const totalHours = Math.floor(totalMinutes / 60);
+    setScheduleDurationHours(totalHours);
+    setScheduleDurationMins(totalMinutes % 60);
+    setScheduleHourLimit(Math.max(23, totalHours + 12));
     setSchedulePreparationConfirmed(false);
     setPreparingScheduleId(null);
     setOperationResolution('none');
@@ -984,7 +987,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                   width={120}
                   selectedValue={scheduleDurationHours}
                   onValueChange={setScheduleDurationHours}
-                  items={Array.from({ length: 24 }, (_, index) => ({ label: `${index} ώρες`, value: index }))}
+                  items={Array.from({ length: scheduleHourLimit + 1 }, (_, index) => ({ label: `${index} ώρες`, value: index }))}
                 />
               </View>
               <View style={styles.durationPickerColumn}>
