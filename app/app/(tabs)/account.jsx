@@ -34,7 +34,7 @@ function TabIcon({ icon, size }) {
   );
 }
 
-function ThresholdInput({ value, onSave, decimal = false }) {
+function ThresholdInput({ value, onΑποθήκευση, decimal = false }) {
   const [text, setText] = useState(String(value));
 
   useEffect(() => {
@@ -46,9 +46,9 @@ function ThresholdInput({ value, onSave, decimal = false }) {
       style={styles.thresholdInput}
       value={text}
       onChangeText={setText}
-      onEndEditing={() => {
+      onEndΕπεξεργασίαing={() => {
         const num = decimal ? parseFloat(text) : parseInt(text);
-        if (!isNaN(num) && num > 0) onSave(num);
+        if (!isNaN(num) && num > 0) onΑποθήκευση(num);
         else setText(String(value)); // revert if invalid
       }}
       keyboardType="numeric"
@@ -93,7 +93,7 @@ export default function AccountScreen() {
 
   const [fullName, setFullName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setΕπεξεργασίαing] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -130,7 +130,7 @@ export default function AccountScreen() {
         }
       } catch (error) {
         if (!cancelled) {
-          Alert.alert('Profile unavailable', error.message || 'Unable to load your profile.');
+          Alert.alert('Το προφίλ δεν είναι διαθέσιμο', error.message || 'Δεν ήταν δυνατή η φόρτωση του προφίλ.');
         }
       }
     }
@@ -150,9 +150,9 @@ export default function AccountScreen() {
         .eq('user_id', user.id);
 
       if (error) throw error;
-      setEditing(false);
+      setΕπεξεργασίαing(false);
     } catch (error) {
-      Alert.alert('Profile update failed', error.message || 'Unable to save your profile.');
+      Alert.alert('Η ενημέρωση προφίλ απέτυχε', error.message || 'Δεν ήταν δυνατή η αποθήκευση του προφίλ.');
     } finally {
       setSaving(false);
     }
@@ -162,13 +162,13 @@ export default function AccountScreen() {
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert('Permission needed', 'Please allow access to your photo library.');
+        Alert.alert('Απαιτείται άδεια', 'Επίτρεψε την πρόσβαση στη συλλογή φωτογραφιών.');
         return;
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
+        allowsΕπεξεργασίαing: true,
         aspect: [1, 1],
         quality: 0.5,
       });
@@ -177,7 +177,7 @@ export default function AccountScreen() {
         await uploadAvatar(result.assets[0]);
       }
     } catch (error) {
-      Alert.alert('Image selection failed', error.message || 'Unable to select an image.');
+      Alert.alert('Η επιλογή εικόνας απέτυχε', error.message || 'Δεν ήταν δυνατή η επιλογή εικόνας.');
     }
   }
 
@@ -193,7 +193,7 @@ export default function AccountScreen() {
     const fileExt = extensions[mimeType];
 
     if (!fileExt) {
-      Alert.alert('Unsupported image', 'Please choose a JPEG, PNG or WebP image.');
+      Alert.alert('Μη υποστηριζόμενη εικόνα', 'Επίλεξε εικόνα JPEG, PNG ή WebP.');
       return;
     }
 
@@ -230,7 +230,7 @@ export default function AccountScreen() {
       if (signedUrlError) throw signedUrlError;
       setAvatarUrl(signedImage.signedUrl);
     } catch (error) {
-      Alert.alert('Avatar upload failed', error.message || 'Unable to upload your avatar.');
+      Alert.alert('Η μεταφόρτωση εικόνας προφίλ απέτυχε', error.message || 'Δεν ήταν δυνατή η μεταφόρτωση της εικόνας προφίλ.');
     } finally {
       setSaving(false);
     }
@@ -238,12 +238,12 @@ export default function AccountScreen() {
 
   async function handleSignOut() {
     Alert.alert(
-      'Sign Out',
-      'Are you sure you want to sign out?',
+      'Αποσύνδεση',
+      'Θέλεις σίγουρα να αποσυνδεθείς;',
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: 'Άκυρο', style: 'cancel' },
         {
-          text: 'Sign Out',
+          text: 'Αποσύνδεση',
           style: 'destructive',
           onPress: async () => {
             await supabase.auth.signOut();
@@ -277,8 +277,8 @@ export default function AccountScreen() {
           </Text>
         </View>
       )}
-      <View style={styles.avatarEditBadge}>
-        <Text style={styles.avatarEditBadgeText}>📷</Text>
+      <View style={styles.avatarΕπεξεργασίαBadge}>
+        <Text style={styles.avatarΕπεξεργασίαBadgeText}>📷</Text>
       </View>
     </TouchableOpacity>
 
@@ -289,29 +289,29 @@ export default function AccountScreen() {
           style={styles.nameInput}
           value={fullName}
           onChangeText={setFullName}
-          placeholder="Your name"
+          placeholder="Το όνομά σου"
           placeholderTextColor={Colors.subtle}
           autoFocus
         />
       ) : (
         <Text style={styles.profileName}>
-          {fullName || 'Add your name'}
+          {fullName || 'Πρόσθεσε το όνομά σου'}
         </Text>
       )}
       <Text style={styles.profileEmail}>{user?.email}</Text>
       <Text style={styles.profileSince}>
-        Member since {new Date(user?.created_at).getFullYear()}
+        Μέλος από {new Date(user?.created_at).getFullYear()}
       </Text>
     </View>
 
-    {/* Edit / Save button */}
+    {/* Επεξεργασία / Αποθήκευση button */}
     <TouchableOpacity
       style={styles.editButton}
-      onPress={editing ? saveProfile : () => setEditing(true)}
+      onPress={editing ? saveProfile : () => setΕπεξεργασίαing(true)}
       disabled={saving}
     >
       <Text style={styles.editButtonText}>
-        {saving ? '...' : editing ? 'Save' : 'Edit'}
+        {saving ? '...' : editing ? 'Αποθήκευση' : 'Επεξεργασία'}
       </Text>
     </TouchableOpacity>
   </View>
@@ -359,14 +359,14 @@ export default function AccountScreen() {
         <Section title="Στοιχεία TAXIS / ΑΑΔΕ">
           <View style={styles.taxisRow}>
             <View>
-              <Text style={styles.taxisTitle}>Connect to TAXIS</Text>
+              <Text style={styles.taxisTitle}>Σύνδεση με TAXIS</Text>
               <Text style={styles.taxisSubtitle}>
-                Auto-import your declared fields
+                Αυτόματη εισαγωγή των δηλωμένων χωραφιών σου
               </Text>
             </View>
             <TouchableOpacity
               style={styles.taxisButton}
-              onPress={() => Alert.alert('Coming Soon', 'TAXIS integration is planned for a future update!')}
+              onPress={() => Alert.alert('Σύντομα διαθέσιμο', 'Η διασύνδεση με το TAXIS προγραμματίζεται για μελλοντική έκδοση.')}
             >
               <Text style={styles.taxisButtonText}>Σύνδεση</Text>
             </TouchableOpacity>
@@ -407,7 +407,7 @@ export default function AccountScreen() {
             <Text style={styles.thresholdLabel}>Επόμενα προγράμματα (ώρες)</Text>
             <ThresholdInput
               value={preferences.schedule_window_hours}
-              onSave={(val) => updatePreference('schedule_window_hours', Math.min(168, val))}
+              onΑποθήκευση={(val) => updatePreference('schedule_window_hours', Math.min(168, val))}
             />
           </View>
           <Text style={{ color: Colors.subtle, fontSize: 11, lineHeight: 16, paddingHorizontal: 14, paddingBottom: 13 }}>
@@ -419,7 +419,7 @@ export default function AccountScreen() {
         <Section title="Καιρός">
           <SettingRow
             label="🌤️ Εμφάνιση καιρού"
-            description="Εμφάνιση πρόβλεψης καιρού στο dashboard"
+            description="Εμφάνιση πρόβλεψης καιρού στην αρχική"
             value={preferences.weather_enabled}
             onValueChange={(val) => updatePreference('weather_enabled', val)}
             isLast
@@ -428,14 +428,14 @@ export default function AccountScreen() {
 
         {/* App Info */}
         <Section title="Σχετικά με την εφαρμογή">
-          <InfoRow label="Version" value="0.1.0" />
-          <InfoRow label="Environment" value="Development" />
-          <InfoRow label="Database" value="Supabase" isLast />
+          <InfoRow label="Έκδοση" value="0.1.0" />
+          <InfoRow label="Περιβάλλον" value="Ανάπτυξη" />
+          <InfoRow label="Βάση δεδομένων" value="Supabase" isLast />
         </Section>
 
-        {/* Sign Out */}
+        {/* Αποσύνδεση */}
         <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut}>
-          <Text style={styles.signOutText}>Sign Out</Text>
+          <Text style={styles.signOutText}>Αποσύνδεση</Text>
         </TouchableOpacity>
 
       </ScrollView>
@@ -471,7 +471,7 @@ avatarImage: {
   height: 52,
   borderRadius: 26,
 },
-avatarEditBadge: {
+avatarΕπεξεργασίαBadge: {
   position: 'absolute',
   bottom: -2,
   right: -2,
@@ -482,7 +482,7 @@ avatarEditBadge: {
   alignItems: 'center',
   justifyContent: 'center',
 },
-avatarEditBadgeText: {
+avatarΕπεξεργασίαBadgeText: {
   fontSize: 11,
 },
 profileName: {
