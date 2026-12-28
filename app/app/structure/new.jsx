@@ -208,8 +208,8 @@ export default function CreateStructureScreen() {
         <Text style={styles.title}>Structure management</Text>
       </View>
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Manager permission required</Text>
-        <Text style={styles.muted}>Creating fields, stations and manual valves requires the Manager role. Owner status alone does not grant this permission.</Text>
+        <Text style={styles.cardTitle}>Owner or Manager permission required</Text>
+        <Text style={styles.muted}>Creating fields, stations and manual valves requires the Owner or Manager role.</Text>
       </View>
     </SafeAreaView>;
   }
