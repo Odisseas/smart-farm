@@ -54,7 +54,26 @@ function buildFieldIrrigation(
   const fieldSchedules = schedules
     .filter(row => row.field_id === field.id)
     .sort((a, b) => (validTime(a.scheduled_at) ?? 0) - (validTime(b.scheduled_at) ?? 0));
-  const nextSchedule = fieldSchedules.find(row => row.status === 'pending')
+  const isDueWithinWindow = row => {
+    const start = validTime(row.scheduled_at);
+    const end = validTime(row.scheduled_end_at);
+    return start !== null && start <= nowMs && end !== null && end > nowMs;
+  };
+  const preparationHoldReasons = new Set([
+    'field_preparation_acknowledgement_required',
+    'field_preparation_acknowledgement_expired',
+    'field_preparation_snapshot_stale',
+  ]);
+  const duePreparationSchedule = fieldSchedules.find(row =>
+    isDueWithinWindow(row) && (
+      row.status === 'pending'
+      || (row.status === 'held' && preparationHoldReasons.has(row.hold_reason))
+    )
+  );
+  const heldDueSchedule = fieldSchedules.find(row => row.status === 'held' && isDueWithinWindow(row));
+  const nextSchedule = duePreparationSchedule
+    ?? heldDueSchedule
+    ?? fieldSchedules.find(row => row.status === 'pending')
     ?? fieldSchedules.find(row => row.status === 'held')
     ?? fieldSchedules.find(row => row.status === 'paused')
     ?? null;
@@ -67,9 +86,21 @@ function buildFieldIrrigation(
   } else if (busyOperation) {
     status = 'station_busy';
   } else if (nextSchedule) {
-    status = nextSchedule.status === 'pending'
-      ? (validTime(nextSchedule.scheduled_at) < nowMs ? 'overdue' : 'scheduled')
-      : nextSchedule.status;
+    const scheduledAt = validTime(nextSchedule.scheduled_at);
+    const scheduledEndAt = validTime(nextSchedule.scheduled_end_at);
+    const dueWindowActive = scheduledAt !== null && scheduledAt <= nowMs
+      && scheduledEndAt !== null && scheduledEndAt > nowMs;
+    const waitingForPreparation = nextSchedule.status === 'pending'
+      || (nextSchedule.status === 'held' && [
+        'field_preparation_acknowledgement_required',
+        'field_preparation_acknowledgement_expired',
+        'field_preparation_snapshot_stale',
+      ].includes(nextSchedule.hold_reason));
+    status = dueWindowActive && waitingForPreparation
+      ? 'preparation_due'
+      : nextSchedule.status === 'pending'
+        ? (scheduledAt !== null && scheduledAt < nowMs ? 'overdue' : 'scheduled')
+        : nextSchedule.status;
   } else if (!assignedStation) {
     status = 'unassigned';
   } else if (!junctions.length) {

@@ -64,6 +64,7 @@ const FIELD_IRRIGATION_LABELS = {
   uncertain: 'Κατάσταση αβέβαιη',
   station_busy: 'Σταθμός απασχολημένος',
   scheduled: 'Προγραμματισμένο',
+  preparation_due: 'Ώρα για προετοιμασία βανών',
   overdue: 'Εκπρόθεσμο πρόγραμμα',
   held: 'Σε αναστολή',
   paused: 'Σε παύση',
@@ -78,7 +79,7 @@ function FieldCard({ field, onPress, onIrrigationPress }) {
   const station = irrigation.assignedStation ?? irrigation.station;
   const statusColor = ['start_confirmed_recent'].includes(status) ? Colors.success
     : ['starting', 'running', 'cancelling', 'scheduled'].includes(status) ? Colors.info
-      : ['held', 'paused', 'overdue', 'stop_pending', 'state_uncertain', 'interrupted', 'start_evidence_stale', 'uncertain', 'station_busy'].includes(status)
+      : ['preparation_due', 'held', 'paused', 'overdue', 'stop_pending', 'state_uncertain', 'interrupted', 'start_evidence_stale', 'uncertain', 'station_busy'].includes(status)
         ? Colors.warning : Colors.subtle;
 
   return (
@@ -250,7 +251,7 @@ function StationCard({ station, onPress }) {
 }
 
 function ScheduleCard({ schedule, kind, onPress }) {
-  const status = kind === 'held' ? 'ΣΕ ΑΝΑΣΤΟΛΗ' : kind === 'paused' ? 'ΠΑΥΣΗ' : kind === 'overdue' ? 'ΕΚΠΡΟΘΕΣΜΟ' : null;
+  const status = kind === 'held' ? 'ΣΕ ΑΝΑΣΤΟΛΗ' : kind === 'paused' ? 'ΠΑΥΣΗ' : kind === 'due' ? 'ΠΡΟΕΤΟΙΜΑΣΙΑ ΒΑΝΩΝ' : kind === 'overdue' ? 'ΕΚΠΡΟΘΕΣΜΟ' : null;
   return (
     <Pressable style={({ pressed }) => [styles.scheduleCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
       <View style={styles.scheduleMainRow}>
@@ -457,8 +458,8 @@ export default function HomeScreen() {
         ) : null}
 
         {showDashboardData && dashboard.overdueSchedules.length ? (
-          <Section title="Προγράμματα μετά την προγραμματισμένη ώρα" count={dashboard.overdueSchedules.length}>
-            {dashboard.overdueSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind="overdue" onPress={() => router.push(`/field/${schedule.field_id}`)} />)}
+          <Section title="Προγράμματα που χρειάζονται ενέργεια" count={dashboard.overdueSchedules.length}>
+            {dashboard.overdueSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind={Date.parse(schedule.scheduled_end_at) > Date.now() ? "due" : "overdue"} onPress={() => router.push(`/field/${schedule.field_id}`)} />)}
           </Section>
         ) : null}
 
