@@ -612,6 +612,8 @@ select throws_ok(
     where schedule_id = (
       select id from public.irrigation_schedules
       where created_by = '16000000-0000-0000-0000-000000000002'
+      order by created_at, id
+      limit 1
     )$immut$,
   '23514', 'irrigation_schedule_history_is_immutable',
   'schedule history remains append-only'
