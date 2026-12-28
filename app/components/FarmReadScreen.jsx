@@ -72,7 +72,7 @@ const IRRIGATION_LABELS = {
   junction_missing: 'Manual valves need to be attached',
   station_busy: 'Station occupied by another operation',
   starting: 'Start requested · awaiting confirmation',
-  running: 'Running · confirmation freshness shown below',
+  running: 'Operation running · confirmation freshness shown on station',
   start_confirmed_recent: 'Start confirmed recently',
   start_evidence_stale: 'Previous start confirmation is stale',
   stop_pending: 'Stop requested · awaiting confirmation',
@@ -94,9 +94,7 @@ function formatScheduleDuration(seconds) {
 }
 
 function FieldIrrigation({ irrigation }) {
-  if (!irrigation) {
-    return <Section title="Irrigation plan"><Text style={styles.muted}>Schedule information is not available on this screen.</Text></Section>;
-  }
+  if (!irrigation) return null;
   const current = irrigation.currentSchedule;
   const next = irrigation.nextSchedule;
   const schedules = (irrigation.schedules ?? []).slice(0, 4);
