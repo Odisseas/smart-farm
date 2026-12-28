@@ -3,7 +3,7 @@ import { buildFarmReadModel } from './farmReadModel.mjs';
 import { buildFarmDashboardModel } from './farmDashboard.mjs';
 
 const queries = {
-  fields: () => supabase.from('fields').select('id,farm_id,name,station_id,area_stremma,crop_type,seed_variety,irrigation_type,image_path,owner_name,is_rented,renter_name,notes,created_at,updated_at,archived_at').is('archived_at', null),
+  fields: () => supabase.from('fields').select('id,farm_id,name,station_id,area_stremma,crop_type,seed_variety,irrigation_type,image_path,owner_name,is_rented,renter_name,tax_declaration_ref,agrotiko_code,notes,created_at,updated_at,archived_at').is('archived_at', null),
   stations: () => supabase.from('pump_stations').select('id,farm_id,name,location_notes,latitude,longitude,power_source,pump_model,reel_model,notes,created_at,updated_at,archived_at').is('archived_at', null),
   sensors: () => supabase.from('sensors').select('id,farm_id,device_id,field_id,code,measurement_type,unit,placement,enabled,retired_at').eq('enabled', true).is('retired_at', null),
   devices: () => supabase.from('devices').select('id,farm_id,station_id,parent_device_id,device_role,device_type,name,serial_number,enabled,firmware_version,retired_at').is('retired_at', null),

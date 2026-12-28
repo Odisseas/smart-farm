@@ -66,10 +66,17 @@ function Section({ title, children }) {
   );
 }
 
-function FieldCard({ field, canManageStructure, onManageJunctions }) {
+function FieldCard({ field, canManageStructure, onManageJunctions, onEdit }) {
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>{field.name}</Text>
+      <View style={styles.fieldTitleRow}>
+        <Text style={styles.cardTitle}>{field.name}</Text>
+        {canManageStructure ? (
+          <Pressable onPress={onEdit} style={styles.inlineAction}>
+            <Text style={styles.inlineActionText}>Edit profile</Text>
+          </Pressable>
+        ) : null}
+      </View>
       <Text style={styles.muted}>
         {field.crop_type || 'Crop not specified'}
         {field.seed_variety ? ` · ${field.seed_variety}` : ''}
@@ -79,6 +86,14 @@ function FieldCard({ field, canManageStructure, onManageJunctions }) {
         {field.irrigation_type ? <Text style={styles.pill}>{field.irrigation_type}</Text> : null}
         <Text style={styles.pill}>{field.is_rented === true ? 'Rented' : field.is_rented === false ? 'Owned' : 'Ownership not set'}</Text>
       </View>
+      <Section title="Field details">
+        <Text style={styles.muted}>Owner: {field.owner_name || 'Not recorded'}</Text>
+        <Text style={styles.muted}>Ownership: {field.is_rented ? 'Rented' : 'Owned'}</Text>
+        {field.is_rented ? <Text style={styles.muted}>Renter: {field.renter_name || 'Not recorded'}</Text> : null}
+        <Text style={styles.muted}>Tax declaration reference: {field.tax_declaration_ref || 'Not recorded'}</Text>
+        <Text style={styles.muted}>Agricultural code: {field.agrotiko_code || 'Not recorded'}</Text>
+        {field.notes ? <Text style={styles.muted}>Notes: {field.notes}</Text> : null}
+      </Section>
       <Section title="Physical station">
         {field.station
           ? <Text style={styles.body}>{field.station.name}</Text>
@@ -401,7 +416,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         <Summary items={summary} />
         {collection.length
           ? (mode === 'fields'
-            ? collection.map(field => <FieldCard key={field.id} field={field} canManageStructure={canManageStructure} onManageJunctions={() => router.push(`/structure/link?fieldId=${field.id}`)} />)
+            ? collection.map(field => <FieldCard key={field.id} field={field} canManageStructure={canManageStructure} onEdit={() => router.push(`/field-profile/${field.id}`)} onManageJunctions={() => router.push(`/structure/link?fieldId=${field.id}`)} />)
             : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Record not found' : `No ${mode === 'fields' ? 'fields' : 'stations'} yet`}</Text>
@@ -433,6 +448,7 @@ const styles = StyleSheet.create({
   summaryLabel: { fontSize: 12, color: Colors.subtle, marginTop: 2 },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2 },
   cardTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
+  fieldTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   muted: { color: Colors.subtle, fontSize: 12, marginTop: 3 },
   body: { color: Colors.text, fontSize: 13 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 10 },
