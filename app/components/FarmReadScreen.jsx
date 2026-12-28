@@ -139,7 +139,7 @@ function FieldCard({ field, canManageStructure, onManageJunctions, onEdit }) {
   );
 }
 
-function StationCard({ station, canManageStructure, onAddJunction, onManageJunctions, onManageSafety, onEditStation, onEditJunction }) {
+function StationCard({ station, canManageStructure, canManageSafety, onAddJunction, onManageJunctions, onManageSafety, onEditStation, onEditJunction }) {
   const operation = station.operation;
   const activeFields = station.activeSegments.map(segment => segment.field?.name).filter(Boolean);
   const powerText = station.power.freshness === 'fresh'
@@ -198,9 +198,11 @@ function StationCard({ station, canManageStructure, onAddJunction, onManageJunct
             <Pressable onPress={onManageJunctions} style={styles.inlineAction}>
               <Text style={styles.inlineActionText}>Manage attachments</Text>
             </Pressable>
-            <Pressable onPress={onManageSafety} style={styles.inlineAction}>
-              <Text style={styles.inlineActionText}>Safety profile</Text>
-            </Pressable>
+            {canManageSafety ? (
+              <Pressable onPress={onManageSafety} style={styles.inlineAction}>
+                <Text style={styles.inlineActionText}>Safety profile</Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
       </Section>
@@ -300,6 +302,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const { activeFarm, loading: farmLoading } = useFarm();
   const router = useRouter();
   const [canManageStructure, setCanManageStructure] = useState(false);
+  const [canManageSafety, setCanManageSafety] = useState(false);
   const farmId = activeFarm?.id ?? null;
   const [model, setModel] = useState({ fields: [], stations: [] });
   const [loading, setLoading] = useState(true);
@@ -311,18 +314,28 @@ export default function FarmReadScreen({ mode, recordId = null }) {
 
   useEffect(() => {
     let cancelled = false;
-    async function checkStructurePermission() {
+    async function checkPermissions() {
       if (!farmId) {
         setCanManageStructure(false);
+        setCanManageSafety(false);
         return;
       }
-      const { data, error } = await supabase.rpc('has_farm_permission', {
-        p_farm_id: farmId,
-        p_permission: 'farm.structure.manage',
-      });
-      if (!cancelled) setCanManageStructure(!error && Boolean(data));
+      const [structure, safety] = await Promise.all([
+        supabase.rpc('has_farm_permission', {
+          p_farm_id: farmId,
+          p_permission: 'farm.structure.manage',
+        }),
+        supabase.rpc('has_farm_permission', {
+          p_farm_id: farmId,
+          p_permission: 'farm.safety.manage',
+        }),
+      ]);
+      if (!cancelled) {
+        setCanManageStructure(!structure.error && Boolean(structure.data));
+        setCanManageSafety(!safety.error && Boolean(safety.data));
+      }
     }
-    checkStructurePermission();
+    checkPermissions();
     return () => { cancelled = true; };
   }, [farmId]);
 
@@ -437,7 +450,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         {collection.length
           ? (mode === 'fields'
             ? collection.map(field => <FieldCard key={field.id} field={field} canManageStructure={canManageStructure} onEdit={() => router.push(`/field-profile/${field.id}`)} onManageJunctions={() => router.push(`/structure/link?fieldId=${field.id}`)} />)
-            : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} onEditJunction={junction => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} />))
+            : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} onEditJunction={junction => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Record not found' : `No ${mode === 'fields' ? 'fields' : 'stations'} yet`}</Text>
             <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>
