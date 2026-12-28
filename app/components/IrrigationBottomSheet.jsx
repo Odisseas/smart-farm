@@ -622,9 +622,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               ) : (
                 <View style={styles.statusCard}>
                   <Text style={styles.statusTitle}>
-                    {irrigation.status === 'unassigned' ? 'Δεν έχει ανατεθεί σταθμός στο χωράφι'
-                      : irrigation.status === 'junction_unknown' ? 'Η φυσική διακλάδωση δεν έχει επιβεβαιωθεί ON'
-                        : irrigation.status === 'junction_missing' ? 'Δεν υπάρχει ενεργή φυσική διακλάδωση'
+                    {irrigation.status === 'unassigned' ? 'Δεν έχει οριστεί η φυσική σύνδεση του χωραφιού με σταθμό'
+                      : irrigation.status === 'junction_missing' ? 'Δεν υπάρχουν συνδεδεμένες βάνες στο χωράφι'
                           : irrigation.status === 'scheduled' ? 'Υπάρχει προγραμματισμένο πότισμα'
                             : irrigation.status === 'starting' ? 'Το πρόγραμμα έχει ζητήσει έναρξη — αναμονή στοιχείων επιβεβαίωσης'
                               : irrigation.status === 'running' ? 'Το πρόγραμμα εμφανίζεται σε εξέλιξη, αλλά δεν υπάρχει διαθέσιμη εγγραφή λειτουργίας για επιβεβαίωση'
@@ -635,7 +634,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                   </Text>
                   {assignedStation ? <Text style={styles.bodyText}>Σταθμός: {assignedStation.name}</Text> : null}
                   {irrigation.status === 'unassigned' && field.junctions?.length ? (
-                    <Text style={styles.muted}>Η φυσική σύνδεση σταθμού–χωραφιού είναι ξεχωριστή από την ενεργή ανάθεση άρδευσης. Η μία δεν δημιουργεί αυτόματα την άλλη.</Text>
+                    <Text style={styles.muted}>Η σύνδεση του χωραφιού με σταθμό ορίζεται όταν συνδεθεί η πρώτη βάνα του χωραφιού.</Text>
                   ) : null}
                   {irrigation.nextSchedule ? <Text style={styles.bodyText}>Επόμενο πρόγραμμα: {formatDateTime(irrigation.nextSchedule.scheduled_at)}</Text> : null}
                   {irrigation.nextSchedule?.hold_reason ? <Text style={styles.muted}>Αιτία αναστολής: {irrigation.nextSchedule.hold_reason}</Text> : null}
