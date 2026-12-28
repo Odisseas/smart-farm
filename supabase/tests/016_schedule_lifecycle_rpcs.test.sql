@@ -293,7 +293,7 @@ select lives_ok(
      where created_by = '16000000-0000-0000-0000-000000000002'),
     array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
     'Operator physically checked and prepared both valves immediately before this due occurrence'
-  )$$,
+  )$ack$,
   'operator can acknowledge the complete valve set after the schedule is due'
 );
 select is((
