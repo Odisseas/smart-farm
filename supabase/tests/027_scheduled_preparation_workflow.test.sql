@@ -1,6 +1,6 @@
 begin;
 
-select plan(9);
+select plan(14);
 
 select ok(
   has_function_privilege(
@@ -75,6 +75,37 @@ select ok(
   position('assert_field_preparation_snapshot' in
     pg_get_functiondef('public.start_claimed_irrigation_schedule(uuid,uuid,uuid,uuid)'::regprocedure)) > 0,
   'the final schedule start step revalidates the full preparation snapshot'
+);
+
+select ok(
+  position('scheduled_preparation_acknowledgement_not_due' in
+    pg_get_functiondef('public.acknowledge_scheduled_preparation(uuid,uuid,uuid[],text)'::regprocedure)) > 0,
+  'operators cannot attest preparation before the scheduled occurrence is due'
+);
+
+select ok(
+  position('acknowledged_at < v_now - pg_catalog.make_interval(secs => 120)' in
+    pg_get_functiondef('public.claim_due_irrigation_schedules(integer,integer)'::regprocedure)) > 0,
+  'the scheduler refuses an acknowledgement older than two minutes'
+);
+
+select ok(
+  position('acknowledged_at < v_now - pg_catalog.make_interval(secs => 120)' in
+    pg_get_functiondef('public.start_claimed_irrigation_schedule(uuid,uuid,uuid,uuid)'::regprocedure)) > 0,
+  'the final start transaction rechecks acknowledgement freshness'
+);
+
+select ok(
+  position('acknowledge_scheduled_preparation' in
+    pg_get_functiondef('public.create_irrigation_schedule_with_preparation(uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid[],text,text)'::regprocedure)) = 0,
+  'creating a future schedule no longer records a physical preparation attestation'
+);
+
+select ok(
+  not coalesce((select indexdef like 'CREATE UNIQUE INDEX%'
+    from pg_indexes
+    where schemaname='public' and indexname='field_preparation_ack_schedule_version_history_idx'), false),
+  'the preparation acknowledgement history permits fresh repeat attestations for the same schedule version'
 );
 
 select * from finish();
