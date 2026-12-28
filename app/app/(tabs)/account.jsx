@@ -335,9 +335,9 @@ export default function AccountScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.membersButton}
-                onPress={() => router.push('/members')}
+                onPress={() => router.push('/farm-management')}
               >
-                <Text style={styles.membersButtonText}>Μέλη</Text>
+                <Text style={styles.membersButtonText}>Διαχείριση</Text>
               </TouchableOpacity>
             </View>
           </View>
