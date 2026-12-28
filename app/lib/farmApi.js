@@ -83,6 +83,21 @@ export async function getFarmReadModel(farmId) {
 }
 
 
+export async function getSensorReadingHistory(farmId, sensorId, limit = 48) {
+  if (!farmId || !sensorId) throw new Error('An active farm and sensor are required.');
+  const boundedLimit = Math.min(200, Math.max(1, Number(limit) || 48));
+  const { data, error } = await supabase
+    .from('sensor_readings')
+    .select('id,sensor_id,recorded_at,received_at,value,quality,metadata')
+    .eq('farm_id', farmId)
+    .eq('sensor_id', sensorId)
+    .order('recorded_at', { ascending: false })
+    .limit(boundedLimit);
+  if (error) throw new Error(`Unable to load sensor reading history: ${error.message}`);
+  return data ?? [];
+}
+
+
 export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
   if (!farmId) throw new Error('An active farm is required to load dashboard data.');
 

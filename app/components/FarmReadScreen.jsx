@@ -147,7 +147,7 @@ function FieldIrrigation({ irrigation }) {
   );
 }
 
-function FieldCard({ field, canManageStructure, onManageJunctions, onEdit }) {
+function FieldCard({ field, canManageStructure, onManageJunctions, onEdit, onViewSensor }) {
   return (
     <View style={styles.card}>
       <View style={styles.fieldTitleRow}>
@@ -201,11 +201,12 @@ function FieldCard({ field, canManageStructure, onManageJunctions, onEdit }) {
         {field.sensors.length ? field.sensors.map(sensor => {
           const reading = sensor.latestReading;
           return (
-            <View key={sensor.id} style={styles.row}>
+            <Pressable key={sensor.id} onPress={() => onViewSensor(sensor)} style={styles.row}>
               <View style={styles.flex}>
                 <Text style={styles.rowTitle}>{sensor.code || sensor.measurement_type}</Text>
                 <Text style={styles.muted}>{sensor.measurement_type} · {sensor.placement || 'Placement not set'}</Text>
                 <Text style={styles.muted}>{reading ? `Recorded: ${formatTime(reading.recorded_at)}` : 'No telemetry received yet'}</Text>
+                <Text style={styles.inlineActionText}>View sensor history</Text>
               </View>
               <View style={styles.right}>
                 <Text style={styles.value}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
@@ -213,7 +214,7 @@ function FieldCard({ field, canManageStructure, onManageJunctions, onEdit }) {
                   {SENSOR_LABELS[sensor.freshness] ?? 'Unknown'}
                 </Text>
               </View>
-            </View>
+            </Pressable>
           );
         }) : <Text style={styles.muted}>No enabled sensors assigned to this field.</Text>}
       </Section>
@@ -221,7 +222,7 @@ function FieldCard({ field, canManageStructure, onManageJunctions, onEdit }) {
   );
 }
 
-function StationCard({ station, canManageStructure, canManageSafety, onAddJunction, onManageJunctions, onManageSafety, onEditStation, onEditJunction, onViewJunction }) {
+function StationCard({ station, canManageStructure, canManageSafety, onAddJunction, onManageJunctions, onManageSafety, onEditStation, onEditJunction, onViewJunction, onViewSensor }) {
   const operation = station.operation;
   const activeFields = station.activeSegments.map(segment => segment.field?.name).filter(Boolean);
   const powerText = station.power.freshness === 'fresh'
@@ -336,11 +337,12 @@ function StationCard({ station, canManageStructure, canManageSafety, onAddJuncti
         {station.sensors.length ? station.sensors.map(sensor => {
           const reading = sensor.latestReading;
           return (
-            <View key={sensor.id} style={styles.row}>
+            <Pressable key={sensor.id} onPress={() => onViewSensor(sensor)} style={styles.row}>
               <View style={styles.flex}>
                 <Text style={styles.rowTitle}>{sensor.code || sensor.measurement_type}</Text>
                 <Text style={styles.muted}>{sensor.measurement_type} · {sensor.placement || 'Placement not set'}</Text>
                 <Text style={styles.muted}>{reading ? `Recorded: ${formatTime(reading.recorded_at)}` : 'No telemetry received yet'}</Text>
+                <Text style={styles.inlineActionText}>View sensor history</Text>
               </View>
               <View style={styles.right}>
                 <Text style={styles.value}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
@@ -348,7 +350,7 @@ function StationCard({ station, canManageStructure, canManageSafety, onAddJuncti
                   {SENSOR_LABELS[sensor.freshness] ?? 'Unknown'}
                 </Text>
               </View>
-            </View>
+            </Pressable>
           );
         }) : <Text style={styles.muted}>No enabled sensors attached to this station.</Text>}
       </Section>
@@ -543,8 +545,8 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         <Summary items={summary} />
         {collection.length
           ? (mode === 'fields'
-            ? collection.map(field => <FieldCard key={field.id} field={field} canManageStructure={canManageStructure} onEdit={() => router.push(`/field-profile/${field.id}`)} onManageJunctions={() => router.push(`/structure/link?fieldId=${field.id}`)} />)
-            : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} onEditJunction={junction => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} onViewJunction={junction => router.push(`/junction/${junction.id}`)} />))
+            ? collection.map(field => <FieldCard key={field.id} field={field} canManageStructure={canManageStructure} onEdit={() => router.push(`/field-profile/${field.id}`)} onManageJunctions={() => router.push(`/structure/link?fieldId=${field.id}`)} onViewSensor={sensor => router.push(`/sensor/${sensor.id}`)} />)
+            : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} onEditJunction={junction => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} onViewJunction={junction => router.push(`/junction/${junction.id}`)} onViewSensor={sensor => router.push(`/sensor/${sensor.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Record not found' : `No ${mode === 'fields' ? 'fields' : 'stations'} yet`}</Text>
             <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>
