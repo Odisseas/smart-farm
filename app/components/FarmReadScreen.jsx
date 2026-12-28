@@ -164,6 +164,14 @@ function StationCard({ station, canManageStructure, onAddJunction, onManageJunct
         <Text style={styles.pill}>{station.devices.length} device(s)</Text>
         <Text style={styles.pill}>{station.junctions.length} manual valve(s)</Text>
       </View>
+      <Section title="Station profile">
+        <Text style={styles.muted}>Pump model: {station.pump_model || 'Not recorded'}</Text>
+        <Text style={styles.muted}>Reel model: {station.reel_model || 'Not recorded'}</Text>
+        {station.latitude != null && station.longitude != null
+          ? <Text style={styles.muted}>Coordinates: {station.latitude}, {station.longitude}</Text>
+          : null}
+        {station.notes ? <Text style={styles.muted}>Notes: {station.notes}</Text> : null}
+      </Section>
       <Section title={`Manual valve inventory · ${station.junctions.length}`}>
         {station.junctions.length ? station.junctions.map(junction => (
           <View key={junction.id} style={styles.row}>
