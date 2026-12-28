@@ -16,10 +16,10 @@ import { useFarm } from '../../context/FarmContext';
 import { supabase } from '../../lib/supabase';
 
 const POWER_SOURCES = [
-  { label: 'Grid', value: 'grid' },
-  { label: 'Generator', value: 'generator' },
-  { label: 'Solar', value: 'solar' },
-  { label: 'Other', value: 'other' },
+  { label: 'Δίκτυο', value: 'grid' },
+  { label: 'Γεννήτρια', value: 'generator' },
+  { label: 'Ηλιακή ενέργεια', value: 'solar' },
+  { label: 'Άλλο', value: 'other' },
 ];
 
 function Field({ label, value, onChangeText, keyboardType, multiline }) {
@@ -89,7 +89,7 @@ export default function EditStructureProfileScreen() {
       if (!activeFarm?.id || !recordId || (!isStation && !isJunction)) {
         setChecking(false);
         setLoading(false);
-        setLoadError('The requested station or valve is not available.');
+        setLoadError('Το αντλιοστάσιο ή η βάνα δεν είναι διαθέσιμα.');
         return;
       }
 
@@ -117,7 +117,7 @@ export default function EditStructureProfileScreen() {
       setCanManage(!permission.error && Boolean(permission.data));
       setChecking(false);
       if (recordResult.error || !recordResult.data) {
-        setLoadError(recordResult.error?.message || 'This record is not available in the active farm.');
+        setLoadError(recordResult.error?.message || 'Η εγγραφή δεν είναι διαθέσιμη στην ενεργή εκμετάλλευση.');
       } else if (isStation) {
         const station = recordResult.data;
         setValues({
@@ -139,7 +139,7 @@ export default function EditStructureProfileScreen() {
           .maybeSingle();
         if (cancelled) return;
         if (stationError) setLoadError(stationError.message);
-        setStationName(station?.name ?? 'Unknown station');
+        setStationName(station?.name ?? 'Άγνωστο αντλιοστάσιο');
         setValues(current => ({
           ...current,
           name: junction.name ?? '',
@@ -161,7 +161,7 @@ export default function EditStructureProfileScreen() {
   const save = useCallback(async () => {
     if (!activeFarm?.id || !recordId || !canManage || saving) return;
     if (!values.name.trim()) {
-      Alert.alert('Name required', 'Enter a name before saving.');
+      Alert.alert('Απαιτείται ονομασία', 'Συμπλήρωσε μια ονομασία πριν από την αποθήκευση.');
       return;
     }
 
@@ -206,11 +206,11 @@ export default function EditStructureProfileScreen() {
 
       const { error } = await supabase.rpc(rpc, args);
       if (error) throw error;
-      Alert.alert(isStation ? 'Station updated' : 'Valve updated', 'The profile has been saved.', [
+      Alert.alert(isStation ? 'Το αντλιοστάσιο ενημερώθηκε' : 'Η βάνα ενημερώθηκε', 'Τα στοιχεία αποθηκεύτηκαν.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (error) {
-      Alert.alert('Could not save profile', error.message || 'Please review the details and try again.');
+      Alert.alert('Δεν ήταν δυνατή η αποθήκευση', error.message || 'Έλεγξε τα στοιχεία και δοκίμασε ξανά.');
     } finally {
       setSaving(false);
     }
@@ -219,18 +219,18 @@ export default function EditStructureProfileScreen() {
   if (farmLoading || checking || loading) {
     return <SafeAreaView style={styles.safe}><View style={styles.center}>
       <ActivityIndicator color={Colors.primary} />
-      <Text style={styles.muted}>Loading profile…</Text>
+      <Text style={styles.muted}>Φόρτωση στοιχείων…</Text>
     </View></SafeAreaView>;
   }
 
   if (!canManage || loadError) {
     return <SafeAreaView style={styles.safe}>
       <View style={styles.content}>
-        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
+        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{!canManage ? 'Owner or Manager permission required' : 'Profile unavailable'}</Text>
+          <Text style={styles.cardTitle}>{!canManage ? 'Απαιτείται ρόλος Ιδιοκτήτη ή Διαχειριστή' : 'Τα στοιχεία δεν είναι διαθέσιμα'}</Text>
           <Text style={styles.muted}>{!canManage
-            ? 'Editing station and manual-valve profiles requires the Owner or Manager role.'
+            ? 'Η επεξεργασία στοιχείων αντλιοστασίων και χειροκίνητων βανών απαιτεί ρόλο Ιδιοκτήτη ή Διαχειριστή.'
             : loadError}</Text>
         </View>
       </View>
@@ -240,26 +240,26 @@ export default function EditStructureProfileScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
-        <Text style={styles.title}>{isStation ? 'Edit pump station' : 'Edit manual valve'}</Text>
+        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
+        <Text style={styles.title}>{isStation ? 'Επεξεργασία αντλιοστασίου' : 'Επεξεργασία χειροκίνητης βάνας'}</Text>
         <Text style={styles.subtitle}>{isStation ? activeFarm?.name : stationName}</Text>
         <View style={styles.card}>
-          <Field label={isStation ? 'Station name *' : 'Valve name *'} value={values.name} onChangeText={v => set('name', v)} />
+          <Field label={isStation ? 'Ονομασία αντλιοστασίου *' : 'Ονομασία βάνας *'} value={values.name} onChangeText={v => set('name', v)} />
           {isStation ? (
             <>
-              <Field label="Location notes" value={values.location} onChangeText={v => set('location', v)} />
-              <Field label="Latitude (optional)" value={values.latitude} onChangeText={v => set('latitude', v)} keyboardType="decimal-pad" />
-              <Field label="Longitude (optional)" value={values.longitude} onChangeText={v => set('longitude', v)} keyboardType="decimal-pad" />
-              <Choice label="Power source" options={POWER_SOURCES} value={values.power} onChange={v => set('power', v)} />
-              <Field label="Pump model" value={values.pump} onChangeText={v => set('pump', v)} />
-              <Field label="Reel model" value={values.reel} onChangeText={v => set('reel', v)} />
+              <Field label="Σημειώσεις τοποθεσίας" value={values.location} onChangeText={v => set('location', v)} />
+              <Field label="Γεωγραφικό πλάτος (προαιρετικό)" value={values.latitude} onChangeText={v => set('latitude', v)} keyboardType="decimal-pad" />
+              <Field label="Γεωγραφικό μήκος (προαιρετικό)" value={values.longitude} onChangeText={v => set('longitude', v)} keyboardType="decimal-pad" />
+              <Choice label="Πηγή τροφοδοσίας" options={POWER_SOURCES} value={values.power} onChange={v => set('power', v)} />
+              <Field label="Μοντέλο αντλίας" value={values.pump} onChangeText={v => set('pump', v)} />
+              <Field label="Μοντέλο καρουλιού" value={values.reel} onChangeText={v => set('reel', v)} />
             </>
           ) : (
-            <Text style={styles.muted}>Station inventory item · manual valve · physical position is not monitored or controlled by the app.</Text>
+            <Text style={styles.muted}>Στοιχείο καταλόγου αντλιοστασίου · χειροκίνητη βάνα · η φυσική θέση δεν παρακολουθείται ούτε ελέγχεται από την εφαρμογή.</Text>
           )}
-          <Field label="Notes" value={values.notes} onChangeText={v => set('notes', v)} multiline />
+          <Field label="Σημειώσεις" value={values.notes} onChangeText={v => set('notes', v)} multiline />
           <Pressable style={[styles.saveButton, saving && styles.disabled]} onPress={save} disabled={saving}>
-            {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.saveText}>Save profile</Text>}
+            {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.saveText}>Αποθήκευση στοιχείων</Text>}
           </Pressable>
         </View>
         <Text style={styles.footnote}>{isStation
