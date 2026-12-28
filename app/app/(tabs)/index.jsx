@@ -250,15 +250,22 @@ function StationCard({ station, onPress }) {
 }
 
 function ScheduleCard({ schedule, kind, onPress }) {
-  const status = kind === 'held' ? 'ΣΕ ΑΝΑΣΤΟΛΗ' : kind === 'paused' ? 'ΠΑΥΣΗ' : kind === 'overdue' ? 'ΕΚΠΡΟΘΕΣΜΟ' : 'ΠΡΟΓΡΑΜΜΑΤΙΣΜΕΝΟ';
+  const status = kind === 'held' ? 'ΣΕ ΑΝΑΣΤΟΛΗ' : kind === 'paused' ? 'ΠΑΥΣΗ' : kind === 'overdue' ? 'ΕΚΠΡΟΘΕΣΜΟ' : null;
   return (
     <Pressable style={({ pressed }) => [styles.scheduleCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
-      <View style={styles.cardHeader}>
-        <Text style={styles.cardTitle}>{schedule.field?.name ?? 'Χωρίς χωράφι'}</Text>
-        <Text style={[styles.scheduleStatus, kind === 'overdue' ? { color: Colors.danger } : kind === 'held' ? { color: Colors.warning } : null]}>{status}</Text>
+      <View style={styles.scheduleMainRow}>
+        <View style={styles.scheduleCopy}>
+          <Text style={styles.cardTitle}>{schedule.field?.name ?? 'Χωρίς χωράφι'}</Text>
+          <Text style={styles.cardMeta}>{schedule.station?.name ?? 'Άγνωστος σταθμός'}</Text>
+        </View>
+        <View style={styles.scheduleTimeColumn}>
+          <View style={[styles.scheduleTimePill, kind !== 'upcoming' && styles.scheduleTimePillMuted]}>
+            <Text style={[styles.scheduleTimeText, kind !== 'upcoming' && styles.scheduleTimeTextMuted]}>{formatDateTime(schedule.scheduled_at)}</Text>
+          </View>
+          <Text style={styles.scheduleDuration}>{formatDuration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)}</Text>
+        </View>
       </View>
-      <Text style={styles.cardMeta}>{schedule.station?.name ?? 'Άγνωστος σταθμός'} · {formatDateTime(schedule.scheduled_at)}</Text>
-      <Text style={styles.scheduleDuration}>Διάρκεια: {formatDuration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)}</Text>
+      {status ? <Text style={[styles.scheduleStatus, kind === 'overdue' ? { color: Colors.danger } : { color: Colors.warning }]}>{status}</Text> : null}
       {kind === 'held' && schedule.hold_reason ? <Text style={styles.cardMeta}>Αιτία αναστολής: {schedule.hold_reason}</Text> : null}
     </Pressable>
   );
@@ -391,13 +398,11 @@ export default function HomeScreen() {
       >
         <View style={styles.header}>
           <Text style={styles.greeting}>{getGreeting()}{userName ? `, ${userName}` : ''}! 👋</Text>
-          <Text style={styles.farmName}>{activeFarm?.name ?? 'Εκμετάλλευση'}</Text>
-          <View style={styles.summaryRow}>
-            <View style={styles.summaryPill}><Text style={styles.summaryValue}>{summary.fieldCount}</Text><Text style={styles.summaryLabel}>Χωράφια</Text></View>
-            <View style={styles.summaryPill}><Text style={styles.summaryValue}>{summary.stationCount}</Text><Text style={styles.summaryLabel}>Σταθμοί</Text></View>
-            <View style={styles.summaryPill}><Text style={styles.summaryValue}>{summary.openAlertCount}</Text><Text style={styles.summaryLabel}>Ανοιχτές ειδοποιήσεις</Text></View>
+          <View style={styles.activeStatusPill}>
+            <View style={styles.activeStatusDot} />
+            <Text style={styles.activeStatusText}>Ποτίζουν ({dashboard.fields.filter(field => ['starting', 'running', 'start_confirmed_recent'].includes(field.irrigation?.status)).length})</Text>
           </View>
-          {lastUpdated ? <Text style={styles.lastUpdated}>Τελευταία ανάκτηση: {lastUpdated.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false })} · Σύρε προς τα κάτω για ανανέωση</Text> : null}
+          {lastUpdated ? <Text style={styles.lastUpdated}>Τελευταία ενημέρωση: {lastUpdated.toLocaleDateString('el-GR', { day: 'numeric', month: 'long' })} στις {lastUpdated.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false })}</Text> : <Text style={styles.lastUpdated}>Τα δεδομένα ενημερώνονται από την εκμετάλλευσή σου</Text>}
         </View>
 
         {preferences.weather_enabled ? <WeatherStrip weather={weather} preferences={preferences} /> : null}
@@ -508,75 +513,80 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: 16, paddingBottom: 36 },
+  safeArea: { flex: 1, backgroundColor: '#f7f8fa' },
+  content: { paddingHorizontal: 16, paddingTop: 22, paddingBottom: 36 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   muted: { color: Colors.subtle, fontSize: 12 },
-  header: { marginTop: 8, marginBottom: 16 },
-  greeting: { fontSize: 25, fontWeight: '800', color: Colors.text },
-  farmName: { color: Colors.subtle, fontSize: 14, marginTop: 3 },
-  summaryRow: { flexDirection: 'row', backgroundColor: Colors.white, borderRadius: 14, paddingVertical: 13, paddingHorizontal: 8, marginTop: 16, justifyContent: 'space-around', shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
-  summaryPill: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
-  summaryValue: { color: Colors.text, fontSize: 26, fontWeight: '700' },
-  summaryLabel: { color: Colors.subtle, fontSize: 12, marginTop: 2, textAlign: 'center' },
-  lastUpdated: { color: Colors.subtle, fontSize: 10, marginTop: 9, marginLeft: 2 },
-  weatherCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 16, shadowColor: Colors.pastelGreen, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
-  weatherMain: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  header: { marginTop: 8, marginBottom: 28 },
+  greeting: { fontSize: 25, lineHeight: 33, fontWeight: '800', color: '#174b38', marginBottom: 13 },
+  activeStatusPill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#e5f1ee', borderRadius: 24, paddingHorizontal: 14, paddingVertical: 8 },
+  activeStatusDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#5d9b8e' },
+  activeStatusText: { color: '#63998e', fontSize: 14, fontWeight: '800' },
+  lastUpdated: { color: '#7c8588', fontSize: 12, marginTop: 12, marginLeft: 5 },
+  weatherCard: { backgroundColor: Colors.white, borderRadius: 20, padding: 22, minHeight: 112, marginBottom: 30, borderWidth: 1, borderColor: '#f0f1f2', shadowColor: '#193d30', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.035, shadowRadius: 7, elevation: 1 },
+  weatherMain: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   weatherInfo: { flex: 1 },
-  weatherTemp: { color: Colors.text, fontSize: 24, fontWeight: '800' },
-  weatherSub: { color: Colors.subtle, fontSize: 12, marginTop: 3 },
-  rainBadge: { backgroundColor: Colors.info + '18', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 },
+  weatherTemp: { color: '#174b38', fontSize: 27, fontWeight: '800' },
+  weatherSub: { color: '#7c8588', fontSize: 13, marginTop: 4 },
+  rainBadge: { backgroundColor: '#eaf3f8', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 },
   rainBadgeText: { color: Colors.info, fontSize: 12, fontWeight: '700' },
-  weatherWarnings: { borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 12, paddingTop: 10, gap: 6 },
+  weatherWarnings: { borderTopWidth: 1, borderTopColor: '#edf0ef', marginTop: 12, paddingTop: 10, gap: 6 },
   weatherWarning: { fontSize: 12, lineHeight: 18 },
-  section: { marginBottom: 19 },
-  sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 9 },
-  sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '800' },
-  sectionCount: { color: Colors.subtle, fontSize: 11, fontWeight: '700', backgroundColor: Colors.white, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
-  emptyCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
-  emptyText: { color: Colors.subtle, fontSize: 12, lineHeight: 18 },
-  alertCard: { backgroundColor: Colors.white, borderRadius: 6, borderLeftWidth: 6, padding: 12, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
+  section: { marginBottom: 28 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 },
+  sectionTitle: { color: '#174b38', fontSize: 18, fontWeight: '800' },
+  sectionCount: { color: '#7c8588', fontSize: 11, fontWeight: '700', backgroundColor: '#edf1ef', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 },
+  emptyCard: { backgroundColor: Colors.white, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: '#f0f1f2', shadowColor: '#193d30', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.035, shadowRadius: 7, elevation: 1 },
+  emptyText: { color: '#858d90', fontSize: 13, lineHeight: 19 },
+  alertCard: { backgroundColor: Colors.white, borderRadius: 16, borderLeftWidth: 5, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: '#f0f1f2', shadowColor: '#193d30', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.035, shadowRadius: 7, elevation: 1 },
   alertTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  alertTitle: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '800' },
+  alertTitle: { flex: 1, color: '#174b38', fontSize: 15, fontWeight: '800' },
   alertSeverity: { fontSize: 9, fontWeight: '900' },
-  alertSummary: { color: Colors.text, fontSize: 12, lineHeight: 18, marginTop: 5 },
-  alertAckRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 9, paddingTop: 8 },
+  alertSummary: { color: '#46534f', fontSize: 13, lineHeight: 19, marginTop: 6 },
+  alertAckRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#edf0ef', marginTop: 11, paddingTop: 9 },
   alertAckButton: { paddingVertical: 5, paddingHorizontal: 2 },
-  alertAckText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
-  alertAcknowledged: { color: Colors.success, fontSize: 10, fontWeight: '700', flex: 1 },
+  alertAckText: { color: Colors.primary, fontSize: 12, fontWeight: '800' },
+  alertAcknowledged: { color: Colors.success, fontSize: 11, fontWeight: '700', flex: 1 },
   alertResolveButton: { paddingVertical: 5, paddingHorizontal: 2 },
-  alertResolveText: { color: Colors.danger, fontSize: 11, fontWeight: '800' },
-  stationCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
-  fieldCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
-  fieldCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 12 },
+  alertResolveText: { color: Colors.danger, fontSize: 12, fontWeight: '800' },
+  stationCard: { backgroundColor: Colors.white, borderRadius: 18, padding: 18, marginBottom: 10, borderWidth: 1, borderColor: '#f0f1f2', shadowColor: '#193d30', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.035, shadowRadius: 7, elevation: 1 },
+  fieldCard: { backgroundColor: Colors.white, borderRadius: 18, padding: 18, marginBottom: 12, borderWidth: 1, borderColor: '#f0f1f2', shadowColor: '#193d30', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
+  fieldCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 13 },
   fieldTitleBlock: { flex: 1 },
-  fieldCrop: { color: Colors.subtle, fontSize: 13, marginTop: 2 },
-  fieldInfoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-  fieldInfoPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 },
-  fieldInfoPillText: { color: Colors.text, fontSize: 12, fontWeight: '500' },
-  fieldFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 10 },
+  fieldCrop: { color: '#9a9fa0', fontSize: 13, marginTop: 4 },
+  fieldInfoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 13 },
+  fieldInfoPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#f1f4f3', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
+  fieldInfoPillText: { color: '#66716d', fontSize: 12, fontWeight: '500' },
+  fieldFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: '#e9edeb', paddingTop: 12 },
   fieldStatusText: { flex: 1, fontSize: 12, fontWeight: '600' },
-  irrigationPill: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7, flexShrink: 1 },
-  irrigationPillText: { fontSize: 11, fontWeight: '700', textAlign: 'center' },
+  irrigationPill: { borderWidth: 0, borderRadius: 22, paddingHorizontal: 13, paddingVertical: 8, flexShrink: 1 },
+  irrigationPillText: { fontSize: 11, fontWeight: '800', textAlign: 'center' },
   fieldPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
-  fieldMetaPill: { color: Colors.subtle, fontSize: 9, fontWeight: '700', backgroundColor: Colors.background, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  fieldMetaPill: { color: '#7c8588', fontSize: 9, fontWeight: '700', backgroundColor: '#f1f4f3', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  cardTitle: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '800' },
-  linkText: { color: Colors.primary, fontSize: 11, fontWeight: '700' },
-  operationStatus: { color: Colors.text, fontSize: 12, fontWeight: '700', marginTop: 8, lineHeight: 17 },
-  cardMeta: { color: Colors.subtle, fontSize: 11, lineHeight: 16, marginTop: 5 },
-  stationDivider: { height: 1, backgroundColor: Colors.background, marginTop: 10, marginBottom: 5 },
-  scheduleCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
-  scheduleStatus: { color: Colors.primary, fontSize: 9, fontWeight: '900' },
-  scheduleDuration: { color: Colors.text, fontSize: 12, fontWeight: '700', marginTop: 6 },
-  recentCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
-  errorCard: { backgroundColor: Colors.danger + '12', borderColor: Colors.danger + '55', borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 16 },
-  errorTitle: { color: Colors.danger, fontWeight: '800', fontSize: 13 },
-  errorText: { color: Colors.text, fontSize: 12, marginTop: 5 },
-  retryButton: { alignSelf: 'flex-start', backgroundColor: Colors.primary, borderRadius: 9, paddingHorizontal: 13, paddingVertical: 8, marginTop: 10 },
+  cardTitle: { flex: 1, color: '#174b38', fontSize: 15, fontWeight: '800' },
+  linkText: { color: '#65988d', fontSize: 11, fontWeight: '700' },
+  operationStatus: { color: '#344b42', fontSize: 13, fontWeight: '700', marginTop: 8, lineHeight: 19 },
+  cardMeta: { color: '#858d90', fontSize: 12, lineHeight: 17, marginTop: 5 },
+  stationDivider: { height: 1, backgroundColor: '#edf0ef', marginTop: 12, marginBottom: 7 },
+  scheduleCard: { backgroundColor: Colors.white, borderRadius: 18, padding: 17, marginBottom: 10, borderWidth: 1, borderColor: '#f0f1f2', shadowColor: '#193d30', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.035, shadowRadius: 7, elevation: 1 },
+  scheduleMainRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  scheduleCopy: { flex: 1 },
+  scheduleTimeColumn: { alignItems: 'flex-end', flexShrink: 0 },
+  scheduleTimePill: { backgroundColor: '#f0e9fb', borderRadius: 20, paddingHorizontal: 11, paddingVertical: 6 },
+  scheduleTimeText: { color: '#8550c8', fontSize: 13, fontWeight: '800' },
+  scheduleTimePillMuted: { backgroundColor: '#eef1f0' },
+  scheduleTimeTextMuted: { color: '#737d79' },
+  scheduleStatus: { fontSize: 10, fontWeight: '900', marginTop: 10 },
+  scheduleDuration: { color: '#858d90', fontSize: 11, marginTop: 4 },
+  recentCard: { backgroundColor: Colors.white, borderRadius: 18, padding: 18, marginBottom: 10, borderWidth: 1, borderColor: '#f0f1f2', shadowColor: '#193d30', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.035, shadowRadius: 7, elevation: 1 },
+  errorCard: { backgroundColor: '#fff2f1', borderColor: Colors.danger + '55', borderWidth: 1, borderRadius: 16, padding: 16, marginBottom: 18 },
+  errorTitle: { color: Colors.danger, fontWeight: '800', fontSize: 14 },
+  errorText: { color: '#46534f', fontSize: 13, marginTop: 6 },
+  retryButton: { alignSelf: 'flex-start', backgroundColor: Colors.primary, borderRadius: 20, paddingHorizontal: 15, paddingVertical: 9, marginTop: 12 },
   retryText: { color: Colors.white, fontWeight: '700', fontSize: 12 },
-  emptyFarm: { backgroundColor: Colors.white, borderRadius: 14, padding: 18, alignItems: 'center', marginTop: 4 },
-  emptyFarmIcon: { fontSize: 28 },
-  emptyFarmTitle: { color: Colors.text, fontSize: 16, fontWeight: '800', marginTop: 8, marginBottom: 5 },
-  safetyNote: { color: Colors.subtle, fontSize: 10, lineHeight: 15, marginTop: 8, textAlign: 'center' },
+  emptyFarm: { backgroundColor: Colors.white, borderRadius: 18, padding: 20, alignItems: 'center', marginTop: 4, borderWidth: 1, borderColor: '#f0f1f2' },
+  emptyFarmIcon: { fontSize: 30 },
+  emptyFarmTitle: { color: '#174b38', fontSize: 17, fontWeight: '800', marginTop: 9, marginBottom: 6 },
+  safetyNote: { color: '#969d9f', fontSize: 10, lineHeight: 15, marginTop: 10, textAlign: 'center' },
 });
