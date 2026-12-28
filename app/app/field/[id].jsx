@@ -125,7 +125,27 @@ export default function FieldDetailScreen() {
   }, []);
 
   const displayModel = useMemo(() => dashboard ? refreshFarmReadModelFreshness(dashboard, clockNow) : null, [dashboard, clockNow]);
-  const field = displayModel?.fields?.find(item => item.id === id) ?? null;
+  const rawField = displayModel?.fields?.find(item => item.id === id) ?? null;
+  const freshStation = displayModel?.stations?.find(item => item.id === rawField?.station_id) ?? null;
+  const field = useMemo(() => {
+    if (!rawField) return null;
+    const operationStation = displayModel?.stations?.find(item => item.id === rawField.irrigation?.station?.id) ?? freshStation;
+    const recordedOperation = rawField.irrigation?.operation;
+    const refreshedOperation = operationStation?.operation;
+    const status = recordedOperation && refreshedOperation?.record?.id === recordedOperation.id
+      ? refreshedOperation.status
+      : rawField.irrigation?.status;
+    return {
+      ...rawField,
+      station: freshStation,
+      irrigation: rawField.irrigation ? {
+        ...rawField.irrigation,
+        assignedStation: freshStation,
+        station: operationStation,
+        status,
+      } : null,
+    };
+  }, [rawField, displayModel, freshStation]);
   const station = field?.station ?? null;
   const irrigation = field?.irrigation ?? null;
   const schedules = irrigation?.schedules ?? [];
