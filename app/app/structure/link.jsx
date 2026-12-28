@@ -120,7 +120,7 @@ export default function ManageFieldJunctionsScreen() {
   if (!canManage) return <SafeAreaView style={styles.safe}><View style={styles.content}>
     <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
     <Text style={styles.title}>Manage field valves</Text>
-    <View style={styles.card}><Text style={styles.cardTitle}>Manager permission required</Text><Text style={styles.muted}>Managing the physical valve inventory and field attachments requires the Manager role.</Text></View>
+    <View style={styles.card}><Text style={styles.cardTitle}>Owner or Manager permission required</Text><Text style={styles.muted}>Managing the physical valve inventory and field attachments requires the Owner or Manager role.</Text></View>
   </View></SafeAreaView>;
 
   return (
