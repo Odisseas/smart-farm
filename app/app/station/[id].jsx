@@ -290,6 +290,7 @@ export default function StationDetailScreen() {
           </Pressable>)}
         </View> : null}
         {currentOperation && !activeSegments.length && !activeField ? <Text style={styles.warningText}>Υπάρχει λειτουργία στον σταθμό, αλλά δεν έχει προσδιοριστεί με βεβαιότητα το αντίστοιχο χωράφι.</Text> : null}
+        <Text style={styles.muted}>Η καταχώριση λειτουργίας ή η λήψη στοιχείου από τον ελεγκτή δεν αποτελούν από μόνες τους ανεξάρτητη απόδειξη ροής νερού.</Text>
         {activeField ? <Text style={styles.muted}>Χωράφι λειτουργίας: {activeField.name}</Text> : null}
         {activeField ? <ActionButton label="Διαχείριση τρέχουσας άρδευσης" onPress={() => openIrrigation(activeField.id)} /> : null}
       </View>
@@ -373,6 +374,7 @@ export default function StationDetailScreen() {
             <Text style={styles.muted}>{item.end_received_at ? `Λήψη στοιχείου λήξης: ${dateTime(item.end_received_at)}` : 'Δεν υπάρχει στοιχείο επιβεβαίωσης λήξης.'}</Text>
           </View><Pill tone={item.end_received_at ? 'good' : 'warning'}>{item.end_received_at ? 'Με στοιχείο λήξης' : 'Χωρίς επιβεβαίωση'}</Pill>
         </View>) : <Text style={styles.muted}>Δεν υπάρχουν ολοκληρωμένες λειτουργίες με καταγεγραμμένη λήξη.</Text>}
+        <Text style={styles.muted}>Το ιστορικό αποτυπώνει καταγεγραμμένες λειτουργίες και διαθέσιμα στοιχεία λήξης· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
 
       <Section title="Στοιχεία αντλιοστασίου">
