@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(18);
 
 insert into auth.users (id,email,email_confirmed_at) values
  ('15000000-0000-0000-0000-000000000001','owner-alert-resolve@example.test',now()),
@@ -55,9 +55,9 @@ select is(
  'resolution is recorded in immutable alert history'
 );
 select is(
- (select count(*)::integer from public.notifications where alert_id='55000000-0000-0000-0000-000000000001' and body='Pump feedback was inspected and the station was secured.'),
- 2,
- 'resolution event fans out to eligible Manager and Operator inboxes'
+ (select count(*)::integer from public.notifications where alert_id='55000000-0000-0000-0000-000000000001' and recipient_user_id='15000000-0000-0000-0000-000000000002' and body='Pump feedback was inspected and the station was secured.'),
+ 1,
+ 'resolution event creates the Manager inbox item'
 );
 select is(
  public.resolve_farm_alert('55000000-0000-0000-0000-000000000001','Repeated request'),
@@ -71,6 +71,11 @@ select is(
 );
 
 select set_config('request.jwt.claim.sub','15000000-0000-0000-0000-000000000003',true);
+select is(
+ (select count(*)::integer from public.notifications where alert_id='55000000-0000-0000-0000-000000000001' and recipient_user_id='15000000-0000-0000-0000-000000000003' and body='Pump feedback was inspected and the station was secured.'),
+ 1,
+ 'resolution event creates the Operator inbox item independently'
+);
 select ok(not public.has_farm_permission('35000000-0000-0000-0000-000000000001','farm.alerts.resolve'),'Operator cannot resolve operational alerts');
 select throws_ok(
  $$select public.resolve_farm_alert('55000000-0000-0000-0000-000000000001','Operator resolution')$$,
