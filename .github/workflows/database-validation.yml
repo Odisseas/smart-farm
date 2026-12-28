@@ -26,11 +26,11 @@ jobs:
         image: supabase/postgres:17.12.0.012
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: smart_farm_test
+          POSTGRES_DB: postgres
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U supabase_admin -d smart_farm_test"
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
@@ -39,7 +39,7 @@ jobs:
       PGPORT: 5432
       PGUSER: supabase_admin
       PGPASSWORD: postgres
-      PGDATABASE: smart_farm_test
+      PGDATABASE: postgres
     steps:
       - name: Check out repository
         uses: actions/checkout@v4

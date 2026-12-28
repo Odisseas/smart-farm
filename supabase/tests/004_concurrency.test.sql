@@ -90,11 +90,11 @@ end;
 
 select extensions.dblink_connect(
   'owner_race_a',
-  'host=127.0.0.1 dbname=smart_farm_test user=supabase_admin password=postgres'
+  format('host=127.0.0.1 dbname=%s user=supabase_admin password=postgres', current_database())
 );
 select extensions.dblink_connect(
   'owner_race_b',
-  'host=127.0.0.1 dbname=smart_farm_test user=supabase_admin password=postgres'
+  format('host=127.0.0.1 dbname=%s user=supabase_admin password=postgres', current_database())
 );
 
 -- Both Owners try to revoke the other Owner concurrently. Farm-row locking
