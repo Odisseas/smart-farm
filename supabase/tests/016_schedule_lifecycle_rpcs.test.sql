@@ -390,6 +390,19 @@ select is((
   where created_by = '16000000-0000-0000-0000-000000000002'
 ), 'station_safety_profile_missing', 'fresh acknowledgement does not bypass station safety validation');
 
+-- Restore the original transactional fixture so later lifecycle assertions
+-- continue to exercise the original two-junction field configuration.
+insert into public.junction_field_links (
+  id, farm_id, station_id, junction_id, field_id, attached_by
+) values (
+  'c6000000-0000-0000-0000-000000000002',
+  '36000000-0000-0000-0000-000000000001',
+  '76000000-0000-0000-0000-000000000001',
+  'b6000000-0000-0000-0000-000000000002',
+  '66000000-0000-0000-0000-000000000001',
+  '16000000-0000-0000-0000-000000000001'
+);
+
 select pg_catalog.set_config('request.jwt.claim.sub',
   '16000000-0000-0000-0000-000000000002', true);
 set local role authenticated;
