@@ -466,10 +466,10 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     if (mode === 'fields') {
       const sensors = displayModel.fields.flatMap(field => field.sensors);
       return [
-        { value: displayModel.fields.length, label: 'Fields' },
-        { value: sensors.filter(sensor => sensor.freshness === 'fresh').length, label: 'Fresh sensors' },
-        { value: sensors.filter(sensor => ['stale','suspect','clock_skew'].includes(sensor.freshness)).length, label: 'Needs attention' },
-        { value: sensors.filter(sensor => sensor.freshness === 'missing').length, label: 'No readings' },
+        { value: displayModel.fields.length, label: 'Σύνολο' },
+        { value: sensors.filter(sensor => sensor.freshness === 'fresh').length, label: 'Πρόσφατοι' },
+        { value: sensors.filter(sensor => ['stale','suspect','clock_skew'].includes(sensor.freshness)).length, label: 'Προσοχή' },
+        { value: sensors.filter(sensor => sensor.freshness === 'missing').length, label: 'Χωρίς ένδειξη' },
       ];
     }
     return [
@@ -491,6 +491,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const isDemoFarm = activeFarm?.name?.startsWith('DEMO ·') === true;
   const allCollection = mode === 'fields' ? displayModel.fields : displayModel.stations;
   const collection = recordId ? allCollection.filter(item => item.id === recordId) : allCollection;
+  const orderedCollection = mode === 'fields' ? [...collection].sort((a, b) => getFieldTelemetry(a).rank - getFieldTelemetry(b).rank) : collection;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -535,7 +536,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         <Summary items={summary} compact={mode === 'fields'} />
         {collection.length
           ? (mode === 'fields'
-            ? collection.map(field => <FieldCard key={field.id} field={field} onPress={() => router.push(`/field/${field.id}`)} />)
+            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} onPress={() => router.push(`/field/${field.id}`)} />)
             : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} onEditJunction={junction => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} onViewJunction={junction => router.push(`/junction/${junction.id}`)} onViewSensor={sensor => router.push(`/sensor/${sensor.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Record not found' : `No ${mode === 'fields' ? 'fields' : 'stations'} yet`}</Text>
