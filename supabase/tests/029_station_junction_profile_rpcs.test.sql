@@ -134,7 +134,7 @@ select throws_ok(
  $$select public.update_farm_pump_station_profile(
    '33000000-0000-0000-0000-000000000001',
    (select id from public.pump_stations where farm_id='33000000-0000-0000-0000-000000000001'),
-   'Invalid coordinates',40.5,null,null,null,null,null,null
+   'Invalid coordinates',null,40.5,null,null,null,null,null,null
  )$$,
  '22023',null,'station coordinates must be supplied as a pair'
 );
