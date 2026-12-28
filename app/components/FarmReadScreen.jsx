@@ -212,7 +212,7 @@ function FieldCard({ field, onPress }) {
   );
 }
 
-function StationCard({ station, canManageStructure, canManageSafety, onAddJunction, onManageJunctions, onManageSafety, onEditStation, onEditJunction, onViewJunction, onViewSensor }) {
+function StationCard({ station, canManageStructure, canManageSafety, onViewStation, onAddJunction, onManageJunctions, onManageSafety, onEditStation, onEditJunction, onViewJunction, onViewSensor }) {
   const operation = station.operation;
   const activeFields = station.activeSegments.map(segment => segment.field?.name).filter(Boolean);
   const powerText = station.power.freshness === 'fresh'
@@ -224,7 +224,10 @@ function StationCard({ station, canManageStructure, canManageSafety, onAddJuncti
   return (
     <View style={styles.card}>
       <View style={styles.fieldTitleRow}>
-        <Text style={styles.cardTitle}>{station.name}</Text>
+        <Pressable onPress={onViewStation} style={styles.flex}>
+          <Text style={styles.cardTitle}>{station.name}</Text>
+          <Text style={styles.inlineActionText}>Άνοιγμα αντλιοστασίου ›</Text>
+        </Pressable>
         {canManageStructure ? (
           <Pressable onPress={onEditStation} style={styles.inlineAction}>
             <Text style={styles.inlineActionText}>Edit station</Text>
@@ -539,7 +542,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         {collection.length
           ? (mode === 'fields'
             ? orderedCollection.map(field => <FieldCard key={field.id} field={field} onPress={() => router.push(`/field/${field.id}`)} />)
-            : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} onEditJunction={junction => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} onViewJunction={junction => router.push(`/junction/${junction.id}`)} onViewSensor={sensor => router.push(`/sensor/${sensor.id}`)} />))
+            : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onViewStation={() => router.push(`/station/${station.id}`)} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} onEditJunction={junction => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} onViewJunction={junction => router.push(`/junction/${junction.id}`)} onViewSensor={sensor => router.push(`/sensor/${sensor.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Record not found' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'No stations yet'}</Text>
             <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : mode === 'fields' ? 'Τα χωράφια της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>

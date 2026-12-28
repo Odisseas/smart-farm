@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
+import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { getFarmDashboardData, getFieldIrrigationHistory } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
@@ -94,6 +95,7 @@ export default function FieldDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [canManageStructure, setCanManageStructure] = useState(false);
   const [clockNow, setClockNow] = useState(Date.now());
 
   const loadData = useCallback(async () => {
@@ -123,6 +125,17 @@ export default function FieldDetailScreen() {
     const interval = setInterval(() => setClockNow(Date.now()), 10000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!farmId) { setCanManageStructure(false); return undefined; }
+    supabase.rpc('has_farm_permission', { p_farm_id: farmId, p_permission: 'farm.structure.manage' })
+      .then(({ data, error: permissionError }) => {
+        if (!cancelled) setCanManageStructure(!permissionError && Boolean(data));
+      })
+      .catch(() => { if (!cancelled) setCanManageStructure(false); });
+    return () => { cancelled = true; };
+  }, [farmId]);
 
   const displayModel = useMemo(() => dashboard ? refreshFarmReadModelFreshness(dashboard, clockNow) : null, [dashboard, clockNow]);
   const rawField = displayModel?.fields?.find(item => item.id === id) ?? null;
@@ -212,7 +225,7 @@ export default function FieldDetailScreen() {
         {nextSchedule && !schedules.some(item => item.id === nextSchedule.id) ? <ScheduleRow schedule={nextSchedule} /> : null}
       </Section>
 
-      <Section title={`Χειροκίνητες βάνες · ${field.junctions?.length ?? 0}`} action="Διαχείριση" onAction={() => router.push(`/structure/link?fieldId=${field.id}`)}>
+      <Section title={`Χειροκίνητες βάνες · ${field.junctions?.length ?? 0}`} action={canManageStructure ? 'Διαχείριση' : undefined} onAction={() => router.push(`/structure/link?fieldId=${field.id}`)}>
         {field.junctions?.length ? field.junctions.map(junction => <Pressable key={junction.id} onPress={() => router.push(`/junction/${junction.id}`)} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
           <View style={styles.rowMain}><Text style={styles.rowTitle}>{junction.name}</Text>
             <Text style={styles.muted}>Χειροκίνητη βάνα · η φυσική θέση δεν παρακολουθείται</Text>
