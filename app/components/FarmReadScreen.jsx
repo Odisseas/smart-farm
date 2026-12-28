@@ -13,7 +13,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import { Colors } from '../constants/colors';
 import { useFarm } from '../context/FarmContext';
-import { getFarmReadModel } from '../lib/farmApi';
+import { getFarmReadModel, getFarmDashboardData } from '../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../lib/farmReadModel.mjs';
 
 const SENSOR_LABELS = {
@@ -66,6 +66,89 @@ function Section({ title, children }) {
   );
 }
 
+const IRRIGATION_LABELS = {
+  idle: 'Ready · no active irrigation',
+  unassigned: 'Station connection needed',
+  junction_missing: 'Manual valves need to be attached',
+  station_busy: 'Station occupied by another operation',
+  starting: 'Start requested · awaiting confirmation',
+  running: 'Running · confirmation freshness shown below',
+  start_confirmed_recent: 'Start confirmed recently',
+  start_evidence_stale: 'Previous start confirmation is stale',
+  stop_pending: 'Stop requested · awaiting confirmation',
+  state_uncertain: 'Operation state uncertain',
+  uncertain: 'Operation evidence incomplete',
+  pending: 'Scheduled',
+  scheduled: 'Scheduled',
+  overdue: 'Schedule overdue',
+  preparation_due: 'Due · operator preparation required',
+  held: 'On hold',
+  paused: 'Paused',
+};
+
+function formatScheduleDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 'Duration not set';
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+}
+
+function FieldIrrigation({ irrigation }) {
+  if (!irrigation) {
+    return <Section title="Irrigation plan"><Text style={styles.muted}>Schedule information is not available on this screen.</Text></Section>;
+  }
+  const current = irrigation.currentSchedule;
+  const next = irrigation.nextSchedule;
+  const schedules = (irrigation.schedules ?? []).slice(0, 4);
+  const operation = irrigation.operation;
+  return (
+    <Section title="Irrigation plan">
+      <Text style={styles.operation}>{IRRIGATION_LABELS[irrigation.status] ?? 'Irrigation status unknown'}</Text>
+      {operation ? (
+        <Text style={styles.muted}>
+          {operation.status === 'running'
+            ? 'A running operation is recorded; its confirmation freshness is shown on the station screen.'
+            : `Operation record: ${operation.status}`}
+        </Text>
+      ) : null}
+      {irrigation.busyOperation ? (
+        <Text style={styles.muted}>The connected station has another active or uncertain operation. This field cannot start independently while the station is occupied.</Text>
+      ) : null}
+      {current ? (
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Text style={styles.rowTitle}>Current schedule</Text>
+            <Text style={styles.muted}>{formatTime(current.scheduled_at)} · {formatScheduleDuration(current.planned_duration_seconds)}</Text>
+          </View>
+          <Text style={styles.small}>{current.status}</Text>
+        </View>
+      ) : null}
+      {next && next.id !== current?.id ? (
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Text style={styles.rowTitle}>Next schedule</Text>
+            <Text style={styles.muted}>{formatTime(next.scheduled_at)} · {formatScheduleDuration(next.planned_duration_seconds)}</Text>
+            {next.hold_reason ? <Text style={styles.muted}>Hold reason: {next.hold_reason.replaceAll('_', ' ')}</Text> : null}
+          </View>
+          <Text style={styles.small}>{next.status}</Text>
+        </View>
+      ) : null}
+      {schedules.length ? (
+        <View style={styles.scheduleList}>
+          <Text style={styles.muted}>Upcoming and held schedules</Text>
+          {schedules.map(schedule => (
+            <View key={schedule.id} style={styles.scheduleRow}>
+              <Text style={styles.scheduleText}>{formatTime(schedule.scheduled_at)}</Text>
+              <Text style={styles.scheduleMeta}>{formatScheduleDuration(schedule.planned_duration_seconds)} · {schedule.status}</Text>
+            </View>
+          ))}
+        </View>
+      ) : !current ? <Text style={styles.muted}>No pending, held or paused schedules for this field.</Text> : null}
+      <Text style={styles.muted}>Manual valve positions are not monitored. Before a start, the operator must confirm physical preparation of every attached valve in the irrigation workflow.</Text>
+    </Section>
+  );
+}
+
 function FieldCard({ field, canManageStructure, onManageJunctions, onEdit }) {
   return (
     <View style={styles.card}>
@@ -100,6 +183,7 @@ function FieldCard({ field, canManageStructure, onManageJunctions, onEdit }) {
           : <Text style={styles.muted}>No physical station connection established.</Text>}
         <Text style={styles.muted}>This is the field's static installation connection, not a temporary irrigation assignment.</Text>
       </Section>
+      <FieldIrrigation irrigation={field.irrigation} />
       <Section title={`Attached manual valves · ${field.junctions.length}`}>
         {field.junctions.length
           ? field.junctions.map(junction => (
@@ -350,7 +434,9 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     }
     setError(null);
     try {
-      const result = await getFarmReadModel(farmId);
+      const result = mode === 'fields' && recordId
+        ? await getFarmDashboardData(farmId)
+        : await getFarmReadModel(farmId);
       if (version === requestVersion.current) {
         setModel(result);
         setLastLoadedAt(Date.now());
@@ -360,7 +446,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [farmId]);
+  }, [farmId, mode, recordId]);
 
   useFocusEffect(useCallback(() => {
     setLoading(true);
@@ -451,7 +537,9 @@ export default function FarmReadScreen({ mode, recordId = null }) {
           </View>
         ) : null}
         <View style={styles.notice}>
-          <Text style={styles.noticeText}>Telemetry and operational state are read-only here. Pull down to refresh; evidence freshness ages locally. Live database updates are not enabled for these tables. Irrigation controls remain unavailable until the command and evidence workflow is connected.</Text>
+          <Text style={styles.noticeText}>{mode === 'fields' && recordId
+            ? 'This page brings together the field profile, its physical station and manual valves, sensor readings, and irrigation schedule. Irrigation actions and operator preparation are managed from the Home dashboard.'
+            : 'Telemetry and operational state are read-only here. Pull down to refresh; evidence freshness ages locally. Live database updates are not enabled for these tables.'}</Text>
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Summary items={summary} />
@@ -499,6 +587,10 @@ const styles = StyleSheet.create({
   pill: { overflow: 'hidden', backgroundColor: Colors.background, color: Colors.text, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5, fontSize: 11 },
   section: { borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 13, paddingTop: 11 },
   sectionTitle: { color: Colors.text, fontWeight: '700', marginBottom: 6, fontSize: 13 },
+  scheduleList: { marginTop: 7, gap: 6 },
+  scheduleRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, paddingVertical: 6, borderTopWidth: 1, borderTopColor: Colors.background },
+  scheduleText: { color: Colors.text, fontSize: 12, flex: 1 },
+  scheduleMeta: { color: Colors.subtle, fontSize: 11, textAlign: 'right' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderTopWidth: 1, borderTopColor: Colors.background, paddingVertical: 9 },
   flex: { flex: 1 },
   right: { alignItems: 'flex-end' },
