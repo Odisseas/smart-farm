@@ -223,7 +223,7 @@ export default function FieldDetailScreen() {
         </Pressable>) : <Text style={styles.muted}>Δεν έχουν συνδεθεί χειροκίνητες βάνες με αυτό το χωράφι.</Text>}
       </Section>
 
-      <Section title={`Ζωντανές ενδείξεις · ${field.sensors?.length ?? 0}`}>
+      <Section title={`Αισθητήρες · ${field.sensors?.length ?? 0}`}>
         {field.sensors?.length ? <TelemetryGrid sensors={field.sensors} onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)} />
           : <Text style={styles.muted}>Δεν υπάρχουν ενεργοί αισθητήρες συνδεδεμένοι με αυτό το χωράφι.</Text>}
       </Section>
