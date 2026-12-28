@@ -178,7 +178,7 @@ begin
   );
   return v_schedule_id;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.edit_irrigation_schedule_with_preparation(p_farm_id uuid, p_schedule_id uuid, p_station_id uuid, p_field_id uuid, p_scheduled_at timestamp with time zone, p_planned_duration_seconds integer, p_auto_restart_after_power_loss boolean, p_reason text, p_idempotency_key uuid, p_junction_ids uuid[], p_operation_resolution text DEFAULT 'none'::text, p_note text DEFAULT NULL::text)
@@ -215,7 +215,7 @@ begin
   );
   return v_schedule_id;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.claim_due_irrigation_schedules(p_batch_size integer DEFAULT 10, p_claim_seconds integer DEFAULT 60)
@@ -385,7 +385,7 @@ begin
     end if;
   end loop;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.start_claimed_irrigation_schedule(p_farm_id uuid, p_schedule_id uuid, p_claim_token uuid, p_idempotency_key uuid)
@@ -724,7 +724,7 @@ begin
     'command_id', v_command_id
   );
 end;
-$function$
+$function$;
 
 
 COMMENT ON FUNCTION public.acknowledge_scheduled_preparation(uuid,uuid,uuid[],text)
