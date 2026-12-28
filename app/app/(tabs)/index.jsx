@@ -379,7 +379,7 @@ export default function HomeScreen() {
         <View style={styles.header}>
           <Text style={styles.greeting}>{getGreeting()}{userName ? `, ${userName}` : ''}! 👋</Text>
           <View style={styles.statusRow}>
-            <StatusPill label={`Ενεργές λειτουργίες · ${activeOperations.length}`} tone={activeOperations.length ? 'info' : 'good'} />
+            <StatusPill label={`Ενεργές λειτουργίες · ${activeOperations.length}`} tone={activeOperations.length ? 'info' : 'neutral'} />
             {dashboard.alerts.length ? <StatusPill label={`Ειδοποιήσεις · ${dashboard.alerts.length}`} tone="warning" /> : null}
             {dashboard.heldSchedules.length || dashboard.overdueSchedules.length || interruptedOperations.length
               ? <StatusPill label={`Απαιτούν ενέργεια · ${dashboard.heldSchedules.length + dashboard.overdueSchedules.length + interruptedOperations.length}`} tone="danger" />
