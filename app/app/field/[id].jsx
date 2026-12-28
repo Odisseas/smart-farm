@@ -232,7 +232,7 @@ export default function FieldDetailScreen() {
       </View></Section>
     </ScrollView>
 
-    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} onComplete={loadData} onClose={() => {}} />
+    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} onComplete={loadData} />
   </SafeAreaView>;
 }
 
