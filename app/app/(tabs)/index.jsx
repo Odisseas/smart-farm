@@ -311,6 +311,18 @@ export default function HomeScreen() {
   const noFarmRecords = dashboard.fields.length === 0 && dashboard.stations.length === 0;
   const showDashboardData = !error || Boolean(lastUpdated);
   const isDemoFarm = activeFarm?.name?.startsWith('DEMO ·') === true;
+  const activeOperations = dashboard.stations.filter(station =>
+    station.operation?.record && ['starting', 'running', 'stop_pending', 'state_uncertain'].includes(station.operation.record.status)
+  );
+  const quickFields = dashboard.fields.filter(field => field.station_id && field.station);
+  const allClear = dashboard.alerts.length === 0
+    && activeOperations.length === 0
+    && dashboard.heldSchedules.length === 0
+    && dashboard.overdueSchedules.length === 0
+    && dashboard.pausedSchedules.length === 0
+    && dashboard.upcomingSchedules.length === 0
+    && dashboard.recentOperations.length === 0
+    && !(weather?.warnings?.length);
 
   if (loading) {
     return (
@@ -328,11 +340,18 @@ export default function HomeScreen() {
       >
         <View style={styles.header}>
           <Text style={styles.greeting}>{getGreeting()}{userName ? `, ${userName}` : ''}! 👋</Text>
-          <View style={styles.activeStatusPill}>
-            <View style={styles.activeStatusDot} />
-            <Text style={styles.activeStatusText}>Ενεργές λειτουργίες ({dashboard.fields.filter(field => ['starting', 'running', 'stop_pending', 'state_uncertain', 'uncertain'].includes(field.irrigation?.status)).length})</Text>
+          <View style={styles.statusRow}>
+            <StatusPill label={`Ενεργές λειτουργίες · ${activeOperations.length}`} tone={activeOperations.length ? 'info' : 'good'} />
+            {dashboard.alerts.length ? <StatusPill label={`Ειδοποιήσεις · ${dashboard.alerts.length}`} tone="warning" /> : null}
+            {dashboard.heldSchedules.length || dashboard.overdueSchedules.length
+              ? <StatusPill label={`Απαιτούν ενέργεια · ${dashboard.heldSchedules.length + dashboard.overdueSchedules.length}`} tone="danger" />
+              : null}
+            {dashboard.pausedSchedules.length ? <StatusPill label={`Σε παύση · ${dashboard.pausedSchedules.length}`} tone="warning" /> : null}
+            {weather?.warnings?.length ? <StatusPill label={`Καιρός · ${weather.warnings.length}`} tone="info" /> : null}
           </View>
-          {lastUpdated ? <Text style={styles.lastUpdated}>Τελευταία ενημέρωση: {lastUpdated.toLocaleDateString('el-GR', { day: 'numeric', month: 'long' })} στις {lastUpdated.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false })}</Text> : <Text style={styles.lastUpdated}>Τα δεδομένα ενημερώνονται από την εκμετάλλευσή σου</Text>}
+          {lastUpdated
+            ? <Text style={styles.lastUpdated}>Τελευταία ενημέρωση: {lastUpdated.toLocaleTimeString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</Text>
+            : <Text style={styles.lastUpdated}>Τα δεδομένα ενημερώνονται από την ενεργή εκμετάλλευση.</Text>}
         </View>
 
         {isDemoFarm ? (
@@ -352,28 +371,13 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {showDashboardData ? (
-          <Section title="Χωράφια" count={dashboard.fields.length}>
-            {dashboard.fields.length
-              ? dashboard.fields.map(field => (
-                <FieldCard
-                  key={field.id}
-                  field={field}
-                  onPress={() => router.push(`/field/${field.id}`)}
-                  onIrrigationPress={() => setSelectedFieldId(field.id)}
-                />
-              ))
-              : <EmptyCard>Δεν έχουν καταχωριστεί χωράφια σε αυτή την εκμετάλλευση.</EmptyCard>}
-          </Section>
-        ) : null}
-
-        {dashboard.alerts.length ? (
-          <Section title="Ειδοποιήσεις εκμετάλλευσης" count={dashboard.alerts.length}>
+        {showDashboardData && dashboard.alerts.length ? (
+          <Section title="Ειδοποιήσεις / Προβλήματα" count={dashboard.alerts.length}>
             {dashboard.alerts.map(alert => (
               <AlertCard
                 key={alert.id}
                 alert={alert}
-                onPress={() => router.push(`/station/${alert.station_id}`)}
+                onPress={() => alert.station_id ? router.push(`/station/${alert.station_id}`) : null}
                 acknowledged={acknowledgedAlertIds.has(alert.id)}
                 onAcknowledge={() => acknowledgeAlert(alert)}
                 acknowledging={acknowledgingAlertId === alert.id}
@@ -382,48 +386,75 @@ export default function HomeScreen() {
               />
             ))}
           </Section>
-        ) : showDashboardData ? (
-          <Section title="Ειδοποιήσεις"><EmptyCard>Δεν υπάρχουν ανοιχτές λειτουργικές ειδοποιήσεις.</EmptyCard></Section>
         ) : null}
 
-        {showDashboardData ? (
-          <Section title="Σταθμοί και επιβεβαιώσεις" count={dashboard.stations.length}>
-            {dashboard.stations.length
-              ? dashboard.stations.map(station => <StationCard key={station.id} station={station} onPress={() => router.push(`/station/${station.id}`)} />)
-              : <EmptyCard>Δεν έχουν καταχωριστεί σταθμοί σε αυτή την εκμετάλλευση.</EmptyCard>}
+        {showDashboardData && activeOperations.length ? (
+          <Section title="Σε εξέλιξη" count={activeOperations.length}>
+            {activeOperations.map(station => {
+              const operationId = station.operation.record.id;
+              const field = dashboard.fields.find(item => item.irrigation?.operation?.id === operationId)
+                ?? dashboard.fields.find(item => station.activeSegments?.some(segment => segment.field_id === item.id));
+              return (
+                <ActiveOperationCard
+                  key={station.id}
+                  station={station}
+                  field={field}
+                  onPress={() => field?.id ? router.push(`/field/${field.id}`) : router.push(`/station/${station.id}`)}
+                />
+              );
+            })}
           </Section>
         ) : null}
 
-        {showDashboardData && dashboard.overdueSchedules.length ? (
-          <Section title="Προγράμματα που χρειάζονται ενέργεια" count={dashboard.overdueSchedules.length}>
-            {dashboard.overdueSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind={Date.parse(schedule.scheduled_end_at) > Date.now() ? "due" : "overdue"} onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />)}
-          </Section>
-        ) : null}
-
-        {showDashboardData && dashboard.heldSchedules.length ? (
-          <Section title="Προγράμματα σε αναστολή" count={dashboard.heldSchedules.length}>
-            {dashboard.heldSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind="held" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />)}
+        {showDashboardData && (dashboard.overdueSchedules.length || dashboard.heldSchedules.length) ? (
+          <Section title="Προγράμματα που χρειάζονται ενέργεια" count={dashboard.overdueSchedules.length + dashboard.heldSchedules.length}>
+            {dashboard.overdueSchedules.map(schedule => (
+              <ScheduleCard key={schedule.id} schedule={schedule} kind="overdue" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />
+            ))}
+            {dashboard.heldSchedules.map(schedule => (
+              <ScheduleCard key={schedule.id} schedule={schedule} kind="held" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />
+            ))}
           </Section>
         ) : null}
 
         {showDashboardData && dashboard.pausedSchedules.length ? (
-          <Section title="Προγράμματα σε παύση" count={dashboard.pausedSchedules.length}>
-            {dashboard.pausedSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind="paused" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />)}
+          <Section title="Σε παύση" count={dashboard.pausedSchedules.length}>
+            {dashboard.pausedSchedules.map(schedule => (
+              <ScheduleCard key={schedule.id} schedule={schedule} kind="paused" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />
+            ))}
           </Section>
         ) : null}
 
         {showDashboardData ? (
-          <Section title={`Επόμενα προγράμματα · ${preferences.schedule_window_hours} ώρες`} count={dashboard.upcomingSchedules.length}>
+          <Section title={`Επόμενες ${preferences.schedule_window_hours} ώρες`} count={dashboard.upcomingSchedules.length}>
             {dashboard.upcomingSchedules.length
-              ? dashboard.upcomingSchedules.map(schedule => <ScheduleCard key={schedule.id} schedule={schedule} kind="upcoming" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />)
+              ? dashboard.upcomingSchedules.map(schedule => (
+                <ScheduleCard key={schedule.id} schedule={schedule} kind="upcoming" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />
+              ))
               : <EmptyCard>Δεν υπάρχουν προγραμματισμένα ποτίσματα σε αυτό το χρονικό παράθυρο.</EmptyCard>}
           </Section>
         ) : null}
 
         {showDashboardData && dashboard.recentOperations.length ? (
-          <Section title="Πρόσφατες λειτουργίες" count={dashboard.recentOperations.length}>
+          <Section title="Πρόσφατα ποτίσματα" count={dashboard.recentOperations.length}>
             {dashboard.recentOperations.map(operation => <RecentOperationCard key={operation.id} operation={operation} />)}
           </Section>
+        ) : null}
+
+        {showDashboardData && quickFields.length ? (
+          <Section title="Γρήγορη άρδευση" count={quickFields.length}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickFieldList}>
+              {quickFields.map(field => <QuickFieldAction key={field.id} field={field} onPress={() => setSelectedFieldId(field.id)} />)}
+            </ScrollView>
+          </Section>
+        ) : null}
+
+        {showDashboardData && allClear && !noFarmRecords ? (
+          <View style={styles.allClear}>
+            <Text style={styles.allClearIcon}>🌱</Text>
+            <Text style={styles.allClearText}>Όλα καλά!</Text>
+            <Text style={styles.allClearSub}>Δεν υπάρχουν ενεργές λειτουργίες, ανοικτές ειδοποιήσεις ή προγράμματα που χρειάζονται ενέργεια.</Text>
+          </View>
         ) : null}
 
         {showDashboardData && noFarmRecords ? (
