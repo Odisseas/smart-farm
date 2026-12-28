@@ -173,13 +173,13 @@ export default function EditStructureProfileScreen() {
         const latitude = values.latitude.trim() ? Number(values.latitude.replace(',', '.')) : null;
         const longitude = values.longitude.trim() ? Number(values.longitude.replace(',', '.')) : null;
         if ((latitude === null) !== (longitude === null)) {
-          throw new Error('Enter both latitude and longitude, or leave both empty.');
+          throw new Error('Συμπλήρωσε και το γεωγραφικό πλάτος και το μήκος ή άφησε και τα δύο κενά.');
         }
         if (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
-          throw new Error('Latitude must be between -90 and 90.');
+          throw new Error('Το γεωγραφικό πλάτος πρέπει να είναι μεταξύ -90 και 90.');
         }
         if (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
-          throw new Error('Longitude must be between -180 and 180.');
+          throw new Error('Το γεωγραφικό μήκος πρέπει να είναι μεταξύ -180 και 180.');
         }
         rpc = 'update_farm_pump_station_profile';
         args = {
