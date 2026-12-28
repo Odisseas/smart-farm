@@ -343,6 +343,18 @@ export default function AccountScreen() {
           </View>
         </Section>
 
+        <Section title="Ειδοποιήσεις">
+          <View style={styles.taxisRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.taxisTitle}>Εισερχόμενα και προτιμήσεις</Text>
+              <Text style={styles.taxisSubtitle}>Προσωπικές ειδοποιήσεις και κατηγορίες εντός εφαρμογής</Text>
+            </View>
+            <TouchableOpacity style={styles.taxisButton} onPress={() => router.push('/notifications')}>
+              <Text style={styles.taxisButtonText}>Άνοιγμα</Text>
+            </TouchableOpacity>
+          </View>
+        </Section>
+
         {/* TAXIS */}
         <Section title="Στοιχεία TAXIS / ΑΑΔΕ">
           <View style={styles.taxisRow}>
