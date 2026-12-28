@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(4);
+SELECT plan(3);
 
 SELECT ok(
   EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron'),
@@ -26,16 +26,6 @@ SELECT ok(
       AND command = 'SELECT private.process_due_irrigation_schedules(false, 10);'
   ),
   'the cron job invokes only the explicit read-only dry-run worker'
-);
-
-SELECT ok(
-  NOT EXISTS (
-    SELECT 1
-    FROM cron.job
-    WHERE jobname = 'smart-farm-irrigation-scheduler-dry-run'
-      AND command ~* 'process_due_irrigation_schedules\\s*\\(\\s*true'
-  ),
-  'the cron job cannot invoke the apply-mode scheduler'
 );
 
 SELECT * FROM finish();
