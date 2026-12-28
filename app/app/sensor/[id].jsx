@@ -3,25 +3,26 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '../../constants/colors';
+import { getMeasurementLabel } from '../../components/TelemetryGrid';
 import { useFarm } from '../../context/FarmContext';
 import { getFarmReadModel, getSensorReadingHistory } from '../../lib/farmApi';
 
 function formatTime(value) {
-  if (!value) return 'Not recorded';
+  if (!value) return '—';
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return 'Invalid timestamp';
-  return date.toLocaleString();
+  if (!Number.isFinite(date.getTime())) return '—';
+  return date.toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
 function freshnessLabel(value) {
   return ({
-    fresh: 'Fresh',
-    stale: 'Stale',
-    missing: 'No readings',
-    suspect: 'Quality flagged',
-    unknown: 'Freshness unknown',
-    clock_skew: 'Clock mismatch',
-  })[value] ?? 'Unknown';
+    fresh: 'Πρόσφατη ένδειξη',
+    stale: 'Παλιότερη ένδειξη',
+    missing: 'Δεν υπάρχει ένδειξη',
+    suspect: 'Ένδειξη με επιφύλαξη',
+    unknown: 'Άγνωστη επικαιρότητα',
+    clock_skew: 'Ασυμφωνία ώρας συσκευής',
+  })[value] ?? 'Άγνωστη κατάσταση';
 }
 
 function Panel({ title, children }) {
@@ -69,7 +70,7 @@ export default function SensorDetailScreen() {
       setStation(stationMatch);
       setReadings(history);
     } catch (loadError) {
-      setError(loadError.message || 'Unable to load sensor details.');
+      setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων αισθητήρα.');
     } finally {
       setLoading(false);
     }
@@ -95,66 +96,66 @@ export default function SensorDetailScreen() {
   if (farmLoading || loading) {
     return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
       <ActivityIndicator size="large" color={Colors.primary} />
-      <Text style={styles.muted}>Loading sensor…</Text>
+      <Text style={styles.muted}>Φόρτωση αισθητήρα…</Text>
     </View></SafeAreaView>;
   }
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={Colors.primary} />}>
-        <Text style={styles.eyebrow}>SENSOR</Text>
-        <Text style={styles.title}>{sensor?.code || sensor?.measurement_type || 'Sensor details'}</Text>
-        <Text style={styles.subtitle}>{activeFarm?.name ?? 'No active farm'}</Text>
+        <Text style={styles.eyebrow}>ΑΙΣΘΗΤΗΡΑΣ</Text>
+        <Text style={styles.title}>{sensor ? getMeasurementLabel(sensor.measurement_type) : 'Στοιχεία αισθητήρα'}</Text>
+        <Text style={styles.subtitle}>{[sensor?.code, activeFarm?.name].filter(Boolean).join(' · ') || 'Δεν έχει επιλεγεί εκμετάλλευση'}</Text>
         {activeFarm?.name?.startsWith('DEMO ·') ? (
           <View style={styles.demoNotice}>
-            <Text style={styles.demoTitle}>DEMO DATA ONLY</Text>
-            <Text style={styles.demoText}>The demo farm does not contain fabricated sensor telemetry. Any reading shown here comes from the sensor readings table.</Text>
+            <Text style={styles.demoTitle}>ΜΟΝΟ ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ</Text>
+            <Text style={styles.demoText}>Η demo εκμετάλλευση δεν περιέχει κατασκευασμένες μετρήσεις. Κάθε ένδειξη προέρχεται από τον πίνακα καταγραφών αισθητήρων.</Text>
           </View>
         ) : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {!sensor ? (
-          <Panel title="Sensor unavailable">
-            <Text style={styles.body}>This sensor is not enabled or is not part of the active farm.</Text>
+          <Panel title="Ο αισθητήρας δεν είναι διαθέσιμος">
+            <Text style={styles.body}>Ο αισθητήρας δεν είναι ενεργός ή δεν ανήκει στην εκμετάλλευση.</Text>
           </Panel>
         ) : (
           <>
-            <Panel title="Current reading">
+            <Panel title="Τρέχουσα ένδειξη">
               <View style={styles.currentRow}>
                 <Text style={styles.currentValue}>{latest ? `${latest.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
                 <Text style={[styles.status, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>{freshnessLabel(sensor.freshness)}</Text>
               </View>
-              <Text style={styles.muted}>Recorded: {formatTime(latest?.recorded_at)}</Text>
-              <Text style={styles.muted}>Received: {formatTime(latest?.received_at)}</Text>
-              {latest?.quality && latest.quality !== 'valid' ? <Text style={styles.warning}>Reading quality: {latest.quality}</Text> : null}
+              <Text style={styles.muted}>Καταγραφή: {formatTime(latest?.recorded_at)}</Text>
+              <Text style={styles.muted}>Λήψη: {formatTime(latest?.received_at)}</Text>
+              {latest?.quality && latest.quality !== 'valid' ? <Text style={styles.warning}>Ποιότητα ένδειξης: {latest.quality}</Text> : null}
             </Panel>
-            <Panel title="Installation">
-              <Text style={styles.body}>Measurement: {sensor.measurement_type}</Text>
-              <Text style={styles.body}>Unit: {sensor.unit || 'Not specified'}</Text>
-              <Text style={styles.body}>Placement: {sensor.placement || 'Not specified'}</Text>
-              <Text style={styles.body}>Code: {sensor.code || 'Not specified'}</Text>
-              <Text style={styles.body}>Field: {field?.name || 'Not assigned to a field'}</Text>
-              <Text style={styles.body}>Station: {station?.name || 'Station not identified'}</Text>
-              <Text style={styles.body}>Device ID: {sensor.device_id}</Text>
-              <Text style={styles.muted}>Sensor records describe configured installation, not proof that the sensor is physically installed or currently communicating.</Text>
+            <Panel title="Εγκατάσταση">
+              <Text style={styles.body}>Μέτρηση: {getMeasurementLabel(sensor.measurement_type)}</Text>
+              <Text style={styles.body}>Μονάδα: {sensor.unit || 'Δεν έχει οριστεί'}</Text>
+              <Text style={styles.body}>Θέση: {sensor.placement || 'Δεν έχει οριστεί'}</Text>
+              <Text style={styles.body}>Κωδικός: {sensor.code || 'Δεν έχει οριστεί'}</Text>
+              <Text style={styles.body}>Χωράφι: {field?.name || 'Δεν έχει συνδεθεί με χωράφι'}</Text>
+              <Text style={styles.body}>Αντλιοστάσιο: {station?.name || 'Δεν έχει προσδιοριστεί'}</Text>
+              <Text style={styles.body}>Κωδικός συσκευής: {sensor.device_id}</Text>
+              <Text style={styles.muted}>Οι εγγραφές περιγράφουν τη δηλωμένη εγκατάσταση και δεν αποδεικνύουν ότι ο αισθητήρας είναι φυσικά εγκατεστημένος ή επικοινωνεί αυτή τη στιγμή.</Text>
             </Panel>
-            <Panel title={`Reading history · ${readings.length}`}>
-              {average !== null ? <Text style={styles.muted}>Average of valid readings in this view: {average.toFixed(2)} {sensor.unit ?? ''}</Text> : null}
+            <Panel title={`Ιστορικό μετρήσεων · ${readings.length}`}>
+              {average !== null ? <Text style={styles.muted}>Μέσος όρος έγκυρων μετρήσεων: {average.toFixed(2)} {sensor.unit ?? ''}</Text> : null}
               {readings.length ? readings.map((reading, index) => (
                 <View key={reading.id} style={styles.readingRow}>
                   <View style={styles.flex}>
                     <Text style={styles.readingTime}>{formatTime(reading.recorded_at)}</Text>
-                    <Text style={styles.muted}>Received: {formatTime(reading.received_at)}</Text>
+                    <Text style={styles.muted}>Λήψη: {formatTime(reading.received_at)}</Text>
                   </View>
                   <View style={styles.valueColumn}>
                     <Text style={styles.readingValue}>{reading.value} {sensor.unit ?? ''}</Text>
-                    <Text style={[styles.small, reading.quality === 'valid' ? styles.good : styles.warning]}>{reading.quality || 'Quality unknown'}</Text>
+                    <Text style={[styles.small, reading.quality === 'valid' ? styles.good : styles.warning]}>{reading.quality || 'Ποιότητα άγνωστη'}</Text>
                   </View>
                 </View>
-              )) : <Text style={styles.muted}>No sensor readings have been recorded for this sensor.</Text>}
+              )) : <Text style={styles.muted}>Δεν έχουν καταγραφεί μετρήσεις για αυτόν τον αισθητήρα.</Text>}
             </Panel>
           </>
         )}
-        <Text style={styles.footer}>Pull down to refresh. Readings are historical records; freshness is evaluated separately and stale data is never presented as current.</Text>
+        <Text style={styles.footer}>Τραβήξτε προς τα κάτω για ανανέωση. Οι μετρήσεις είναι ιστορικές εγγραφές· η επικαιρότητά τους αξιολογείται ξεχωριστά και οι παλιές ενδείξεις δεν παρουσιάζονται ως τρέχουσες.</Text>
       </ScrollView>
     </SafeAreaView>
   );

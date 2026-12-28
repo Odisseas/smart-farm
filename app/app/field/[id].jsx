@@ -8,6 +8,7 @@ import { useFarm } from '../../context/FarmContext';
 import { getFarmDashboardData, getFieldIrrigationHistory } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
+import TelemetryGrid from '../../components/TelemetryGrid';
 
 const STATUS = {
   idle: 'Δεν υπάρχει ενεργή άρδευση', unassigned: 'Δεν έχει συνδεθεί αντλιοστάσιο',
@@ -17,10 +18,6 @@ const STATUS = {
   stop_pending: 'Το αίτημα διακοπής εκκρεμεί', state_uncertain: 'Η κατάσταση της λειτουργίας είναι αβέβαιη',
   uncertain: 'Τα στοιχεία λειτουργίας είναι ελλιπή', pending: 'Προγραμματισμένο', scheduled: 'Προγραμματισμένο',
   overdue: 'Εκπρόθεσμο πρόγραμμα', preparation_due: 'Απαιτείται φυσική προετοιμασία', held: 'Σε αναστολή', paused: 'Σε παύση',
-};
-const FRESHNESS = {
-  fresh: 'Πρόσφατη ένδειξη', stale: 'Παλιότερη ένδειξη', suspect: 'Ένδειξη με επιφύλαξη ποιότητας',
-  missing: 'Δεν έχει ληφθεί ένδειξη', unknown: 'Άγνωστη επικαιρότητα', clock_skew: 'Ασυμφωνία ώρας συσκευής',
 };
 const dateTime = value => {
   if (!value) return '—';
@@ -42,18 +39,6 @@ function Section({ title, action, onAction, children }) {
       {action ? <Pressable onPress={onAction} hitSlop={8}><Text style={styles.sectionAction}>{action}</Text></Pressable> : null}
     </View>{children}
   </View>;
-}
-function SensorRow({ sensor, onPress }) {
-  const reading = sensor.latestReading;
-  const tone = sensor.freshness === 'fresh' ? 'good' : ['stale','suspect','clock_skew'].includes(sensor.freshness) ? 'warning' : 'neutral';
-  return <Pressable onPress={onPress} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
-    <View style={styles.rowMain}>
-      <Text style={styles.rowTitle}>{sensor.code || sensor.measurement_type || 'Αισθητήρας'}</Text>
-      <Text style={styles.muted}>{sensor.measurement_type || 'Μέτρηση'}{sensor.placement ? ` · ${sensor.placement}` : ''}</Text>
-      <Text style={styles.muted}>{reading ? `Καταγράφηκε: ${dateTime(reading.recorded_at)}` : 'Δεν υπάρχει καταγεγραμμένη τηλεμετρία.'}</Text>
-    </View>
-    <View style={styles.sensorValue}><Text style={styles.value}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text><Pill tone={tone}>{FRESHNESS[sensor.freshness] ?? 'Άγνωστη κατάσταση'}</Pill></View>
-  </Pressable>;
 }
 function ScheduleRow({ schedule }) {
   return <View style={styles.listRow}>
@@ -234,8 +219,8 @@ export default function FieldDetailScreen() {
         </Pressable>) : <Text style={styles.muted}>Δεν έχουν συνδεθεί χειροκίνητες βάνες με αυτό το χωράφι.</Text>}
       </Section>
 
-      <Section title={`Ζωντανές ενδείξεις · ${field.sensors?.length ?? 0}`}>
-        {field.sensors?.length ? field.sensors.map(sensor => <SensorRow key={sensor.id} sensor={sensor} onPress={() => router.push(`/sensor/${sensor.id}`)} />)
+      <Section title={`Αισθητήρες · ${field.sensors?.length ?? 0}`}>
+        {field.sensors?.length ? <TelemetryGrid sensors={field.sensors} onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)} />
           : <Text style={styles.muted}>Δεν υπάρχουν ενεργοί αισθητήρες συνδεδεμένοι με αυτό το χωράφι.</Text>}
       </Section>
 
