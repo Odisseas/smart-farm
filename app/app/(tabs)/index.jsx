@@ -378,7 +378,6 @@ export default function HomeScreen() {
     setRefreshing(false);
   }, [loadAll, loadAlertAcknowledgements]);
 
-  const summary = dashboard.summary;
   const noFarmRecords = dashboard.fields.length === 0 && dashboard.stations.length === 0;
   const showDashboardData = !error || Boolean(lastUpdated);
 
@@ -400,7 +399,7 @@ export default function HomeScreen() {
           <Text style={styles.greeting}>{getGreeting()}{userName ? `, ${userName}` : ''}! 👋</Text>
           <View style={styles.activeStatusPill}>
             <View style={styles.activeStatusDot} />
-            <Text style={styles.activeStatusText}>Ποτίζουν ({dashboard.fields.filter(field => ['starting', 'running', 'start_confirmed_recent'].includes(field.irrigation?.status)).length})</Text>
+            <Text style={styles.activeStatusText}>Ενεργές λειτουργίες ({dashboard.fields.filter(field => ['starting', 'running', 'stop_pending', 'state_uncertain', 'uncertain'].includes(field.irrigation?.status)).length})</Text>
           </View>
           {lastUpdated ? <Text style={styles.lastUpdated}>Τελευταία ενημέρωση: {lastUpdated.toLocaleDateString('el-GR', { day: 'numeric', month: 'long' })} στις {lastUpdated.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false })}</Text> : <Text style={styles.lastUpdated}>Τα δεδομένα ενημερώνονται από την εκμετάλλευσή σου</Text>}
         </View>
