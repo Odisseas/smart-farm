@@ -54,7 +54,26 @@ function buildFieldIrrigation(
   const fieldSchedules = schedules
     .filter(row => row.field_id === field.id)
     .sort((a, b) => (validTime(a.scheduled_at) ?? 0) - (validTime(b.scheduled_at) ?? 0));
-  const nextSchedule = fieldSchedules.find(row => row.status === 'pending')
+  const isDueWithinWindow = row => {
+    const start = validTime(row.scheduled_at);
+    const end = validTime(row.scheduled_end_at);
+    return start !== null && start <= nowMs && end !== null && end > nowMs;
+  };
+  const preparationHoldReasons = new Set([
+    'field_preparation_acknowledgement_required',
+    'field_preparation_acknowledgement_expired',
+    'field_preparation_snapshot_stale',
+  ]);
+  const duePreparationSchedule = fieldSchedules.find(row =>
+    isDueWithinWindow(row) && (
+      row.status === 'pending'
+      || (row.status === 'held' && preparationHoldReasons.has(row.hold_reason))
+    )
+  );
+  const heldDueSchedule = fieldSchedules.find(row => row.status === 'held' && isDueWithinWindow(row));
+  const nextSchedule = duePreparationSchedule
+    ?? heldDueSchedule
+    ?? fieldSchedules.find(row => row.status === 'pending')
     ?? fieldSchedules.find(row => row.status === 'held')
     ?? fieldSchedules.find(row => row.status === 'paused')
     ?? null;
