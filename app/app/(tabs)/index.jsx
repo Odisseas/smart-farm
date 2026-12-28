@@ -80,9 +80,10 @@ function FieldCard({ field, onPress, onIrrigationPress }) {
     : ['starting', 'running', 'cancelling', 'scheduled'].includes(status) ? Colors.info
       : ['held', 'paused', 'overdue', 'stop_pending', 'state_uncertain', 'interrupted', 'start_evidence_stale', 'uncertain', 'station_busy'].includes(status)
         ? Colors.warning : Colors.subtle;
+
   return (
     <Pressable style={({ pressed }) => [styles.fieldCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
-      <View style={styles.cardHeader}>
+      <View style={styles.fieldCardHeader}>
         <View style={styles.fieldTitleBlock}>
           <Text style={styles.cardTitle}>{field.name}</Text>
           <Text style={styles.fieldCrop}>
@@ -96,25 +97,32 @@ function FieldCard({ field, onPress, onIrrigationPress }) {
       <View style={styles.fieldInfoRow}>
         {field.irrigation_type ? (
           <View style={styles.fieldInfoPill}>
+            <TabIcon icon={Icons.water} size={14} />
             <Text style={styles.fieldInfoPillText}>{field.irrigation_type}</Text>
           </View>
         ) : null}
         {field.area_stremma != null ? (
           <View style={styles.fieldInfoPill}>
+            <TabIcon icon={Icons.size} size={14} />
             <Text style={styles.fieldInfoPillText}>{field.area_stremma} στρ.</Text>
           </View>
         ) : null}
         <View style={styles.fieldInfoPill}>
+          <TabIcon icon={field.is_rented === true ? Icons.rent : Icons.own} size={14} />
           <Text style={styles.fieldInfoPillText}>
             {field.is_rented === true ? 'Ενοικιαζόμενο' : field.is_rented === false ? 'Ιδιόκτητο' : 'Ιδιοκτησία μη ορισμένη'}
           </Text>
         </View>
         <View style={styles.fieldInfoPill}>
+          <TabIcon icon={Icons.station} size={14} />
           <Text style={styles.fieldInfoPillText}>{station?.name ?? 'Δεν έχει συνδεθεί'}</Text>
         </View>
       </View>
 
       <View style={styles.fieldFooter}>
+        <Text style={[styles.fieldStatusText, { color: statusColor }]} numberOfLines={2}>
+          {FIELD_IRRIGATION_LABELS[status] ?? 'Κατάσταση άγνωστη'}
+        </Text>
         <Pressable
           style={({ pressed }) => [
             styles.irrigationPill,
@@ -128,9 +136,7 @@ function FieldCard({ field, onPress, onIrrigationPress }) {
           accessibilityRole="button"
           accessibilityLabel={`Κατάσταση άρδευσης ${FIELD_IRRIGATION_LABELS[status] ?? 'Άγνωστη'} για ${field.name}. Άνοιγμα ελέγχου.`}
         >
-          <Text style={[styles.irrigationPillText, { color: statusColor }]}>
-            {FIELD_IRRIGATION_LABELS[status] ?? 'Κατάσταση άγνωστη'} · Άρδευση
-          </Text>
+          <Text style={[styles.irrigationPillText, { color: statusColor }]}>Άρδευση · Διαχείριση</Text>
         </Pressable>
       </View>
     </Pressable>
@@ -424,10 +430,10 @@ const styles = StyleSheet.create({
   header: { marginTop: 8, marginBottom: 16 },
   greeting: { fontSize: 25, fontWeight: '800', color: Colors.text },
   farmName: { color: Colors.subtle, fontSize: 14, marginTop: 3 },
-  summaryRow: { flexDirection: 'row', gap: 8, marginTop: 16 },
-  summaryPill: { flex: 1, backgroundColor: Colors.white, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center' },
-  summaryValue: { color: Colors.text, fontSize: 21, fontWeight: '800' },
-  summaryLabel: { color: Colors.subtle, fontSize: 10, marginTop: 2, textAlign: 'center' },
+  summaryRow: { flexDirection: 'row', backgroundColor: Colors.white, borderRadius: 14, paddingVertical: 13, paddingHorizontal: 8, marginTop: 16, justifyContent: 'space-around', shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
+  summaryPill: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
+  summaryValue: { color: Colors.text, fontSize: 26, fontWeight: '700' },
+  summaryLabel: { color: Colors.subtle, fontSize: 12, marginTop: 2, textAlign: 'center' },
   lastUpdated: { color: Colors.subtle, fontSize: 10, marginTop: 9, marginLeft: 2 },
   weatherCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 16, shadowColor: Colors.pastelGreen, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
   weatherMain: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -451,14 +457,16 @@ const styles = StyleSheet.create({
   alertSummary: { color: Colors.text, fontSize: 12, lineHeight: 18, marginTop: 5 },
   stationCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
   fieldCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
+  fieldCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 12 },
   fieldTitleBlock: { flex: 1 },
   fieldCrop: { color: Colors.subtle, fontSize: 13, marginTop: 2 },
-  fieldInfoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12, marginBottom: 12 },
-  fieldInfoPill: { backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
-  fieldInfoPillText: { color: Colors.text, fontSize: 11, fontWeight: '500' },
-  fieldFooter: { borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 10, alignItems: 'flex-start' },
-  irrigationPill: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 8, maxWidth: '62%' },
-  irrigationPillText: { fontSize: 10, fontWeight: '800', textAlign: 'center' },
+  fieldInfoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  fieldInfoPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 },
+  fieldInfoPillText: { color: Colors.text, fontSize: 12, fontWeight: '500' },
+  fieldFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 10 },
+  fieldStatusText: { flex: 1, fontSize: 12, fontWeight: '600' },
+  irrigationPill: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7, flexShrink: 1 },
+  irrigationPillText: { fontSize: 11, fontWeight: '700', textAlign: 'center' },
   fieldPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
   fieldMetaPill: { color: Colors.subtle, fontSize: 9, fontWeight: '700', backgroundColor: Colors.background, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
