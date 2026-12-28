@@ -265,21 +265,21 @@ export default function FarmReadScreen({ mode, recordId = null }) {
       ];
     }
     return [
-      { value: displayModel.stations.length, label: 'Stations' },
-      { value: displayModel.stations.filter(station => station.operation.status === 'start_confirmed_recent').length, label: 'Recent start confirmations' },
-      { value: displayModel.stations.filter(station => ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(station.operation.status)).length, label: 'Awaiting / uncertain' },
-      { value: displayModel.stations.filter(station => station.power.status === 'unknown').length, label: 'Unknown power' },
+      { value: displayModel.stations.length, label: 'Σύνολο' },
+      { value: displayModel.stations.filter(station => station.operation.status === 'start_confirmed_recent').length, label: 'Επιβεβαιωμένες εκκινήσεις' },
+      { value: displayModel.stations.filter(station => ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(station.operation.status)).length, label: 'Σε αναμονή / αβέβαιες' },
+      { value: displayModel.stations.filter(station => station.power.freshness !== 'fresh').length, label: 'Χωρίς πρόσφατη αναφορά' },
     ];
   }, [displayModel, mode]);
 
   if (farmLoading || loading) {
     return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
       <ActivityIndicator size="large" color={Colors.primary} />
-      <Text style={styles.muted}>Loading {mode === 'fields' ? 'fields' : 'stations'}…</Text>
+      <Text style={styles.muted}>Φόρτωση {mode === 'fields' ? 'χωραφιών' : 'αντλιοστασίων'}…</Text>
     </View></SafeAreaView>;
   }
 
-  const title = mode === 'fields' ? 'Χωράφια' : 'Stations & Network';
+  const title = mode === 'fields' ? 'Χωράφια' : 'Αντλιοστάσια & Δίκτυο';
   const isDemoFarm = activeFarm?.name?.startsWith('DEMO ·') === true;
   const allCollection = mode === 'fields' ? displayModel.fields : displayModel.stations;
   const collection = recordId ? allCollection.filter(item => item.id === recordId) : allCollection;
@@ -302,7 +302,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
                 style={styles.addButton}
                 onPress={() => router.push(`/structure/new?kind=${mode === 'fields' ? 'field' : 'station'}`)}
               >
-                <Text style={styles.addButtonText}>{mode === 'fields' ? '+ Χωράφι' : '+ Station'}</Text>
+                <Text style={styles.addButtonText}>{mode === 'fields' ? '+ Χωράφι' : '+ Αντλιοστάσιο'}</Text>
               </Pressable>
               {mode === 'network' ? (
                 <Pressable style={styles.secondaryAddButton} onPress={() => router.push('/structure/link')}>
@@ -312,26 +312,24 @@ export default function FarmReadScreen({ mode, recordId = null }) {
             </View>
           ) : null}
         </View>
-        <Text style={styles.muted}>{mode === 'fields' ? 'Τελευταία ενημέρωση' : 'Last fetched'}: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · {mode === 'fields' ? 'Τραβήξτε προς τα κάτω για ανανέωση' : 'Pull down to refresh'}</Text>
+        <Text style={styles.muted}>Τελευταία ενημέρωση: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Τραβήξτε προς τα κάτω για ανανέωση</Text>
         {isDemoFarm ? (
           <View style={styles.demoNotice}>
-            <Text style={styles.demoNoticeTitle}>{mode === 'fields' ? 'ΜΟΝΟ ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ' : 'DEMO DATA ONLY'}</Text>
-            <Text style={styles.demoNoticeText}>{mode === 'fields'
-              ? 'Πρόκειται για ενδεικτικές εγγραφές. Δεν αναπαριστούν πραγματική εγκατάσταση, φυσική θέση βανών, τηλεμετρία, τροφοδοσία ή ρυθμίσεις ασφαλείας.'
-              : 'Fictional training records. No real installation, physical valve positions, sensor telemetry, power state or safety configuration is represented.'}</Text>
+            <Text style={styles.demoNoticeTitle}>ΜΟΝΟ ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ</Text>
+            <Text style={styles.demoNoticeText}>Πρόκειται για ενδεικτικές εγγραφές. Δεν αναπαριστούν πραγματική εγκατάσταση, φυσική θέση βανών, τηλεμετρία, τροφοδοσία ή ρυθμίσεις ασφαλείας.</Text>
           </View>
         ) : null}
         <View style={styles.notice}>
           <Text style={styles.noticeText}>{mode === 'fields'
             ? 'Επιλέξτε ένα χωράφι για να ανοίξετε τον χώρο εργασίας του, με την άρδευση, τις βάνες, τους αισθητήρες, το ιστορικό και τις πληροφορίες του.'
-            : 'Telemetry and operational state are read-only here. Pull down to refresh; evidence freshness ages locally. Live database updates are not enabled for these tables.'}</Text>
+            : 'Ανοίξτε ένα αντλιοστάσιο για λεπτομέρειες λειτουργίας, τροφοδοσίας, συσκευών, αισθητήρων και χειροκίνητων βανών. Τα στοιχεία ανανεώνονται με κίνηση προς τα κάτω και η επικαιρότητά τους υπολογίζεται τοπικά.'}</Text>
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Summary items={summary} compact={mode === 'fields'} />
+        <Summary items={summary} compact />
         {collection.length
           ? (mode === 'fields'
             ? orderedCollection.map(field => <FieldCard key={field.id} field={field} onPress={() => router.push(`/field/${field.id}`)} />)
-            : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onViewStation={() => router.push(`/station/${station.id}`)} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} onEditJunction={junction => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} onViewJunction={junction => router.push(`/junction/${junction.id}`)} onViewSensor={sensor => router.push(`/sensor/${sensor.id}`)} />))
+            : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onViewStation={() => router.push(`/station/${station.id}`)} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Record not found' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'No stations yet'}</Text>
             <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : mode === 'fields' ? 'Τα χωράφια της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>
