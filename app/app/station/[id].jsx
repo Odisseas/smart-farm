@@ -111,6 +111,11 @@ function ActuatorRow({ actuator }) {
     <Text style={styles.muted}>{dateTime(state.reportedAt)}</Text>
   </View><Pill tone={state.independentlyConfirmed ? 'good' : 'warning'}>{evidenceText}</Pill></View>;
 }
+function ActionButton({ label, onPress, secondary = false }) {
+  return <Pressable onPress={onPress} style={({ pressed }) => [styles.actionButton, secondary && styles.secondaryAction, pressed && styles.pressed]}>
+    <Text style={[styles.actionText, secondary && styles.secondaryActionText]}>{label}</Text>
+  </Pressable>;
+}
 function ScheduleRow({ schedule, onPress }) {
   return <Pressable onPress={onPress} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
     <View style={styles.rowMain}><Text style={styles.rowTitle}>{schedule.field?.name ?? 'Χωράφι μη προσδιορισμένο'}</Text>
