@@ -134,7 +134,7 @@ export default function CreateStructureScreen() {
       if (isField) {
         const area = values.area.trim() ? Number(values.area.replace(',', '.')) : null;
         if (area !== null && (!Number.isFinite(area) || area <= 0)) {
-          throw new Error('Area must be a positive number of στρέμματα.');
+          throw new Error('Η έκταση πρέπει να είναι θετικός αριθμός στρεμμάτων.');
         }
         rpc = 'create_farm_field_profile';
         args = {
@@ -155,13 +155,13 @@ export default function CreateStructureScreen() {
         const latitude = values.latitude.trim() ? Number(values.latitude.replace(',', '.')) : null;
         const longitude = values.longitude.trim() ? Number(values.longitude.replace(',', '.')) : null;
         if ((latitude === null) !== (longitude === null)) {
-          throw new Error('Enter both latitude and longitude, or leave both empty.');
+          throw new Error('Συμπλήρωσε και το γεωγραφικό πλάτος και το μήκος ή άφησε και τα δύο κενά.');
         }
         if (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
-          throw new Error('Latitude must be between -90 and 90.');
+          throw new Error('Το γεωγραφικό πλάτος πρέπει να είναι μεταξύ -90 και 90.');
         }
         if (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
-          throw new Error('Longitude must be between -180 and 180.');
+          throw new Error('Το γεωγραφικό μήκος πρέπει να είναι μεταξύ -180 και 180.');
         }
         rpc = 'create_farm_pump_station';
         args = {
@@ -176,7 +176,7 @@ export default function CreateStructureScreen() {
           p_notes: values.notes.trim() || null,
         };
       } else {
-        if (!stationId || !stationName) throw new Error('Open valve creation from the intended pump station.');
+        if (!stationId || !stationName) throw new Error('Άνοιξε τη δημιουργία βάνας από το αντλιοστάσιο στο οποίο θα ανήκει.');
         rpc = 'create_farm_junction';
         args = {
           p_farm_id: activeFarm.id,
