@@ -282,7 +282,7 @@ export default function MembersScreen() {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={styles.muted}>Loading farm members…</Text>
+          <Text style={styles.muted}>Φόρτωση μελών εκμετάλλευσης…</Text>
         </View>
       </SafeAreaView>
     );
@@ -292,12 +292,12 @@ export default function MembersScreen() {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()}><Text style={styles.backText}>‹ Back</Text></Pressable>
-          <Text style={styles.title}>Members</Text>
+          <Pressable onPress={() => router.back()}><Text style={styles.backText}>‹ Πίσω</Text></Pressable>
+          <Text style={styles.title}>Μέλη</Text>
         </View>
         <View style={styles.emptyCard}>
-          <Text style={styles.cardTitle}>Member access is restricted</Text>
-          <Text style={styles.muted}>Only farm Owners and Managers can view the member list.</Text>
+          <Text style={styles.cardTitle}>Η πρόσβαση στα μέλη είναι περιορισμένη</Text>
+          <Text style={styles.muted}>Μόνο οι Ιδιοκτήτες και οι Διαχειριστές μπορούν να δουν τη λίστα μελών.</Text>
         </View>
       </SafeAreaView>
     );
@@ -306,9 +306,9 @@ export default function MembersScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()}><Text style={styles.backText}>‹ Back</Text></Pressable>
-        <Text style={styles.title}>Farm members</Text>
-        <Text style={styles.subtitle}>{activeFarm?.name ?? 'Active farm'} · {members.length} active</Text>
+        <Pressable onPress={() => router.back()}><Text style={styles.backText}>‹ Πίσω</Text></Pressable>
+        <Text style={styles.title}>Μέλη εκμετάλλευσης</Text>
+        <Text style={styles.subtitle}>{activeFarm?.name ?? 'Ενεργή εκμετάλλευση'} · {members.length} ενεργά μέλη</Text>
       </View>
 
       <ScrollView
@@ -318,13 +318,13 @@ export default function MembersScreen() {
         {error ? (
           <View style={styles.errorCard}>
             <Text style={styles.errorText}>{error}</Text>
-            <Pressable onPress={() => load()}><Text style={styles.retryText}>Try again</Text></Pressable>
+            <Pressable onPress={() => load()}><Text style={styles.retryText}>Δοκιμή ξανά</Text></Pressable>
           </View>
         ) : null}
 
         <View style={styles.sectionHeading}>
-          <Text style={styles.sectionTitle}>People with access</Text>
-          <Text style={styles.muted}>Roles are independent. Assigning one never implies another.</Text>
+          <Text style={styles.sectionTitle}>Άτομα με πρόσβαση</Text>
+          <Text style={styles.muted}>Οι ρόλοι είναι ανεξάρτητοι. Η ανάθεση ενός ρόλου δεν συνεπάγεται την ανάθεση άλλου.</Text>
         </View>
 
         {members.map(member => {
@@ -336,8 +336,8 @@ export default function MembersScreen() {
               <View style={styles.memberHeader}>
                 <View style={styles.avatar}><Text style={styles.avatarText}>{getMemberInitials(member)}</Text></View>
                 <View style={styles.memberIdentity}>
-                  <Text style={styles.memberName}>{displayName}{member.user_id === user?.id ? ' (you)' : ''}</Text>
-                  <Text style={styles.muted}>Joined {formatDate(member.joined_at)}</Text>
+                  <Text style={styles.memberName}>{displayName}{member.user_id === user?.id ? ' (εσύ)' : ''}</Text>
+                  <Text style={styles.muted}>Ένταξη: {formatDate(member.joined_at)}</Text>
                 </View>
               </View>
               <View style={styles.rolesWrap}>
@@ -360,7 +360,7 @@ export default function MembersScreen() {
               <Text style={styles.roleDescription}>
                 {member.roles.length
                   ? member.roles.map(role => ROLE_DESCRIPTIONS[role]).join(' ')
-                  : 'No active role assignment.'}
+                  : 'Δεν υπάρχει ενεργή ανάθεση ρόλου.'}
               </Text>
               {permissions['farm.owners.manage'] && !member.roles.includes('owner') ? (
                 <Pressable
@@ -368,7 +368,7 @@ export default function MembersScreen() {
                   disabled={Boolean(busyKey)}
                   onPress={() => transferOwnership(member)}
                 >
-                  <Text style={styles.transferText}>Μεταβίβαση ιδιοκτησίας to this member</Text>
+                  <Text style={styles.transferText}>Μεταβίβαση ιδιοκτησίας σε αυτό το μέλος</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -378,31 +378,31 @@ export default function MembersScreen() {
         {permissions['farm.invitations.read'] ? (
           <>
             <View style={[styles.sectionHeading, styles.invitationHeading]}>
-              <Text style={styles.sectionTitle}>Invitation history</Text>
-              <Text style={styles.muted}>Pending, accepted, declined, revoked and expired invitations.</Text>
+              <Text style={styles.sectionTitle}>Ιστορικό προσκλήσεων</Text>
+              <Text style={styles.muted}>Εκκρεμείς, αποδεκτές, απορριφθείσες, ανακληθείσες και ληγμένες προσκλήσεις.</Text>
             </View>
             {invitations.length === 0 ? (
-              <View style={styles.emptyCard}><Text style={styles.muted}>No invitations recorded for this farm.</Text></View>
+              <View style={styles.emptyCard}><Text style={styles.muted}>Δεν έχουν καταγραφεί προσκλήσεις για αυτή την εκμετάλλευση.</Text></View>
             ) : invitations.map(invitation => (
               <View key={invitation.invitation_id} style={styles.invitationCard}>
                 <View style={styles.invitationTop}>
                   <Text style={styles.invitationEmail}>{invitation.email_normalized}</Text>
                   <View style={[styles.statusPill, invitation.invitation_status === 'pending' && styles.pendingPill]}>
-                    <Text style={styles.statusText}>{invitation.invitation_status}</Text>
+                    <Text style={styles.statusText}>{invitationStatusLabel(invitation.invitation_status)}</Text>
                   </View>
                 </View>
-                <Text style={styles.muted}>Roles: {(invitation.proposed_roles ?? []).map(getRoleLabel).join(' · ') || '—'}</Text>
-                <Text style={styles.muted}>Created {formatDate(invitation.invitation_created_at)}</Text>
+                <Text style={styles.muted}>Ρόλοι: {(invitation.proposed_roles ?? []).map(roleLabel).join(' · ') || '—'}</Text>
+                <Text style={styles.muted}>Δημιουργήθηκε: {formatDate(invitation.invitation_created_at)}</Text>
                 {invitation.invitation_status === 'pending' ? (
                   <>
-                    <Text style={styles.muted}>Expires {formatDate(invitation.invitation_expires_at)}</Text>
+                    <Text style={styles.muted}>Λήγει: {formatDate(invitation.invitation_expires_at)}</Text>
                     {permissions['farm.invitations.manage'] ? (
                       <Pressable
                         style={styles.revokeButton}
                         disabled={busyKey === invitation.invitation_id}
                         onPress={() => revokeInvitation(invitation)}
                       >
-                        <Text style={styles.revokeText}>Ανάκληση invitation</Text>
+                        <Text style={styles.revokeText}>Ανάκληση πρόσκλησης</Text>
                       </Pressable>
                     ) : null}
                   </>
@@ -413,9 +413,9 @@ export default function MembersScreen() {
         ) : null}
 
         <View style={styles.noticeCard}>
-          <Text style={styles.noticeTitle}>Inviting someone new</Text>
+          <Text style={styles.noticeTitle}>Πρόσκληση νέου μέλους</Text>
           <Text style={styles.muted}>
-            New invitation delivery is not enabled yet. It requires a trusted server-side invitation endpoint and an email provider. Invitation tokens are deliberately never exposed to this app.
+            Η αποστολή νέων προσκλήσεων δεν είναι ακόμη ενεργοποιημένη. Απαιτείται έμπιστο endpoint στον διακομιστή και πάροχος email. Τα διακριτικά πρόσκλησης δεν εκτίθενται ποτέ στην εφαρμογή.
           </Text>
         </View>
       </ScrollView>
