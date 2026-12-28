@@ -175,3 +175,18 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
     recentOperations: operationResult.data ?? [],
   }, now.getTime(), boundedWindowHours);
 }
+
+
+export async function getFieldIrrigationHistory(farmId, fieldId, limit = 12) {
+  if (!farmId || !fieldId) throw new Error('An active farm and field are required.');
+  const boundedLimit = Math.min(50, Math.max(1, Number(limit) || 12));
+  const { data, error } = await supabase
+    .from('field_irrigation_segments')
+    .select('id,farm_id,station_id,operation_id,field_id,started_at,start_received_at,ended_at,end_received_at,start_source,end_source,end_reason')
+    .eq('farm_id', farmId)
+    .eq('field_id', fieldId)
+    .order('started_at', { ascending: false })
+    .limit(boundedLimit);
+  if (error) throw new Error(`Unable to load field irrigation history: ${error.message}`);
+  return data ?? [];
+}

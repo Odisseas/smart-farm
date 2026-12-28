@@ -44,11 +44,11 @@ function formatTime(value) {
   return Number.isFinite(date.getTime()) ? date.toLocaleString() : 'Invalid timestamp';
 }
 
-function Summary({ items }) {
+function Summary({ items, compact = false }) {
   return (
-    <View style={styles.summary}>
+    <View style={[styles.summary, compact && styles.summaryCompact]}>
       {items.map(item => (
-        <View key={item.label} style={styles.summaryItem}>
+        <View key={item.label} style={[styles.summaryItem, compact && styles.summaryItemCompact]}>
           <Text style={styles.summaryValue}>{item.value}</Text>
           <Text style={styles.summaryLabel}>{item.label}</Text>
         </View>
@@ -147,78 +147,68 @@ function FieldIrrigation({ irrigation }) {
   );
 }
 
-function FieldCard({ field, canManageStructure, onManageJunctions, onEdit, onViewSensor }) {
+function getFieldTelemetry(field) {
+  const sensors = field.sensors ?? [];
+  const readings = sensors.map(sensor => sensor.latestReading).filter(Boolean);
+  const attention = sensors.filter(sensor => ['stale','suspect','clock_skew'].includes(sensor.freshness)).length;
+  const missing = sensors.filter(sensor => sensor.freshness === 'missing').length;
+  const latest = readings
+    .map(reading => reading.recorded_at)
+    .filter(Boolean)
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+
+  if (!sensors.length) return { tone: 'offline', message: 'Δεν έχουν συνδεθεί αισθητήρες', lastSeen: 'Χωρίς ενδείξεις', rank: 2 };
+  if (attention) return { tone: 'warning', message: 'Απαιτείται έλεγχος επικαιρότητας ενδείξεων', lastSeen: latest ? new Date(latest).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' }) : 'Χωρίς ενδείξεις', rank: 0 };
+  if (missing === sensors.length) return { tone: 'offline', message: 'Δεν έχει ληφθεί τηλεμετρία', lastSeen: 'Χωρίς ενδείξεις', rank: 2 };
+  if (missing) return { tone: 'warning', message: 'Λείπουν ορισμένες ενδείξεις', lastSeen: latest ? new Date(latest).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' }) : 'Χωρίς ενδείξεις', rank: 1 };
+  return { tone: 'good', message: 'Οι ενδείξεις είναι πρόσφατες', lastSeen: latest ? new Date(latest).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' }) : '—', rank: 3 };
+}
+
+const IRRIGATION_TYPE_LABELS = {
+  water_gun: 'Πύραυλος',
+  arti_rain: 'Πολυμπέκ',
+  drip: 'Σταγονίδια',
+};
+
+function FieldCard({ field, onPress }) {
+  const telemetry = getFieldTelemetry(field);
+  const rented = field.is_rented === true;
+
   return (
-    <View style={styles.card}>
-      <View style={styles.fieldTitleRow}>
-        <Text style={styles.cardTitle}>{field.name}</Text>
-        {canManageStructure ? (
-          <Pressable onPress={onEdit} style={styles.inlineAction}>
-            <Text style={styles.inlineActionText}>Edit profile</Text>
-          </Pressable>
-        ) : null}
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.fieldOverviewCard, pressed && { opacity: 0.78 }]}>
+      <View style={styles.fieldCardHeader}>
+        <View style={styles.fieldCardTitleBlock}>
+          <Text style={styles.fieldOverviewName}>{field.name}</Text>
+          <Text style={styles.fieldOverviewCrop}>
+            {field.crop_type || 'Καλλιέργεια δεν έχει οριστεί'}
+            {field.seed_variety ? ` · ${field.seed_variety}` : ''}
+          </Text>
+        </View>
+        <View style={[styles.fieldStatusDot, telemetry.tone === 'good' ? styles.fieldStatusGood : telemetry.tone === 'warning' ? styles.fieldStatusWarning : styles.fieldStatusOffline]} />
       </View>
-      <Text style={styles.muted}>
-        {field.crop_type || 'Crop not specified'}
-        {field.seed_variety ? ` · ${field.seed_variety}` : ''}
-        {field.area_stremma != null ? ` · ${field.area_stremma} στρ.` : ''}
-      </Text>
-      <View style={styles.pills}>
-        {field.irrigation_type ? <Text style={styles.pill}>{field.irrigation_type}</Text> : null}
-        <Text style={styles.pill}>{field.is_rented === true ? 'Rented' : field.is_rented === false ? 'Owned' : 'Ownership not set'}</Text>
+
+      <View style={styles.fieldInfoPills}>
+        {field.irrigation_type ? <Text style={styles.fieldInfoPill}>{IRRIGATION_TYPE_LABELS[field.irrigation_type] ?? field.irrigation_type}</Text> : null}
+        {field.area_stremma != null ? <Text style={styles.fieldInfoPill}>{field.area_stremma} στρ.</Text> : null}
+        <Text style={styles.fieldInfoPill}>{rented ? 'Ενοικίαση' : field.is_rented === false ? 'Ιδιοκτησία' : 'Ιδιοκτησία άγνωστη'}</Text>
       </View>
-      <Section title="Field details">
-        <Text style={styles.muted}>Owner: {field.owner_name || 'Not recorded'}</Text>
-        <Text style={styles.muted}>Ownership: {field.is_rented ? 'Rented' : 'Owned'}</Text>
-        {field.is_rented ? <Text style={styles.muted}>Renter: {field.renter_name || 'Not recorded'}</Text> : null}
-        <Text style={styles.muted}>Tax declaration reference: {field.tax_declaration_ref || 'Not recorded'}</Text>
-        <Text style={styles.muted}>Agricultural code: {field.agrotiko_code || 'Not recorded'}</Text>
-        {field.notes ? <Text style={styles.muted}>Notes: {field.notes}</Text> : null}
-      </Section>
-      <Section title="Physical station">
-        {field.station
-          ? <Text style={styles.body}>{field.station.name}</Text>
-          : <Text style={styles.muted}>No physical station connection established.</Text>}
-        <Text style={styles.muted}>This is the field's static installation connection, not a temporary irrigation assignment.</Text>
-      </Section>
-      <FieldIrrigation irrigation={field.irrigation} />
-      <Section title={`Attached manual valves · ${field.junctions.length}`}>
-        {field.junctions.length
-          ? field.junctions.map(junction => (
-            <View key={junction.link_id} style={styles.row}>
-              <Text style={styles.rowTitle}>{junction.name}</Text>
-              <Text style={styles.muted}>Manual valve · position not monitored</Text>
-            </View>
-          ))
-          : <Text style={styles.muted}>No valves are attached to this field.</Text>}
-        {canManageStructure ? (
-          <Pressable onPress={onManageJunctions} style={styles.inlineAction}>
-            <Text style={styles.inlineActionText}>Manage field attachments</Text>
-          </Pressable>
-        ) : null}
-      </Section>
-      <Section title={`Sensor telemetry · ${field.sensors.length}`}>
-        {field.sensors.length ? field.sensors.map(sensor => {
-          const reading = sensor.latestReading;
-          return (
-            <Pressable key={sensor.id} onPress={() => onViewSensor(sensor)} style={styles.row}>
-              <View style={styles.flex}>
-                <Text style={styles.rowTitle}>{sensor.code || sensor.measurement_type}</Text>
-                <Text style={styles.muted}>{sensor.measurement_type} · {sensor.placement || 'Placement not set'}</Text>
-                <Text style={styles.muted}>{reading ? `Recorded: ${formatTime(reading.recorded_at)}` : 'No telemetry received yet'}</Text>
-                <Text style={styles.inlineActionText}>View sensor history</Text>
-              </View>
-              <View style={styles.right}>
-                <Text style={styles.value}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
-                <Text style={[styles.small, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>
-                  {SENSOR_LABELS[sensor.freshness] ?? 'Unknown'}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        }) : <Text style={styles.muted}>No enabled sensors assigned to this field.</Text>}
-      </Section>
-    </View>
+
+      <View style={styles.fieldCardFooter}>
+        <Text style={[styles.fieldStatusMessage, telemetry.tone === 'good' ? styles.good : telemetry.tone === 'warning' ? styles.warning : styles.offlineText]}>
+          {telemetry.message}
+        </Text>
+        <Text style={styles.fieldLastSeen}>◷ {telemetry.lastSeen}</Text>
+      </View>
+      {field.irrigation?.status && !['idle', 'unassigned', 'junction_missing'].includes(field.irrigation.status) ? (
+        <Text style={styles.fieldIrrigationHint}>
+          {field.irrigation.status === 'scheduled' || field.irrigation.status === 'pending' ? 'Υπάρχει προγραμματισμένο πότισμα'
+            : field.irrigation.status === 'held' ? 'Πρόγραμμα σε αναστολή'
+              : field.irrigation.status === 'preparation_due' ? 'Απαιτείται προετοιμασία βανών'
+                : field.irrigation.status === 'station_busy' ? 'Το αντλιοστάσιο απασχολείται'
+                  : 'Υπάρχει καταγεγραμμένη δραστηριότητα άρδευσης'}
+        </Text>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -434,7 +424,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     }
     setError(null);
     try {
-      const result = mode === 'fields' && recordId
+      const result = mode === 'fields'
         ? await getFarmDashboardData(farmId)
         : await getFarmReadModel(farmId);
       if (version === requestVersion.current) {
@@ -476,10 +466,10 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     if (mode === 'fields') {
       const sensors = displayModel.fields.flatMap(field => field.sensors);
       return [
-        { value: displayModel.fields.length, label: 'Fields' },
-        { value: sensors.filter(sensor => sensor.freshness === 'fresh').length, label: 'Fresh sensors' },
-        { value: sensors.filter(sensor => ['stale','suspect','clock_skew'].includes(sensor.freshness)).length, label: 'Needs attention' },
-        { value: sensors.filter(sensor => sensor.freshness === 'missing').length, label: 'No readings' },
+        { value: displayModel.fields.length, label: 'Σύνολο' },
+        { value: sensors.filter(sensor => sensor.freshness === 'fresh').length, label: 'Πρόσφατοι' },
+        { value: sensors.filter(sensor => ['stale','suspect','clock_skew'].includes(sensor.freshness)).length, label: 'Προσοχή' },
+        { value: sensors.filter(sensor => sensor.freshness === 'missing').length, label: 'Χωρίς ένδειξη' },
       ];
     }
     return [
@@ -497,10 +487,11 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     </View></SafeAreaView>;
   }
 
-  const title = mode === 'fields' ? 'Fields' : 'Stations & Network';
+  const title = mode === 'fields' ? 'Χωράφια' : 'Stations & Network';
   const isDemoFarm = activeFarm?.name?.startsWith('DEMO ·') === true;
   const allCollection = mode === 'fields' ? displayModel.fields : displayModel.stations;
   const collection = recordId ? allCollection.filter(item => item.id === recordId) : allCollection;
+  const orderedCollection = mode === 'fields' ? [...collection].sort((a, b) => getFieldTelemetry(a).rank - getFieldTelemetry(b).rank) : collection;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -519,7 +510,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
                 style={styles.addButton}
                 onPress={() => router.push(`/structure/new?kind=${mode === 'fields' ? 'field' : 'station'}`)}
               >
-                <Text style={styles.addButtonText}>{mode === 'fields' ? '+ Field' : '+ Station'}</Text>
+                <Text style={styles.addButtonText}>{mode === 'fields' ? '+ Χωράφι' : '+ Station'}</Text>
               </Pressable>
               {mode === 'network' ? (
                 <Pressable style={styles.secondaryAddButton} onPress={() => router.push('/structure/link')}>
@@ -529,27 +520,29 @@ export default function FarmReadScreen({ mode, recordId = null }) {
             </View>
           ) : null}
         </View>
-        <Text style={styles.muted}>Last fetched: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Pull down to refresh</Text>
+        <Text style={styles.muted}>{mode === 'fields' ? 'Τελευταία ενημέρωση' : 'Last fetched'}: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · {mode === 'fields' ? 'Τραβήξτε προς τα κάτω για ανανέωση' : 'Pull down to refresh'}</Text>
         {isDemoFarm ? (
           <View style={styles.demoNotice}>
-            <Text style={styles.demoNoticeTitle}>DEMO DATA ONLY</Text>
-            <Text style={styles.demoNoticeText}>Fictional training records. No real installation, physical valve positions, sensor telemetry, power state or safety configuration is represented.</Text>
+            <Text style={styles.demoNoticeTitle}>{mode === 'fields' ? 'ΜΟΝΟ ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ' : 'DEMO DATA ONLY'}</Text>
+            <Text style={styles.demoNoticeText}>{mode === 'fields'
+              ? 'Πρόκειται για ενδεικτικές εγγραφές. Δεν αναπαριστούν πραγματική εγκατάσταση, φυσική θέση βανών, τηλεμετρία, τροφοδοσία ή ρυθμίσεις ασφαλείας.'
+              : 'Fictional training records. No real installation, physical valve positions, sensor telemetry, power state or safety configuration is represented.'}</Text>
           </View>
         ) : null}
         <View style={styles.notice}>
-          <Text style={styles.noticeText}>{mode === 'fields' && recordId
-            ? 'This page brings together the field profile, its physical station and manual valves, sensor readings, and irrigation schedule. Irrigation actions and operator preparation are managed from the Home dashboard.'
+          <Text style={styles.noticeText}>{mode === 'fields'
+            ? 'Επιλέξτε ένα χωράφι για να ανοίξετε τον χώρο εργασίας του, με την άρδευση, τις βάνες, τους αισθητήρες, το ιστορικό και τις πληροφορίες του.'
             : 'Telemetry and operational state are read-only here. Pull down to refresh; evidence freshness ages locally. Live database updates are not enabled for these tables.'}</Text>
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Summary items={summary} />
+        <Summary items={summary} compact={mode === 'fields'} />
         {collection.length
           ? (mode === 'fields'
-            ? collection.map(field => <FieldCard key={field.id} field={field} canManageStructure={canManageStructure} onEdit={() => router.push(`/field-profile/${field.id}`)} onManageJunctions={() => router.push(`/structure/link?fieldId=${field.id}`)} onViewSensor={sensor => router.push(`/sensor/${sensor.id}`)} />)
+            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} onPress={() => router.push(`/field/${field.id}`)} />)
             : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} onEditJunction={junction => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} onViewJunction={junction => router.push(`/junction/${junction.id}`)} onViewSensor={sensor => router.push(`/sensor/${sensor.id}`)} />))
           : <View style={styles.card}>
-            <Text style={styles.cardTitle}>{recordId ? 'Record not found' : `No ${mode === 'fields' ? 'fields' : 'stations'} yet`}</Text>
-            <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>
+            <Text style={styles.cardTitle}>{recordId ? 'Record not found' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'No stations yet'}</Text>
+            <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : mode === 'fields' ? 'Τα χωράφια της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>
           </View>}
       </ScrollView>
     </SafeAreaView>
@@ -575,12 +568,39 @@ const styles = StyleSheet.create({
   notice: { backgroundColor: '#fff7e6', borderRadius: 10, padding: 11, marginBottom: 14 },
   noticeText: { color: '#805500', fontSize: 12, lineHeight: 18 },
   summary: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: Colors.white, borderRadius: 14, paddingVertical: 12, marginBottom: 16 },
+  summaryCompact: { flexWrap: 'nowrap', justifyContent: 'space-around', paddingHorizontal: 5, paddingVertical: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
+  summaryItemCompact: { width: '25%', paddingHorizontal: 1 },
+  fieldOverviewCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
+  fieldCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
+  fieldCardTitleBlock: { flex: 1 },
+  fieldOverviewName: { fontSize: 16, fontWeight: '700', color: Colors.text },
+  fieldOverviewCrop: { fontSize: 13, color: Colors.subtle, marginTop: 2 },
+  fieldStatusDot: { width: 12, height: 12, borderRadius: 6, marginTop: 4, marginLeft: 10 },
+  fieldStatusGood: { backgroundColor: Colors.success },
+  fieldStatusWarning: { backgroundColor: Colors.warning },
+  fieldStatusOffline: { backgroundColor: Colors.offline },
+  fieldInfoPills: { flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' },
+  fieldInfoPill: { backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5, color: Colors.text, fontSize: 12, fontWeight: '500', overflow: 'hidden' },
+  fieldCardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 10, gap: 8 },
+  fieldStatusMessage: { fontSize: 12, fontWeight: '600', flex: 1 },
+  fieldLastSeen: { fontSize: 11, color: Colors.subtle },
+  fieldIrrigationHint: { fontSize: 11, color: Colors.primary, marginTop: 8, fontWeight: '600' },
+  offlineText: { color: Colors.offline },
   summaryItem: { width: '50%', alignItems: 'center', paddingVertical: 7 },
   summaryValue: { fontSize: 23, fontWeight: '700', color: Colors.text },
   summaryLabel: { fontSize: 12, color: Colors.subtle, marginTop: 2 },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2 },
   cardTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
   fieldTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  cardChevron: { color: Colors.primary, fontSize: 28, fontWeight: '400' },
+  fieldOverviewMeta: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: Colors.background, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 6, marginTop: 12 },
+  fieldMetaItem: { flex: 1, alignItems: 'center' },
+  fieldMetaValue: { color: Colors.text, fontSize: 16, fontWeight: '800' },
+  fieldMetaLabel: { color: Colors.subtle, fontSize: 10, marginTop: 2 },
+  fieldOverviewFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 },
+  fieldSensorPreview: { borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 8, paddingTop: 5 },
+  fieldSensorPreviewRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 },
+  openFieldAction: { alignSelf: 'flex-end', marginTop: 8, paddingVertical: 5 },
   muted: { color: Colors.subtle, fontSize: 12, marginTop: 3 },
   body: { color: Colors.text, fontSize: 13 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 10 },
