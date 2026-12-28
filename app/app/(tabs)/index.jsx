@@ -522,7 +522,7 @@ export default function HomeScreen() {
         {showDashboardData && allClear && !noFarmRecords ? (
           <View style={styles.allClear}>
             <Text style={styles.allClearIcon}>🌱</Text>
-            <Text style={styles.allClearText}>Όλα καλά!</Text>
+            <Text style={styles.allClearText}>Δεν υπάρχουν εκκρεμότητες</Text>
             <Text style={styles.allClearSub}>Δεν υπάρχουν ενεργές λειτουργίες, ανοικτές ειδοποιήσεις ή προγράμματα που χρειάζονται ενέργεια.</Text>
           </View>
         ) : null}
