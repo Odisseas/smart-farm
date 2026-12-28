@@ -13,7 +13,6 @@ declare
   v_operation public.station_operations%rowtype;
   v_conflicting_schedule public.irrigation_schedules%rowtype;
   v_schedule_end timestamptz;
-  v_now timestamptz := pg_catalog.clock_timestamp();
 begin
   if tg_op = 'UPDATE'
      and new.station_id is not distinct from old.station_id
@@ -39,7 +38,6 @@ begin
     and o.status in ('starting', 'running', 'stop_pending', 'state_uncertain')
     and o.schedule_id is distinct from new.id
     and o.stop_deadline_at > new.scheduled_at
-    and v_schedule_end > v_now
   order by o.created_at desc
   limit 1
   for update;
@@ -49,14 +47,13 @@ begin
       using errcode = '23P01';
   end if;
 
-  if new.status in ('pending', 'held') and v_schedule_end > v_now then
+  if new.status in ('pending', 'starting', 'running', 'cancelling') then
     select s.* into v_conflicting_schedule
     from public.irrigation_schedules s
     where s.farm_id = new.farm_id
       and s.station_id = new.station_id
       and s.id is distinct from new.id
-      and s.status in ('pending', 'held')
-      and s.scheduled_end_at > v_now
+      and s.status in ('pending', 'starting', 'running', 'cancelling')
       and s.scheduled_at < v_schedule_end
       and s.scheduled_end_at > new.scheduled_at
     order by s.scheduled_at, s.id
