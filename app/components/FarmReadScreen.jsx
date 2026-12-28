@@ -19,6 +19,7 @@ import { refreshFarmReadModelFreshness } from '../lib/farmReadModel.mjs';
 const OPERATION_LABELS = {
   none: 'Δεν υπάρχει καταγεγραμμένη λειτουργία',
   starting: 'Αίτημα έναρξης · αναμονή επιβεβαίωσης',
+  running: 'Υπάρχει καταγεγραμμένη λειτουργία',
   start_confirmed_recent: 'Η έναρξη επιβεβαιώθηκε πρόσφατα',
   start_evidence_stale: 'Η επιβεβαίωση έναρξης έχει παλιώσει',
   stop_pending: 'Αίτημα διακοπής · αναμονή επιβεβαίωσης',
@@ -105,7 +106,7 @@ function StationCard({ station, fields, canManageStructure, canManageSafety, onV
       ? 'Η αναφορά τροφοδοσίας έχει παλιώσει'
       : 'Δεν υπάρχει πρόσφατη αναφορά τροφοδοσίας';
   const powerColor = powerFresh && station.power.status === 'available' ? Colors.success
-    : powerFresh && station.power.status === 'unavailable' ? Colors.warning : Colors.subtle;
+    : powerFresh && station.power.status === 'unavailable' ? Colors.warning : Colors.warning;
 
   return (
     <View style={styles.card}>
@@ -143,6 +144,7 @@ function StationCard({ station, fields, canManageStructure, canManageSafety, onV
           <Text style={[styles.networkStatusValue, { color: powerColor }]}>{powerText}</Text>
         </View>
         <Text style={styles.muted}>Τελευταία λήψη: {formatTime(station.power.receivedAt)}</Text>
+        <Text style={[styles.muted, !station.safetySettings && styles.warning]}>Προφίλ ασφαλείας: {station.safetySettings ? 'Καταχωρισμένο' : 'Δεν έχει οριστεί'}</Text>
       </View>
 
       <View style={styles.fieldOverviewMeta}>
@@ -294,7 +296,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         <View style={styles.titleRow}>
           <View style={styles.titleCopy}>
             <Text style={styles.title}>{title}</Text>
-            <Text style={styles.subtitle}>{activeFarm?.name ?? 'No active farm selected'}</Text>
+            <Text style={styles.subtitle}>{activeFarm?.name ?? 'Δεν έχει επιλεγεί εκμετάλλευση'}</Text>
           </View>
           {canManageStructure ? (
             <View style={styles.headerActions}>
@@ -306,7 +308,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
               </Pressable>
               {mode === 'network' ? (
                 <Pressable style={styles.secondaryAddButton} onPress={() => router.push('/structure/link')}>
-                  <Text style={styles.secondaryAddButtonText}>Manage valves</Text>
+                  <Text style={styles.secondaryAddButtonText}>Διαχείριση βανών</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -331,8 +333,8 @@ export default function FarmReadScreen({ mode, recordId = null }) {
             ? orderedCollection.map(field => <FieldCard key={field.id} field={field} onPress={() => router.push(`/field/${field.id}`)} />)
             : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onViewStation={() => router.push(`/station/${station.id}`)} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} />))
           : <View style={styles.card}>
-            <Text style={styles.cardTitle}>{recordId ? 'Record not found' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'No stations yet'}</Text>
-            <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : mode === 'fields' ? 'Τα χωράφια της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>
+            <Text style={styles.cardTitle}>{recordId ? 'Η εγγραφή δεν βρέθηκε' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'Δεν υπάρχουν αντλιοστάσια ακόμη'}</Text>
+            <Text style={styles.muted}>{recordId ? 'Η εγγραφή δεν είναι διαθέσιμη στην ενεργή εκμετάλλευση.' : mode === 'fields' ? 'Τα χωράφια της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.' : 'Τα αντλιοστάσια της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.'}</Text>
           </View>}
       </ScrollView>
     </SafeAreaView>
