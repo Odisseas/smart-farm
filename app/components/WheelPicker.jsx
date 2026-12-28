@@ -18,9 +18,13 @@ export default function WheelPicker({ items, selectedValue, onValueChange, width
 
   const panResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponderCapture: (_, gesture) => (
+      Math.abs(gesture.dy) > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx)
+    ),
     onMoveShouldSetPanResponder: (_, gesture) => (
       Math.abs(gesture.dy) > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx)
     ),
+    onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       const currentItems = itemsRef.current;
       const currentIndex = currentItems.findIndex(item => item.value === selectedValueRef.current);
