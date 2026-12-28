@@ -520,16 +520,18 @@ export default function FarmReadScreen({ mode, recordId = null }) {
             </View>
           ) : null}
         </View>
-        <Text style={styles.muted}>Last fetched: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Pull down to refresh</Text>
+        <Text style={styles.muted}>{mode === 'fields' ? 'Τελευταία ενημέρωση' : 'Last fetched'}: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · {mode === 'fields' ? 'Τραβήξτε προς τα κάτω για ανανέωση' : 'Pull down to refresh'}</Text>
         {isDemoFarm ? (
           <View style={styles.demoNotice}>
-            <Text style={styles.demoNoticeTitle}>DEMO DATA ONLY</Text>
-            <Text style={styles.demoNoticeText}>Fictional training records. No real installation, physical valve positions, sensor telemetry, power state or safety configuration is represented.</Text>
+            <Text style={styles.demoNoticeTitle}>{mode === 'fields' ? 'ΜΟΝΟ ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ' : 'DEMO DATA ONLY'}</Text>
+            <Text style={styles.demoNoticeText}>{mode === 'fields'
+              ? 'Πρόκειται για ενδεικτικές εγγραφές. Δεν αναπαριστούν πραγματική εγκατάσταση, φυσική θέση βανών, τηλεμετρία, τροφοδοσία ή ρυθμίσεις ασφαλείας.'
+              : 'Fictional training records. No real installation, physical valve positions, sensor telemetry, power state or safety configuration is represented.'}</Text>
           </View>
         ) : null}
         <View style={styles.notice}>
-          <Text style={styles.noticeText}>{mode === 'fields' && recordId
-            ? 'This page brings together the field profile, its physical station and manual valves, sensor readings, and irrigation schedule. Irrigation actions and operator preparation are managed from the Home dashboard.'
+          <Text style={styles.noticeText}>{mode === 'fields'
+            ? 'Επιλέξτε ένα χωράφι για να ανοίξετε τον χώρο εργασίας του, με την άρδευση, τις βάνες, τους αισθητήρες, το ιστορικό και τις πληροφορίες του.'
             : 'Telemetry and operational state are read-only here. Pull down to refresh; evidence freshness ages locally. Live database updates are not enabled for these tables.'}</Text>
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -539,8 +541,8 @@ export default function FarmReadScreen({ mode, recordId = null }) {
             ? orderedCollection.map(field => <FieldCard key={field.id} field={field} onPress={() => router.push(`/field/${field.id}`)} />)
             : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} onEditJunction={junction => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} onViewJunction={junction => router.push(`/junction/${junction.id}`)} onViewSensor={sensor => router.push(`/sensor/${sensor.id}`)} />))
           : <View style={styles.card}>
-            <Text style={styles.cardTitle}>{recordId ? 'Record not found' : `No ${mode === 'fields' ? 'fields' : 'stations'} yet`}</Text>
-            <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>
+            <Text style={styles.cardTitle}>{recordId ? 'Record not found' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'No stations yet'}</Text>
+            <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : mode === 'fields' ? 'Τα χωράφια της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>
           </View>}
       </ScrollView>
     </SafeAreaView>
