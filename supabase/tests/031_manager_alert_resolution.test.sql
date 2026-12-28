@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(19);
 
 insert into auth.users (id,email,email_confirmed_at) values
  ('15000000-0000-0000-0000-000000000001','owner-alert-resolve@example.test',now()),
@@ -35,6 +35,10 @@ select ok(not has_function_privilege('anon','public.resolve_farm_alert(uuid,text
 set local role authenticated;
 select set_config('request.jwt.claim.sub','15000000-0000-0000-0000-000000000001',true);
 select ok(not public.has_farm_permission('35000000-0000-0000-0000-000000000001','farm.alerts.resolve'),'Owner cannot resolve operational alerts without Manager role');
+select throws_ok(
+ $select public.resolve_farm_alert('55000000-0000-0000-0000-000000000001','Owner resolution')$,
+ '42501',null,'Owner-only membership cannot resolve alerts'
+);
 
 select set_config('request.jwt.claim.sub','15000000-0000-0000-0000-000000000002',true);
 select ok(public.has_farm_permission('35000000-0000-0000-0000-000000000001','farm.alerts.resolve'),'Manager has alert resolution permission');
