@@ -52,94 +52,60 @@ function EmptyCard({ children }) {
   return <View style={styles.emptyCard}><Text style={styles.emptyText}>{children}</Text></View>;
 }
 
-const FIELD_IRRIGATION_LABELS = {
-  starting: 'Έναρξη σε αναμονή',
-  running: 'Πρόγραμμα σε εξέλιξη',
-  cancelling: 'Ακύρωση σε εξέλιξη',
-  start_confirmed_recent: 'Έναρξη επιβεβαιώθηκε',
-  start_evidence_stale: 'Στοιχεία έναρξης παλιά',
-  stop_pending: 'Διακοπή σε αναμονή',
-  state_uncertain: 'Κατάσταση αβέβαιη',
-  interrupted: 'Διακόπηκε · νέα προετοιμασία',
-  uncertain: 'Κατάσταση αβέβαιη',
-  station_busy: 'Σταθμός απασχολημένος',
-  scheduled: 'Προγραμματισμένο',
-  preparation_due: 'Ώρα για προετοιμασία βανών',
-  overdue: 'Εκπρόθεσμο πρόγραμμα',
-  held: 'Σε αναστολή',
-  paused: 'Σε παύση',
-  unassigned: 'Χωρίς στατική σύνδεση',
-  junction_missing: 'Χωρίς συνδεδεμένες βάνες',
-  idle: 'Χωρίς ενεργό πότισμα',
-};
+function StatusPill({ label, tone = 'neutral' }) {
+  const color = tone === 'danger' ? Colors.danger : tone === 'warning' ? Colors.warning
+    : tone === 'info' ? Colors.info : tone === 'good' ? Colors.success : Colors.subtle;
+  return (
+    <View style={[styles.statusPill, { backgroundColor: color + '18' }]}>
+      <View style={[styles.statusDot, { backgroundColor: color }]} />
+      <Text style={[styles.statusPillText, { color }]}>{label}</Text>
+    </View>
+  );
+}
 
-function FieldCard({ field, onPress, onIrrigationPress }) {
-  const irrigation = field.irrigation ?? {};
-  const status = irrigation.status ?? 'unknown';
-  const station = irrigation.assignedStation ?? irrigation.station;
-  const statusColor = ['start_confirmed_recent'].includes(status) ? Colors.success
-    : ['starting', 'running', 'cancelling', 'scheduled'].includes(status) ? Colors.info
-      : ['preparation_due', 'held', 'paused', 'overdue', 'stop_pending', 'state_uncertain', 'interrupted', 'start_evidence_stale', 'uncertain', 'station_busy'].includes(status)
-        ? Colors.warning : Colors.subtle;
+function ActiveOperationCard({ station, field, onPress }) {
+  const operation = station.operation.record;
+  const status = station.operation.status;
+  const confirmed = status === 'start_confirmed_recent';
+  const uncertain = ['start_evidence_stale', 'state_uncertain', 'uncertain', 'stop_pending'].includes(status);
+  const color = confirmed ? Colors.success : uncertain ? Colors.warning : Colors.info;
 
   return (
-    <Pressable style={({ pressed }) => [styles.fieldCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
-      <View style={styles.fieldCardHeader}>
-        <View style={styles.fieldTitleBlock}>
-          <Text style={styles.cardTitle}>{field.name}</Text>
-          <Text style={styles.fieldCrop}>
-            {field.crop_type || 'Καλλιέργεια μη καταχωρισμένη'}
-            {field.seed_variety ? ` · ${field.seed_variety}` : ''}
-          </Text>
-        </View>
-        <Text style={styles.linkText}>Λεπτομέρειες ›</Text>
+    <Pressable style={({ pressed }) => [styles.irrigatingCard, pressed && { opacity: 0.82 }]} onPress={onPress}>
+      <View style={styles.irrigatingHeader}>
+        <View style={[styles.liveDot, { backgroundColor: color }]} />
+        <Text style={styles.irrigatingStation}>{station.name}</Text>
+        <Text style={[styles.operationStatusPill, { color, backgroundColor: color + '18' }]}>{getStationOperationLabel(status)}</Text>
       </View>
-
-      <View style={styles.fieldInfoRow}>
-        {field.irrigation_type ? (
-          <View style={styles.fieldInfoPill}>
-            <TabIcon icon={Icons.water} size={14} />
-            <Text style={styles.fieldInfoPillText}>{field.irrigation_type}</Text>
-          </View>
-        ) : null}
-        {field.area_stremma != null ? (
-          <View style={styles.fieldInfoPill}>
-            <TabIcon icon={Icons.size} size={14} />
-            <Text style={styles.fieldInfoPillText}>{field.area_stremma} στρ.</Text>
-          </View>
-        ) : null}
-        <View style={styles.fieldInfoPill}>
-          <TabIcon icon={field.is_rented === true ? Icons.rent : Icons.own} size={14} />
-          <Text style={styles.fieldInfoPillText}>
-            {field.is_rented === true ? 'Ενοικιαζόμενο' : field.is_rented === false ? 'Ιδιόκτητο' : 'Ιδιοκτησία μη ορισμένη'}
-          </Text>
-        </View>
-        <View style={styles.fieldInfoPill}>
-          <TabIcon icon={Icons.station} size={14} />
-          <Text style={styles.fieldInfoPillText}>{station?.name ?? 'Δεν έχει συνδεθεί'}</Text>
-        </View>
+      <View style={styles.irrigatingField}>
+        <TabIcon icon={Icons.downRight} size={14} />
+        <Text style={styles.irrigatingFieldName}>{field?.name ?? 'Το χωράφι δεν προσδιορίστηκε'}</Text>
+        {field?.crop_type ? <Text style={styles.irrigatingCrop}>{field.crop_type}</Text> : null}
       </View>
-
-      <View style={styles.fieldFooter}>
-        <Text style={[styles.fieldStatusText, { color: statusColor }]} numberOfLines={2}>
-          {FIELD_IRRIGATION_LABELS[status] ?? 'Κατάσταση άγνωστη'}
+      <View style={styles.irrigatingFooter}>
+        <Text style={styles.irrigatingFooterText}>
+          {operation.started_at ? `Καταγραφή: ${formatDateTime(operation.started_at)}` : `Αίτημα: ${formatDateTime(operation.created_at)}`}
         </Text>
-        <Pressable
-          style={({ pressed }) => [
-            styles.irrigationPill,
-            { borderColor: statusColor, backgroundColor: statusColor + '14' },
-            pressed && { opacity: 0.7 },
-          ]}
-          onPress={event => {
-            event.stopPropagation();
-            onIrrigationPress();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={`Κατάσταση άρδευσης ${FIELD_IRRIGATION_LABELS[status] ?? 'Άγνωστη'} για ${field.name}. Άνοιγμα ελέγχου.`}
-        >
-          <Text style={[styles.irrigationPillText, { color: statusColor }]}>Άρδευση · Διαχείριση</Text>
-        </Pressable>
+        <Text style={styles.irrigatingFooterText}>
+          {operation.stop_deadline_at ? `Όριο διακοπής: ${formatDateTime(operation.stop_deadline_at)}` : 'Χωρίς όριο διακοπής'}
+        </Text>
       </View>
+      <Text style={styles.operationEvidence}>
+        {operation.start_received_at
+          ? `Λήψη στοιχείου έναρξης: ${formatDateTime(operation.start_received_at)}`
+          : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.'}
+        {' '}Η καταχώριση δεν αποτελεί από μόνη της απόδειξη ροής νερού.
+      </Text>
+    </Pressable>
+  );
+}
+
+function QuickFieldAction({ field, onPress }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.quickFieldCard, pressed && { opacity: 0.78 }]}>
+      <Text style={styles.quickFieldName}>{field.name}</Text>
+      <Text style={styles.quickFieldStation}>{field.station?.name ?? 'Αντλιοστάσιο μη διαθέσιμο'}</Text>
+      <Text style={styles.quickFieldAction}>Άρδευση / Πρόγραμμα ›</Text>
     </Pressable>
   );
 }
@@ -210,43 +176,6 @@ function AlertCard({ alert, onPress, acknowledged, onAcknowledge, acknowledging,
         ) : null}
       </View>
     </View>
-  );
-}
-
-function StationCard({ station, onPress }) {
-  const operation = station.operation;
-  const activeRoutes = station.activeSegments.map(segment => segment.field?.name).filter(Boolean);
-  const independentFeedback = station.actuators.find(actuator => actuator.state.independentlyConfirmed);
-  const controllerOnly = station.actuators.some(actuator => actuator.state.evidence === 'controller_output');
-  const powerText = station.power.freshness === 'fresh'
-    ? station.power.status === 'available' ? 'Τροφοδοσία δικτύου: διαθέσιμη'
-      : station.power.status === 'unavailable' ? 'Τροφοδοσία δικτύου: μη διαθέσιμη'
-        : 'Τροφοδοσία δικτύου: άγνωστη'
-    : station.power.freshness === 'stale' || station.power.freshness === 'clock_skew'
-      ? 'Η αναφορά τροφοδοσίας έχει λήξει'
-      : 'Δεν υπάρχει πρόσφατη αναφορά τροφοδοσίας';
-
-  return (
-    <Pressable style={({ pressed }) => [styles.stationCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
-      <View style={styles.cardHeader}>
-        <Text style={styles.cardTitle}>{station.name}</Text>
-        <Text style={styles.linkText}>Λεπτομέρειες ›</Text>
-      </View>
-      <Text style={styles.operationStatus}>{getStationOperationLabel(operation.status)}</Text>
-      {operation.record?.start_received_at ? (
-        <Text style={styles.cardMeta}>Λήψη επιβεβαίωσης έναρξης: {formatDateTime(operation.record.start_received_at)}</Text>
-      ) : null}
-      {activeRoutes.length ? <Text style={styles.cardMeta}>Καταγεγραμμένη δρομολόγηση: {activeRoutes.join(', ')}</Text> : null}
-      <View style={styles.stationDivider} />
-      <Text style={styles.cardMeta}>{powerText}</Text>
-      <Text style={styles.cardMeta}>
-        {independentFeedback
-          ? `Ανεξάρτητη ανάδραση ${independentFeedback.name}: ${independentFeedback.state.reportedState === 'on' ? 'ON' : 'OFF'}`
-          : controllerOnly
-            ? 'Υπάρχει μόνο αναφορά εξόδου ελεγκτή — η φυσική κατάσταση δεν έχει επιβεβαιωθεί'
-            : 'Δεν υπάρχει πρόσφατη ανεξάρτητη επιβεβαίωση ενεργοποιητή'}
-      </Text>
-    </Pressable>
   );
 }
 
