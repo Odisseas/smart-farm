@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(17);
 
 insert into auth.users (id,email,email_confirmed_at) values
  ('15000000-0000-0000-0000-000000000001','owner-alert-resolve@example.test',now()),
@@ -49,7 +49,7 @@ select is(
  'resolution status, actor and reason are persisted'
 );
 select is(
- (select event_type || ' / ' || context->>'resolution_reason'
+ (select event_type || ' / ' || (context->>'resolution_reason')
     from public.alert_events where alert_id='55000000-0000-0000-0000-000000000001'),
  'manual_resolution / Pump feedback was inspected and the station was secured.',
  'resolution is recorded in immutable alert history'
