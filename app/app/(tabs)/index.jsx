@@ -419,6 +419,14 @@ export default function HomeScreen() {
 
         {preferences.weather_enabled ? <WeatherStrip weather={weather} preferences={preferences} /> : null}
 
+        {showDashboardData && quickFields.length ? (
+          <Section title="Γρήγορη άρδευση" count={quickFields.length}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickFieldList}>
+              {quickFields.map(field => <QuickFieldAction key={field.id} field={field} onPress={() => setSelectedFieldId(field.id)} />)}
+            </ScrollView>
+          </Section>
+        ) : null}
+
         {error ? (
           <View style={styles.errorCard}>
             <Text style={styles.errorTitle}>Δεν ήταν δυνατή η φόρτωση των δεδομένων</Text>
@@ -508,14 +516,6 @@ export default function HomeScreen() {
         {showDashboardData && dashboard.recentOperations.length ? (
           <Section title="Πρόσφατα ποτίσματα" count={dashboard.recentOperations.length}>
             <View style={styles.listCard}>{dashboard.recentOperations.map((operation, index) => <View key={operation.id}><RecentOperationCard operation={operation} onPress={() => router.push('/station/' + operation.station_id)} />{index < dashboard.recentOperations.length - 1 ? <View style={styles.divider} /> : null}</View>)}</View>
-          </Section>
-        ) : null}
-
-        {showDashboardData && quickFields.length ? (
-          <Section title="Γρήγορη άρδευση" count={quickFields.length}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickFieldList}>
-              {quickFields.map(field => <QuickFieldAction key={field.id} field={field} onPress={() => setSelectedFieldId(field.id)} />)}
-            </ScrollView>
           </Section>
         ) : null}
 
