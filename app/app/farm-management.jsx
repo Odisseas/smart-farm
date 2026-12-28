@@ -113,7 +113,7 @@ export default function FarmManagementScreen() {
         {activeFarm.name.startsWith('DEMO ·') ? (
           <View style={styles.demoNotice}>
             <Text style={styles.demoNoticeTitle}>ΜΟΝΟ ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ</Text>
-            <Text style={styles.demoNoticeText}>All records in this farm are fictional training data. No physical installation, valve position, sensor telemetry, power state or safety configuration is represented.</Text>
+            <Text style={styles.demoNoticeText}>Όλες οι εγγραφές αυτής της εκμετάλλευσης είναι φανταστικά εκπαιδευτικά δεδομένα. Δεν αναπαριστούν φυσική εγκατάσταση, θέση βανών, τηλεμετρία αισθητήρων, κατάσταση τροφοδοσίας ή ρυθμίσεις ασφαλείας.</Text>
           </View>
         ) : null}
 
@@ -166,7 +166,7 @@ export default function FarmManagementScreen() {
         </Section>
 
         <Section title="Χειροκίνητες βάνες" count={junctions.length}>
-          <Text style={styles.sectionNote}>Βάνες belong to a pump station. Use each field’s Βάνες action to attach or detach shared valves. These records do not indicate physical valve position.</Text>
+          <Text style={styles.sectionNote}>Οι βάνες ανήκουν σε ένα αντλιοστάσιο. Χρησιμοποίησε την ενέργεια «Βάνες» σε κάθε χωράφι για να συνδέσεις ή να αποσυνδέσεις κοινόχρηστες βάνες. Αυτές οι εγγραφές δεν δηλώνουν τη φυσική θέση των βανών.</Text>
           {junctions.length ? junctions.map((junction, index) => (
             <ActionRow key={junction.id} title={junction.name} description={stationName(junction.station_id)} action="Επεξεργασία" onPress={() => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} last={index === junctions.length - 1} />
           )) : <Text style={styles.empty}>Δεν έχουν καταχωριστεί χειροκίνητες βάνες.</Text>}
