@@ -9,6 +9,12 @@ export default function WheelPicker({ items, selectedValue, onValueChange, width
   const foundIndex = items.findIndex(item => item.value === selectedValue);
   const selectedIndex = foundIndex >= 0 ? foundIndex : 0;
   const startIndex = useRef(selectedIndex);
+  const itemsRef = useRef(items);
+  const selectedValueRef = useRef(selectedValue);
+  const onValueChangeRef = useRef(onValueChange);
+  itemsRef.current = items;
+  selectedValueRef.current = selectedValue;
+  onValueChangeRef.current = onValueChange;
 
   const panResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
@@ -16,15 +22,18 @@ export default function WheelPicker({ items, selectedValue, onValueChange, width
       Math.abs(gesture.dy) > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx)
     ),
     onPanResponderGrant: () => {
-      startIndex.current = selectedIndex;
+      const currentItems = itemsRef.current;
+      const currentIndex = currentItems.findIndex(item => item.value === selectedValueRef.current);
+      startIndex.current = currentIndex >= 0 ? currentIndex : 0;
     },
     onPanResponderMove: (_, gesture) => {
       const indexDelta = Math.round(-gesture.dy / ITEM_HEIGHT);
-      const nextIndex = Math.max(0, Math.min(startIndex.current + indexDelta, items.length - 1));
-      const nextValue = items[nextIndex]?.value;
-      if (nextValue !== undefined && nextValue !== selectedValue) onValueChange(nextValue);
+      const currentItems = itemsRef.current;
+      const nextIndex = Math.max(0, Math.min(startIndex.current + indexDelta, currentItems.length - 1));
+      const nextValue = currentItems[nextIndex]?.value;
+      if (nextValue !== undefined && nextValue !== selectedValueRef.current) onValueChangeRef.current(nextValue);
     },
-  }), [items, onValueChange, selectedIndex, selectedValue]);
+  }), []);
 
   const visibleItems = [];
   for (let offset = -2; offset <= 2; offset += 1) {
