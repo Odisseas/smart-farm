@@ -19,10 +19,6 @@ const STATUS = {
   uncertain: 'Τα στοιχεία λειτουργίας είναι ελλιπή', pending: 'Προγραμματισμένο', scheduled: 'Προγραμματισμένο',
   overdue: 'Εκπρόθεσμο πρόγραμμα', preparation_due: 'Απαιτείται φυσική προετοιμασία', held: 'Σε αναστολή', paused: 'Σε παύση',
 };
-const FRESHNESS = {
-  fresh: 'Πρόσφατη ένδειξη', stale: 'Παλιότερη ένδειξη', suspect: 'Ένδειξη με επιφύλαξη ποιότητας',
-  missing: 'Δεν έχει ληφθεί ένδειξη', unknown: 'Άγνωστη επικαιρότητα', clock_skew: 'Ασυμφωνία ώρας συσκευής',
-};
 const dateTime = value => {
   if (!value) return '—';
   const date = new Date(value);
