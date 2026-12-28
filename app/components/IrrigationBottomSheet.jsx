@@ -12,6 +12,7 @@ import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
+import WheelPicker from './WheelPicker';
 
 const ACTIVE_OPERATION_STATUSES = new Set(['starting', 'running', 'stop_pending', 'state_uncertain']);
 
@@ -93,7 +94,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [notice, setNotice] = useState(null);
   const [durationMinutes, setDurationMinutes] = useState('60');
   const [scheduleAt, setScheduleAt] = useState(() => new Date(Date.now() + 15 * 60 * 1000));
-  const [scheduleDurationMinutes, setScheduleDurationMinutes] = useState('60');
+  const [scheduleDurationHours, setScheduleDurationHours] = useState(1);
+  const [scheduleDurationMins, setScheduleDurationMins] = useState(0);
+  const [scheduleHourLimit, setScheduleHourLimit] = useState(23);
   const [preparationConfirmed, setPreparationConfirmed] = useState(false);
   const [schedulePreparationConfirmed, setSchedulePreparationConfirmed] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState(null);
@@ -335,7 +338,11 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const openScheduleEditor = schedule => {
     setEditingSchedule(schedule ?? null);
     setScheduleAt(schedule ? new Date(schedule.scheduled_at) : new Date(Date.now() + 15 * 60 * 1000));
-    setScheduleDurationMinutes(String(Math.max(1, Math.round((schedule?.planned_duration_seconds ?? 3600) / 60))));
+    const totalMinutes = Math.max(1, Math.round((schedule?.planned_duration_seconds ?? 3600) / 60));
+    const totalHours = Math.floor(totalMinutes / 60);
+    setScheduleDurationHours(totalHours);
+    setScheduleDurationMins(totalMinutes % 60);
+    setScheduleHourLimit(Math.max(23, totalHours + 12));
     setSchedulePreparationConfirmed(false);
     setPreparingScheduleId(null);
     setOperationResolution('none');
@@ -345,7 +352,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const scheduleStation = assignedStation;
   const scheduleJunctions = assignedJunctions;
   const schedulePreparationSetKey = scheduleJunctions.map(junction => junction.id).join(':');
-  const scheduleMinutes = Number(scheduleDurationMinutes);
+  const scheduleMinutes = Number(scheduleDurationHours) * 60 + Number(scheduleDurationMins);
   const scheduleValid = Number.isInteger(scheduleMinutes) && scheduleMinutes > 0
     && scheduleAt instanceof Date && Number.isFinite(scheduleAt.getTime())
     && scheduleAt.getTime() > Date.now()
@@ -972,8 +979,28 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 }}
               />
             ) : null}
-            <Text style={styles.label}>Διάρκεια (λεπτά)</Text>
-            <TextInput value={scheduleDurationMinutes} onChangeText={setScheduleDurationMinutes} keyboardType="number-pad" style={styles.input} />
+            <Text style={styles.label}>Διάρκεια ποτίσματος</Text>
+            <View style={styles.durationPickers}>
+              <View style={styles.durationPickerColumn}>
+                <Text style={styles.durationPickerLabel}>Ώρες</Text>
+                <WheelPicker
+                  width={120}
+                  selectedValue={scheduleDurationHours}
+                  onValueChange={setScheduleDurationHours}
+                  items={Array.from({ length: scheduleHourLimit + 1 }, (_, index) => ({ label: `${index} ώρες`, value: index }))}
+                />
+              </View>
+              <View style={styles.durationPickerColumn}>
+                <Text style={styles.durationPickerLabel}>Λεπτά</Text>
+                <WheelPicker
+                  width={120}
+                  selectedValue={scheduleDurationMins}
+                  onValueChange={setScheduleDurationMins}
+                  items={Array.from({ length: 60 }, (_, index) => ({ label: `${String(index).padStart(2, '0')} λεπτά`, value: index }))}
+                />
+              </View>
+            </View>
+            <Text style={styles.durationSummary}>Συνολική διάρκεια: {scheduleMinutes} λεπτά</Text>
             {!scheduleStation ? <Text style={styles.warningText}>Το χωράφι δεν έχει στατική σύνδεση με αντλιοστάσιο.</Text> : null}
             {!scheduleJunctions.length ? <Text style={styles.warningText}>Δεν υπάρχουν ενεργές χειροκίνητες βάνες συνδεδεμένες με αυτό το χωράφι.</Text> : null}
             <Text style={styles.label}>Βάνες που θα χρειαστεί να ελέγξετε όταν έρθει η ώρα</Text>
@@ -1066,6 +1093,10 @@ const styles = StyleSheet.create({
   preparationCheckMark: { color: Colors.white, fontSize: 13, fontWeight: '900' },
   preparationConfirmText: { flex: 1, color: Colors.text, fontSize: 12, lineHeight: 18 },
   dateActions: { flexDirection: 'row', gap: 8 },
+  durationPickers: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 4, marginBottom: 4 },
+  durationPickerColumn: { alignItems: 'center', width: 120 },
+  durationPickerLabel: { color: Colors.subtle, fontSize: 11, fontWeight: '700', marginBottom: 4 },
+  durationSummary: { color: Colors.primary, fontSize: 12, fontWeight: '800', textAlign: 'center', marginTop: 6 },
   conflictBox: { backgroundColor: Colors.warning + '18', borderRadius: 11, padding: 12, marginTop: 12 },
   displacedSchedule: { borderTopWidth: 1, borderTopColor: Colors.white, paddingTop: 9, marginTop: 8 },
   choiceRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 9 },
