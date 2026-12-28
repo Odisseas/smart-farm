@@ -533,15 +533,88 @@ select is((
   where created_by = '16000000-0000-0000-0000-000000000002'
 ), 'cancelled', 'cancellation is recorded as a lifecycle transition');
 
+
+select lives_ok(
+  $missed$select public.create_irrigation_schedule_with_preparation(
+    '36000000-0000-0000-0000-000000000001',
+    '76000000-0000-0000-0000-000000000001',
+    '66000000-0000-0000-0000-000000000001',
+    pg_catalog.clock_timestamp() - interval '1 hour', 1800, false,
+    'missed schedule window', 'a6000000-0000-0000-0000-000000000008',
+    array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
+    'none', 'test fixture for an occurrence whose window has already ended'
+  )$missed$,
+  'operator can create a historical fixture for an already-missed occurrence'
+);
+
+set local role service_role;
+select * from public.claim_due_irrigation_schedules(10, 60);
+reset role;
+
+select is((
+  select status from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+    and scheduled_at < pg_catalog.clock_timestamp() - interval '30 minutes'
+  order by created_at desc
+  limit 1
+), 'held', 'scheduler holds an occurrence whose entire execution window was missed');
+select is((
+  select hold_reason from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+    and scheduled_at < pg_catalog.clock_timestamp() - interval '30 minutes'
+  order by created_at desc
+  limit 1
+), 'schedule_window_expired', 'missed occurrence records the expired-window reason');
+select ok((
+  select claim_token is null and claimed_at is null and claim_expires_at is null
+  from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+    and scheduled_at < pg_catalog.clock_timestamp() - interval '30 minutes'
+  order by created_at desc
+  limit 1
+), 'missed occurrence is held without retaining a scheduler claim');
+select is((
+  select count(*)::integer
+  from public.station_operations
+  where schedule_id = (
+    select id from public.irrigation_schedules
+    where created_by = '16000000-0000-0000-0000-000000000002'
+    and scheduled_at < pg_catalog.clock_timestamp() - interval '30 minutes'
+    order by created_at desc
+    limit 1
+  )
+), 0, 'missed occurrence never creates a station operation');
+
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '16000000-0000-0000-0000-000000000002', true);
+set local role authenticated;
+select throws_ok(
+  $missed$select public.acknowledge_scheduled_preparation(
+    '36000000-0000-0000-0000-000000000001',
+    (select id from public.irrigation_schedules
+     where created_by = '16000000-0000-0000-0000-000000000002'
+    and scheduled_at < pg_catalog.clock_timestamp() - interval '30 minutes'
+     order by created_at desc
+     limit 1),
+    array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
+    'attempt to acknowledge an expired occurrence'
+  )$missed$,
+  '55000', 'schedule_window_expired_reschedule_required',
+  'operator cannot revive an expired occurrence by acknowledging its valves'
+);
+reset role;
+
 reset role;
 
 select throws_ok(
-  $$update public.irrigation_schedule_history
+  $immut$update public.irrigation_schedule_history
     set reason = 'tampered'
     where schedule_id = (
       select id from public.irrigation_schedules
       where created_by = '16000000-0000-0000-0000-000000000002'
-    )$$,
+      order by created_at, id
+      limit 1
+    )$immut$,
   '23514', 'irrigation_schedule_history_is_immutable',
   'schedule history remains append-only'
 );
