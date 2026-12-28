@@ -267,7 +267,7 @@ select is((
 
 set local role service_role;
 select lives_ok(
-  $select * from public.claim_due_irrigation_schedules(10, 60)$,
+  $$select * from public.claim_due_irrigation_schedules(10, 60)$$,
   'trusted scheduler can process due schedules'
 );
 reset role;
