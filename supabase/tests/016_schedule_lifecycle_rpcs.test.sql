@@ -287,19 +287,62 @@ select pg_catalog.set_config('request.jwt.claim.sub',
   '16000000-0000-0000-0000-000000000002', true);
 set local role authenticated;
 select lives_ok(
-  $$select public.acknowledge_scheduled_preparation(
+  $ack$select public.acknowledge_scheduled_preparation(
     '36000000-0000-0000-0000-000000000001',
     (select id from public.irrigation_schedules
      where created_by = '16000000-0000-0000-0000-000000000002'),
     array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
     'Operator physically checked and prepared both valves immediately before this due occurrence'
-  )$$,
+  )$ack$,
   'operator can acknowledge the complete valve set after the schedule is due'
 );
 select is((
   select status from public.irrigation_schedules
   where created_by = '16000000-0000-0000-0000-000000000002'
 ), 'pending', 'fresh preparation acknowledgement returns a missing-preparation hold to pending for final checks');
+reset role;
+
+-- Age the immutable acknowledgement in this isolated test transaction so the
+-- scheduler's two-minute freshness boundary can be exercised without waiting.
+ALTER TABLE public.field_preparation_acknowledgements
+  DISABLE TRIGGER field_preparation_acknowledgements_immutable;
+UPDATE public.field_preparation_acknowledgements
+SET acknowledged_at = pg_catalog.clock_timestamp() - interval '3 minutes'
+WHERE schedule_id = (
+  SELECT id FROM public.irrigation_schedules
+  WHERE created_by = '16000000-0000-0000-0000-000000000002'
+)
+AND acknowledgement_type = 'scheduled_start';
+ALTER TABLE public.field_preparation_acknowledgements
+  ENABLE TRIGGER field_preparation_acknowledgements_immutable;
+
+set local role service_role;
+select * from public.claim_due_irrigation_schedules(10, 60);
+reset role;
+
+select is((
+  select status from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+), 'held', 'scheduler holds a schedule after its preparation acknowledgement expires');
+select is((
+  select hold_reason from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+), 'field_preparation_acknowledgement_expired',
+  'scheduler records the expired preparation acknowledgement as the hold reason');
+
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '16000000-0000-0000-0000-000000000002', true);
+set local role authenticated;
+select lives_ok(
+  $ack$select public.acknowledge_scheduled_preparation(
+    '36000000-0000-0000-0000-000000000001',
+    (select id from public.irrigation_schedules
+     where created_by = '16000000-0000-0000-0000-000000000002'),
+    array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
+    'Operator freshly rechecked both valves after the previous acknowledgement expired'
+  )$ack$,
+  'operator can renew the acknowledgement after physically rechecking the valves'
+);
 reset role;
 
 set local role service_role;
@@ -341,12 +384,22 @@ select is((
 ), 2, 'Start now creates a new immutable schedule version');
 
 select is((
-  select count(*)::integer from public.field_preparation_acknowledgements
-  where schedule_id = (
+  select count(*)::integer
+  from public.field_preparation_acknowledgements acknowledgement
+  join public.irrigation_schedule_versions version
+    on version.id = acknowledgement.schedule_version_id
+   and version.farm_id = acknowledgement.farm_id
+   and version.schedule_id = acknowledgement.schedule_id
+  where acknowledgement.schedule_id = (
     select id from public.irrigation_schedules
     where created_by = '16000000-0000-0000-0000-000000000002'
   )
-), 2, 'Start now requires and stores a new acknowledgement for its new version');
+    and version.version = (
+      select version from public.irrigation_schedules
+      where created_by = '16000000-0000-0000-0000-000000000002'
+    )
+    and acknowledgement.acknowledgement_type = 'scheduled_start'
+), 1, 'Start now requires and stores an acknowledgement for its new version');
 
 select lives_ok(
   $$select public.edit_irrigation_schedule_with_preparation(
@@ -370,12 +423,22 @@ select is((
 ), 3, 'schedule edit increments the immutable version');
 
 select is((
-  select count(*)::integer from public.field_preparation_acknowledgements
-  where schedule_id = (
+  select count(*)::integer
+  from public.field_preparation_acknowledgements acknowledgement
+  join public.irrigation_schedule_versions version
+    on version.id = acknowledgement.schedule_version_id
+   and version.farm_id = acknowledgement.farm_id
+   and version.schedule_id = acknowledgement.schedule_id
+  where acknowledgement.schedule_id = (
     select id from public.irrigation_schedules
     where created_by = '16000000-0000-0000-0000-000000000002'
   )
-), 2, 'editing a schedule creates a new version without prematurely attesting physical preparation');
+    and version.version = (
+      select version from public.irrigation_schedules
+      where created_by = '16000000-0000-0000-0000-000000000002'
+    )
+    and acknowledgement.acknowledgement_type = 'scheduled_start'
+), 0, 'editing a schedule creates a new version without prematurely attesting physical preparation');
 
 select throws_ok(
   $$select public.acknowledge_scheduled_preparation(
