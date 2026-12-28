@@ -287,7 +287,7 @@ select pg_catalog.set_config('request.jwt.claim.sub',
   '16000000-0000-0000-0000-000000000002', true);
 set local role authenticated;
 select lives_ok(
-  $$select public.acknowledge_scheduled_preparation(
+  $$ack$select public.acknowledge_scheduled_preparation(
     '36000000-0000-0000-0000-000000000001',
     (select id from public.irrigation_schedules
      where created_by = '16000000-0000-0000-0000-000000000002'),
@@ -340,7 +340,7 @@ select lives_ok(
      where created_by = '16000000-0000-0000-0000-000000000002'),
     array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
     'Operator freshly rechecked both valves after the previous acknowledgement expired'
-  )$,
+  )$ack$,
   'operator can renew the acknowledgement after physically rechecking the valves'
 );
 reset role;
