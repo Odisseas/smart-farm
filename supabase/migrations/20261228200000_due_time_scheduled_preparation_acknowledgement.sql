@@ -98,17 +98,17 @@ BEGIN
      AND v_existing.junction_ids = v_ids
      AND v_existing.junction_snapshot = v_snapshot
      AND v_existing.acknowledged_at >= v_now - pg_catalog.make_interval(secs => 120) THEN
-    v_ack_id := v_existing.id;
-  ELSE
-    INSERT INTO public.field_preparation_acknowledgements (
-      farm_id, station_id, field_id, schedule_id, schedule_version_id,
-      acknowledgement_type, junction_ids, junction_snapshot,
-      acknowledged_by, note
-    ) VALUES (
-      p_farm_id, v_schedule.station_id, v_schedule.field_id, p_schedule_id, v_version_id,
-      'scheduled_start', v_ids, v_snapshot, v_actor, p_note
-    ) RETURNING id INTO v_ack_id;
+    RETURN v_existing.id;
   END IF;
+
+  INSERT INTO public.field_preparation_acknowledgements (
+    farm_id, station_id, field_id, schedule_id, schedule_version_id,
+    acknowledgement_type, junction_ids, junction_snapshot,
+    acknowledged_by, note
+  ) VALUES (
+    p_farm_id, v_schedule.station_id, v_schedule.field_id, p_schedule_id, v_version_id,
+    'scheduled_start', v_ids, v_snapshot, v_actor, p_note
+  ) RETURNING id INTO v_ack_id;
 
   v_previous_status := v_schedule.status;
   IF v_schedule.status = 'held' THEN
