@@ -850,6 +850,8 @@ $function$;
 
 REVOKE ALL ON FUNCTION private.process_due_irrigation_schedules(boolean,integer)
   FROM PUBLIC, anon, authenticated, service_role;
+GRANT USAGE ON SCHEMA private TO postgres;
+GRANT EXECUTE ON FUNCTION private.process_due_irrigation_schedules(boolean,integer) TO postgres;
 
 COMMENT ON FUNCTION private.process_due_irrigation_schedules(boolean,integer)
   IS 'Internal scheduled-irrigation worker. Defaults to a read-only dry run; apply mode queues pump commands and must only be enabled after explicit hardware commissioning approval. No cron job is installed by this migration.';
