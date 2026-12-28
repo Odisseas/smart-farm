@@ -124,7 +124,7 @@ function FieldCard({ field, canManageStructure, onManageJunctions }) {
   );
 }
 
-function StationCard({ station, canManageStructure, onAddJunction, onManageJunctions }) {
+function StationCard({ station, canManageStructure, onAddJunction, onManageJunctions, onManageSafety }) {
   const operation = station.operation;
   const activeFields = station.activeSegments.map(segment => segment.field?.name).filter(Boolean);
   const powerText = station.power.freshness === 'fresh'
@@ -162,6 +162,9 @@ function StationCard({ station, canManageStructure, onAddJunction, onManageJunct
             </Pressable>
             <Pressable onPress={onManageJunctions} style={styles.inlineAction}>
               <Text style={styles.inlineActionText}>Manage attachments</Text>
+            </Pressable>
+            <Pressable onPress={onManageSafety} style={styles.inlineAction}>
+              <Text style={styles.inlineActionText}>Safety profile</Text>
             </Pressable>
           </View>
         ) : null}
@@ -399,7 +402,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         {collection.length
           ? (mode === 'fields'
             ? collection.map(field => <FieldCard key={field.id} field={field} canManageStructure={canManageStructure} onManageJunctions={() => router.push(`/structure/link?fieldId=${field.id}`)} />)
-            : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} />))
+            : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Record not found' : `No ${mode === 'fields' ? 'fields' : 'stations'} yet`}</Text>
             <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>
