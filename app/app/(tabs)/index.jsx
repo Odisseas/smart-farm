@@ -176,7 +176,40 @@ function AlertCard({ alert, onPress, acknowledged, onAcknowledge, acknowledging,
 }
 
 function ScheduleCard({ schedule, kind, onPress }) {
-  const status = kind === 'held' ? 'ΣΕ ΑΝΑΣΤΟΛΗ' : kind === 'paused' ? 'ΠΑΥΣΗ' : kind === 'due' ? 'ΠΡΟΕΤΟΙΜΑΣΙΑ ΒΑΝΩΝ' : kind === 'overdue' ? 'ΕΚΠΡΟΘΕΣΜΟ' : null;
+  if (kind === 'upcoming') {
+    return (
+      <Pressable style={({ pressed }) => [styles.upcomingRow, pressed && { opacity: 0.72 }]} onPress={onPress}>
+        <View style={styles.upcomingLeft}>
+          <Text style={styles.upcomingStation}>{schedule.station?.name ?? 'Άγνωστος σταθμός'}</Text>
+          <Text style={styles.upcomingField}>{schedule.field?.name ?? 'Χωρίς χωράφι'}</Text>
+        </View>
+        <View style={styles.upcomingRight}>
+          <Text style={styles.upcomingTime}>{formatDateTime(schedule.scheduled_at)}</Text>
+          <Text style={styles.upcomingDuration}>
+            {formatDuration(schedule.planned_duration_seconds)} · έως {formatDateTime(schedule.scheduled_end_at)}
+          </Text>
+        </View>
+      </Pressable>
+    );
+  }
+
+  if (kind === 'paused') {
+    return (
+      <Pressable style={({ pressed }) => [styles.pausedCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
+        <View style={styles.pausedHeader}>
+          <Text style={styles.pausedStation}>{schedule.station?.name ?? 'Άγνωστος σταθμός'}</Text>
+          <View style={styles.pausedBadge}><Text style={styles.pausedBadgeText}>Παύση</Text></View>
+        </View>
+        <Text style={styles.pausedField}>{schedule.field?.name ?? 'Χωρίς χωράφι'}</Text>
+        <View style={styles.pausedFooter}>
+          <Text style={styles.pausedRemaining}>Απομένουν: {formatDuration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)}</Text>
+          <Text style={styles.pausedTime}>Ενημέρωση: {formatDateTime(schedule.updated_at)}</Text>
+        </View>
+      </Pressable>
+    );
+  }
+
+  const status = kind === 'held' ? 'ΣΕ ΑΝΑΣΤΟΛΗ' : 'ΕΚΠΡΟΘΕΣΜΟ';
   return (
     <Pressable style={({ pressed }) => [styles.scheduleCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
       <View style={styles.scheduleMainRow}>
@@ -185,19 +218,17 @@ function ScheduleCard({ schedule, kind, onPress }) {
           <Text style={styles.cardMeta}>{schedule.station?.name ?? 'Άγνωστος σταθμός'}</Text>
         </View>
         <View style={styles.scheduleTimeColumn}>
-          <View style={[styles.scheduleTimePill, kind !== 'upcoming' && styles.scheduleTimePillMuted]}>
-            <Text style={[styles.scheduleTimeText, kind !== 'upcoming' && styles.scheduleTimeTextMuted]}>{formatDateTime(schedule.scheduled_at)}</Text>
-          </View>
-          <Text style={styles.scheduleDuration}>{formatDuration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)}</Text>
+          <Text style={styles.scheduleTimeText}>{formatDateTime(schedule.scheduled_at)}</Text>
+          <Text style={styles.scheduleDuration}>{formatDuration(schedule.planned_duration_seconds)}</Text>
         </View>
       </View>
-      {status ? <Text style={[styles.scheduleStatus, kind === 'overdue' ? { color: Colors.danger } : { color: Colors.warning }]}>{status}</Text> : null}
-      {kind === 'held' && schedule.hold_reason ? <Text style={styles.cardMeta}>Αιτία αναστολής: {schedule.hold_reason}</Text> : null}
+      <Text style={[styles.scheduleStatus, { color: kind === 'overdue' ? Colors.danger : Colors.warning }]}>{status}</Text>
+      {schedule.hold_reason ? <Text style={styles.cardMeta}>Αιτία αναστολής: {schedule.hold_reason.replaceAll('_', ' ')}</Text> : null}
     </Pressable>
   );
 }
 
-function RecentOperationCard({ operation }) {
+function RecentOperationCard({ operation, onPress }) {
   const label = operation.status === 'completed' ? 'Ολοκληρώθηκε με ληφθείσα επιβεβαίωση λήξης'
     : operation.status === 'interrupted' ? 'Διακόπηκε με ληφθείσα επιβεβαίωση λήξης'
       : 'Απέτυχε';
@@ -205,11 +236,16 @@ function RecentOperationCard({ operation }) {
     ? Math.max(0, (Date.parse(operation.ended_at) - Date.parse(operation.started_at)) / 1000)
     : operation.requested_duration_seconds;
   return (
-    <View style={styles.recentCard}>
-      <Text style={styles.cardTitle}>{operation.station?.name ?? 'Σταθμός'}</Text>
-      <Text style={styles.operationStatus}>{label}</Text>
-      <Text style={styles.cardMeta}>{formatDateTime(operation.end_received_at)} · Καταγεγραμμένη διάρκεια: {formatDuration(elapsed)}</Text>
-    </View>
+    <Pressable style={({ pressed }) => [styles.recentRow, pressed && { opacity: 0.72 }]} onPress={onPress}>
+      <View style={styles.recentLeft}>
+        <Text style={styles.recentStation}>{operation.station?.name ?? 'Σταθμός'}</Text>
+        <Text style={styles.recentField}>{label}</Text>
+      </View>
+      <View style={styles.recentRight}>
+        <Text style={styles.recentTime}>{formatDateTime(operation.end_received_at)}</Text>
+        <Text style={styles.recentDuration}>{formatDuration(elapsed)}</Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -443,15 +479,13 @@ export default function HomeScreen() {
 
         {showDashboardData && dashboard.upcomingSchedules.length ? (
           <Section title={`Επόμενες ${preferences.schedule_window_hours} ώρες`} count={dashboard.upcomingSchedules.length}>
-            {dashboard.upcomingSchedules.map(schedule => (
-              <ScheduleCard key={schedule.id} schedule={schedule} kind="upcoming" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />
-            ))}
+            <View style={styles.listCard}>{dashboard.upcomingSchedules.map((schedule, index) => <View key={schedule.id}><ScheduleCard schedule={schedule} kind="upcoming" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />{index < dashboard.upcomingSchedules.length - 1 ? <View style={styles.divider} /> : null}</View>)}</View>
           </Section>
         ) : null}
 
         {showDashboardData && dashboard.recentOperations.length ? (
           <Section title="Πρόσφατα ποτίσματα" count={dashboard.recentOperations.length}>
-            {dashboard.recentOperations.map(operation => <RecentOperationCard key={operation.id} operation={operation} />)}
+            <View style={styles.listCard}>{dashboard.recentOperations.map((operation, index) => <View key={operation.id}><RecentOperationCard operation={operation} onPress={() => router.push('/station/' + operation.station_id)} />{index < dashboard.recentOperations.length - 1 ? <View style={styles.divider} /> : null}</View>)}</View>
           </Section>
         ) : null}
 
