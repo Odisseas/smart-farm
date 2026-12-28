@@ -48,10 +48,6 @@ function Section({ title, count, children }) {
   );
 }
 
-function EmptyCard({ children }) {
-  return <View style={styles.emptyCard}><Text style={styles.emptyText}>{children}</Text></View>;
-}
-
 function StatusPill({ label, tone = 'neutral' }) {
   const color = tone === 'danger' ? Colors.danger : tone === 'warning' ? Colors.warning
     : tone === 'info' ? Colors.info : tone === 'good' ? Colors.success : Colors.subtle;
@@ -324,7 +320,7 @@ export default function HomeScreen() {
     && dashboard.pausedSchedules.length === 0
     && dashboard.upcomingSchedules.length === 0
     && dashboard.recentOperations.length === 0
-    && !(weather?.warnings?.length);
+    && !(preferences.weather_enabled && weather?.warnings?.length);
 
   if (loading) {
     return (
@@ -349,7 +345,7 @@ export default function HomeScreen() {
               ? <StatusPill label={`Απαιτούν ενέργεια · ${dashboard.heldSchedules.length + dashboard.overdueSchedules.length + interruptedOperations.length}`} tone="danger" />
               : null}
             {dashboard.pausedSchedules.length ? <StatusPill label={`Σε παύση · ${dashboard.pausedSchedules.length}`} tone="warning" /> : null}
-            {weather?.warnings?.length ? <StatusPill label={`Καιρός · ${weather.warnings.length}`} tone="info" /> : null}
+            {preferences.weather_enabled && weather?.warnings?.length ? <StatusPill label={`Καιρός · ${weather.warnings.length}`} tone="info" /> : null}
           </View>
           {lastUpdated
             ? <Text style={styles.lastUpdated}>Τελευταία ενημέρωση: {lastUpdated.toLocaleTimeString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</Text>
