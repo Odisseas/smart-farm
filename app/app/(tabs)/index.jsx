@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
@@ -9,7 +9,6 @@ import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { useAppData } from '../../context/AppDataContext';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
-import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import { getWeatherIcon } from '../../lib/weather';
 import TabIcon from '../../components/TabIcon';
 import { Icons } from '../../constants/icons';
@@ -259,9 +258,7 @@ export default function HomeScreen() {
   const { user } = useAuth();
   const { activeFarm } = useFarm();
   const { preferences } = useUserPreferences();
-  const { dashboard: rawDashboard, weather, loading, error, lastUpdated, loadAll } = useAppData();
-  const [clockNow, setClockNow] = useState(Date.now());
-  const dashboard = useMemo(() => refreshFarmReadModelFreshness(rawDashboard, clockNow), [rawDashboard, clockNow]);
+  const { dashboard, weather, loading, error, lastUpdated, loadAll } = useAppData();
   const [refreshing, setRefreshing] = useState(false);
   const [userName, setUserName] = useState('');
   const [selectedFieldId, setSelectedFieldId] = useState(null);
@@ -270,11 +267,6 @@ export default function HomeScreen() {
   const [canResolveAlerts, setCanResolveAlerts] = useState(false);
   const irrigationSheetRef = useRef(null);
   const selectedField = dashboard.fields.find(field => field.id === selectedFieldId) ?? null;
-
-  useEffect(() => {
-    const interval = setInterval(() => setClockNow(Date.now()), 10000);
-    return () => clearInterval(interval);
-  }, []);
 
   useEffect(() => {
     if (selectedFieldId) irrigationSheetRef.current?.snapToIndex(0);
