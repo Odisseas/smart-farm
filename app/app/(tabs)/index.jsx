@@ -266,7 +266,25 @@ export default function HomeScreen() {
   const [acknowledgingAlertId, setAcknowledgingAlertId] = useState(null);
   const [canResolveAlerts, setCanResolveAlerts] = useState(false);
   const irrigationSheetRef = useRef(null);
-  const selectedField = dashboard.fields.find(field => field.id === selectedFieldId) ?? null;
+  const rawSelectedField = dashboard.fields.find(field => field.id === selectedFieldId) ?? null;
+  const selectedField = rawSelectedField ? (() => {
+    const assignedStation = dashboard.stations.find(station => station.id === rawSelectedField.station_id) ?? null;
+    const operationStation = dashboard.stations.find(station => station.id === rawSelectedField.irrigation?.station?.id) ?? assignedStation;
+    const operation = rawSelectedField.irrigation?.operation;
+    const status = operation && operationStation?.operation?.record?.id === operation.id
+      ? operationStation.operation.status
+      : rawSelectedField.irrigation?.status;
+    return {
+      ...rawSelectedField,
+      station: assignedStation,
+      irrigation: rawSelectedField.irrigation ? {
+        ...rawSelectedField.irrigation,
+        assignedStation,
+        station: operationStation,
+        status,
+      } : null,
+    };
+  })() : null;
 
   useEffect(() => {
     if (selectedFieldId) irrigationSheetRef.current?.snapToIndex(0);
