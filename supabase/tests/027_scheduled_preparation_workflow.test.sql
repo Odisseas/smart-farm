@@ -102,7 +102,7 @@ select ok(
 );
 
 select ok(
-  not coalesce((select indexdef like 'CREATE UNIQUE INDEX%'
+  coalesce((select indexdef like 'CREATE INDEX%' and indexdef not like 'CREATE UNIQUE INDEX%'
     from pg_indexes
     where schemaname='public' and indexname='field_preparation_ack_schedule_version_history_idx'), false),
   'the preparation acknowledgement history permits fresh repeat attestations for the same schedule version'
