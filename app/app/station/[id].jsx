@@ -304,7 +304,7 @@ export default function StationDetailScreen() {
         {station.safetySettings ? <View style={styles.safetySummary}>
           <Text style={styles.sectionSubTitle}>Όρια ασφαλείας</Text>
           <Text style={styles.muted}>Μέγιστη διάρκεια: {duration(station.safetySettings.maximum_runtime_seconds)}</Text>
-          <Text style={styles.muted}>Χρόνος προστασίας / cooldown: {duration(station.safetySettings.cooldown_seconds)}</Text>
+          <Text style={styles.muted}>Χρόνος προστασίας / cooldown: {station.safetySettings.cooldown_seconds}s</Text>
           <Text style={styles.muted}>Σταθερότητα τροφοδοσίας: {station.safetySettings.power_stable_seconds}s</Text>
           <Text style={styles.muted}>Μέγιστη ηλικία τηλεμετρίας: {station.safetySettings.telemetry_max_age_seconds}s</Text>
         </View> : <Text style={styles.warningText}>Δεν έχει οριστεί προφίλ ασφαλείας. Τα αιτήματα λειτουργίας παραμένουν αποκλεισμένα όταν απαιτούνται αυτές οι ρυθμίσεις.</Text>}
