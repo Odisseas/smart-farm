@@ -130,7 +130,7 @@ BEGIN
   ) VALUES (
     p_farm_id, p_schedule_id, v_version_id, 'preparation_acknowledged',
     v_previous_status,
-    CASE WHEN v_previous_status = 'held' THEN 'pending' ELSE 'pending' END,
+    'pending',
     'user', v_actor,
     'Operator confirmed the current manual-valve preparation immediately before this due occurrence',
     pg_catalog.jsonb_build_object(
