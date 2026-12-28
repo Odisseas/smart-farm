@@ -1,6 +1,6 @@
 begin;
 
-select plan(18);
+select plan(19);
 
 select ok(
   has_function_privilege(
@@ -138,6 +138,12 @@ select ok(
     < position('start_claimed_irrigation_schedule' in
     pg_get_functiondef('private.process_due_irrigation_schedules(boolean,integer)'::regprocedure)),
   'the worker returns from dry-run mode before reaching any pump-start function'
+);
+
+select ok(
+  position('release_expired_irrigation_schedule_claims' in
+    pg_get_functiondef('private.process_due_irrigation_schedules(boolean,integer)'::regprocedure)) > 0,
+  'the scheduler worker releases expired claims before attempting new due work'
 );
 
 select * from finish();
