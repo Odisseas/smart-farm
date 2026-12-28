@@ -83,19 +83,38 @@ function FieldCard({ field, onPress, onIrrigationPress }) {
   return (
     <Pressable style={({ pressed }) => [styles.fieldCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
       <View style={styles.cardHeader}>
-        <Text style={styles.cardTitle}>{field.name}</Text>
+        <View style={styles.fieldTitleBlock}>
+          <Text style={styles.cardTitle}>{field.name}</Text>
+          <Text style={styles.fieldCrop}>
+            {field.crop_type || 'Καλλιέργεια μη καταχωρισμένη'}
+            {field.seed_variety ? ` · ${field.seed_variety}` : ''}
+          </Text>
+        </View>
         <Text style={styles.linkText}>Λεπτομέρειες ›</Text>
       </View>
-      <Text style={styles.cardMeta}>
-        {field.crop_type || 'Καλλιέργεια μη καταχωρισμένη'}
-        {field.seed_variety ? ` · ${field.seed_variety}` : ''}
-        {field.area_stremma != null ? ` · ${field.area_stremma} στρ.` : ''}
-      </Text>
+
       <View style={styles.fieldInfoRow}>
-        <View style={styles.fieldInfo}>
-          <Text style={styles.fieldInfoLabel}>Σταθμός</Text>
-          <Text style={styles.fieldInfoValue}>{station?.name ?? 'Δεν έχει συνδεθεί'}</Text>
+        {field.irrigation_type ? (
+          <View style={styles.fieldInfoPill}>
+            <Text style={styles.fieldInfoPillText}>{field.irrigation_type}</Text>
+          </View>
+        ) : null}
+        {field.area_stremma != null ? (
+          <View style={styles.fieldInfoPill}>
+            <Text style={styles.fieldInfoPillText}>{field.area_stremma} στρ.</Text>
+          </View>
+        ) : null}
+        <View style={styles.fieldInfoPill}>
+          <Text style={styles.fieldInfoPillText}>
+            {field.is_rented === true ? 'Ενοικιαζόμενο' : field.is_rented === false ? 'Ιδιόκτητο' : 'Ιδιοκτησία μη ορισμένη'}
+          </Text>
         </View>
+        <View style={styles.fieldInfoPill}>
+          <Text style={styles.fieldInfoPillText}>{station?.name ?? 'Δεν έχει συνδεθεί'}</Text>
+        </View>
+      </View>
+
+      <View style={styles.fieldFooter}>
         <Pressable
           style={({ pressed }) => [
             styles.irrigationPill,
@@ -113,10 +132,6 @@ function FieldCard({ field, onPress, onIrrigationPress }) {
             {FIELD_IRRIGATION_LABELS[status] ?? 'Κατάσταση άγνωστη'} · Άρδευση
           </Text>
         </Pressable>
-      </View>
-      <View style={styles.fieldPills}>
-        {field.irrigation_type ? <Text style={styles.fieldMetaPill}>{field.irrigation_type}</Text> : null}
-        <Text style={styles.fieldMetaPill}>{field.is_rented === true ? 'Ενοικιαζόμενο' : field.is_rented === false ? 'Ιδιόκτητο' : 'Ιδιοκτησία μη ορισμένη'}</Text>
       </View>
     </Pressable>
   );
@@ -414,7 +429,7 @@ const styles = StyleSheet.create({
   summaryValue: { color: Colors.text, fontSize: 21, fontWeight: '800' },
   summaryLabel: { color: Colors.subtle, fontSize: 10, marginTop: 2, textAlign: 'center' },
   lastUpdated: { color: Colors.subtle, fontSize: 10, marginTop: 9, marginLeft: 2 },
-  weatherCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 15, marginBottom: 18 },
+  weatherCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 16, shadowColor: Colors.pastelGreen, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
   weatherMain: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   weatherInfo: { flex: 1 },
   weatherTemp: { color: Colors.text, fontSize: 24, fontWeight: '800' },
@@ -427,19 +442,21 @@ const styles = StyleSheet.create({
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 9 },
   sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '800' },
   sectionCount: { color: Colors.subtle, fontSize: 11, fontWeight: '700', backgroundColor: Colors.white, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
-  emptyCard: { backgroundColor: Colors.white, borderRadius: 12, padding: 14 },
+  emptyCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
   emptyText: { color: Colors.subtle, fontSize: 12, lineHeight: 18 },
-  alertCard: { backgroundColor: Colors.white, borderRadius: 12, borderLeftWidth: 4, padding: 13, marginBottom: 8 },
+  alertCard: { backgroundColor: Colors.white, borderRadius: 6, borderLeftWidth: 6, padding: 12, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
   alertTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   alertTitle: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '800' },
   alertSeverity: { fontSize: 9, fontWeight: '900' },
   alertSummary: { color: Colors.text, fontSize: 12, lineHeight: 18, marginTop: 5 },
-  stationCard: { backgroundColor: Colors.white, borderRadius: 13, padding: 14, marginBottom: 8 },
-  fieldCard: { backgroundColor: Colors.white, borderRadius: 13, padding: 14, marginBottom: 8 },
-  fieldInfoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 10 },
-  fieldInfo: { flex: 1 },
-  fieldInfoLabel: { color: Colors.subtle, fontSize: 10, fontWeight: '700' },
-  fieldInfoValue: { color: Colors.text, fontSize: 12, fontWeight: '700', marginTop: 2 },
+  stationCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
+  fieldCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
+  fieldTitleBlock: { flex: 1 },
+  fieldCrop: { color: Colors.subtle, fontSize: 13, marginTop: 2 },
+  fieldInfoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12, marginBottom: 12 },
+  fieldInfoPill: { backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
+  fieldInfoPillText: { color: Colors.text, fontSize: 11, fontWeight: '500' },
+  fieldFooter: { borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 10, alignItems: 'flex-start' },
   irrigationPill: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 8, maxWidth: '62%' },
   irrigationPillText: { fontSize: 10, fontWeight: '800', textAlign: 'center' },
   fieldPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
@@ -450,10 +467,10 @@ const styles = StyleSheet.create({
   operationStatus: { color: Colors.text, fontSize: 12, fontWeight: '700', marginTop: 8, lineHeight: 17 },
   cardMeta: { color: Colors.subtle, fontSize: 11, lineHeight: 16, marginTop: 5 },
   stationDivider: { height: 1, backgroundColor: Colors.background, marginTop: 10, marginBottom: 5 },
-  scheduleCard: { backgroundColor: Colors.white, borderRadius: 12, padding: 13, marginBottom: 8 },
+  scheduleCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
   scheduleStatus: { color: Colors.primary, fontSize: 9, fontWeight: '900' },
   scheduleDuration: { color: Colors.text, fontSize: 12, fontWeight: '700', marginTop: 6 },
-  recentCard: { backgroundColor: Colors.white, borderRadius: 12, padding: 13, marginBottom: 8 },
+  recentCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.01, shadowRadius: 8, elevation: 1 },
   errorCard: { backgroundColor: Colors.danger + '12', borderColor: Colors.danger + '55', borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 16 },
   errorTitle: { color: Colors.danger, fontWeight: '800', fontSize: 13 },
   errorText: { color: Colors.text, fontSize: 12, marginTop: 5 },
