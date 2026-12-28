@@ -314,9 +314,11 @@ export default function HomeScreen() {
   const activeOperations = dashboard.stations.filter(station =>
     station.operation?.record && ['starting', 'running', 'stop_pending', 'state_uncertain'].includes(station.operation.record.status)
   );
+  const interruptedOperations = dashboard.stations.filter(station => station.operation?.record?.status === 'interrupted');
   const quickFields = dashboard.fields.filter(field => field.station_id && field.station);
   const allClear = dashboard.alerts.length === 0
     && activeOperations.length === 0
+    && interruptedOperations.length === 0
     && dashboard.heldSchedules.length === 0
     && dashboard.overdueSchedules.length === 0
     && dashboard.pausedSchedules.length === 0
@@ -343,8 +345,8 @@ export default function HomeScreen() {
           <View style={styles.statusRow}>
             <StatusPill label={`Ενεργές λειτουργίες · ${activeOperations.length}`} tone={activeOperations.length ? 'info' : 'good'} />
             {dashboard.alerts.length ? <StatusPill label={`Ειδοποιήσεις · ${dashboard.alerts.length}`} tone="warning" /> : null}
-            {dashboard.heldSchedules.length || dashboard.overdueSchedules.length
-              ? <StatusPill label={`Απαιτούν ενέργεια · ${dashboard.heldSchedules.length + dashboard.overdueSchedules.length}`} tone="danger" />
+            {dashboard.heldSchedules.length || dashboard.overdueSchedules.length || interruptedOperations.length
+              ? <StatusPill label={`Απαιτούν ενέργεια · ${dashboard.heldSchedules.length + dashboard.overdueSchedules.length + interruptedOperations.length}`} tone="danger" />
               : null}
             {dashboard.pausedSchedules.length ? <StatusPill label={`Σε παύση · ${dashboard.pausedSchedules.length}`} tone="warning" /> : null}
             {weather?.warnings?.length ? <StatusPill label={`Καιρός · ${weather.warnings.length}`} tone="info" /> : null}
@@ -406,6 +408,24 @@ export default function HomeScreen() {
           </Section>
         ) : null}
 
+        {showDashboardData && interruptedOperations.length ? (
+          <Section title="Λειτουργίες που χρειάζονται έλεγχο" count={interruptedOperations.length}>
+            {interruptedOperations.map(station => {
+              const operationId = station.operation.record.id;
+              const field = dashboard.fields.find(item => item.irrigation?.operation?.id === operationId)
+                ?? dashboard.fields.find(item => station.activeSegments?.some(segment => segment.field_id === item.id));
+              return (
+                <ActiveOperationCard
+                  key={station.id}
+                  station={station}
+                  field={field}
+                  onPress={() => field?.id ? router.push(`/field/${field.id}`) : router.push(`/station/${station.id}`)}
+                />
+              );
+            })}
+          </Section>
+        ) : null}
+
         {showDashboardData && (dashboard.overdueSchedules.length || dashboard.heldSchedules.length) ? (
           <Section title="Προγράμματα που χρειάζονται ενέργεια" count={dashboard.overdueSchedules.length + dashboard.heldSchedules.length}>
             {dashboard.overdueSchedules.map(schedule => (
@@ -425,13 +445,11 @@ export default function HomeScreen() {
           </Section>
         ) : null}
 
-        {showDashboardData ? (
+        {showDashboardData && dashboard.upcomingSchedules.length ? (
           <Section title={`Επόμενες ${preferences.schedule_window_hours} ώρες`} count={dashboard.upcomingSchedules.length}>
-            {dashboard.upcomingSchedules.length
-              ? dashboard.upcomingSchedules.map(schedule => (
-                <ScheduleCard key={schedule.id} schedule={schedule} kind="upcoming" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />
-              ))
-              : <EmptyCard>Δεν υπάρχουν προγραμματισμένα ποτίσματα σε αυτό το χρονικό παράθυρο.</EmptyCard>}
+            {dashboard.upcomingSchedules.map(schedule => (
+              <ScheduleCard key={schedule.id} schedule={schedule} kind="upcoming" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />
+            ))}
           </Section>
         ) : null}
 
