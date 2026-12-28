@@ -65,13 +65,16 @@ function Choice({ label, options, value, onChange }) {
 }
 
 export default function CreateStructureScreen() {
-  const { kind } = useLocalSearchParams();
-  const isField = kind !== 'station';
+  const { kind, stationId } = useLocalSearchParams();
+  const isField = kind === 'field';
+  const isStation = kind === 'station';
+  const isJunction = kind === 'junction';
   const router = useRouter();
   const { activeFarm } = useFarm();
   const [canManage, setCanManage] = useState(false);
   const [checking, setChecking] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [stationName, setStationName] = useState('');
   const [values, setValues] = useState({
     name: '', area: '', crop: '', variety: '', irrigation: '',
     location: '', latitude: '', longitude: '', power: '', pump: '', reel: '', notes: '',
@@ -97,6 +100,22 @@ export default function CreateStructureScreen() {
     checkPermission();
     return () => { cancelled = true; };
   }, [activeFarm?.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadStation() {
+      if (!isJunction || !activeFarm?.id || !stationId) return;
+      const { data, error } = await supabase.from('pump_stations')
+        .select('name')
+        .eq('farm_id', activeFarm.id)
+        .eq('id', stationId)
+        .is('archived_at', null)
+        .maybeSingle();
+      if (!cancelled) setStationName(error ? '' : (data?.name ?? ''));
+    }
+    loadStation();
+    return () => { cancelled = true; };
+  }, [activeFarm?.id, isJunction, stationId]);
 
   const set = useCallback((key, value) => {
     setValues(current => ({ ...current, [key]: value }));
@@ -130,7 +149,7 @@ export default function CreateStructureScreen() {
           p_renter_name: null,
           p_notes: values.notes.trim() || null,
         };
-      } else {
+      } else if (isStation) {
         const latitude = values.latitude.trim() ? Number(values.latitude.replace(',', '.')) : null;
         const longitude = values.longitude.trim() ? Number(values.longitude.replace(',', '.')) : null;
         if ((latitude === null) !== (longitude === null)) {
@@ -154,10 +173,19 @@ export default function CreateStructureScreen() {
           p_reel_model: values.reel.trim() || null,
           p_notes: values.notes.trim() || null,
         };
+      } else {
+        if (!stationId || !stationName) throw new Error('Open valve creation from the intended pump station.');
+        rpc = 'create_farm_junction';
+        args = {
+          p_farm_id: activeFarm.id,
+          p_station_id: stationId,
+          p_name: values.name.trim(),
+          p_notes: values.notes.trim() || null,
+        };
       }
       const { error } = await supabase.rpc(rpc, args);
       if (error) throw error;
-      Alert.alert(isField ? 'Field created' : 'Station created', 'The new record has been added to this farm.', [
+      Alert.alert(isField ? 'Field created' : isStation ? 'Station created' : 'Valve created', 'The new record has been added to this farm.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (error) {
@@ -165,7 +193,7 @@ export default function CreateStructureScreen() {
     } finally {
       setSaving(false);
     }
-  }, [activeFarm?.id, canManage, isField, router, saving, values]);
+  }, [activeFarm?.id, canManage, isField, isStation, isJunction, stationId, stationName, router, saving, values]);
 
   if (checking) {
     return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Checking permissions…</Text></View></SafeAreaView>;
@@ -179,7 +207,7 @@ export default function CreateStructureScreen() {
       </View>
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Manager permission required</Text>
-        <Text style={styles.muted}>Creating fields and stations requires the Manager role. Owner status alone does not grant this permission.</Text>
+        <Text style={styles.muted}>Creating fields, stations and manual valves requires the Manager role. Owner status alone does not grant this permission.</Text>
       </View>
     </SafeAreaView>;
   }
@@ -188,7 +216,7 @@ export default function CreateStructureScreen() {
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
-        <Text style={styles.title}>{isField ? 'Add a field' : 'Add a pump station'}</Text>
+        <Text style={styles.title}>{isField ? 'Add a field' : isStation ? 'Add a pump station' : 'Add a manual valve'}</Text>
         <Text style={styles.subtitle}>{activeFarm?.name}</Text>
         <View style={styles.card}>
           <Field label="Name *" value={values.name} onChangeText={v => set('name', v)} />
@@ -199,7 +227,7 @@ export default function CreateStructureScreen() {
               <Field label="Seed variety" value={values.variety} onChangeText={v => set('variety', v)} />
               <Choice label="Irrigation type" options={IRRIGATION_TYPES} value={values.irrigation} onChange={v => set('irrigation', v)} />
             </>
-          ) : (
+          ) : isStation ? (
             <>
               <Field label="Location notes" value={values.location} onChangeText={v => set('location', v)} />
               <Field label="Latitude (optional)" value={values.latitude} onChangeText={v => set('latitude', v)} keyboardType="decimal-pad" />
@@ -208,13 +236,15 @@ export default function CreateStructureScreen() {
               <Field label="Pump model" value={values.pump} onChangeText={v => set('pump', v)} />
               <Field label="Reel model" value={values.reel} onChangeText={v => set('reel', v)} />
             </>
+          ) : (
+            <Text style={styles.muted}>Pump station: {stationName || 'Station not found'}</Text>
           )}
           <Field label="Notes" value={values.notes} onChangeText={v => set('notes', v)} multiline />
-          <Pressable style={[styles.saveButton, saving && styles.disabled]} onPress={save} disabled={saving}>
-            {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.saveText}>Create {isField ? 'field' : 'station'}</Text>}
+          <Pressable style={[styles.saveButton, (saving || (isJunction && !stationName)) && styles.disabled]} onPress={save} disabled={saving || (isJunction && !stationName)}>
+            {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.saveText}>Create {isField ? 'field' : isStation ? 'station' : 'valve'}</Text>}
           </Pressable>
         </View>
-        <Text style={styles.footnote}>This creates the farm record only. It does not create hardware inventory, configure a controller, or change any physical irrigation state.</Text>
+        <Text style={styles.footnote}>This creates a catalogue record only. Registering a manual valve does not operate it or verify its physical position.</Text>
       </ScrollView>
     </SafeAreaView>
   );

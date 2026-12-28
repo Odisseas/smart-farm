@@ -3,7 +3,7 @@ import { buildFarmReadModel } from './farmReadModel.mjs';
 import { buildFarmDashboardModel } from './farmDashboard.mjs';
 
 const queries = {
-  fields: () => supabase.from('fields').select('id,farm_id,name,area_stremma,crop_type,seed_variety,irrigation_type,image_path,owner_name,is_rented,renter_name,notes,created_at,updated_at,archived_at').is('archived_at', null),
+  fields: () => supabase.from('fields').select('id,farm_id,name,station_id,area_stremma,crop_type,seed_variety,irrigation_type,image_path,owner_name,is_rented,renter_name,notes,created_at,updated_at,archived_at').is('archived_at', null),
   stations: () => supabase.from('pump_stations').select('id,farm_id,name,location_notes,latitude,longitude,power_source,pump_model,reel_model,notes,created_at,updated_at,archived_at').is('archived_at', null),
   sensors: () => supabase.from('sensors').select('id,farm_id,device_id,field_id,code,measurement_type,unit,placement,enabled,retired_at').eq('enabled', true).is('retired_at', null),
   devices: () => supabase.from('devices').select('id,farm_id,station_id,parent_device_id,device_role,device_type,name,serial_number,enabled,firmware_version,retired_at').is('retired_at', null),
@@ -13,7 +13,8 @@ const queries = {
   powerStates: () => supabase.from('station_power_state').select('station_id,farm_id,mains_status,reported_at,received_at'),
   operations: () => supabase.from('station_operations').select('id,farm_id,station_id,schedule_id,source,status,requested_duration_seconds,remaining_duration_seconds,stop_deadline_at,stop_intent,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at,updated_at').order('created_at', { ascending: false }).limit(200),
   segments: () => supabase.from('field_irrigation_segments').select('id,farm_id,station_id,operation_id,field_id,started_at,start_received_at,ended_at,end_received_at,start_source,end_source,end_reason').is('ended_at', null),
-  junctions: () => supabase.from('station_field_junctions').select('id,farm_id,station_id,field_id,reported_status,updated_at,retired_at'),
+  junctions: () => supabase.from('junctions').select('id,farm_id,station_id,name,notes,created_at,updated_at,retired_at'),
+  junctionLinks: () => supabase.from('junction_field_links').select('id,farm_id,station_id,junction_id,field_id,attached_at,attached_by,detached_at,detached_by,reason'),
   assignments: () => supabase.from('field_station_assignments').select('id,farm_id,field_id,station_id,assignment_type,starts_at,ends_at,created_at'),
   safetySettings: () => supabase.from('station_safety_settings').select('farm_id,station_id,maximum_runtime_seconds,cooldown_seconds,power_stable_seconds,telemetry_max_age_seconds'),
 };
@@ -28,19 +29,31 @@ export async function getFarmReadModel(farmId) {
   }));
   const collections = Object.fromEntries(results);
 
-  const activeOperationIds = (collections.operations ?? [])
-    .filter(operation => ['starting', 'running', 'stop_pending', 'state_uncertain'].includes(operation.status))
+  const relevantOperationIds = (collections.operations ?? [])
+    .filter(operation => ['starting', 'running', 'stop_pending', 'state_uncertain', 'interrupted'].includes(operation.status))
     .map(operation => operation.id);
-  if (activeOperationIds.length) {
+  if (relevantOperationIds.length) {
     const { data, error } = await supabase
       .from('routing_acknowledgements')
       .select('id,farm_id,schedule_id,operation_id,station_id,target_field_id,acknowledgement_type,acknowledged_at')
       .eq('farm_id', farmId)
-      .in('operation_id', activeOperationIds);
+      .in('operation_id', relevantOperationIds);
     if (error) throw new Error(`Unable to load active routing acknowledgements: ${error.message}`);
     collections.routingAcknowledgements = data ?? [];
   } else {
     collections.routingAcknowledgements = [];
+  }
+
+  if (relevantOperationIds.length) {
+    const { data, error } = await supabase
+      .from('field_preparation_acknowledgements')
+      .select('id,farm_id,station_id,field_id,schedule_id,schedule_version_id,operation_id,acknowledgement_type,junction_ids,junction_snapshot,acknowledged_by,acknowledged_at,note')
+      .eq('farm_id', farmId)
+      .in('operation_id', relevantOperationIds);
+    if (error) throw new Error(`Unable to load operation preparation acknowledgements: ${error.message}`);
+    collections.preparationAcknowledgements = data ?? [];
+  } else {
+    collections.preparationAcknowledgements = [];
   }
 
   // Fetch one latest reading per enabled sensor. A global row limit could hide

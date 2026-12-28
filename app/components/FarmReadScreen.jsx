@@ -66,7 +66,7 @@ function Section({ title, children }) {
   );
 }
 
-function FieldCard({ field }) {
+function FieldCard({ field, canManageStructure, onManageJunctions }) {
   return (
     <View style={styles.card}>
       <Text style={styles.cardTitle}>{field.name}</Text>
@@ -79,10 +79,26 @@ function FieldCard({ field }) {
         {field.irrigation_type ? <Text style={styles.pill}>{field.irrigation_type}</Text> : null}
         <Text style={styles.pill}>{field.is_rented === true ? 'Rented' : field.is_rented === false ? 'Owned' : 'Ownership not set'}</Text>
       </View>
-      <Section title="Linked stations">
-        {field.stations.length
-          ? field.stations.map(station => <Text key={station.id} style={styles.body}>{station.name}</Text>)
-          : <Text style={styles.muted}>No active station assignment recorded.</Text>}
+      <Section title="Physical station">
+        {field.station
+          ? <Text style={styles.body}>{field.station.name}</Text>
+          : <Text style={styles.muted}>No physical station connection established.</Text>}
+        <Text style={styles.muted}>This is the field's static installation connection, not a temporary irrigation assignment.</Text>
+      </Section>
+      <Section title={`Attached manual valves · ${field.junctions.length}`}>
+        {field.junctions.length
+          ? field.junctions.map(junction => (
+            <View key={junction.link_id} style={styles.row}>
+              <Text style={styles.rowTitle}>{junction.name}</Text>
+              <Text style={styles.muted}>Manual valve · position not monitored</Text>
+            </View>
+          ))
+          : <Text style={styles.muted}>No valves are attached to this field.</Text>}
+        {canManageStructure ? (
+          <Pressable onPress={onManageJunctions} style={styles.inlineAction}>
+            <Text style={styles.inlineActionText}>Manage field attachments</Text>
+          </Pressable>
+        ) : null}
       </Section>
       <Section title={`Sensor telemetry · ${field.sensors.length}`}>
         {field.sensors.length ? field.sensors.map(sensor => {
@@ -108,7 +124,7 @@ function FieldCard({ field }) {
   );
 }
 
-function StationCard({ station }) {
+function StationCard({ station, canManageStructure, onAddJunction, onManageJunctions }) {
   const operation = station.operation;
   const activeFields = station.activeSegments.map(segment => segment.field?.name).filter(Boolean);
   const powerText = station.power.freshness === 'fresh'
@@ -124,7 +140,32 @@ function StationCard({ station }) {
       <View style={styles.pills}>
         {station.power_source ? <Text style={styles.pill}>{station.power_source}</Text> : null}
         <Text style={styles.pill}>{station.devices.length} device(s)</Text>
+        <Text style={styles.pill}>{station.junctions.length} manual valve(s)</Text>
       </View>
+      <Section title={`Manual valve inventory · ${station.junctions.length}`}>
+        {station.junctions.length ? station.junctions.map(junction => (
+          <View key={junction.id} style={styles.row}>
+            <View style={styles.flex}>
+              <Text style={styles.rowTitle}>{junction.name}</Text>
+              <Text style={styles.muted}>
+                Attached to: {junction.fields.length ? junction.fields.map(field => field.name).join(', ') : 'No fields'}
+              </Text>
+              {junction.notes ? <Text style={styles.muted}>{junction.notes}</Text> : null}
+            </View>
+            <Text style={styles.small}>Manual · unmonitored</Text>
+          </View>
+        )) : <Text style={styles.muted}>No manual valves registered for this station.</Text>}
+        {canManageStructure ? (
+          <View style={styles.actionRow}>
+            <Pressable onPress={onAddJunction} style={styles.inlineAction}>
+              <Text style={styles.inlineActionText}>+ Add valve</Text>
+            </Pressable>
+            <Pressable onPress={onManageJunctions} style={styles.inlineAction}>
+              <Text style={styles.inlineActionText}>Manage attachments</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </Section>
       <Section title="Operation record">
         <Text style={[
           styles.operation,
@@ -343,7 +384,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
               </Pressable>
               {mode === 'network' ? (
                 <Pressable style={styles.secondaryAddButton} onPress={() => router.push('/structure/link')}>
-                  <Text style={styles.secondaryAddButtonText}>+ Junction</Text>
+                  <Text style={styles.secondaryAddButtonText}>Manage valves</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -357,8 +398,8 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         <Summary items={summary} />
         {collection.length
           ? (mode === 'fields'
-            ? collection.map(field => <FieldCard key={field.id} field={field} />)
-            : collection.map(station => <StationCard key={station.id} station={station} />))
+            ? collection.map(field => <FieldCard key={field.id} field={field} canManageStructure={canManageStructure} onManageJunctions={() => router.push(`/structure/link?fieldId=${field.id}`)} />)
+            : collection.map(station => <StationCard key={station.id} station={station} canManageStructure={canManageStructure} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Record not found' : `No ${mode === 'fields' ? 'fields' : 'stations'} yet`}</Text>
             <Text style={styles.muted}>{recordId ? 'This record is not available in the active farm.' : 'Records belonging to the active farm will appear here once they are added.'}</Text>
@@ -406,4 +447,7 @@ const styles = StyleSheet.create({
   warning: { color: Colors.warning },
   danger: { color: Colors.danger },
   error: { color: Colors.danger, marginBottom: 12 },
+  inlineAction: { alignSelf: 'flex-start', borderWidth: 1, borderColor: Colors.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, marginTop: 8 },
+  inlineActionText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

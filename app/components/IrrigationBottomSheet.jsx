@@ -4,7 +4,6 @@ import {
   Alert,
   Pressable,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -21,21 +20,6 @@ function makeIdempotencyKey() {
     const random = Math.floor(Math.random() * 16);
     return (character === 'x' ? random : (random & 0x3) | 0x8).toString(16);
   });
-}
-
-function assignmentAt(assignments = [], date = new Date()) {
-  const time = date.getTime();
-  return assignments
-    .filter(row => {
-      const start = Date.parse(row.starts_at);
-      const end = row.ends_at ? Date.parse(row.ends_at) : Infinity;
-      return Number.isFinite(start) && start <= time && end > time;
-    })
-    .sort((a, b) => {
-      const priority = (a.assignment_type === 'temporary' ? 0 : 1)
-        - (b.assignment_type === 'temporary' ? 0 : 1);
-      return priority || Date.parse(b.starts_at) - Date.parse(a.starts_at);
-    })[0] ?? null;
 }
 
 function formatDateTime(value) {
@@ -61,6 +45,7 @@ function operationLabel(operation, status) {
     start_evidence_stale: 'Η επιβεβαίωση έναρξης έχει λήξει',
     stop_pending: 'Το αίτημα διακοπής εκκρεμεί',
     state_uncertain: 'Η κατάσταση είναι αβέβαιη',
+    interrupted: 'Η λειτουργία διακόπηκε · απαιτείται νέα προετοιμασία για συνέχιση',
     uncertain: 'Δεν υπάρχουν επαρκή στοιχεία έναρξης',
   };
   return labels[status] ?? labels[operation.status] ?? 'Άγνωστη κατάσταση λειτουργίας';
@@ -109,8 +94,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [durationMinutes, setDurationMinutes] = useState('60');
   const [scheduleAt, setScheduleAt] = useState(() => new Date(Date.now() + 15 * 60 * 1000));
   const [scheduleDurationMinutes, setScheduleDurationMinutes] = useState('60');
-  const [autoRestart, setAutoRestart] = useState(false);
-  const [scheduleAutoRestart, setScheduleAutoRestart] = useState(false);
+  const [preparationConfirmed, setPreparationConfirmed] = useState(false);
+  const [schedulePreparationConfirmed, setSchedulePreparationConfirmed] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState(null);
   const [operationResolution, setOperationResolution] = useState('none');
   const [datePickerMode, setDatePickerMode] = useState(null);
@@ -123,12 +108,11 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [extensionPickerMode, setExtensionPickerMode] = useState(null);
 
   const irrigation = field?.irrigation ?? {};
-  const assignedStation = irrigation.assignedStation ?? null;
+  const assignedStation = field?.station ?? null;
   const assignedJunctions = (field?.junctions ?? [])
     .filter(row => !row.retired_at && assignedStation && row.station_id === assignedStation.id)
-    .sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0));
-  const latestAssignedJunction = assignedJunctions[0] ?? null;
-  const onJunction = latestAssignedJunction?.reported_status === 'on' ? latestAssignedJunction : null;
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const preparationSetKey = assignedJunctions.map(row => row.id).join(':');
   const currentOperation = irrigation.operation ?? null;
   const currentOperationStation = irrigation.station ?? assignedStation;
   const activeStationOperation = assignedStation?.operation?.record
@@ -148,9 +132,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     actuator.actuator_type === 'pump_relay' && actuator.enabled && !actuator.retired_at
   );
   const startBlockers = [];
-  if (!irrigation.assignment) startBlockers.push('Δεν υπάρχει ενεργή ανάθεση σταθμού σε αυτό το χωράφι.');
-  if (!assignedStation) startBlockers.push('Δεν έχει οριστεί ενεργός σταθμός.');
-  if (!onJunction) startBlockers.push('Η φυσική βάνα/διακλάδωση δεν έχει πρόσφατη επιβεβαίωση ON.');
+  if (!assignedStation) startBlockers.push('Δεν έχει οριστεί η φυσική σύνδεση του χωραφιού με σταθμό.');
+  if (!assignedJunctions.length) startBlockers.push('Δεν υπάρχουν ενεργές βάνες συνδεδεμένες με αυτό το χωράφι.');
   if (assignedStation && !assignedStation.safetySettings) startBlockers.push('Δεν έχει ρυθμιστεί προφίλ ασφαλείας για τον σταθμό.');
   if (assignedStation && assignedStation.power?.freshness !== 'fresh') startBlockers.push('Η αναφορά τροφοδοσίας δεν είναι πρόσφατη.');
   else if (assignedStation && assignedStation.power?.status !== 'available') startBlockers.push('Η διαθέσιμη τροφοδοσία δεν έχει επιβεβαιωθεί.');
@@ -163,6 +146,19 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   if (activeStationOperation) startBlockers.push('Ο σταθμός έχει ήδη ενεργή ή αβέβαιη λειτουργία.');
   if (currentOperation) startBlockers.push('Το χωράφι έχει ήδη ενεργή λειτουργία από άλλον σταθμό ή προηγούμενη ανάθεση.');
   const canStart = permissions.operate && startBlockers.length === 0;
+  const canSubmitStart = canStart && preparationConfirmed && assignedJunctions.length > 0;
+  const resumeBlockers = [];
+  if (!assignedStation) resumeBlockers.push('Δεν έχει οριστεί η φυσική σύνδεση του χωραφιού με σταθμό.');
+  if (!assignedJunctions.length) resumeBlockers.push('Δεν υπάρχουν ενεργές βάνες συνδεδεμένες με αυτό το χωράφι.');
+  if (assignedStation && !assignedStation.safetySettings) resumeBlockers.push('Δεν έχει ρυθμιστεί προφίλ ασφαλείας για τον σταθμό.');
+  if (assignedStation && assignedStation.power?.freshness !== 'fresh') resumeBlockers.push('Η αναφορά τροφοδοσίας δεν είναι πρόσφατη.');
+  else if (assignedStation && assignedStation.power?.status !== 'available') resumeBlockers.push('Η διαθέσιμη τροφοδοσία δεν έχει επιβεβαιωθεί.');
+  if (!controller || controller.state?.freshness !== 'fresh' || controller.state?.reportedHealth !== 'healthy') resumeBlockers.push('Ο ελεγκτής δεν έχει πρόσφατη αναφορά υγείας healthy.');
+  if (!pumpRelay || !pumpRelay.state?.independentlyConfirmed || pumpRelay.state?.reportedState !== 'off') resumeBlockers.push('Η αντλία δεν έχει πρόσφατη ανεξάρτητη επιβεβαίωση OFF.');
+  if (activeStationOperation) resumeBlockers.push('Ο σταθμός έχει άλλη ενεργή ή αβέβαιη λειτουργία.');
+  const canResume = permissions.operate && currentOperation?.status === 'interrupted'
+    && Number(currentOperation.remaining_duration_seconds) > 0 && resumeBlockers.length === 0;
+  const canSubmitResume = canResume && preparationConfirmed && assignedJunctions.length > 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -197,10 +193,16 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   useEffect(() => {
     setMode('overview');
     setNotice(null);
+    setPreparationConfirmed(false);
+    setSchedulePreparationConfirmed(false);
     setEditingSchedule(null);
     setOperationResolution('none');
     setScheduleAt(new Date(Date.now() + 15 * 60 * 1000));
   }, [field?.id]);
+
+  useEffect(() => {
+    setPreparationConfirmed(false);
+  }, [field?.id, preparationSetKey]);
 
   const renderBackdrop = useCallback(props => (
     <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} pressBehavior="close" />
@@ -212,6 +214,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   }, [onComplete]);
 
   const startNow = () => {
+    if (!canSubmitStart) {
+      Alert.alert('Απαιτείται προετοιμασία', 'Ελέγξτε όλες τις συνδεδεμένες βάνες και επιβεβαιώστε ότι τις έχετε προετοιμάσει φυσικά.');
+      return;
+    }
     const minutes = Number(durationMinutes);
     if (!Number.isInteger(minutes) || minutes <= 0) {
       Alert.alert('Μη έγκυρη διάρκεια', 'Η διάρκεια πρέπει να είναι θετικός ακέραιος αριθμός λεπτών.');
@@ -235,16 +241,53 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               p_station_id: assignedStation.id,
               p_field_id: field.id,
               p_duration_seconds: minutes * 60,
-              p_auto_restart_after_power_loss: autoRestart,
-              p_junction_id: onJunction.id,
+              p_auto_restart_after_power_loss: false,
+              p_junction_ids: assignedJunctions.map(junction => junction.id),
               p_reason: 'Manual irrigation requested from Home field sheet',
               p_idempotency_key: makeIdempotencyKey(),
             });
             if (error) throw error;
             await complete('Το αίτημα έναρξης καταχωρίστηκε. Η φυσική κατάσταση παραμένει μη επιβεβαιωμένη μέχρι να ληφθούν κατάλληλα στοιχεία.');
+            setPreparationConfirmed(false);
             setMode('overview');
           } catch (error) {
             Alert.alert('Δεν ήταν δυνατή η έναρξη', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+          } finally {
+            setSaving(false);
+          }
+        } },
+      ],
+    );
+  };
+
+  const resumeNow = () => {
+    if (!canSubmitResume || !currentOperation?.id) {
+      Alert.alert('Απαιτείται νέα προετοιμασία', 'Ελέγξτε όλες τις συνδεδεμένες βάνες και επιβεβαιώστε ότι τις έχετε προετοιμάσει φυσικά πριν από τη συνέχιση.');
+      return;
+    }
+    Alert.alert(
+      'Συνέχιση ποτίσματος;',
+      `Θα ζητηθεί συνέχιση για «${field?.name}» με τον υπόλοιπο χρόνο ${formatDuration(currentOperation.remaining_duration_seconds)}. Η αποδοχή του αιτήματος δεν επιβεβαιώνει φυσική ροή νερού.`,
+      [
+        { text: 'Ακύρωση', style: 'cancel' },
+        { text: 'Αποστολή αιτήματος', onPress: async () => {
+          setSaving(true);
+          try {
+            const { error } = await supabase.rpc('resume_station_operation_with_preparation', {
+              p_farm_id: farmId,
+              p_station_id: assignedStation.id,
+              p_parent_operation_id: currentOperation.id,
+              p_field_id: field.id,
+              p_junction_ids: assignedJunctions.map(junction => junction.id),
+              p_reason: 'Manual resume requested from Home field sheet',
+              p_idempotency_key: makeIdempotencyKey(),
+            });
+            if (error) throw error;
+            await complete('Το αίτημα συνέχισης καταχωρίστηκε με νέα επιβεβαίωση προετοιμασίας. Η φυσική κατάσταση παραμένει μη επιβεβαιωμένη μέχρι να ληφθούν κατάλληλα στοιχεία.');
+            setPreparationConfirmed(false);
+            setMode('overview');
+          } catch (error) {
+            Alert.alert('Δεν ήταν δυνατή η συνέχιση', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
           } finally {
             setSaving(false);
           }
@@ -292,24 +335,19 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setEditingSchedule(schedule ?? null);
     setScheduleAt(schedule ? new Date(schedule.scheduled_at) : new Date(Date.now() + 15 * 60 * 1000));
     setScheduleDurationMinutes(String(Math.max(1, Math.round((schedule?.planned_duration_seconds ?? 3600) / 60))));
-    setScheduleAutoRestart(Boolean(schedule?.auto_restart_after_power_loss));
+    setSchedulePreparationConfirmed(false);
     setOperationResolution('none');
     setMode('schedule');
   };
 
-  const scheduleAssignment = assignmentAt(field?.assignments, scheduleAt);
-  const scheduleStation = scheduleAssignment
-    ? (dashboard?.stations ?? []).find(station => station.id === scheduleAssignment.station_id) ?? null
-    : null;
-  const latestScheduleJunction = (field?.junctions ?? [])
-    .filter(junction => !junction.retired_at && junction.station_id === scheduleStation?.id)
-    .sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0))[0] ?? null;
-  const scheduleJunction = latestScheduleJunction?.reported_status === 'on' ? latestScheduleJunction : null;
+  const scheduleStation = assignedStation;
+  const scheduleJunctions = assignedJunctions;
+  const schedulePreparationSetKey = scheduleJunctions.map(junction => junction.id).join(':');
   const scheduleMinutes = Number(scheduleDurationMinutes);
   const scheduleValid = Number.isInteger(scheduleMinutes) && scheduleMinutes > 0
     && scheduleAt instanceof Date && Number.isFinite(scheduleAt.getTime())
     && scheduleAt.getTime() > Date.now()
-    && Boolean(scheduleAssignment && scheduleStation && scheduleJunction);
+    && Boolean(scheduleStation && scheduleJunctions.length && schedulePreparationConfirmed);
   const scheduleEnd = scheduleAt.getTime() + (Number.isFinite(scheduleMinutes) ? scheduleMinutes * 60_000 : 0);
   const candidateOperation = scheduleStation?.operation?.record;
   const hasOperationConflict = Boolean(
@@ -374,6 +412,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       : extensionResolution === 'keep_upcoming'
         || (extensionResolution === 'prioritize_current' && extensionMovesComplete));
 
+  useEffect(() => {
+    setSchedulePreparationConfirmed(false);
+  }, [field?.id, schedulePreparationSetKey]);
+
   const saveSchedule = async () => {
     if (!scheduleCanSave || saving) return;
     const durationSeconds = scheduleMinutes * 60;
@@ -390,24 +432,24 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         p_field_id: field.id,
         p_scheduled_at: scheduleAt.toISOString(),
         p_planned_duration_seconds: durationSeconds,
-        p_auto_restart_after_power_loss: scheduleAutoRestart,
+        p_auto_restart_after_power_loss: false,
         p_reason: editingSchedule ? 'Schedule edited from Home field sheet' : 'Schedule created from Home field sheet',
         p_idempotency_key: makeIdempotencyKey(),
-        p_junction_id: scheduleJunction.id,
+        p_junction_ids: scheduleJunctions.map(junction => junction.id),
         p_operation_resolution: hasOperationConflict ? operationResolution : 'none',
-        p_note: 'Scheduled route acknowledged from Home field sheet',
+        p_note: 'Manual valve preparation acknowledged from Home field sheet',
       };
       const { error } = editingSchedule
-        ? await supabase.rpc('edit_irrigation_schedule_with_routing', {
+        ? await supabase.rpc('edit_irrigation_schedule_with_preparation', {
             ...common,
             p_schedule_id: editingSchedule.id,
           })
-        : await supabase.rpc('create_irrigation_schedule_with_routing', common);
+        : await supabase.rpc('create_irrigation_schedule_with_preparation', common);
       if (error) throw error;
 
       await complete(editingSchedule
-        ? 'Το πρόγραμμα ενημερώθηκε και η διαδρομή επιβεβαιώθηκε ατομικά για αυτή την έκδοση.'
-        : 'Το πρόγραμμα δημιουργήθηκε και η διαδρομή επιβεβαιώθηκε ατομικά.');
+        ? 'Το πρόγραμμα ενημερώθηκε και η προετοιμασία των βανών καταγράφηκε για αυτή την έκδοση.'
+        : 'Το πρόγραμμα δημιουργήθηκε και η προετοιμασία των βανών καταγράφηκε.');
       setMode('overview');
       setEditingSchedule(null);
     } catch (error) {
@@ -580,9 +622,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               ) : (
                 <View style={styles.statusCard}>
                   <Text style={styles.statusTitle}>
-                    {irrigation.status === 'unassigned' ? 'Δεν έχει ανατεθεί σταθμός στο χωράφι'
-                      : irrigation.status === 'junction_unknown' ? 'Η φυσική διακλάδωση δεν έχει επιβεβαιωθεί ON'
-                        : irrigation.status === 'junction_missing' ? 'Δεν υπάρχει ενεργή φυσική διακλάδωση'
+                    {irrigation.status === 'unassigned' ? 'Δεν έχει οριστεί η φυσική σύνδεση του χωραφιού με σταθμό'
+                      : irrigation.status === 'junction_missing' ? 'Δεν υπάρχουν συνδεδεμένες βάνες στο χωράφι'
                           : irrigation.status === 'scheduled' ? 'Υπάρχει προγραμματισμένο πότισμα'
                             : irrigation.status === 'starting' ? 'Το πρόγραμμα έχει ζητήσει έναρξη — αναμονή στοιχείων επιβεβαίωσης'
                               : irrigation.status === 'running' ? 'Το πρόγραμμα εμφανίζεται σε εξέλιξη, αλλά δεν υπάρχει διαθέσιμη εγγραφή λειτουργίας για επιβεβαίωση'
@@ -593,7 +634,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                   </Text>
                   {assignedStation ? <Text style={styles.bodyText}>Σταθμός: {assignedStation.name}</Text> : null}
                   {irrigation.status === 'unassigned' && field.junctions?.length ? (
-                    <Text style={styles.muted}>Η φυσική σύνδεση σταθμού–χωραφιού είναι ξεχωριστή από την ενεργή ανάθεση άρδευσης. Η μία δεν δημιουργεί αυτόματα την άλλη.</Text>
+                    <Text style={styles.muted}>Η σύνδεση του χωραφιού με σταθμό ορίζεται όταν συνδεθεί η πρώτη βάνα του χωραφιού.</Text>
                   ) : null}
                   {irrigation.nextSchedule ? <Text style={styles.bodyText}>Επόμενο πρόγραμμα: {formatDateTime(irrigation.nextSchedule.scheduled_at)}</Text> : null}
                   {irrigation.nextSchedule?.hold_reason ? <Text style={styles.muted}>Αιτία αναστολής: {irrigation.nextSchedule.hold_reason}</Text> : null}
@@ -633,18 +674,31 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
             {permissions.operate ? (
               <Section title="Χειροκίνητη λειτουργία">
-                <Text style={styles.muted}>Η εκκίνηση ελέγχεται ξανά από τον διακομιστή με βάση το προφίλ ασφαλείας, την τροφοδοσία, τον ελεγκτή, την ανάδραση αντλίας και τη φυσική διαδρομή.</Text>
+                <Text style={styles.muted}>Η εκκίνηση ελέγχεται ξανά από τον διακομιστή με βάση το προφίλ ασφαλείας, την τροφοδοσία, τον ελεγκτή και την ανεξάρτητη ανάδραση αντλίας. Οι χειροκίνητες βάνες δεν παρακολουθούνται από την εφαρμογή.</Text>
                 {startBlockers.length ? (
                   <View style={styles.blockers}>
                     <Text style={styles.blockerTitle}>Δεν είναι διαθέσιμη η εκκίνηση</Text>
                     {startBlockers.map((blocker, index) => <Text key={index} style={styles.blockerText}>• {blocker}</Text>)}
                   </View>
                 ) : null}
-                <ActionButton label="Έναρξη τώρα" onPress={() => setMode('start')} disabled={!canStart || saving} />
+                <ActionButton label="Έναρξη τώρα" onPress={() => { setPreparationConfirmed(false); setMode('start'); }} disabled={!canStart || saving} />
               </Section>
             ) : (
               <Text style={styles.muted}>Προβολή μόνο. Η λειτουργία άρδευσης απαιτεί ρόλο Operator ή Manager.</Text>
             )}
+
+            {currentOperation?.status === 'interrupted' && permissions.operate ? (
+              <Section title="Διακοπείσα λειτουργία">
+                <Text style={styles.muted}>Απομένουν {formatDuration(currentOperation.remaining_duration_seconds)}. Η συνέχιση δημιουργεί νέα λειτουργία και απαιτεί νέα φυσική προετοιμασία όλων των συνδεδεμένων βανών.</Text>
+                {resumeBlockers.length ? (
+                  <View style={styles.blockers}>
+                    <Text style={styles.blockerTitle}>Δεν είναι διαθέσιμη η συνέχιση</Text>
+                    {resumeBlockers.map((blocker, index) => <Text key={index} style={styles.blockerText}>• {blocker}</Text>)}
+                  </View>
+                ) : null}
+                <ActionButton label="Συνέχιση με νέα προετοιμασία" onPress={() => { setPreparationConfirmed(false); setMode('resume'); }} disabled={!canResume || saving} />
+              </Section>
+            ) : null}
 
             {permissions.schedules ? (
               <ActionButton label="Νέο πρόγραμμα" secondary onPress={() => openScheduleEditor(null)} disabled={saving} />
@@ -654,18 +708,65 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </>
         ) : null}
 
+        {mode === 'resume' ? (
+          <Section title="Συνέχιση ποτίσματος">
+            <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
+            <Text style={styles.bodyText}>Σταθμός: {assignedStation?.name ?? '—'}</Text>
+            <Text style={styles.bodyText}>Υπόλοιπος χρόνος: {formatDuration(currentOperation?.remaining_duration_seconds)}</Text>
+            <Text style={styles.label}>Βάνες που πρέπει να προετοιμαστούν ξανά</Text>
+            <View style={styles.preparationList}>
+              {assignedJunctions.map(junction => (
+                <View key={junction.id} style={styles.preparationValve}>
+                  <Text style={styles.preparationValveName}>{junction.name}</Text>
+                  <Text style={styles.muted}>Χειροκίνητη βάνα · χωρίς ηλεκτρονική επιβεβαίωση θέσης</Text>
+                  {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή με: {junction.sharedWithFields.map(item => item.name).join(', ')}. Η πραγματική ροή δεν επιβεβαιώνεται ανά χωράφι.</Text> : null}
+                </View>
+              ))}
+            </View>
+            <Pressable
+              onPress={() => setPreparationConfirmed(value => !value)}
+              disabled={!assignedJunctions.length || saving}
+              style={[styles.preparationConfirm, preparationConfirmed && styles.preparationConfirmSelected]}
+            >
+              <View style={[styles.preparationCheck, preparationConfirmed && styles.preparationCheckSelected]}>
+                {preparationConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
+              </View>
+              <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει ξανά φυσικά όλες τις παραπάνω βάνες για τη συνέχιση.</Text>
+            </Pressable>
+            <Text style={styles.muted}>Η προηγούμενη επιβεβαίωση δεν επαναχρησιμοποιείται μετά από διακοπή. Η νέα δήλωση δεν αποτελεί μέτρηση ή απόδειξη της πραγματικής θέσης τους.</Text>
+            <ActionButton label="Αποστολή αιτήματος συνέχισης" onPress={resumeNow} disabled={!canSubmitResume || saving} loading={saving} />
+            <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
+          </Section>
+        ) : null}
+
         {mode === 'start' ? (
           <Section title="Έναρξη ποτίσματος">
             <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
             <Text style={styles.bodyText}>Σταθμός: {assignedStation?.name ?? '—'}</Text>
             <Text style={styles.label}>Διάρκεια (λεπτά)</Text>
             <TextInput value={durationMinutes} onChangeText={setDurationMinutes} keyboardType="number-pad" style={styles.input} />
-            <View style={styles.switchRow}>
-              <Text style={styles.bodyText}>Αυτόματη επανεκκίνηση μετά από απώλεια ρεύματος</Text>
-              <Switch value={autoRestart} onValueChange={setAutoRestart} />
+            <Text style={styles.label}>Βάνες που πρέπει να προετοιμαστούν</Text>
+            <View style={styles.preparationList}>
+              {assignedJunctions.map(junction => (
+                <View key={junction.id} style={styles.preparationValve}>
+                  <Text style={styles.preparationValveName}>{junction.name}</Text>
+                  <Text style={styles.muted}>Χειροκίνητη βάνα · χωρίς ηλεκτρονική επιβεβαίωση θέσης</Text>
+                  {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή με: {junction.sharedWithFields.map(item => item.name).join(', ')}. Η πραγματική ροή δεν επιβεβαιώνεται ανά χωράφι.</Text> : null}
+                </View>
+              ))}
             </View>
-            <Text style={styles.muted}>Η αυτόματη επανεκκίνηση είναι απενεργοποιημένη εξ ορισμού και απαιτεί ρητή επιλογή.</Text>
-            <ActionButton label="Αποστολή αιτήματος έναρξης" onPress={startNow} disabled={!canStart || saving} loading={saving} />
+            <Pressable
+              onPress={() => setPreparationConfirmed(value => !value)}
+              disabled={!assignedJunctions.length || saving}
+              style={[styles.preparationConfirm, preparationConfirmed && styles.preparationConfirmSelected]}
+            >
+              <View style={[styles.preparationCheck, preparationConfirmed && styles.preparationCheckSelected]}>
+                {preparationConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
+              </View>
+              <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει φυσικά όλες τις παραπάνω βάνες για το πότισμα αυτού του χωραφιού.</Text>
+            </Pressable>
+            <Text style={styles.muted}>Η επιβεβαίωση καταγράφει τη δήλωσή σας και τη συγκεκριμένη λίστα βανών. Δεν αποτελεί μέτρηση ή απόδειξη της πραγματικής θέσης τους.</Text>
+            <ActionButton label="Αποστολή αιτήματος έναρξης" onPress={startNow} disabled={!canSubmitStart || saving} loading={saving} />
             <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
           </Section>
         ) : null}
@@ -767,7 +868,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         {mode === 'schedule' ? (
           <Section title={editingSchedule ? 'Επεξεργασία προγράμματος' : 'Νέο πρόγραμμα'}>
             <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
-            <Text style={styles.bodyText}>Σταθμός για την επιλεγμένη ώρα: {scheduleStation?.name ?? 'Δεν υπάρχει ενεργή ανάθεση'}</Text>
+            <Text style={styles.bodyText}>Σταθμός: {scheduleStation?.name ?? 'Δεν υπάρχει στατική σύνδεση'}</Text>
             <Text style={styles.label}>Ημερομηνία και ώρα έναρξης</Text>
             <View style={styles.dateActions}>
               <ActionButton label={scheduleAt.toLocaleDateString('el-GR')} secondary onPress={() => setDatePickerMode('date')} />
@@ -792,12 +893,29 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             ) : null}
             <Text style={styles.label}>Διάρκεια (λεπτά)</Text>
             <TextInput value={scheduleDurationMinutes} onChangeText={setScheduleDurationMinutes} keyboardType="number-pad" style={styles.input} />
-            <View style={styles.switchRow}>
-              <Text style={styles.bodyText}>Αυτόματη επανεκκίνηση μετά από απώλεια ρεύματος</Text>
-              <Switch value={scheduleAutoRestart} onValueChange={setScheduleAutoRestart} />
+            {!scheduleStation ? <Text style={styles.warningText}>Το χωράφι δεν έχει στατική σύνδεση με αντλιοστάσιο.</Text> : null}
+            {!scheduleJunctions.length ? <Text style={styles.warningText}>Δεν υπάρχουν ενεργές χειροκίνητες βάνες συνδεδεμένες με αυτό το χωράφι.</Text> : null}
+            <Text style={styles.label}>Βάνες για αυτή την προγραμματισμένη έναρξη</Text>
+            <View style={styles.preparationList}>
+              {scheduleJunctions.map(junction => (
+                <View key={junction.id} style={styles.preparationValve}>
+                  <Text style={styles.preparationValveName}>{junction.name}</Text>
+                  <Text style={styles.muted}>Χειροκίνητη βάνα · χωρίς ηλεκτρονική επιβεβαίωση θέσης</Text>
+                  {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή με: {junction.sharedWithFields.map(item => item.name).join(', ')}. Η πραγματική ροή δεν επιβεβαιώνεται ανά χωράφι.</Text> : null}
+                </View>
+              ))}
             </View>
-            {!scheduleAssignment ? <Text style={styles.warningText}>Δεν υπάρχει ενεργή ανάθεση σταθμού για την επιλεγμένη ώρα.</Text> : null}
-            {!scheduleJunction ? <Text style={styles.warningText}>Η φυσική διακλάδωση του σταθμού δεν έχει επιβεβαιωθεί ON. Το πρόγραμμα δεν μπορεί να αποκτήσει έγκυρη επιβεβαίωση διαδρομής.</Text> : null}
+            <Pressable
+              onPress={() => setSchedulePreparationConfirmed(value => !value)}
+              disabled={!scheduleJunctions.length || saving}
+              style={[styles.preparationConfirm, schedulePreparationConfirmed && styles.preparationConfirmSelected]}
+            >
+              <View style={[styles.preparationCheck, schedulePreparationConfirmed && styles.preparationCheckSelected]}>
+                {schedulePreparationConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
+              </View>
+              <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει φυσικά όλες τις παραπάνω βάνες για τη συγκεκριμένη προγραμματισμένη έναρξη.</Text>
+            </Pressable>
+            <Text style={styles.muted}>Η επιβεβαίωση συνδέεται με τη συγκεκριμένη έκδοση του προγράμματος. Αν αλλάξουν οι συνδέσεις βανών, ο scheduler θα θέσει το πρόγραμμα σε αναστολή για νέο έλεγχο.</Text>
             {scheduleStation && !scheduleStation.safetySettings ? (
               <Text style={styles.warningText}>Δεν υπάρχει προφίλ ασφαλείας. Το πρόγραμμα μπορεί να αποθηκευτεί, αλλά ο scheduler θα το θέσει σε αναστολή όταν φτάσει η ώρα εκτέλεσης.</Text>
             ) : null}
@@ -862,6 +980,15 @@ const styles = StyleSheet.create({
   label: { color: Colors.text, fontSize: 11, fontWeight: '800', marginTop: 12, marginBottom: 5 },
   input: { borderWidth: 1, borderColor: Colors.offline, borderRadius: 10, padding: 12, color: Colors.text, fontSize: 14, backgroundColor: Colors.white },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 12 },
+  preparationList: { borderWidth: 1, borderColor: Colors.background, borderRadius: 10, paddingHorizontal: 11, marginTop: 4 },
+  preparationValve: { paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: Colors.background },
+  preparationValveName: { color: Colors.text, fontSize: 12, fontWeight: '800' },
+  preparationConfirm: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderWidth: 1, borderColor: Colors.offline, borderRadius: 10, padding: 11, marginTop: 12 },
+  preparationConfirmSelected: { borderColor: Colors.primary, backgroundColor: Colors.primary + '10' },
+  preparationCheck: { width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: Colors.subtle, alignItems: 'center', justifyContent: 'center' },
+  preparationCheckSelected: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  preparationCheckMark: { color: Colors.white, fontSize: 13, fontWeight: '900' },
+  preparationConfirmText: { flex: 1, color: Colors.text, fontSize: 12, lineHeight: 18 },
   dateActions: { flexDirection: 'row', gap: 8 },
   conflictBox: { backgroundColor: Colors.warning + '18', borderRadius: 11, padding: 12, marginTop: 12 },
   displacedSchedule: { borderTopWidth: 1, borderTopColor: Colors.white, paddingTop: 9, marginTop: 8 },

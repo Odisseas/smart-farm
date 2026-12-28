@@ -1,111 +1,208 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { useFarm } from '../../context/FarmContext';
 import { supabase } from '../../lib/supabase';
 
-export default function LinkFieldStationScreen() {
+export default function ManageFieldJunctionsScreen() {
   const router = useRouter();
+  const { fieldId: initialFieldId, stationId: initialStationId } = useLocalSearchParams();
   const { activeFarm } = useFarm();
   const [fields, setFields] = useState([]);
   const [stations, setStations] = useState([]);
-  const [fieldId, setFieldId] = useState(null);
-  const [stationId, setStationId] = useState(null);
+  const [junctions, setJunctions] = useState([]);
+  const [links, setLinks] = useState([]);
+  const [fieldId, setFieldId] = useState(initialFieldId ?? null);
+  const [chosenStationId, setChosenStationId] = useState(initialStationId ?? null);
   const [canManage, setCanManage] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [savingId, setSavingId] = useState(null);
 
-  useEffect(() => {
+  const selectedField = fields.find(field => field.id === fieldId) ?? null;
+  const stationId = selectedField?.station_id ?? chosenStationId ?? null;
+  const selectedStation = stations.find(station => station.id === stationId) ?? null;
+  const activeLinks = useMemo(() => links.filter(link => !link.detached_at), [links]);
+  const attachedLinks = activeLinks.filter(link => link.field_id === fieldId);
+  const attachedIds = new Set(attachedLinks.map(link => link.junction_id));
+  const availableJunctions = junctions
+    .filter(junction => !junction.retired_at && (!stationId || junction.station_id === stationId))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const unattachedJunctions = availableJunctions.filter(junction => !attachedIds.has(junction.id));
+
+  const load = useCallback(async () => {
+    if (!activeFarm?.id) { setLoading(false); return; }
+    const [permission, fieldResult, stationResult, junctionResult, linkResult] = await Promise.all([
+      supabase.rpc('has_farm_permission', { p_farm_id: activeFarm.id, p_permission: 'farm.structure.manage' }),
+      supabase.from('fields').select('id,name,station_id').eq('farm_id', activeFarm.id).is('archived_at', null).order('name'),
+      supabase.from('pump_stations').select('id,name').eq('farm_id', activeFarm.id).is('archived_at', null).order('name'),
+      supabase.from('junctions').select('id,station_id,name,notes,retired_at').eq('farm_id', activeFarm.id).is('retired_at', null).order('name'),
+      supabase.from('junction_field_links').select('id,station_id,junction_id,field_id,attached_at,detached_at,reason').eq('farm_id', activeFarm.id),
+    ]);
+    if (permission.error) throw permission.error;
+    if (fieldResult.error) throw fieldResult.error;
+    if (stationResult.error) throw stationResult.error;
+    if (junctionResult.error) throw junctionResult.error;
+    if (linkResult.error) throw linkResult.error;
+    setCanManage(Boolean(permission.data));
+    setFields(fieldResult.data ?? []);
+    setStations(stationResult.data ?? []);
+    setJunctions(junctionResult.data ?? []);
+    setLinks(linkResult.data ?? []);
+    setFieldId(current => {
+      if (current && (fieldResult.data ?? []).some(field => field.id === current)) return current;
+      if (initialFieldId && (fieldResult.data ?? []).some(field => field.id === initialFieldId)) return initialFieldId;
+      return (fieldResult.data ?? []).find(field => !initialStationId || !field.station_id || field.station_id === initialStationId)?.id ?? null;
+    });
+  }, [activeFarm?.id, initialFieldId, initialStationId]);
+
+  useFocusEffect(useCallback(() => {
     let cancelled = false;
-    async function load() {
-      if (!activeFarm?.id) { setLoading(false); return; }
-      try {
-        const [permission, fieldResult, stationResult] = await Promise.all([
-          supabase.rpc('has_farm_permission', { p_farm_id: activeFarm.id, p_permission: 'farm.structure.manage' }),
-          supabase.from('fields').select('id,name').eq('farm_id', activeFarm.id).is('archived_at', null).order('name'),
-          supabase.from('pump_stations').select('id,name').eq('farm_id', activeFarm.id).is('archived_at', null).order('name'),
-        ]);
-        if (permission.error) throw permission.error;
-        if (fieldResult.error) throw fieldResult.error;
-        if (stationResult.error) throw stationResult.error;
-        if (!cancelled) {
-          setCanManage(Boolean(permission.data));
-          setFields(fieldResult.data ?? []);
-          setStations(stationResult.data ?? []);
-        }
-      } catch (error) {
-        if (!cancelled) Alert.alert('Could not load structure', error.message || 'Please try again.');
-      } finally {
+    setLoading(true);
+    load()
+      .catch(error => {
+        if (!cancelled) Alert.alert('Could not load junctions', error.message || 'Please try again.');
+      })
+      .finally(() => {
         if (!cancelled) setLoading(false);
-      }
-    }
-    load();
+      });
     return () => { cancelled = true; };
-  }, [activeFarm?.id]);
+  }, [load]));
 
-  const createLink = async () => {
-    if (!canManage || !fieldId || !stationId || saving) return;
-    setSaving(true);
+  const attach = async junction => {
+    if (!canManage || !activeFarm?.id || !fieldId || savingId) return;
+    setSavingId(junction.id);
     try {
-      const { error } = await supabase.rpc('create_station_field_junction', {
+      const { error } = await supabase.rpc('attach_junction_to_field', {
         p_farm_id: activeFarm.id,
-        p_station_id: stationId,
+        p_junction_id: junction.id,
         p_field_id: fieldId,
-        p_reason: 'created_from_mobile_structure_screen',
+        p_reason: 'attached_from_mobile_structure_screen',
       });
       if (error) throw error;
-      Alert.alert(
-        'Junction created',
-        'The station-to-field route is registered with status unknown. Its physical state must be established by valid controller evidence.',
-        [{ text: 'OK', onPress: () => router.back() }],
-      );
+      await load();
     } catch (error) {
-      Alert.alert('Could not create junction', error.message || 'Please review the selection.');
+      Alert.alert('Could not attach valve', error.message || 'The selected valve could not be attached to this field.');
     } finally {
-      setSaving(false);
+      setSavingId(null);
     }
   };
 
-  if (loading) return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Loading fields and stations…</Text></View></SafeAreaView>;
+  const detach = link => {
+    Alert.alert(
+      'Remove field attachment?',
+      'This removes the app association only. It does not change the physical plumbing or valve position. The field keeps its static pump-station connection.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Remove attachment', style: 'destructive', onPress: async () => {
+          setSavingId(link.id);
+          try {
+            const { error } = await supabase.rpc('detach_junction_from_field', {
+              p_farm_id: activeFarm.id,
+              p_link_id: link.id,
+              p_reason: 'detached_from_mobile_structure_screen',
+            });
+            if (error) throw error;
+            await load();
+          } catch (error) {
+            Alert.alert('Could not remove attachment', error.message || 'Please try again.');
+          } finally {
+            setSavingId(null);
+          }
+        } },
+      ],
+    );
+  };
+
+  if (loading) return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Loading fields and valves…</Text></View></SafeAreaView>;
 
   if (!canManage) return <SafeAreaView style={styles.safe}><View style={styles.content}>
     <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
-    <Text style={styles.title}>Create junction</Text>
-    <View style={styles.card}><Text style={styles.cardTitle}>Manager permission required</Text><Text style={styles.muted}>Creating station-to-field junction records requires the Manager role.</Text></View>
+    <Text style={styles.title}>Manage field valves</Text>
+    <View style={styles.card}><Text style={styles.cardTitle}>Manager permission required</Text><Text style={styles.muted}>Managing the physical valve inventory and field attachments requires the Manager role.</Text></View>
   </View></SafeAreaView>;
 
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
-        <Text style={styles.title}>Connect station to field</Text>
-        <Text style={styles.subtitle}>This registers a routing junction. It does not activate a valve or change physical irrigation.</Text>
+        <Text style={styles.title}>Manage field valves</Text>
+        <Text style={styles.subtitle}>Attach the station-owned manual valves that are physically connected to this field. A valve may be shared by multiple fields.</Text>
+
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Choose a field</Text>
           {fields.map(field => (
-            <Pressable key={field.id} onPress={() => setFieldId(field.id)} style={[styles.option, fieldId === field.id && styles.selected]}>
-              <Text style={[styles.optionText, fieldId === field.id && styles.selectedText]}>{field.name}</Text>
+            <Pressable key={field.id} onPress={() => { setFieldId(field.id); setChosenStationId(field.station_id ?? null); }} style={[styles.option, fieldId === field.id && styles.selected]}>
+              <View style={styles.flex}>
+                <Text style={[styles.optionText, fieldId === field.id && styles.selectedText]}>{field.name}</Text>
+                <Text style={styles.muted}>{field.station_id ? (stations.find(item => item.id === field.station_id)?.name ?? 'Station connected') : 'No station connection yet'}</Text>
+              </View>
               {fieldId === field.id ? <Text style={styles.selectedText}>Selected</Text> : null}
             </Pressable>
           ))}
           {!fields.length ? <Text style={styles.muted}>Create a field first.</Text> : null}
         </View>
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Choose a station</Text>
-          {stations.map(station => (
-            <Pressable key={station.id} onPress={() => setStationId(station.id)} style={[styles.option, stationId === station.id && styles.selected]}>
-              <Text style={[styles.optionText, stationId === station.id && styles.selectedText]}>{station.name}</Text>
-              {stationId === station.id ? <Text style={styles.selectedText}>Selected</Text> : null}
-            </Pressable>
-          ))}
-          {!stations.length ? <Text style={styles.muted}>Create a station first.</Text> : null}
-        </View>
-        <Pressable disabled={!fieldId || !stationId || saving} onPress={createLink} style={[styles.save, (!fieldId || !stationId || saving) && styles.disabled]}>
-          {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.saveText}>Create junction</Text>}
-        </Pressable>
-        <Text style={styles.footnote}>New junctions begin as unknown. Do not treat creation or a controller command as proof that a physical valve is open or closed.</Text>
+
+        {selectedField && !selectedField.station_id ? (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Choose its physical pump station</Text>
+            <Text style={styles.muted}>The first valve attachment establishes the field's static station connection. It cannot be changed through routine attachment management.</Text>
+            {stations.map(station => (
+              <Pressable key={station.id} onPress={() => setChosenStationId(station.id)} style={[styles.option, chosenStationId === station.id && styles.selected]}>
+                <Text style={[styles.optionText, chosenStationId === station.id && styles.selectedText]}>{station.name}</Text>
+                {chosenStationId === station.id ? <Text style={styles.selectedText}>Selected</Text> : null}
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
+        {selectedField ? (
+          <>
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Current attachments · {attachedLinks.length}</Text>
+              {attachedLinks.length ? attachedLinks.map(link => {
+                const junction = junctions.find(item => item.id === link.junction_id);
+                return (
+                  <View key={link.id} style={styles.attachment}>
+                    <View style={styles.flex}>
+                      <Text style={styles.optionText}>{junction?.name ?? 'Unknown valve'}</Text>
+                      <Text style={styles.muted}>Manual valve · physical position not monitored</Text>
+                    </View>
+                    <Pressable onPress={() => detach(link)} disabled={Boolean(savingId)} style={styles.removeButton}>
+                      {savingId === link.id ? <ActivityIndicator color={Colors.danger} /> : <Text style={styles.removeText}>Detach</Text>}
+                    </Pressable>
+                  </View>
+                );
+              }) : <Text style={styles.muted}>No valves are attached to this field yet.</Text>}
+              {selectedField.station_id ? <Text style={styles.muted}>Station connection: {selectedStation?.name ?? 'Unknown station'}. Detaching the last valve does not clear this static connection.</Text> : null}
+            </View>
+
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.sectionTitle}>Available valves</Text>
+                {stationId ? (
+                  <Pressable onPress={() => router.push(`/structure/new?kind=junction&stationId=${stationId}`)} style={styles.createButton}>
+                    <Text style={styles.createText}>+ Add valve</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {!stationId ? <Text style={styles.muted}>Choose the field's pump station first.</Text> : null}
+              {stationId ? unattachedJunctions.map(junction => (
+                <View key={junction.id} style={styles.attachment}>
+                  <View style={styles.flex}>
+                    <Text style={styles.optionText}>{junction.name}</Text>
+                    <Text style={styles.muted}>{junction.notes || 'No notes'} · {junctions.filter(item => item.id === junction.id).length ? 'Station inventory' : ''}</Text>
+                  </View>
+                  <Pressable onPress={() => attach(junction)} disabled={Boolean(savingId)} style={styles.attachButton}>
+                    {savingId === junction.id ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.attachText}>Attach</Text>}
+                  </Pressable>
+                </View>
+              )) : null}
+              {stationId && !unattachedJunctions.length ? <Text style={styles.muted}>No unattached valves are available for this station. Add a valve above.</Text> : null}
+            </View>
+          </>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -125,9 +222,14 @@ const styles = StyleSheet.create({
   selected: { borderColor: Colors.primary, backgroundColor: Colors.background },
   optionText: { color: Colors.text, fontSize: 13, fontWeight: '600' },
   selectedText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
-  save: { backgroundColor: Colors.primary, borderRadius: 10, padding: 13, alignItems: 'center', marginTop: 16 },
-  saveText: { color: Colors.white, fontWeight: '800' },
-  disabled: { opacity: 0.45 },
-  muted: { color: Colors.subtle, fontSize: 12, lineHeight: 18 },
-  footnote: { color: Colors.subtle, fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 14 },
+  muted: { color: Colors.subtle, fontSize: 12, lineHeight: 18, marginTop: 3 },
+  flex: { flex: 1 },
+  attachment: { flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: Colors.background, paddingVertical: 10 },
+  removeButton: { borderWidth: 1, borderColor: Colors.danger, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  removeText: { color: Colors.danger, fontSize: 11, fontWeight: '800' },
+  attachButton: { backgroundColor: Colors.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  attachText: { color: Colors.white, fontSize: 11, fontWeight: '800' },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  createButton: { borderWidth: 1, borderColor: Colors.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  createText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
 });

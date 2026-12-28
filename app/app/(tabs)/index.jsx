@@ -60,15 +60,15 @@ const FIELD_IRRIGATION_LABELS = {
   start_evidence_stale: 'Στοιχεία έναρξης παλιά',
   stop_pending: 'Διακοπή σε αναμονή',
   state_uncertain: 'Κατάσταση αβέβαιη',
+  interrupted: 'Διακόπηκε · νέα προετοιμασία',
   uncertain: 'Κατάσταση αβέβαιη',
   station_busy: 'Σταθμός απασχολημένος',
   scheduled: 'Προγραμματισμένο',
   overdue: 'Εκπρόθεσμο πρόγραμμα',
   held: 'Σε αναστολή',
   paused: 'Σε παύση',
-  unassigned: 'Χωρίς ανάθεση',
-  junction_missing: 'Χωρίς διακλάδωση',
-  junction_unknown: 'Διακλάδωση άγνωστη',
+  unassigned: 'Χωρίς στατική σύνδεση',
+  junction_missing: 'Χωρίς συνδεδεμένες βάνες',
   idle: 'Χωρίς ενεργό πότισμα',
 };
 
@@ -78,7 +78,7 @@ function FieldCard({ field, onPress, onIrrigationPress }) {
   const station = irrigation.assignedStation ?? irrigation.station;
   const statusColor = ['start_confirmed_recent'].includes(status) ? Colors.success
     : ['starting', 'running', 'cancelling', 'scheduled'].includes(status) ? Colors.info
-      : ['held', 'paused', 'overdue', 'stop_pending', 'state_uncertain', 'start_evidence_stale', 'uncertain', 'station_busy'].includes(status)
+      : ['held', 'paused', 'overdue', 'stop_pending', 'state_uncertain', 'interrupted', 'start_evidence_stale', 'uncertain', 'station_busy'].includes(status)
         ? Colors.warning : Colors.subtle;
   return (
     <Pressable style={({ pressed }) => [styles.fieldCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
@@ -94,7 +94,7 @@ function FieldCard({ field, onPress, onIrrigationPress }) {
       <View style={styles.fieldInfoRow}>
         <View style={styles.fieldInfo}>
           <Text style={styles.fieldInfoLabel}>Σταθμός</Text>
-          <Text style={styles.fieldInfoValue}>{station?.name ?? 'Δεν έχει ανατεθεί'}</Text>
+          <Text style={styles.fieldInfoValue}>{station?.name ?? 'Δεν έχει συνδεθεί'}</Text>
         </View>
         <Pressable
           style={({ pressed }) => [
