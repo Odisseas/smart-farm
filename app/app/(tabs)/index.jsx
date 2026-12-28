@@ -510,6 +510,7 @@ export default function HomeScreen() {
       </ScrollView>
       <IrrigationBottomSheet
         sheetRef={irrigationSheetRef}
+        demoMode={isDemoFarm}
         farmId={activeFarm?.id}
         field={selectedField}
         dashboard={dashboard}
