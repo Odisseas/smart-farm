@@ -302,6 +302,49 @@ select is((
 ), 'pending', 'fresh preparation acknowledgement returns a missing-preparation hold to pending for final checks');
 reset role;
 
+-- Age the immutable acknowledgement in this isolated test transaction so the
+-- scheduler's two-minute freshness boundary can be exercised without waiting.
+ALTER TABLE public.field_preparation_acknowledgements
+  DISABLE TRIGGER field_preparation_acknowledgements_immutable;
+UPDATE public.field_preparation_acknowledgements
+SET acknowledged_at = pg_catalog.clock_timestamp() - interval '3 minutes'
+WHERE schedule_id = (
+  SELECT id FROM public.irrigation_schedules
+  WHERE created_by = '16000000-0000-0000-0000-000000000002'
+)
+AND acknowledgement_type = 'scheduled_start';
+ALTER TABLE public.field_preparation_acknowledgements
+  ENABLE TRIGGER field_preparation_acknowledgements_immutable;
+
+set local role service_role;
+select * from public.claim_due_irrigation_schedules(10, 60);
+reset role;
+
+select is((
+  select status from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+), 'held', 'scheduler holds a schedule after its preparation acknowledgement expires');
+select is((
+  select hold_reason from public.irrigation_schedules
+  where created_by = '16000000-0000-0000-0000-000000000002'
+), 'field_preparation_acknowledgement_expired',
+  'scheduler records the expired preparation acknowledgement as the hold reason');
+
+select pg_catalog.set_config('request.jwt.claim.sub',
+  '16000000-0000-0000-0000-000000000002', true);
+set local role authenticated;
+select lives_ok(
+  $select public.acknowledge_scheduled_preparation(
+    '36000000-0000-0000-0000-000000000001',
+    (select id from public.irrigation_schedules
+     where created_by = '16000000-0000-0000-0000-000000000002'),
+    array['b6000000-0000-0000-0000-000000000001'::uuid,'b6000000-0000-0000-0000-000000000002'::uuid],
+    'Operator freshly rechecked both valves after the previous acknowledgement expired'
+  )$,
+  'operator can renew the acknowledgement after physically rechecking the valves'
+);
+reset role;
+
 set local role service_role;
 select * from public.claim_due_irrigation_schedules(10, 60);
 reset role;
