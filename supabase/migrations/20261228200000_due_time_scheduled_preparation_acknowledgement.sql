@@ -727,6 +727,129 @@ end;
 $function$;
 
 
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION private.process_due_irrigation_schedules(
+  p_apply boolean DEFAULT false,
+  p_batch_size integer DEFAULT 10
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_due jsonb := '[]'::jsonb;
+  v_claim record;
+  v_farm_id uuid;
+  v_result jsonb;
+  v_results jsonb := '[]'::jsonb;
+  v_claimed integer := 0;
+BEGIN
+  IF p_apply IS NULL OR p_batch_size IS NULL OR p_batch_size NOT BETWEEN 1 AND 50 THEN
+    RAISE EXCEPTION 'invalid_irrigation_scheduler_worker_parameters'
+      USING errcode = '22023';
+  END IF;
+
+  IF p_apply IS NOT TRUE THEN
+    SELECT COALESCE(
+      pg_catalog.jsonb_agg(
+        pg_catalog.jsonb_build_object(
+          'schedule_id', s.id,
+          'farm_id', s.farm_id,
+          'station_id', s.station_id,
+          'field_id', s.field_id,
+          'scheduled_at', s.scheduled_at,
+          'scheduled_end_at', s.scheduled_end_at,
+          'status', s.status,
+          'hold_reason', s.hold_reason,
+          'preparation_acknowledged_at', prep.acknowledged_at,
+          'preparation_fresh', COALESCE(
+            prep.acknowledged_at >= v_now - pg_catalog.make_interval(secs => 120),
+            false
+          )
+        )
+        ORDER BY s.scheduled_at, s.id
+      ),
+      '[]'::jsonb
+    )
+    INTO v_due
+    FROM (
+      SELECT schedule.*
+      FROM public.irrigation_schedules schedule
+      WHERE schedule.status IN ('pending', 'held')
+        AND schedule.scheduled_at <= v_now
+        AND schedule.scheduled_end_at > v_now
+      ORDER BY schedule.scheduled_at, schedule.id
+      LIMIT p_batch_size
+    ) s
+    LEFT JOIN LATERAL (
+      SELECT acknowledgement.acknowledged_at
+      FROM public.field_preparation_acknowledgements acknowledgement
+      JOIN public.irrigation_schedule_versions version
+        ON version.id = acknowledgement.schedule_version_id
+       AND version.farm_id = acknowledgement.farm_id
+       AND version.schedule_id = acknowledgement.schedule_id
+      WHERE acknowledgement.farm_id = s.farm_id
+        AND acknowledgement.schedule_id = s.id
+        AND version.version = s.version
+        AND acknowledgement.acknowledgement_type = 'scheduled_start'
+      ORDER BY acknowledgement.acknowledged_at DESC, acknowledgement.id DESC
+      LIMIT 1
+    ) prep ON true;
+
+    RETURN pg_catalog.jsonb_build_object(
+      'mode', 'dry_run',
+      'apply_enabled', false,
+      'checked_at', v_now,
+      'due_schedules', v_due
+    );
+  END IF;
+
+  FOR v_claim IN
+    SELECT *
+    FROM public.claim_due_irrigation_schedules(p_batch_size, 60)
+  LOOP
+    v_claimed := v_claimed + 1;
+    SELECT schedule.farm_id INTO v_farm_id
+    FROM public.irrigation_schedules schedule
+    WHERE schedule.id = v_claim.schedule_id;
+
+    BEGIN
+      v_result := public.start_claimed_irrigation_schedule(
+        v_farm_id,
+        v_claim.schedule_id,
+        v_claim.claim_token,
+        pg_catalog.gen_random_uuid()
+      );
+    EXCEPTION WHEN OTHERS THEN
+      v_result := pg_catalog.jsonb_build_object(
+        'decision', 'error',
+        'schedule_id', v_claim.schedule_id,
+        'sqlstate', SQLSTATE,
+        'message', SQLERRM
+      );
+    END;
+
+    v_results := v_results || pg_catalog.jsonb_build_array(v_result);
+  END LOOP;
+
+  RETURN pg_catalog.jsonb_build_object(
+    'mode', 'apply',
+    'claimed_count', v_claimed,
+    'results', v_results
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION private.process_due_irrigation_schedules(boolean,integer)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON FUNCTION private.process_due_irrigation_schedules(boolean,integer)
+  IS 'Internal scheduled-irrigation worker. Defaults to a read-only dry run; apply mode queues pump commands and must only be enabled after explicit hardware commissioning approval. No cron job is installed by this migration.';
+
 COMMENT ON FUNCTION public.acknowledge_scheduled_preparation(uuid,uuid,uuid[],text)
   IS 'Records a fresh manual-valve preparation attestation only after a schedule is due; a held due schedule returns to pending for final scheduler validation.';
 
