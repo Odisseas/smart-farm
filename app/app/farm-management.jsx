@@ -110,6 +110,12 @@ export default function FarmManagementScreen() {
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
         <Text style={styles.title}>Farm management</Text>
         <Text style={styles.subtitle}>{activeFarm.name} · Structure and people</Text>
+        {activeFarm.name.startsWith('DEMO ·') ? (
+          <View style={styles.demoNotice}>
+            <Text style={styles.demoNoticeTitle}>DEMO DATA ONLY</Text>
+            <Text style={styles.demoNoticeText}>All records in this farm are fictional training data. No physical installation, valve position, sensor telemetry, power state or safety configuration is represented.</Text>
+          </View>
+        ) : null}
 
         {error ? <View style={styles.errorCard}><Text style={styles.errorText}>{error}</Text><Pressable onPress={load}><Text style={styles.action}>Try again</Text></Pressable></View> : null}
 
@@ -176,6 +182,9 @@ export default function FarmManagementScreen() {
 }
 
 const styles = StyleSheet.create({
+  demoNotice: { backgroundColor: '#fff7e6', borderColor: '#e7c98b', borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 16 },
+  demoNoticeTitle: { color: '#76551b', fontSize: 12, fontWeight: '800', marginBottom: 4 },
+  demoNoticeText: { color: '#76551b', fontSize: 11, lineHeight: 16 },
   safe: { flex: 1, backgroundColor: Colors.background },
   content: { padding: 16, paddingBottom: 40 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10 },
