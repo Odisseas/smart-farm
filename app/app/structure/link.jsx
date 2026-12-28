@@ -115,7 +115,7 @@ export default function ManageFieldJunctionsScreen() {
     );
   };
 
-  if (loading) return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση χωραfields και βανών…</Text></View></SafeAreaView>;
+  if (loading) return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση χωραφιών και βανών…</Text></View></SafeAreaView>;
 
   if (!canManage) return <SafeAreaView style={styles.safe}><View style={styles.content}>
     <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
