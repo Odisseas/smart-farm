@@ -37,7 +37,7 @@ insert into public.junction_field_links (id,farm_id,station_id,junction_id,field
 select ok((select is_demo from public.farms where id='34000000-0000-0000-0000-000000000001'),
   'demo farm flag is available for isolated simulation access');
 
-select ok(has_table('public','demo_irrigation_simulations'),
+select has_table('public','demo_irrigation_simulations',
   'simulations use a dedicated table separate from physical station operations');
 
 select ok(not has_table_privilege('authenticated','public.demo_irrigation_simulations','INSERT'),
