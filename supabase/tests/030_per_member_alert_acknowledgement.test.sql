@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(15);
 
 insert into auth.users (id,email,email_confirmed_at) values
  ('14000000-0000-0000-0000-000000000001','owner-alert-ack@example.test',now()),
@@ -31,6 +31,7 @@ insert into public.alerts (
 
 select ok(has_function_privilege('authenticated','public.acknowledge_farm_alert(uuid,text)','EXECUTE'),'authenticated can acknowledge farm alerts');
 select ok(not has_function_privilege('anon','public.acknowledge_farm_alert(uuid,text)','EXECUTE'),'anon cannot acknowledge farm alerts');
+select ok(pg_catalog.to_regprocedure('public.acknowledge_farm_alert(uuid,uuid,text)') is null,'redundant overload is absent');
 select ok(not has_table_privilege('authenticated','public.alert_acknowledgements','INSERT'),'authenticated cannot insert acknowledgement rows directly');
 
 set local role authenticated;
