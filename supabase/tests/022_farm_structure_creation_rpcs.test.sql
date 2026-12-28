@@ -42,13 +42,13 @@ select is((select count(*)::integer from public.fields where farm_id='31000000-0
 select is((select count(*)::integer from public.pump_stations where farm_id='31000000-0000-0000-0000-000000000001'),1,'created station is scoped to the requested farm');
 
 select set_config('request.jwt.claim.sub','11000000-0000-0000-0000-000000000001',true);
-select throws_ok(
+select lives_ok(
  $$select public.create_farm_field('31000000-0000-0000-0000-000000000001','Owner Only Field',null,null,null,null,null,false,null,null)$$,
- '42501',null,'Owner without Manager cannot create fields'
+ 'Owner can create a farm field without also holding Manager'
 );
-select throws_ok(
+select lives_ok(
  $$select public.create_farm_pump_station('31000000-0000-0000-0000-000000000001','Owner Only Station',null,null,null,null,null,null,null)$$,
- '42501',null,'Owner without Manager cannot create stations'
+ 'Owner can create a pump station without also holding Manager'
 );
 
 select set_config('request.jwt.claim.sub','11000000-0000-0000-0000-000000000003',true);

@@ -110,10 +110,10 @@ select throws_ok(
 );
 
 select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000001',true);
-select throws_ok(
+select lives_ok(
  $$select public.create_farm_junction(
  '32000000-0000-0000-0000-000000000001','72000000-0000-0000-0000-000000000001','Owner only valve',null)$$,
- '42501',null,'Owner without Manager cannot create junction inventory'
+ 'Owner can create junction inventory without also holding Manager'
 );
 
 reset role;

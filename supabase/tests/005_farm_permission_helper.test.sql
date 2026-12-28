@@ -171,8 +171,8 @@ select is((
   'farm.alerts.acknowledge', 'farm.archive', 'farm.audit.read', 'farm.delete',
   'farm.invitations.manage', 'farm.invitations.read', 'farm.members.manage_non_owner',
   'farm.members.read', 'farm.owners.manage', 'farm.ownership.transfer', 'farm.read',
-  'farm.restore'
-]::text[], 'Owner alone receives membership and ownership powers, but not Manager or irrigation permissions');
+  'farm.restore', 'farm.structure.manage'
+]::text[], 'Owner alone can manage farm structure but not Manager-only or irrigation permissions');
 
 select pg_catalog.set_config(
   'request.jwt.claim.sub', '10000000-0000-0000-0000-000000000002', true
@@ -268,7 +268,7 @@ select is((
   'farm.invitations.manage', 'farm.invitations.read',
   'farm.irrigation.operate', 'farm.irrigation.schedules.manage',
   'farm.members.manage_non_owner', 'farm.members.read', 'farm.owners.manage',
-  'farm.ownership.transfer', 'farm.read', 'farm.restore'
+  'farm.ownership.transfer', 'farm.read', 'farm.restore', 'farm.structure.manage'
 ]::text[], 'Owner plus Operator receives the union of both roles');
 
 select pg_catalog.set_config(
