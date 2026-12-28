@@ -1,7 +1,247 @@
-import { useLocalSearchParams } from 'expo-router';
-import FarmReadScreen from '../../components/FarmReadScreen';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Colors } from '../../constants/colors';
+import { useFarm } from '../../context/FarmContext';
+import { getFarmDashboardData, getFieldIrrigationHistory } from '../../lib/farmApi';
+import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
+import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
+
+const STATUS = {
+  idle: 'Δεν υπάρχει ενεργή άρδευση', unassigned: 'Δεν έχει συνδεθεί αντλιοστάσιο',
+  junction_missing: 'Δεν έχουν συνδεθεί χειροκίνητες βάνες', station_busy: 'Το αντλιοστάσιο εξυπηρετεί άλλη λειτουργία',
+  starting: 'Το αίτημα έναρξης εκκρεμεί', running: 'Υπάρχει καταγεγραμμένη λειτουργία',
+  start_confirmed_recent: 'Η έναρξη επιβεβαιώθηκε πρόσφατα', start_evidence_stale: 'Η επιβεβαίωση έναρξης έχει παλιώσει',
+  stop_pending: 'Το αίτημα διακοπής εκκρεμεί', state_uncertain: 'Η κατάσταση της λειτουργίας είναι αβέβαιη',
+  uncertain: 'Τα στοιχεία λειτουργίας είναι ελλιπή', pending: 'Προγραμματισμένο', scheduled: 'Προγραμματισμένο',
+  overdue: 'Εκπρόθεσμο πρόγραμμα', preparation_due: 'Απαιτείται φυσική προετοιμασία', held: 'Σε αναστολή', paused: 'Σε παύση',
+};
+const FRESHNESS = {
+  fresh: 'Πρόσφατη ένδειξη', stale: 'Παλιότερη ένδειξη', suspect: 'Ένδειξη με επιφύλαξη ποιότητας',
+  missing: 'Δεν έχει ληφθεί ένδειξη', unknown: 'Άγνωστη επικαιρότητα', clock_skew: 'Ασυμφωνία ώρας συσκευής',
+};
+const dateTime = value => {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+};
+const duration = seconds => {
+  if (!Number.isFinite(seconds) || seconds < 0) return '—';
+  const minutes = Math.round(seconds / 60);
+  return Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}ω ${String(minutes % 60).padStart(2, '0')}λ` : `${minutes}λ`;
+};
+
+function Pill({ children, tone = 'neutral' }) {
+  return <Text style={[styles.pill, tone === 'good' && styles.pillGood, tone === 'warning' && styles.pillWarning]}>{children}</Text>;
+}
+function Section({ title, action, onAction, children }) {
+  return <View style={styles.section}>
+    <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{title}</Text>
+      {action ? <Pressable onPress={onAction} hitSlop={8}><Text style={styles.sectionAction}>{action}</Text></Pressable> : null}
+    </View>{children}
+  </View>;
+}
+function SensorRow({ sensor, onPress }) {
+  const reading = sensor.latestReading;
+  const tone = sensor.freshness === 'fresh' ? 'good' : ['stale','suspect','clock_skew'].includes(sensor.freshness) ? 'warning' : 'neutral';
+  return <Pressable onPress={onPress} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
+    <View style={styles.rowMain}>
+      <Text style={styles.rowTitle}>{sensor.code || sensor.measurement_type || 'Αισθητήρας'}</Text>
+      <Text style={styles.muted}>{sensor.measurement_type || 'Μέτρηση'}{sensor.placement ? ` · ${sensor.placement}` : ''}</Text>
+      <Text style={styles.muted}>{reading ? `Καταγράφηκε: ${dateTime(reading.recorded_at)}` : 'Δεν υπάρχει καταγεγραμμένη τηλεμετρία.'}</Text>
+    </View>
+    <View style={styles.sensorValue}><Text style={styles.value}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text><Pill tone={tone}>{FRESHNESS[sensor.freshness] ?? 'Άγνωστη κατάσταση'}</Pill></View>
+  </Pressable>;
+}
+function ScheduleRow({ schedule }) {
+  return <View style={styles.listRow}>
+    <View style={styles.rowMain}><Text style={styles.rowTitle}>{dateTime(schedule.scheduled_at)}</Text>
+      <Text style={styles.muted}>{duration(schedule.planned_duration_seconds)} · {schedule.status}</Text>
+      {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {schedule.hold_reason.replaceAll('_', ' ')}</Text> : null}
+    </View><Pill tone={schedule.status === 'held' ? 'warning' : 'neutral'}>{schedule.status}</Pill>
+  </View>;
+}
+function HistoryRow({ event }) {
+  const confirmed = Boolean(event.start_received_at);
+  return <View style={styles.listRow}>
+    <View style={styles.rowMain}><Text style={styles.rowTitle}>{dateTime(event.started_at)}</Text>
+      <Text style={styles.muted}>{event.ended_at ? `Έως ${dateTime(event.ended_at)}` : 'Δεν έχει καταγραφεί λήξη'}</Text>
+      <Text style={styles.muted}>{confirmed ? 'Υπάρχει λήψη στοιχείου έναρξης' : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης'}{event.end_received_at ? ' · Υπάρχει λήψη στοιχείου λήξης' : ''}</Text>
+    </View><Pill tone={confirmed ? 'good' : 'warning'}>{confirmed ? 'Με στοιχείο' : 'Μη επιβεβαιωμένο'}</Pill>
+  </View>;
+}
+function InfoRow({ label, value, last = false }) {
+  if (value === null || value === undefined || value === '') return null;
+  return <View style={[styles.infoRow, !last && styles.infoDivider]}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{String(value)}</Text></View>;
+}
+function ActionButton({ label, onPress, secondary = false }) {
+  return <Pressable onPress={onPress} style={({ pressed }) => [styles.actionButton, secondary && styles.secondaryAction, pressed && styles.pressed]}>
+    <Text style={[styles.actionText, secondary && styles.secondaryActionText]}>{label}</Text>
+  </Pressable>;
+}
 
 export default function FieldDetailScreen() {
-  const { id } = useLocalSearchParams();
-  return <FarmReadScreen mode="fields" recordId={Array.isArray(id) ? id[0] : id} />;
+  const params = useLocalSearchParams();
+  const id = Array.isArray(params.id) ? params.id[0] : params.id;
+  const router = useRouter();
+  const { activeFarm, loading: farmLoading } = useFarm();
+  const farmId = activeFarm?.id ?? null;
+  const sheetRef = useRef(null);
+  const requestId = useRef(0);
+  const [dashboard, setDashboard] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(null);
+  const [clockNow, setClockNow] = useState(Date.now());
+
+  const loadData = useCallback(async () => {
+    const currentRequest = ++requestId.current;
+    if (!farmId || !id) { setDashboard(null); setHistory([]); setLoading(false); return; }
+    setError(null);
+    try {
+      const [nextDashboard, nextHistory] = await Promise.all([
+        getFarmDashboardData(farmId),
+        getFieldIrrigationHistory(farmId, id),
+      ]);
+      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); }
+    } catch (loadError) {
+      if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων.');
+    } finally {
+      if (currentRequest === requestId.current) { setLoading(false); setRefreshing(false); }
+    }
+  }, [farmId, id]);
+
+  useFocusEffect(useCallback(() => {
+    setLoading(true);
+    loadData();
+    return () => { requestId.current += 1; };
+  }, [loadData]));
+
+  useEffect(() => {
+    const interval = setInterval(() => setClockNow(Date.now()), 10000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const displayModel = useMemo(() => dashboard ? refreshFarmReadModelFreshness(dashboard, clockNow) : null, [dashboard, clockNow]);
+  const field = displayModel?.fields?.find(item => item.id === id) ?? null;
+  const station = field?.station ?? null;
+  const irrigation = field?.irrigation ?? null;
+  const schedules = irrigation?.schedules ?? [];
+  const status = irrigation?.status ?? 'unknown';
+  const demoMode = activeFarm?.name?.startsWith('DEMO ·') === true;
+  const operation = irrigation?.operation ?? null;
+  const activeOperation = operation && ['starting','running','stop_pending','state_uncertain'].includes(operation.status);
+  const nextSchedule = irrigation?.nextSchedule;
+
+  const onRefresh = useCallback(() => { setRefreshing(true); loadData(); }, [loadData]);
+
+  if (farmLoading || loading) return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
+    <ActivityIndicator size="large" color={Colors.primary} /><Text style={styles.muted}>Φόρτωση στοιχείων χωραφιού…</Text>
+  </View></SafeAreaView>;
+
+  if (error || !field) return <SafeAreaView style={styles.safeArea}><View style={styles.content}>
+    <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
+    <View style={styles.card}><Text style={styles.cardTitle}>{error ? 'Δεν ήταν δυνατή η φόρτωση' : 'Δεν βρέθηκε το χωράφι'}</Text>
+      <Text style={styles.muted}>{error || 'Το χωράφι δεν είναι διαθέσιμο στην ενεργή εκμετάλλευση.'}</Text></View>
+  </View></SafeAreaView>;
+
+  return <SafeAreaView style={styles.safeArea}>
+    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}>
+      <Pressable onPress={() => router.back()} style={styles.backButton}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
+      <View style={styles.fieldHeading}>
+        <View style={styles.fieldHeadingCopy}><Text style={styles.fieldName}>{field.name}</Text>
+          <Text style={styles.subtitle}>{field.crop_type || 'Καλλιέργεια δεν έχει οριστεί'}{field.seed_variety ? ` · ${field.seed_variety}` : ''}</Text>
+        </View>
+        <Pill tone={status === 'start_confirmed_recent' ? 'good' : ['held','preparation_due','overdue','start_evidence_stale','state_uncertain','uncertain'].includes(status) ? 'warning' : 'neutral'}>{STATUS[status] ?? 'Άγνωστη κατάσταση'}</Pill>
+      </View>
+
+      {demoMode ? <View style={styles.demoNotice}><Text style={styles.demoTitle}>DEMO · ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ</Text>
+        <Text style={styles.demoCopy}>Τα στοιχεία είναι ενδεικτικά. Δεν αναπαριστούν πραγματική εγκατάσταση, φυσική θέση βανών, τηλεμετρία, τροφοδοσία ή επιβεβαίωση λειτουργίας.</Text>
+      </View> : null}
+
+      <View style={styles.stationBanner}><View style={styles.rowMain}>
+        <Text style={styles.stationLabel}>ΑΝΤΛΙΟΣΤΑΣΙΟ</Text><Text style={styles.stationName}>{station?.name ?? 'Δεν έχει οριστεί σύνδεση'}</Text>
+        <Text style={styles.muted}>{station ? 'Στατική σύνδεση εγκατάστασης' : 'Το χωράφι δεν έχει συνδεθεί με φυσικό σταθμό.'}</Text>
+      </View>{station ? <Pressable onPress={() => router.push(`/station/${station.id}`)} style={styles.stationLink}><Text style={styles.stationLinkText}>Προβολή ›</Text></Pressable> : null}</View>
+
+      <View style={styles.card}>
+        <View style={styles.cardHeading}><Text style={styles.cardTitle}>Έλεγχος ποτίσματος</Text><Pill tone={activeOperation ? 'warning' : 'neutral'}>{activeOperation ? 'Υπάρχει λειτουργία' : 'Κατάσταση'}</Pill></View>
+        <Text style={styles.operationText}>{STATUS[status] ?? 'Η κατάσταση δεν είναι διαθέσιμη.'}</Text>
+        {operation ? <Text style={styles.muted}>Καταχώριση λειτουργίας: {operation.status}{operation.start_received_at ? ` · Στοιχείο έναρξης: ${dateTime(operation.start_received_at)}` : ''}</Text> : null}
+        {irrigation?.busyOperation ? <Text style={styles.warningText}>Το αντλιοστάσιο έχει άλλη ενεργή ή αβέβαιη λειτουργία. Δεν μπορεί να ξεκινήσει ανεξάρτητη λειτουργία για αυτό το χωράφι.</Text> : null}
+        <Text style={styles.muted}>Η αποστολή ή αποδοχή αιτήματος δεν αποτελεί απόδειξη φυσικής ροής νερού. Η πραγματική κατάσταση εμφανίζεται μόνο όταν υπάρχουν κατάλληλα και πρόσφατα στοιχεία.</Text>
+        <View style={styles.buttonRow}><ActionButton label="Άρδευση / Πρόγραμμα" onPress={() => sheetRef.current?.snapToIndex(0)} />
+          {station ? <ActionButton label="Σταθμός" secondary onPress={() => router.push(`/station/${station.id}`)} /> : null}</View>
+      </View>
+
+      <Section title={`Προγράμματα άρδευσης · ${schedules.length}`}>
+        {schedules.length ? schedules.slice(0, 8).map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} />)
+          : <Text style={styles.muted}>Δεν υπάρχουν εκκρεμή, προγραμματισμένα ή σε αναστολή ποτίσματα για αυτό το χωράφι.</Text>}
+        {nextSchedule && !schedules.some(item => item.id === nextSchedule.id) ? <ScheduleRow schedule={nextSchedule} /> : null}
+      </Section>
+
+      <Section title={`Χειροκίνητες βάνες · ${field.junctions?.length ?? 0}`} action="Διαχείριση" onAction={() => router.push(`/structure/link?fieldId=${field.id}`)}>
+        {field.junctions?.length ? field.junctions.map(junction => <Pressable key={junction.id} onPress={() => router.push(`/junction/${junction.id}`)} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
+          <View style={styles.rowMain}><Text style={styles.rowTitle}>{junction.name}</Text>
+            <Text style={styles.muted}>Χειροκίνητη βάνα · η φυσική θέση δεν παρακολουθείται</Text>
+            {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή σύνδεση με: {junction.sharedWithFields.map(item => item.name).join(', ')}</Text> : null}
+          </View><Text style={styles.chevron}>›</Text>
+        </Pressable>) : <Text style={styles.muted}>Δεν έχουν συνδεθεί χειροκίνητες βάνες με αυτό το χωράφι.</Text>}
+      </Section>
+
+      <Section title={`Ζωντανές ενδείξεις · ${field.sensors?.length ?? 0}`}>
+        {field.sensors?.length ? field.sensors.map(sensor => <SensorRow key={sensor.id} sensor={sensor} onPress={() => router.push(`/sensor/${sensor.id}`)} />)
+          : <Text style={styles.muted}>Δεν υπάρχουν ενεργοί αισθητήρες συνδεδεμένοι με αυτό το χωράφι.</Text>}
+      </Section>
+
+      <Section title={`Ιστορικό άρδευσης · ${history.length}`}>
+        {history.length ? history.map(event => <HistoryRow key={event.id} event={event} />)
+          : <Text style={styles.muted}>Δεν υπάρχουν καταγεγραμμένα τμήματα άρδευσης για αυτό το χωράφι.</Text>}
+        <Text style={styles.muted}>Το ιστορικό αποτυπώνει καταγεγραμμένα τμήματα δρομολόγησης και τα διαθέσιμα στοιχεία τους· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
+      </Section>
+
+      <Section title="Πληροφορίες χωραφιού"><View style={styles.infoCard}>
+        <InfoRow label="Έκταση" value={field.area_stremma != null ? `${field.area_stremma} στρέμματα` : null} />
+        <InfoRow label="Τύπος άρδευσης" value={field.irrigation_type} />
+        <InfoRow label="Ιδιοκτησία" value={field.is_rented === true ? 'Ενοικιαζόμενο' : field.is_rented === false ? 'Ιδιόκτητο' : 'Δεν έχει καταχωριστεί'} />
+        <InfoRow label="Ιδιοκτήτης" value={field.owner_name} /><InfoRow label="Ενοικιαστής" value={field.is_rented ? field.renter_name : null} />
+        <InfoRow label="Αναφορά δήλωσης" value={field.tax_declaration_ref} /><InfoRow label="Αγροτικός κωδικός" value={field.agrotiko_code} />
+        <InfoRow label="Σημειώσεις" value={field.notes} last />
+      </View></Section>
+    </ScrollView>
+
+    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} onComplete={loadData} onClose={() => {}} />
+  </SafeAreaView>;
 }
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: Colors.background },
+  content: { padding: 16, paddingBottom: 44 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  backButton: { alignSelf: 'flex-start', marginTop: 4, marginBottom: 12, paddingVertical: 4, paddingRight: 12 },
+  back: { color: Colors.primary, fontSize: 15, fontWeight: '700' },
+  fieldHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
+  fieldHeadingCopy: { flex: 1 }, fieldName: { color: Colors.text, fontSize: 26, fontWeight: '800' },
+  subtitle: { color: Colors.subtle, fontSize: 13, marginTop: 4 },
+  demoNotice: { backgroundColor: '#fff7e6', borderColor: '#e7c98b', borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 14 },
+  demoTitle: { color: '#76551b', fontSize: 11, fontWeight: '900', marginBottom: 5 }, demoCopy: { color: '#76551b', fontSize: 11, lineHeight: 17 },
+  stationBanner: { backgroundColor: Colors.white, borderRadius: 12, padding: 14, marginBottom: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 7, elevation: 1 },
+  stationLabel: { color: Colors.subtle, fontSize: 10, fontWeight: '800', letterSpacing: 0.8, marginBottom: 4 }, stationName: { color: Colors.text, fontSize: 16, fontWeight: '800' },
+  stationLink: { backgroundColor: Colors.background, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9 }, stationLinkText: { color: Colors.primary, fontSize: 12, fontWeight: '800' },
+  card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
+  cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, cardTitle: { color: Colors.text, fontSize: 17, fontWeight: '800' },
+  operationText: { color: Colors.text, fontSize: 15, fontWeight: '700', marginTop: 10 }, muted: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  warningText: { color: Colors.warning, fontSize: 11, lineHeight: 16, marginTop: 5 }, buttonRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  actionButton: { flex: 1, minHeight: 43, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary },
+  actionText: { color: Colors.white, fontSize: 12, fontWeight: '800', textAlign: 'center' }, secondaryAction: { backgroundColor: Colors.background }, secondaryActionText: { color: Colors.primary },
+  pressed: { opacity: 0.76 }, section: { backgroundColor: Colors.white, borderRadius: 14, padding: 15, marginBottom: 13, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 7, elevation: 1 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 10 }, sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '800' }, sectionAction: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
+  infoCard: { marginTop: 3 }, infoRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingVertical: 9 }, infoDivider: { borderBottomWidth: 1, borderBottomColor: Colors.background },
+  infoLabel: { color: Colors.subtle, fontSize: 12, flex: 0.9 }, infoValue: { color: Colors.text, fontSize: 12, fontWeight: '700', flex: 1.1, textAlign: 'right' },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.background }, rowMain: { flex: 1 }, rowTitle: { color: Colors.text, fontSize: 13, fontWeight: '700' },
+  chevron: { color: Colors.subtle, fontSize: 23 }, sensorValue: { alignItems: 'flex-end', gap: 6, maxWidth: '42%' }, value: { color: Colors.text, fontSize: 15, fontWeight: '800' },
+  pill: { overflow: 'hidden', color: Colors.text, backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '700', textAlign: 'center' },
+  pillGood: { backgroundColor: '#e2f2e7', color: Colors.primary }, pillWarning: { backgroundColor: '#fff1d6', color: '#8a5a00' },
+});
