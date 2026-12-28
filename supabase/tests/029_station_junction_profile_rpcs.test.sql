@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(18);
 
 insert into auth.users (id,email,email_confirmed_at) values
  ('13000000-0000-0000-0000-000000000001','owner-station-profile@example.test',now()),
@@ -74,12 +74,33 @@ select is(
 );
 
 select throws_ok(
- $$select public.update_farm_junction_profile(
+ $select public.update_farm_junction_profile(
    '33000000-0000-0000-0000-000000000001',
    (select id from public.junctions where farm_id='33000000-0000-0000-0000-000000000001' and name='North main valve'),
    'South valve',null
- )$$,
+ )$,
  '23505',null,'active junction names remain unique within a station'
+);
+
+reset role;
+insert into public.station_operations (
+  farm_id,station_id,source,status,requested_by_user_id,auto_restart_after_power_loss,
+  requested_duration_seconds,remaining_duration_seconds,stop_deadline_at,idempotency_key
+)
+select '33000000-0000-0000-0000-000000000001',id,'manual','starting',
+       '13000000-0000-0000-0000-000000000002',false,60,60,
+       pg_catalog.clock_timestamp()+interval '60 seconds',
+       '63000000-0000-0000-0000-000000000001'
+from public.pump_stations where farm_id='33000000-0000-0000-0000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','13000000-0000-0000-0000-000000000002',true);
+select throws_ok(
+ $select public.update_farm_junction_profile(
+   '33000000-0000-0000-0000-000000000001',
+   (select id from public.junctions where farm_id='33000000-0000-0000-0000-000000000001' and name='North main valve'),
+   'Renamed during operation',null
+ )$,
+ '55000',null,'junction label cannot change during a station operation'
 );
 
 select set_config('request.jwt.claim.sub','13000000-0000-0000-0000-000000000003',true);
