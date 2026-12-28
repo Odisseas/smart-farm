@@ -36,7 +36,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','15000000-0000-0000-0000-000000000001',true);
 select ok(not public.has_farm_permission('35000000-0000-0000-0000-000000000001','farm.alerts.resolve'),'Owner cannot resolve operational alerts without Manager role');
 select throws_ok(
- $select public.resolve_farm_alert('55000000-0000-0000-0000-000000000001','Owner resolution')$,
+ $$select public.resolve_farm_alert('55000000-0000-0000-0000-000000000001','Owner resolution')$$,
  '42501',null,'Owner-only membership cannot resolve alerts'
 );
 
