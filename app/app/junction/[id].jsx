@@ -32,7 +32,7 @@ export default function JunctionDetailScreen() {
     if (permission.error) throw permission.error;
     const station = model.stations.find(item => item.junctions.some(valve => valve.id === junctionId));
     const valve = station?.junctions.find(item => item.id === junctionId);
-    if (!valve) throw new Error('This valve is not available in the active farm.');
+    if (!valve) throw new Error('Αυτή η βάνα δεν είναι διαθέσιμη στην ενεργή εκμετάλλευση.');
     setCanManage(Boolean(permission.data));
     setJunction({ ...valve, station, fields: valve.fields.filter(field => !field.archived_at) });
   }, [activeFarm?.id, junctionId]);
