@@ -186,6 +186,27 @@ test('held schedule awaiting preparation remains actionable at its due time', ()
   assert.equal(result.fields[0].irrigation.status, 'preparation_due');
 });
 
+test('due held preparation takes priority over a later pending schedule', () => {
+  const input = base();
+  input.farmReadModel.fields[0].station_id = 'station-a';
+  input.schedules = [
+    {
+      id: 'future', farm_id: farmId, station_id: 'station-a', field_id: 'field-a',
+      status: 'pending', scheduled_at: '2026-12-27T13:00:00Z',
+      scheduled_end_at: '2026-12-27T14:00:00Z',
+    },
+    {
+      id: 'held-due', farm_id: farmId, station_id: 'station-a', field_id: 'field-a',
+      status: 'held', hold_reason: 'field_preparation_acknowledgement_required',
+      scheduled_at: '2026-12-27T11:55:00Z',
+      scheduled_end_at: '2026-12-27T12:55:00Z',
+    },
+  ];
+  const result = buildFarmDashboardModel(input, now);
+  assert.equal(result.fields[0].irrigation.status, 'preparation_due');
+  assert.equal(result.fields[0].irrigation.nextSchedule.id, 'held-due');
+});
+
 test('expired pending schedule is not presented as ready for valve preparation', () => {
   const input = base();
   input.farmReadModel.fields[0].station_id = 'station-a';
