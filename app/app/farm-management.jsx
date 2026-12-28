@@ -34,7 +34,7 @@ export default function FarmManagementScreen() {
   const router = useRouter();
   const { activeFarm, loading: farmLoading } = useFarm();
   const [canManage, setCanManage] = useState(false);
-  const [fields, setFields] = useState([]);
+  const [fields, setΧωράφια] = useState([]);
   const [stations, setStations] = useState([]);
   const [junctions, setJunctions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -42,7 +42,7 @@ export default function FarmManagementScreen() {
 
   const load = useCallback(async () => {
     if (!activeFarm?.id) {
-      setFields([]);
+      setΧωράφια([]);
       setStations([]);
       setJunctions([]);
       setCanManage(false);
@@ -66,7 +66,7 @@ export default function FarmManagementScreen() {
       if (stationResult.error) throw stationResult.error;
       if (junctionResult.error) throw junctionResult.error;
       setCanManage(Boolean(permission.data));
-      setFields(fieldResult.data ?? []);
+      setΧωράφια(fieldResult.data ?? []);
       setStations(stationResult.data ?? []);
       setJunctions(junctionResult.data ?? []);
     } catch (loadError) {
@@ -80,64 +80,64 @@ export default function FarmManagementScreen() {
     load();
   }, [load]));
 
-  const stationName = id => stations.find(station => station.id === id)?.name ?? 'No station assigned';
+  const stationName = id => stations.find(station => station.id === id)?.name ?? 'Δεν έχει οριστεί αντλιοστάσιο';
 
   if (farmLoading || loading) {
-    return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Loading farm structure…</Text></View></SafeAreaView>;
+    return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση δομής εκμετάλλευσης…</Text></View></SafeAreaView>;
   }
 
   if (!activeFarm?.id) {
     return <SafeAreaView style={styles.safe}><View style={styles.content}>
-      <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
-      <Text style={styles.title}>Farm management</Text>
-      <View style={styles.card}><Text style={styles.muted}>Select a farm before managing its structure.</Text>
-        <Pressable style={styles.primaryButton} onPress={() => router.push('/farms')}><Text style={styles.primaryButtonText}>Choose a farm</Text></Pressable>
+      <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
+      <Text style={styles.title}>Διαχείριση εκμετάλλευσης</Text>
+      <View style={styles.card}><Text style={styles.muted}>Επίλεξε εκμετάλλευση πριν διαχειριστείς τη δομή της.</Text>
+        <Pressable style={styles.primaryButton} onPress={() => router.push('/farms')}><Text style={styles.primaryButtonText}>Επιλογή εκμετάλλευσης</Text></Pressable>
       </View>
     </View></SafeAreaView>;
   }
 
   if (!canManage) {
     return <SafeAreaView style={styles.safe}><View style={styles.content}>
-      <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
-      <Text style={styles.title}>Farm management</Text>
-      <View style={styles.card}><Text style={styles.cardTitle}>Owner or Manager permission required</Text><Text style={styles.muted}>Your current role can view farm information but cannot change fields, pump stations or manual-valve inventory.</Text></View>
+      <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
+      <Text style={styles.title}>Διαχείριση εκμετάλλευσης</Text>
+      <View style={styles.card}><Text style={styles.cardTitle}>Απαιτείται ρόλος Ιδιοκτήτη ή Διαχειριστή</Text><Text style={styles.muted}>Ο τρέχων ρόλος σου επιτρέπει την προβολή πληροφοριών, αλλά όχι την αλλαγή χωραφιών, αντλιοστασίων ή του καταλόγου χειροκίνητων βανών.</Text></View>
     </View></SafeAreaView>;
   }
 
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
-        <Text style={styles.title}>Farm management</Text>
-        <Text style={styles.subtitle}>{activeFarm.name} · Structure and people</Text>
+        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
+        <Text style={styles.title}>Διαχείριση εκμετάλλευσης</Text>
+        <Text style={styles.subtitle}>{activeFarm.name} · Δομή και μέλη</Text>
         {activeFarm.name.startsWith('DEMO ·') ? (
           <View style={styles.demoNotice}>
-            <Text style={styles.demoNoticeTitle}>DEMO DATA ONLY</Text>
+            <Text style={styles.demoNoticeTitle}>ΜΟΝΟ ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ</Text>
             <Text style={styles.demoNoticeText}>All records in this farm are fictional training data. No physical installation, valve position, sensor telemetry, power state or safety configuration is represented.</Text>
           </View>
         ) : null}
 
-        {error ? <View style={styles.errorCard}><Text style={styles.errorText}>{error}</Text><Pressable onPress={load}><Text style={styles.action}>Try again</Text></Pressable></View> : null}
+        {error ? <View style={styles.errorCard}><Text style={styles.errorText}>{error}</Text><Pressable onPress={load}><Text style={styles.action}>Δοκιμή ξανά</Text></Pressable></View> : null}
 
-        <Section title="Fields" count={fields.length}>
+        <Section title="Χωράφια" count={fields.length}>
           {fields.map((field, index) => (
             <View key={field.id} style={[styles.recordRow, index < fields.length - 1 && styles.rowBorder]}>
               <View style={styles.recordCopy}>
                 <Text style={styles.actionTitle}>{field.name}</Text>
-                <Text style={styles.muted}>{field.crop_type || 'Crop not recorded'} · {stationName(field.station_id)}</Text>
+                <Text style={styles.muted}>{field.crop_type || 'Δεν έχει καταχωριστεί καλλιέργεια'} · {stationName(field.station_id)}</Text>
                 {field.area_stremma != null ? <Text style={styles.muted}>{field.area_stremma} στρ.</Text> : null}
               </View>
               <View style={styles.recordActions}>
-                <Pressable onPress={() => router.push(`/field-profile/${field.id}`)}><Text style={styles.action}>Edit</Text></Pressable>
-                <Pressable onPress={() => router.push(`/structure/link?fieldId=${field.id}`)}><Text style={styles.action}>Valves</Text></Pressable>
+                <Pressable onPress={() => router.push(`/field-profile/${field.id}`)}><Text style={styles.action}>Επεξεργασία</Text></Pressable>
+                <Pressable onPress={() => router.push(`/structure/link?fieldId=${field.id}`)}><Text style={styles.action}>Βάνες</Text></Pressable>
               </View>
             </View>
           ))}
-          {!fields.length ? <Text style={styles.empty}>No fields have been added yet.</Text> : null}
-          <ActionRow title="Add a field" description="Create a field profile and its crop details." action="+ Add" onPress={() => router.push('/structure/new?kind=field')} last />
+          {!fields.length ? <Text style={styles.empty}>Δεν έχουν προστεθεί ακόμη χωράφια.</Text> : null}
+          <ActionRow title="Προσθήκη χωραφιού" description="Create a field profile and its crop details." action="+ Προσθήκη" onPress={() => router.push('/structure/new?kind=field')} last />
         </Section>
 
-        <Section title="Pump stations" count={stations.length}>
+        <Section title="Αντλιοστάσια" count={stations.length}>
           {stations.map((station, index) => {
             const stationJunctions = junctions.filter(junction => junction.station_id === station.id);
             return (
@@ -145,37 +145,37 @@ export default function FarmManagementScreen() {
                 <View style={styles.recordRow}>
                   <View style={styles.recordCopy}>
                     <Text style={styles.actionTitle}>{station.name}</Text>
-                    <Text style={styles.muted}>{stationJunctions.length} manual valve{stationJunctions.length === 1 ? '' : 's'}</Text>
+                    <Text style={styles.muted}>{stationJunctions.length} {stationJunctions.length === 1 ? 'χειροκίνητη βάνα' : 'χειροκίνητες βάνες'}</Text>
                   </View>
-                  <Pressable onPress={() => router.push(`/structure/edit?kind=station&id=${station.id}`)}><Text style={styles.action}>Edit</Text></Pressable>
+                  <Pressable onPress={() => router.push(`/structure/edit?kind=station&id=${station.id}`)}><Text style={styles.action}>Επεξεργασία</Text></Pressable>
                 </View>
                 {stationJunctions.map(junction => (
                   <View key={junction.id} style={styles.nestedRow}>
                     <Text style={styles.muted}>↳ {junction.name}</Text>
-                    <Pressable onPress={() => router.push(`/structure/edit?kind=junction&id=${junction.id}`)}><Text style={styles.action}>Edit</Text></Pressable>
+                    <Pressable onPress={() => router.push(`/structure/edit?kind=junction&id=${junction.id}`)}><Text style={styles.action}>Επεξεργασία</Text></Pressable>
                   </View>
                 ))}
                 <Pressable style={styles.inlineAdd} onPress={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)}>
-                  <Text style={styles.inlineAddText}>+ Add manual valve to {station.name}</Text>
+                  <Text style={styles.inlineAddText}>+ Προσθήκη manual valve to {station.name}</Text>
                 </Pressable>
               </View>
             );
           })}
-          {!stations.length ? <Text style={styles.empty}>No pump stations have been added yet.</Text> : null}
-          <ActionRow title="Add a pump station" description="Register a station. This does not configure or operate hardware." action="+ Add" onPress={() => router.push('/structure/new?kind=station')} last />
+          {!stations.length ? <Text style={styles.empty}>Δεν έχουν προστεθεί ακόμη αντλιοστάσια.</Text> : null}
+          <ActionRow title="Προσθήκη αντλιοστασίου" description="Register a station. This does not configure or operate hardware." action="+ Προσθήκη" onPress={() => router.push('/structure/new?kind=station')} last />
         </Section>
 
-        <Section title="Manual valves" count={junctions.length}>
-          <Text style={styles.sectionNote}>Valves belong to a pump station. Use each field’s Valves action to attach or detach shared valves. These records do not indicate physical valve position.</Text>
+        <Section title="Χειροκίνητες βάνες" count={junctions.length}>
+          <Text style={styles.sectionNote}>Βάνες belong to a pump station. Use each field’s Βάνες action to attach or detach shared valves. These records do not indicate physical valve position.</Text>
           {junctions.length ? junctions.map((junction, index) => (
-            <ActionRow key={junction.id} title={junction.name} description={stationName(junction.station_id)} action="Edit" onPress={() => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} last={index === junctions.length - 1} />
-          )) : <Text style={styles.empty}>No manual valves have been registered.</Text>}
+            <ActionRow key={junction.id} title={junction.name} description={stationName(junction.station_id)} action="Επεξεργασία" onPress={() => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} last={index === junctions.length - 1} />
+          )) : <Text style={styles.empty}>Δεν έχουν καταχωριστεί χειροκίνητες βάνες.</Text>}
         </Section>
 
-        <Section title="Farm members">
-          <ActionRow title="People and roles" description="Review members, role assignments and invitations." action="Manage ›" onPress={() => router.push('/members')} last />
+        <Section title="Μέλη εκμετάλλευσης">
+          <ActionRow title="Άτομα και ρόλοι" description="Review members, role assignments and invitations." action="Διαχείριση ›" onPress={() => router.push('/members')} last />
         </Section>
-        <Text style={styles.footnote}>Changes here update the farm’s catalogue and app associations only. They do not operate pumps, move valves or verify physical plumbing.</Text>
+        <Text style={styles.footnote}>Οι αλλαγές εδώ ενημερώνουν μόνο τον κατάλογο της εκμετάλλευσης και τις συνδέσεις της εφαρμογής. Δεν ενεργοποιούν αντλίες, δεν μετακινούν βάνες και δεν επιβεβαιώνουν τη φυσική υδραυλική εγκατάσταση.</Text>
       </ScrollView>
     </SafeAreaView>
   );
