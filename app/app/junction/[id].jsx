@@ -8,7 +8,7 @@ import { supabase } from '../../lib/supabase';
 import { getFarmReadModel } from '../../lib/farmApi';
 
 function DetailRow({ label, value }) {
-  return <View style={styles.detailRow}><Text style={styles.label}>{label}</Text><Text style={styles.value}>{value || 'Not recorded'}</Text></View>;
+  return <View style={styles.detailRow}><Text style={styles.label}>{label}</Text><Text style={styles.value}>{value || 'Δεν έχει καταγραφεί'}</Text></View>;
 }
 
 export default function JunctionDetailScreen() {
@@ -53,35 +53,35 @@ export default function JunctionDetailScreen() {
   };
 
   if (farmLoading || loading) return <SafeAreaView style={styles.safe}><View style={styles.center}>
-    <ActivityIndicator size="large" color={Colors.primary} /><Text style={styles.muted}>Loading valve details…</Text>
+    <ActivityIndicator size="large" color={Colors.primary} /><Text style={styles.muted}>Φόρτωση στοιχείων βάνας…</Text>
   </View></SafeAreaView>;
 
   return <SafeAreaView style={styles.safe}>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={Colors.primary} />}>
-      <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back to network</Text></Pressable>
-      <Text style={styles.title}>{junction?.name || 'Manual valve'}</Text>
-      <Text style={styles.subtitle}>{activeFarm?.name || 'Active farm'} · Manual junction valve</Text>
+      <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω στο δίκτυο</Text></Pressable>
+      <Text style={styles.title}>{junction?.name || 'Χειροκίνητη βάνα'}</Text>
+      <Text style={styles.subtitle}>{activeFarm?.name || 'Ενεργή εκμετάλλευση'} · Χειροκίνητη βάνα σύνδεσης</Text>
       {error ? <View style={styles.card}><Text style={styles.error}>{error}</Text></View> : null}
       {junction ? <>
         <View style={styles.warningCard}>
-          <Text style={styles.warningTitle}>Manual valve · physical position unknown</Text>
-          <Text style={styles.warningText}>This record describes the valve inventory and its field associations only. The app does not monitor or control this valve, and its open/closed position must not be inferred from this screen.</Text>
+          <Text style={styles.warningTitle}>Χειροκίνητη βάνα · άγνωστη φυσική θέση</Text>
+          <Text style={styles.warningText}>Αυτή η εγγραφή περιγράφει μόνο τον κατάλογο βανών και τις συνδέσεις της με χωράφια. Η εφαρμογή δεν παρακολουθεί ούτε ελέγχει τη βάνα και δεν πρέπει να συναχθεί από αυτή την οθόνη αν είναι ανοικτή ή κλειστή.</Text>
         </View>
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Valve profile</Text>
-          <DetailRow label="Pump station" value={junction.station?.name} />
-          <DetailRow label="Created" value={junction.created_at ? new Date(junction.created_at).toLocaleString() : null} />
-          <DetailRow label="Last updated" value={junction.updated_at ? new Date(junction.updated_at).toLocaleString() : null} />
-          <DetailRow label="Notes" value={junction.notes} />
-          {canManage ? <Pressable onPress={() => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} style={styles.action}><Text style={styles.actionText}>Edit valve record</Text></Pressable> : null}
+          <Text style={styles.cardTitle}>Στοιχεία βάνας</Text>
+          <DetailRow label="Αντλιοστάσιο" value={junction.station?.name} />
+          <DetailRow label="Δημιουργήθηκε" value={junction.created_at ? new Date(junction.created_at).toLocaleString('el-GR', { dateStyle: 'medium', timeStyle: 'short' }) : null} />
+          <DetailRow label="Τελευταία ενημέρωση" value={junction.updated_at ? new Date(junction.updated_at).toLocaleString('el-GR', { dateStyle: 'medium', timeStyle: 'short' }) : null} />
+          <DetailRow label="Σημειώσεις" value={junction.notes} />
+          {canManage ? <Pressable onPress={() => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} style={styles.action}><Text style={styles.actionText}>Επεξεργασία στοιχείων βάνας</Text></Pressable> : null}
         </View>
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Attached fields · {junction.fields.length}</Text>
+          <Text style={styles.cardTitle}>Συνδεδεμένα χωράφια · {junction.fields.length}</Text>
           {junction.fields.length ? junction.fields.map(field => <Pressable key={field.id} onPress={() => router.push(`/field/${field.id}`)} style={styles.fieldRow}>
-            <View style={styles.flex}><Text style={styles.fieldName}>{field.name}</Text><Text style={styles.muted}>{field.crop_type || 'Crop not specified'}{field.area_stremma != null ? ` · ${field.area_stremma} στρ.` : ''}</Text></View>
-            <Text style={styles.link}>View field ›</Text>
-          </Pressable>) : <Text style={styles.muted}>No active field associations.</Text>}
-          {canManage ? <Pressable onPress={() => router.push(`/structure/link?stationId=${junction.station_id}`)} style={styles.action}><Text style={styles.actionText}>Manage field attachments</Text></Pressable> : null}
+            <View style={styles.flex}><Text style={styles.fieldName}>{field.name}</Text><Text style={styles.muted}>{field.crop_type || 'Δεν έχει οριστεί καλλιέργεια'}{field.area_stremma != null ? ` · ${field.area_stremma} στρ.` : ''}</Text></View>
+            <Text style={styles.link}>Άνοιγμα χωραφιού ›</Text>
+          </Pressable>) : <Text style={styles.muted}>Δεν υπάρχουν ενεργές συνδέσεις με χωράφια.</Text>}
+          {canManage ? <Pressable onPress={() => router.push(`/structure/link?stationId=${junction.station_id}`)} style={styles.action}><Text style={styles.actionText}>Διαχείριση συνδέσεων χωραφιών</Text></Pressable> : null}
         </View>
       </> : null}
     </ScrollView>
