@@ -228,9 +228,9 @@ export default function EditStructureProfileScreen() {
       <View style={styles.content}>
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{!canManage ? 'Manager permission required' : 'Profile unavailable'}</Text>
+          <Text style={styles.cardTitle}>{!canManage ? 'Owner or Manager permission required' : 'Profile unavailable'}</Text>
           <Text style={styles.muted}>{!canManage
-            ? 'Editing station and manual-valve profiles requires the Manager permission.'
+            ? 'Editing station and manual-valve profiles requires the Owner or Manager role.'
             : loadError}</Text>
         </View>
       </View>
