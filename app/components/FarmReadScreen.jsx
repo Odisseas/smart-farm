@@ -411,6 +411,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   }
 
   const title = mode === 'fields' ? 'Fields' : 'Stations & Network';
+  const isDemoFarm = activeFarm?.name?.startsWith('DEMO ·') === true;
   const allCollection = mode === 'fields' ? displayModel.fields : displayModel.stations;
   const collection = recordId ? allCollection.filter(item => item.id === recordId) : allCollection;
 
@@ -442,6 +443,12 @@ export default function FarmReadScreen({ mode, recordId = null }) {
           ) : null}
         </View>
         <Text style={styles.muted}>Last fetched: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Pull down to refresh</Text>
+        {isDemoFarm ? (
+          <View style={styles.demoNotice}>
+            <Text style={styles.demoNoticeTitle}>DEMO DATA ONLY</Text>
+            <Text style={styles.demoNoticeText}>Fictional training records. No real installation, physical valve positions, sensor telemetry, power state or safety configuration is represented.</Text>
+          </View>
+        ) : null}
         <View style={styles.notice}>
           <Text style={styles.noticeText}>Telemetry and operational state are read-only here. Pull down to refresh; evidence freshness ages locally. Live database updates are not enabled for these tables. Irrigation controls remain unavailable until the command and evidence workflow is connected.</Text>
         </View>
@@ -461,6 +468,9 @@ export default function FarmReadScreen({ mode, recordId = null }) {
 }
 
 const styles = StyleSheet.create({
+  demoNotice: { backgroundColor: '#fff7e6', borderColor: '#e7c98b', borderWidth: 1, borderRadius: 10, padding: 11, marginBottom: 12 },
+  demoNoticeTitle: { color: '#76551b', fontSize: 12, fontWeight: '800', marginBottom: 4 },
+  demoNoticeText: { color: '#76551b', fontSize: 11, lineHeight: 16 },
   safeArea: { flex: 1, backgroundColor: Colors.background },
   content: { padding: 16, paddingBottom: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
