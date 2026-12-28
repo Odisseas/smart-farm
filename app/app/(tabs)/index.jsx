@@ -318,7 +318,6 @@ export default function HomeScreen() {
     setAcknowledgingAlertId(alert.id);
     try {
       const { error: acknowledgementError } = await supabase.rpc('acknowledge_farm_alert', {
-        p_farm_id: activeFarm.id,
         p_alert_id: alert.id,
         p_note: null,
       });
