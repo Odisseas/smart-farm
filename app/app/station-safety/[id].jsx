@@ -103,7 +103,7 @@ export default function StationSafetyScreen() {
     if (stationResult.error) throw stationResult.error;
     if (settingsResult.error) throw settingsResult.error;
     if (historyResult.error) throw historyResult.error;
-    if (!stationResult.data) throw new Error('Station not found in the active farm.');
+    if (!stationResult.data) throw new Error('Το αντλιοστάσιο δεν βρέθηκε στην ενεργή εκμετάλλευση.');
     setCanManage(Boolean(permission.data));
     setStationName(stationResult.data.name);
     setHasSettings(Boolean(settingsResult.data));
