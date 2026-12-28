@@ -182,9 +182,9 @@ export default function EditFieldProfileScreen() {
       <View style={styles.content}>
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{!canManage ? 'Manager permission required' : 'Field unavailable'}</Text>
+          <Text style={styles.cardTitle}>{!canManage ? 'Owner or Manager permission required' : 'Field unavailable'}</Text>
           <Text style={styles.muted}>{!canManage
-            ? 'Editing field structure requires the Manager permission. Owner status alone does not grant this permission.'
+            ? 'Editing field structure requires the Owner or Manager role.'
             : loadError}</Text>
         </View>
       </View>
