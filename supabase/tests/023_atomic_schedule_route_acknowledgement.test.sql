@@ -4,10 +4,10 @@ select no_plan();
 
 select ok(has_function_privilege('authenticated',
   'public.create_irrigation_schedule_with_preparation(uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid[],text,text)',
-  'EXECUTE'), 'new schedule creation RPC requires and records a full preparation set');
+  'EXECUTE'), 'schedule creation validates the complete valve inventory without recording physical preparation');
 select ok(has_function_privilege('authenticated',
   'public.edit_irrigation_schedule_with_preparation(uuid,uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid[],text,text)',
-  'EXECUTE'), 'new schedule edit RPC creates a fresh preparation snapshot');
+  'EXECUTE'), 'schedule editing validates the current valve inventory without recording physical preparation');
 select ok(not has_function_privilege('authenticated',
   'public.create_irrigation_schedule_with_routing(uuid,uuid,uuid,timestamptz,integer,boolean,text,uuid,uuid,text,text)',
   'EXECUTE'), 'legacy single-valve schedule creation cannot bypass preparation');
@@ -118,12 +118,12 @@ select lives_ok(
     array['73000000-0000-0000-0000-000000000001'::uuid,'73000000-0000-0000-0000-000000000002'::uuid],
     'none', 'Both valves physically prepared for this occurrence'
   )$$,
-  'valid schedule creation and preparation acknowledgement commit together'
+  'valid schedule creation and current valve-inventory validation commit together'
 );
 
 select is((select count(*)::integer from public.field_preparation_acknowledgements
   where farm_id = '33000000-0000-0000-0000-000000000001'),
-  1, 'successful schedule creation records one preparation acknowledgement');
+  0, 'successful schedule creation does not attest physical preparation before the occurrence is due');
 
 reset role;
 update public.junction_field_links
@@ -149,7 +149,7 @@ select throws_ok(
     'none', 'Old two-valve preparation snapshot'
   )$$,
   '40001', 'field_preparation_valve_set_changed_refresh_and_confirm',
-  'schedule edit rejects an attachment set that changed after the previous acknowledgement'
+  'schedule edit rejects an attachment set that changed since the schedule was created'
 );
 
 select is((select version from public.irrigation_schedules
@@ -158,7 +158,7 @@ select is((select version from public.irrigation_schedules
 
 select is((select count(*)::integer from public.field_preparation_acknowledgements
   where farm_id = '33000000-0000-0000-0000-000000000001'),
-  1, 'failed schedule edit leaves the previous immutable acknowledgement unchanged');
+  0, 'failed schedule edit leaves the acknowledgement history empty');
 
 select lives_ok(
   $$select public.edit_irrigation_schedule_with_preparation(
@@ -171,9 +171,9 @@ select lives_ok(
     'edit with current valve list',
     '93000000-0000-0000-0000-000000000004',
     array['73000000-0000-0000-0000-000000000001'::uuid],
-    'none', 'Reconfirmed the remaining attached valve for the new version'
+    'none', 'Current one-valve inventory validated; physical preparation is deferred until due'
   )$$,
-  'schedule edit succeeds after the operator acknowledges the current full valve set'
+  'schedule edit succeeds when the operator submits the current complete valve inventory'
 );
 
 select is((select version from public.irrigation_schedules
@@ -182,9 +182,9 @@ select is((select version from public.irrigation_schedules
 
 select is((select count(*)::integer from public.field_preparation_acknowledgements
   where farm_id = '33000000-0000-0000-0000-000000000001'),
-  2, 'successful schedule edit stores a new version-specific acknowledgement');
+  0, 'successful schedule edit does not create a physical acknowledgement before the occurrence is due');
 
-select is((select pg_catalog.cardinality(junction_ids)
+select is((select count(*)::integer
   from public.field_preparation_acknowledgements
   where schedule_version_id = (
     select id from public.irrigation_schedule_versions
@@ -192,7 +192,7 @@ select is((select pg_catalog.cardinality(junction_ids)
       select id from public.irrigation_schedules
       where farm_id = '33000000-0000-0000-0000-000000000001'
     ) and version = 2
-  )), 1, 'new version acknowledgement reflects the current one-valve attachment set');
+  )), 0, 'the new schedule version has no preparation acknowledgement until it is due');
 
 reset role;
 
