@@ -1,6 +1,6 @@
 begin;
 
-select plan(19);
+select plan(21);
 
 select ok(
   has_function_privilege(
@@ -144,6 +144,21 @@ select ok(
   position('release_expired_irrigation_schedule_claims' in
     pg_get_functiondef('private.process_due_irrigation_schedules(boolean,integer)'::regprocedure)) > 0,
   'the scheduler worker releases expired claims before attempting new due work'
+);
+
+select ok(
+  has_schema_privilege('postgres', 'private', 'USAGE')
+  AND has_function_privilege(
+    'postgres',
+    'private.process_due_irrigation_schedules(boolean,integer)',
+    'EXECUTE'
+  ),
+  'the internal postgres scheduler role can invoke the private worker'
+);
+
+select ok(
+  not has_schema_privilege('service_role', 'private', 'USAGE'),
+  'the service role cannot access the internal scheduler schema'
 );
 
 select * from finish();
