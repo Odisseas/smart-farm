@@ -607,12 +607,12 @@ reset role;
 reset role;
 
 select throws_ok(
-  $update public.irrigation_schedule_history
+  $immut$update public.irrigation_schedule_history
     set reason = 'tampered'
     where schedule_id = (
       select id from public.irrigation_schedules
       where created_by = '16000000-0000-0000-0000-000000000002'
-    )$$,
+    )$immut$,
   '23514', 'irrigation_schedule_history_is_immutable',
   'schedule history remains append-only'
 );
