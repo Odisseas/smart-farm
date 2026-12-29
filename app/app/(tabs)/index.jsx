@@ -723,7 +723,7 @@ export default function HomeScreen() {
         farmId={activeFarm?.id}
         field={selectedField}
         dashboard={dashboard}
-        onComplete={async () => { await loadAll(); setSelectedFieldId(null); }}
+        onComplete={async () => { await loadAll(); irrigationSheetRef.current?.close(); setSelectedFieldId(null); }}
         onSimulationChange={loadDemoSimulations}
         onClose={() => setSelectedFieldId(null)}
       />
