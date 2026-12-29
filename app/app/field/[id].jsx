@@ -99,7 +99,7 @@ function ScheduleRow({ schedule, onPress }) {
       <Text style={styles.muted}>{duration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)} · έως {dateTime(schedule.scheduled_end_at)}</Text>
       {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {schedule.hold_reason.replaceAll('_', ' ')}</Text> : null}
     </View><Pill tone={tone}>{statusLabel}</Pill>
-    {editable && schedule.status !== 'paused' ? <Text style={styles.chevron}>›</Text> : null}
+    {(editable && schedule.status !== 'paused') || canOpenDetail ? <Text style={styles.chevron}>›</Text> : null}
   </Pressable>;
 }
 function HistoryRow({ event, onPress }) {
