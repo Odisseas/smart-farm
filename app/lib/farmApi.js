@@ -201,7 +201,7 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
 
 export async function getDemoIrrigationSimulations(farmId, { stationId = null, fieldId = null, limit = 20, activeOnly = false } = {}) {
   if (!farmId) throw new Error('An active farm is required to load demo simulations.');
-  const boundedLimit = Math.min(50, Math.max(1, Number(limit) || 20));
+  const boundedLimit = Math.min(100, Math.max(1, Number(limit) || 20));
   let query = supabase
     .from('demo_irrigation_simulations')
     .select('id,farm_id,station_id,field_id,duration_seconds,remaining_duration_seconds,status,started_at,planned_end_at,paused_at,ended_at,end_reason')
