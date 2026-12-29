@@ -40,7 +40,7 @@ function cropPlaceholder(crop) {
 }
 
 const STATUS = {
-  idle: 'Δεν υπάρχει ενεργή άρδευση', unassigned: 'Δεν έχει συνδεθεί πομόνα',
+  idle: 'Δεν υπάρχει ενεργή άρδευση', unassigned: 'Δεν έχει οριστεί πομόνα',
   junction_missing: 'Δεν έχουν συνδεθεί χειροκίνητες βάνες', station_busy: 'Η πομόνα εξυπηρετεί άλλη λειτουργία',
   starting: 'Το αίτημα έναρξης εκκρεμεί', running: 'Υπάρχει καταγεγραμμένη λειτουργία', cancelling: 'Το αίτημα διακοπής εκκρεμεί',
   start_confirmed_recent: 'Η έναρξη επιβεβαιώθηκε πρόσφατα', start_evidence_stale: 'Η επιβεβαίωση έναρξης έχει παλιώσει',
