@@ -8,7 +8,7 @@ import { useAuth } from '../../context/auth';
 import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { useAppData } from '../../context/AppDataContext';
-import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
+import { getStationOperationLabel, isActiveStationOperation } from '../../lib/farmDashboard.mjs';
 import { getDemoIrrigationSimulations } from '../../lib/farmApi';
 import { getWeatherIcon } from '../../lib/weather';
 import TabIcon from '../../components/TabIcon';
@@ -434,9 +434,7 @@ export default function HomeScreen() {
   const noFarmRecords = dashboard.fields.length === 0 && dashboard.stations.length === 0;
   const showDashboardData = !error || Boolean(lastUpdated);
   const isDemoFarm = activeFarm?.is_demo === true;
-  const activeOperations = dashboard.stations.filter(station =>
-    station.operation?.record && ['starting', 'running', 'stop_pending', 'state_uncertain'].includes(station.operation.record.status)
-  );
+  const activeOperations = dashboard.stations.filter(isActiveStationOperation);
   const interruptedOperations = dashboard.stations.filter(station => station.operation?.record?.status === 'interrupted');
   const quickFields = dashboard.fields.filter(field => field.station_id && field.station);
   const dashboardSensors = (() => {
@@ -465,6 +463,7 @@ export default function HomeScreen() {
     ? demoSimulations.filter(item => !activeDemoSimulationIds.has(item.id))
     : [];
   const hasActiveDemoSimulation = activeDemoSimulations.length > 0;
+  const activeOperationCount = activeOperations.length + activeDemoSimulations.length;
   const allClear = dashboard.alerts.length === 0
     && !hasActiveDemoSimulation
     && activeOperations.length === 0
@@ -493,7 +492,7 @@ export default function HomeScreen() {
         <View style={styles.header}>
           <Text style={styles.greeting}>{getGreeting()}{userName ? `, ${userName}` : ''}! 👋</Text>
           <View style={styles.statusRow}>
-            <StatusPill label={`Ενεργές λειτουργίες · ${activeOperations.length}`} tone={activeOperations.length ? 'info' : 'neutral'} />
+            <StatusPill label={`Ενεργές λειτουργίες · ${activeOperationCount}`} tone={activeOperationCount ? 'info' : 'neutral'} />
             {dashboard.alerts.length ? <StatusPill label={`Ειδοποιήσεις · ${dashboard.alerts.length}`} tone="warning" /> : null}
             {dashboard.heldSchedules.length || dashboard.overdueSchedules.length || interruptedOperations.length
               ? <StatusPill label={`Απαιτούν ενέργεια · ${dashboard.heldSchedules.length + dashboard.overdueSchedules.length + interruptedOperations.length}`} tone="danger" />
@@ -750,7 +749,7 @@ const styles = StyleSheet.create({
   sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '700' },
   sectionCount: { color: '#7c8588', fontSize: 11, fontWeight: '700', backgroundColor: '#edf1ef', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 },
   irrigatingCard: { borderRadius: 14, padding: 16, marginBottom: 8, borderWidth: 1, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.02, elevation: 1 },
-  irrigatingConfirmed: { backgroundColor: '#edf6ef', borderColor: '#d5e8d9' },
+  irrigatingConfirmed: { backgroundColor: Colors.white, borderColor: '#e3e9e5' },
   irrigatingUncertain: { backgroundColor: '#fff7e8', borderColor: '#f1dfb8' },
   irrigatingHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.success },

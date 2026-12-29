@@ -2,6 +2,15 @@ const ACTIVE_SCHEDULE_STATUSES = new Set(['pending', 'held', 'paused']);
 const RECENT_OPERATION_STATUSES = new Set(['completed', 'interrupted', 'failed']);
 
 const ACTIVE_OPERATION_STATUSES = new Set(['starting', 'running', 'stop_pending', 'state_uncertain']);
+const ACTIVE_OPERATION_MODEL_STATUSES = new Set([
+  ...ACTIVE_OPERATION_STATUSES, 'start_confirmed_recent', 'start_evidence_stale', 'uncertain',
+]);
+
+export function isActiveStationOperation(station) {
+  return Boolean(station?.operation?.record)
+    && (ACTIVE_OPERATION_STATUSES.has(station.operation.record.status)
+      || ACTIVE_OPERATION_MODEL_STATUSES.has(station.operation.status));
+}
 
 function operationFieldId(station, schedules, preparationAcknowledgements, legacyAcknowledgements) {
   const operation = station?.operation?.record;
