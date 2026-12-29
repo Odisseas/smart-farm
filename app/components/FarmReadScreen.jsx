@@ -66,7 +66,7 @@ function formatDuration(seconds) {
   if (!Number.isFinite(Number(seconds)) || Number(seconds) < 0) return '—';
   const minutes = Math.floor(Number(seconds) / 60);
   const hours = Math.floor(minutes / 60);
-  return hours ? `${hours}ω `${minutes % 60}λ` : `${minutes}λ`;
+  return hours ? `${hours}ω ${minutes % 60}λ` : `${minutes}λ`;
 }
 
 function formatTime(value) {
