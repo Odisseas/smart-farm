@@ -360,7 +360,7 @@ export default function FieldDetailScreen() {
               onPress={item.status === 'paused' ? () => { setScheduleToEdit(null); sheetRef.current?.snapToIndex(0); } : undefined}
               accessibilityLabel={item.status === 'paused' ? 'Συνέχιση δοκιμαστικής άρδευσης' : undefined}
             >{item.status === 'paused' ? 'Σε παύση' : 'Δοκιμή'}</Pill>
-          </View>;
+          </Pressable>;
         }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό το χωράφι.</Text>}
         <Text style={styles.muted}>Δοκιμαστικές καταχωρίσεις μόνο · δεν αποστέλλονται εντολές σε εξοπλισμό.</Text>
       </Section> : null}
