@@ -6,7 +6,7 @@ import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
-import { getFarmDashboardData, getStationOperationHistory, getDemoIrrigationSimulations } from '../../lib/farmApi';
+import { getFarmDashboardData, getStationOperationHistory, getDemoIrrigationSimulations, getCompletedIrrigationSchedules } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
@@ -235,6 +235,7 @@ export default function StationDetailScreen() {
   const [dashboard, setDashboard] = useState(null);
   const [history, setHistory] = useState([]);
   const [demoHistory, setDemoHistory] = useState([]);
+  const [completedSchedules, setCompletedSchedules] = useState([]);
   const [selectedFieldId, setSelectedFieldId] = useState(null);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
   const [fieldPickerVisible, setFieldPickerVisible] = useState(false);
@@ -247,15 +248,16 @@ export default function StationDetailScreen() {
 
   const loadData = useCallback(async () => {
     const currentRequest = ++requestId.current;
-    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setLoading(false); return; }
+    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setCompletedSchedules([]); setLoading(false); return; }
     setError(null);
     try {
-      const [nextDashboard, nextHistory, nextDemoHistory] = await Promise.all([
+      const [nextDashboard, nextHistory, nextDemoHistory, nextCompletedSchedules] = await Promise.all([
         getFarmDashboardData(farmId),
         getStationOperationHistory(farmId, id),
         activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 12 }) : Promise.resolve([]),
+        getCompletedIrrigationSchedules(farmId, { stationId: id, limit: 30 }),
       ]);
-      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); }
+      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); setCompletedSchedules(nextCompletedSchedules); }
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση του αντλιοστασίου.');
     } finally {
@@ -459,6 +461,14 @@ export default function StationDetailScreen() {
           : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα, σε αναστολή ή ενεργά προγράμματα για τον σταθμό.</Text>}
         <Text style={styles.muted}>Οι συγκρούσεις προγραμμάτων ελέγχονται σε επίπεδο αντλιοστασίου, όχι μόνο ανά χωράφι.</Text>
       </Section>
+
+      {completedSchedules.length ? <Section title={`Ολοκληρωμένα προγράμματα · ${completedSchedules.length}`}>
+        {completedSchedules.map(schedule => <ScheduleRow
+          key={schedule.id}
+          schedule={schedule}
+          onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: schedule.operation_id, kind: 'operation' } })}
+        />)}
+      </Section> : null}
 
       <Section title={`Χειροκίνητες βάνες · ${junctionCount}`} action="Συνδέσεις" onAction={() => router.push(`/structure/link?stationId=${station.id}`)}>
         {station.junctions.length ? station.junctions.map(junction => <Pressable key={junction.id} onPress={() => router.push(`/junction/${junction.id}`)} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
