@@ -136,7 +136,7 @@ export default function ManageFieldJunctionsScreen() {
             <Pressable key={field.id} onPress={() => { setFieldId(field.id); setChosenStationId(field.station_id ?? null); }} style={[styles.option, fieldId === field.id && styles.selected]}>
               <View style={styles.flex}>
                 <Text style={[styles.optionText, fieldId === field.id && styles.selectedText]}>{field.name}</Text>
-                <Text style={styles.muted}>{field.station_id ? (stations.find(item => item.id === field.station_id)?.name ?? 'Πομόνα συνδεδεμένο') : 'Δεν υπάρχει ακόμη σύνδεση με πομόνα'}</Text>
+                <Text style={styles.muted}>{field.station_id ? (stations.find(item => item.id === field.station_id)?.name ?? 'Πομόνα συνδεδεμένη') : 'Δεν υπάρχει ακόμη σύνδεση με πομόνα'}</Text>
               </View>
               {fieldId === field.id ? <Text style={styles.selectedText}>Επιλεγμένο</Text> : null}
             </Pressable>
@@ -146,8 +146,8 @@ export default function ManageFieldJunctionsScreen() {
 
         {selectedField && !selectedField.station_id ? (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Επιλογή φυσικού πομόνας</Text>
-            <Text style={styles.muted}>Η πρώτη σύνδεση βάνας καθορίζει το σταθερό πομόνα του χωραφιού. Δεν μπορεί να αλλάξει από τη συνήθη διαχείριση συνδέσεων.</Text>
+            <Text style={styles.sectionTitle}>Επιλογή φυσικής πομόνας</Text>
+            <Text style={styles.muted}>Η πρώτη σύνδεση βάνας καθορίζει το σταθερή πομόνα του χωραφιού. Δεν μπορεί να αλλάξει από τη συνήθη διαχείριση συνδέσεων.</Text>
             {stations.map(station => (
               <Pressable key={station.id} onPress={() => setChosenStationId(station.id)} style={[styles.option, chosenStationId === station.id && styles.selected]}>
                 <Text style={[styles.optionText, chosenStationId === station.id && styles.selectedText]}>{station.name}</Text>
@@ -175,7 +175,7 @@ export default function ManageFieldJunctionsScreen() {
                   </View>
                 );
               }) : <Text style={styles.muted}>Δεν έχουν συνδεθεί ακόμη βάνες με αυτό το χωράφι.</Text>}
-              {selectedField.station_id ? <Text style={styles.muted}>Σύνδεση πομόνας: {selectedStation?.name ?? 'Άγνωστην πομόνα'}. Η αποσύνδεση της τελευταίας βάνας δεν καταργεί αυτή τη σταθερή σύνδεση.</Text> : null}
+              {selectedField.station_id ? <Text style={styles.muted}>Σύνδεση με πομόνα: {selectedStation?.name ?? 'Άγνωστη πομόνα'}. Η αποσύνδεση της τελευταίας βάνας δεν καταργεί αυτή τη σταθερή σύνδεση.</Text> : null}
             </View>
 
             <View style={styles.card}>
@@ -199,7 +199,7 @@ export default function ManageFieldJunctionsScreen() {
                   </Pressable>
                 </View>
               )) : null}
-              {stationId && !unattachedJunctions.length ? <Text style={styles.muted}>Δεν υπάρχουν διαθέσιμες ασύνδετες βάνες για αυτό την πομόνα. Πρόσθεσε πρώτα μια βάνα.</Text> : null}
+              {stationId && !unattachedJunctions.length ? <Text style={styles.muted}>Δεν υπάρχουν διαθέσιμες ασύνδετες βάνες για αυτή την πομόνα. Πρόσθεσε πρώτα μια βάνα.</Text> : null}
             </View>
           </>
         ) : null}
