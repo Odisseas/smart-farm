@@ -80,7 +80,7 @@ export default function FarmManagementScreen() {
     load();
   }, [load]));
 
-  const stationName = id => stations.find(station => station.id === id)?.name ?? 'Δεν έχει οριστεί αντλιοστάσιο';
+  const stationName = id => stations.find(station => station.id === id)?.name ?? 'Δεν έχει οριστεί πομόνα';
 
   if (farmLoading || loading) {
     return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση δομής εκμετάλλευσης…</Text></View></SafeAreaView>;
@@ -100,7 +100,7 @@ export default function FarmManagementScreen() {
     return <SafeAreaView style={styles.safe}><View style={styles.content}>
       <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
       <Text style={styles.title}>Διαχείριση εκμετάλλευσης</Text>
-      <View style={styles.card}><Text style={styles.cardTitle}>Απαιτείται ρόλος Ιδιοκτήτη ή Διαχειριστή</Text><Text style={styles.muted}>Ο τρέχων ρόλος σου επιτρέπει την προβολή πληροφοριών, αλλά όχι την αλλαγή χωραφιών, αντλιοστασίων ή του καταλόγου χειροκίνητων βανών.</Text></View>
+      <View style={styles.card}><Text style={styles.cardTitle}>Απαιτείται ρόλος Ιδιοκτήτη ή Διαχειριστή</Text><Text style={styles.muted}>Ο τρέχων ρόλος σου επιτρέπει την προβολή πληροφοριών, αλλά όχι την αλλαγή χωραφιών, πομονών ή του καταλόγου χειροκίνητων βανών.</Text></View>
     </View></SafeAreaView>;
   }
 
@@ -137,7 +137,7 @@ export default function FarmManagementScreen() {
           <ActionRow title="Προσθήκη χωραφιού" description="Δημιούργησε το προφίλ του χωραφιού και καταχώρισε τα στοιχεία της καλλιέργειας." action="+ Προσθήκη" onPress={() => router.push('/structure/new?kind=field')} last />
         </Section>
 
-        <Section title="Αντλιοστάσια" count={stations.length}>
+        <Section title="Πομόνες" count={stations.length}>
           {stations.map((station, index) => {
             const stationJunctions = junctions.filter(junction => junction.station_id === station.id);
             return (
@@ -161,12 +161,12 @@ export default function FarmManagementScreen() {
               </View>
             );
           })}
-          {!stations.length ? <Text style={styles.empty}>Δεν έχουν προστεθεί ακόμη αντλιοστάσια.</Text> : null}
-          <ActionRow title="Προσθήκη αντλιοστασίου" description="Καταχώρισε ένα αντλιοστάσιο. Η ενέργεια δεν ρυθμίζει ούτε ενεργοποιεί εξοπλισμό." action="+ Προσθήκη" onPress={() => router.push('/structure/new?kind=station')} last />
+          {!stations.length ? <Text style={styles.empty}>Δεν έχουν προστεθεί ακόμη πομόνες.</Text> : null}
+          <ActionRow title="Προσθήκη πομόνας" description="Καταχώρισε ένα πομόνα. Η ενέργεια δεν ρυθμίζει ούτε ενεργοποιεί εξοπλισμό." action="+ Προσθήκη" onPress={() => router.push('/structure/new?kind=station')} last />
         </Section>
 
         <Section title="Χειροκίνητες βάνες" count={junctions.length}>
-          <Text style={styles.sectionNote}>Οι βάνες ανήκουν σε ένα αντλιοστάσιο. Χρησιμοποίησε την ενέργεια «Βάνες» σε κάθε χωράφι για να συνδέσεις ή να αποσυνδέσεις κοινόχρηστες βάνες. Αυτές οι εγγραφές δεν δηλώνουν τη φυσική θέση των βανών.</Text>
+          <Text style={styles.sectionNote}>Οι βάνες ανήκουν σε ένα πομόνα. Χρησιμοποίησε την ενέργεια «Βάνες» σε κάθε χωράφι για να συνδέσεις ή να αποσυνδέσεις κοινόχρηστες βάνες. Αυτές οι εγγραφές δεν δηλώνουν τη φυσική θέση των βανών.</Text>
           {junctions.length ? junctions.map((junction, index) => (
             <ActionRow key={junction.id} title={junction.name} description={stationName(junction.station_id)} action="Επεξεργασία" onPress={() => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} last={index === junctions.length - 1} />
           )) : <Text style={styles.empty}>Δεν έχουν καταχωριστεί χειροκίνητες βάνες.</Text>}
