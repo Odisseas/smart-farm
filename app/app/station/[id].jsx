@@ -267,7 +267,7 @@ export default function StationDetailScreen() {
   }, [farmId, id, activeFarm?.is_demo]);
 
   useFocusEffect(useCallback(() => {
-    setLoading(true);
+    // Refresh on focus without replacing the mounted ScrollView or resetting its position.
     loadData();
     return () => { requestId.current += 1; };
   }, [loadData]));
