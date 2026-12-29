@@ -490,14 +490,17 @@ export default function HomeScreen() {
   const activeDemoSimulations = isDemoFarm ? demoSimulations.filter(item =>
     item.status === 'running' && Date.parse(item.planned_end_at) > Date.now()
   ) : [];
-  const activeDemoSimulationIds = new Set(activeDemoSimulations.map(item => item.id));
+  const pausedDemoSimulations = isDemoFarm ? demoSimulations.filter(item => item.status === 'paused') : [];
+  const activeDemoSimulationIds = new Set([...activeDemoSimulations, ...pausedDemoSimulations].map(item => item.id));
   const pastDemoSimulations = isDemoFarm
     ? demoSimulations.filter(item => !activeDemoSimulationIds.has(item.id))
     : [];
   const hasActiveDemoSimulation = activeDemoSimulations.length > 0;
+  const hasPausedDemoSimulation = pausedDemoSimulations.length > 0;
   const activeOperationCount = activeOperations.length + activeDemoSimulations.length;
   const allClear = dashboard.alerts.length === 0
     && !hasActiveDemoSimulation
+    && !hasPausedDemoSimulation
     && activeOperations.length === 0
     && interruptedOperations.length === 0
     && dashboard.heldSchedules.length === 0
@@ -676,11 +679,29 @@ export default function HomeScreen() {
           </Section>
         ) : null}
 
-        {showDashboardData && dashboard.pausedSchedules.length ? (
-          <Section title="Σε παύση" count={dashboard.pausedSchedules.length}>
+        {showDashboardData && (dashboard.pausedSchedules.length || pausedDemoSimulations.length) ? (
+          <Section title="Σε παύση" count={dashboard.pausedSchedules.length + pausedDemoSimulations.length}>
             {dashboard.pausedSchedules.map(schedule => (
               <ScheduleCard key={schedule.id} schedule={schedule} kind="paused" onPress={() => schedule.field_id ? router.push(`/field/${schedule.field_id}`) : schedule.station_id ? router.push(`/station/${schedule.station_id}`) : null} />
             ))}
+            {pausedDemoSimulations.map(simulation => {
+              const field = dashboard.fields.find(item => item.id === simulation.field_id);
+              const station = dashboard.stations.find(item => item.id === simulation.station_id);
+              return (
+                <Pressable key={simulation.id} style={styles.scheduleCard} onPress={() => router.push(`/field/${simulation.field_id}`)}>
+                  <View style={styles.scheduleMainRow}>
+                    <View style={styles.scheduleCopy}>
+                      <Text style={styles.cardTitle}>{field?.name ?? 'Χωράφι'}</Text>
+                      <Text style={styles.cardMeta}>{station?.name ?? 'Αντλιοστάσιο'}</Text>
+                    </View>
+                    <View style={styles.scheduleTimeColumn}>
+                      <Text style={styles.scheduleTimeText}>Σε παύση</Text>
+                      <Text style={styles.scheduleDuration}>{formatDuration(simulation.remaining_duration_seconds)}</Text>
+                    </View>
+                  </View>
+                </Pressable>
+              );
+            })}
           </Section>
         ) : null}
 
