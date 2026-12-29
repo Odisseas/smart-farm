@@ -80,20 +80,20 @@ function ScheduleRow({ schedule, onPress }) {
   const tone = ['held', 'paused', 'overdue', 'cancelling'].includes(schedule.status)
     ? 'warning'
     : ['running'].includes(schedule.status) ? 'good' : 'neutral';
-  const editable = ['pending', 'held'].includes(schedule.status);
+  const editable = ['pending', 'held', 'paused'].includes(schedule.status);
   return <Pressable
     disabled={!editable}
     onPress={() => onPress?.(schedule)}
     style={({ pressed }) => [styles.listRow, pressed && styles.pressed, !editable && { opacity: 0.9 }]}
     accessibilityRole={editable ? 'button' : undefined}
-    accessibilityLabel={editable ? 'Επεξεργασία προγράμματος άρδευσης' : undefined}
+    accessibilityLabel={schedule.status === 'paused' ? 'Άνοιγμα ενεργειών συνέχισης ποτίσματος' : editable ? 'Επεξεργασία προγράμματος άρδευσης' : undefined}
   >
     <View style={styles.rowMain}>
       <Text style={styles.rowTitle}>{dateTime(schedule.scheduled_at)}</Text>
       <Text style={styles.muted}>{duration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)} · έως {dateTime(schedule.scheduled_end_at)}</Text>
       {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {schedule.hold_reason.replaceAll('_', ' ')}</Text> : null}
     </View><Pill tone={tone}>{statusLabel}</Pill>
-    {editable ? <Text style={styles.chevron}>›</Text> : null}
+    {schedule.status === 'paused' ? <Text style={styles.resumeLink}>Συνέχιση ›</Text> : editable ? <Text style={styles.chevron}>›</Text> : null}
   </Pressable>;
 }
 function HistoryRow({ event }) {
@@ -272,12 +272,28 @@ export default function FieldDetailScreen() {
         {schedules.length ? schedules.slice(0, 8).map(schedule => <ScheduleRow
           key={schedule.id}
           schedule={schedule}
-          onPress={item => { setScheduleToEdit({ ...item, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }}
+          onPress={item => {
+            if (item.status === 'paused') {
+              setScheduleToEdit(null);
+              sheetRef.current?.snapToIndex(0);
+              return;
+            }
+            setScheduleToEdit({ ...item, _openRequest: Date.now() });
+            sheetRef.current?.snapToIndex(0);
+          }}
         />)
           : <Text style={styles.muted}>Δεν υπάρχουν ενεργά ή επόμενα προγράμματα για αυτό το χωράφι.</Text>}
         {nextSchedule && !schedules.some(item => item.id === nextSchedule.id) ? <ScheduleRow
           schedule={nextSchedule}
-          onPress={item => { setScheduleToEdit({ ...item, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }}
+          onPress={item => {
+            if (item.status === 'paused') {
+              setScheduleToEdit(null);
+              sheetRef.current?.snapToIndex(0);
+              return;
+            }
+            setScheduleToEdit({ ...item, _openRequest: Date.now() });
+            sheetRef.current?.snapToIndex(0);
+          }}
         /> : null}
       </Section>
 
@@ -308,7 +324,19 @@ export default function FieldDetailScreen() {
             <View style={styles.rowMain}><Text style={styles.rowTitle}>{statusLabel}</Text>
               <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Διάρκεια: {duration(item.duration_seconds)}</Text>
               <Text style={styles.muted}>{item.status === 'paused' ? `Υπόλοιπος χρόνος: ${duration(item.remaining_duration_seconds)}` : `Προγραμματισμένη λήξη: ${dateTime(item.planned_end_at)}`}</Text>
-            </View><Pill tone={item.status === 'paused' || (item.status === 'running' && !expired) ? 'warning' : 'neutral'}>{item.status === 'paused' ? 'Σε παύση' : 'Δοκιμή'}</Pill>
+            </View>
+            <Pill tone={item.status === 'paused' || (item.status === 'running' && !expired) ? 'warning' : 'neutral'}>{item.status === 'paused' ? 'Σε παύση' : 'Δοκιμή'}</Pill>
+            {item.status === 'paused' ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Άνοιγμα ενεργειών συνέχισης δοκιμαστικής άρδευσης"
+                onPress={() => { setScheduleToEdit(null); sheetRef.current?.snapToIndex(0); }}
+                hitSlop={8}
+                style={styles.resumeAction}
+              >
+                <Text style={styles.resumeLink}>Συνέχιση</Text>
+              </Pressable>
+            ) : null}
           </View>;
         }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό το χωράφι.</Text>}
         <Text style={styles.muted}>Δοκιμαστικές καταχωρίσεις μόνο · δεν αποστέλλονται εντολές σε εξοπλισμό.</Text>
@@ -363,7 +391,7 @@ const styles = StyleSheet.create({
   infoLabel: { color: Colors.subtle, fontSize: 12, flex: 0.9 }, infoValue: { color: Colors.text, fontSize: 12, fontWeight: '700', flex: 1.1, textAlign: 'right' },
   actionsSection: { marginTop: 2, marginBottom: 18 }, actionsTitle: { color: Colors.text, fontSize: 15, fontWeight: '800', marginBottom: 5 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.background }, rowMain: { flex: 1 }, rowTitle: { color: Colors.text, fontSize: 13, fontWeight: '700' },
-  chevron: { color: Colors.subtle, fontSize: 23 }, sensorValue: { alignItems: 'flex-end', gap: 6, maxWidth: '42%' }, value: { color: Colors.text, fontSize: 15, fontWeight: '800' },
+  chevron: { color: Colors.subtle, fontSize: 23 }, resumeAction: { paddingVertical: 6, paddingHorizontal: 2 }, resumeLink: { color: '#B7791F', fontSize: 11, fontWeight: '800' }, sensorValue: { alignItems: 'flex-end', gap: 6, maxWidth: '42%' }, value: { color: Colors.text, fontSize: 15, fontWeight: '800' },
   pill: { overflow: 'hidden', color: Colors.text, backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '700', textAlign: 'center' },
   pillGood: { backgroundColor: '#e2f2e7', color: Colors.primary }, pillWarning: { backgroundColor: '#fff1d6', color: '#8a5a00' },
 });
