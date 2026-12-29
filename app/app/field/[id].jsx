@@ -22,6 +22,17 @@ const CROP_PLACEHOLDERS = {
 };
 function cropPlaceholder(crop) {
   const value = String(crop ?? '').toLowerCase();
+  if (value.includes('ελιά') || value.includes('olive')) return CROP_PLACEHOLDERS.olive;
+  if (value.includes('βαμβάκ') || value.includes('cotton')) return CROP_PLACEHOLDERS.cotton;
+  if (value.includes('σιτάρ') || value.includes('wheat')) return CROP_PLACEHOLDERS.wheat;
+  if (value.includes('κριθάρ') || value.includes('barley')) return CROP_PLACEHOLDERS.barley;
+  if (value.includes('καλαμπόκ') || value.includes('corn') || value.includes('maize')) return CROP_PLACEHOLDERS.corn;
+  if (value.includes('αμπελ') || value.includes('vine')) return CROP_PLACEHOLDERS.vine;
+  if (value.includes('ντομάτ') || value.includes('tomato')) return CROP_PLACEHOLDERS.tomato;
+  if (value.includes('κρεμμύδ') || value.includes('onion')) return CROP_PLACEHOLDERS.onion;
+  if (value.includes('ακτινίδ') || value.includes('kiwi')) return CROP_PLACEHOLDERS.kiwi;
+  if (value.includes('πεπόν') || value.includes('melon')) return CROP_PLACEHOLDERS.melon;
+  if (value.includes('καρπούζ') || value.includes('watermelon')) return CROP_PLACEHOLDERS.watermelon;
   const key = Object.keys(CROP_PLACEHOLDERS).find(item => value.includes(item));
   return key ? CROP_PLACEHOLDERS[key] : require('../../assets/images/util/bg1.jpg');
 }
