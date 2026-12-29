@@ -12,6 +12,7 @@ import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
+import { getDemoIrrigationSimulations } from '../lib/farmApi';
 import WheelPicker from './WheelPicker';
 
 const ACTIVE_OPERATION_STATUSES = new Set(['starting', 'running', 'stop_pending', 'state_uncertain']);
@@ -90,7 +91,7 @@ function ChoiceRow({ label, selected, onPress, disabled }) {
   );
 }
 
-export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, onComplete, onClose }) {
+export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, onComplete, onSimulationChange, onClose }) {
   const snapPoints = useMemo(() => ['72%', '92%'], []);
   const [permissions, setPermissions] = useState({ operate: false, schedules: false });
   const [checkingPermissions, setCheckingPermissions] = useState(true);
@@ -143,15 +144,12 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       return;
     }
     setDemoLoading(true);
-    const { data, error } = await supabase
-      .from('demo_irrigation_simulations')
-      .select('id,farm_id,station_id,field_id,duration_seconds,status,started_at,planned_end_at,ended_at,end_reason')
-      .eq('farm_id', farmId)
-      .eq('station_id', assignedStation.id)
-      .order('started_at', { ascending: false })
-      .limit(20);
-    if (error) setNotice('Δεν ήταν δυνατή η φόρτωση των προσομοιώσεων. Δοκιμάστε ξανά.');
-    else setDemoSimulations(data ?? []);
+    try {
+      const data = await getDemoIrrigationSimulations(farmId, { stationId: assignedStation.id, limit: 20 });
+      setDemoSimulations(data);
+    } catch {
+      setNotice('Δεν ήταν δυνατή η φόρτωση των προσομοιώσεων. Δοκιμάστε ξανά.');
+    }
     setDemoLoading(false);
   }, [demoMode, farmId, assignedStation?.id]);
 
@@ -287,6 +285,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       setPreparationConfirmed(false);
       setMode('overview');
       await loadDemoSimulations();
+      await onSimulationChange?.();
       setNotice('Η προσομοίωση ξεκίνησε. Δεν ενεργοποιήθηκε αντλία και δεν επιβεβαιώνεται φυσική ροή νερού.');
     } catch (error) {
       Alert.alert('Δεν ήταν δυνατή η έναρξη προσομοίωσης', error.message || 'Δοκιμάστε ξανά.');
@@ -308,6 +307,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           });
           if (error) throw error;
           await loadDemoSimulations();
+          await onSimulationChange?.();
           setNotice('Η προσομοίωση διακόπηκε. Δεν υπήρξε φυσική λειτουργία εξοπλισμού.');
         } catch (error) {
           Alert.alert('Δεν ήταν δυνατή η διακοπή προσομοίωσης', error.message || 'Δοκιμάστε ξανά.');
