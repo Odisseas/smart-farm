@@ -68,6 +68,13 @@ function formatTime(value) {
   return Number.isFinite(date.getTime()) ? date.toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
 }
 
+function formatDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '—';
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return hours ? hours + 'ω ' + String(minutes % 60).padStart(2, '0') + 'λ' : minutes + 'λ';
+}
+
 function Summary({ items, compact = false }) {
   return (
     <View style={[styles.summary, compact && styles.summaryCompact]}>
@@ -111,13 +118,25 @@ function FieldCard({ field, onPress }) {
         <Text style={styles.fieldLastSeen}>◷ {telemetry.lastSeen}</Text>
       </View>
       {field.irrigation?.status && !['idle', 'unassigned', 'junction_missing'].includes(field.irrigation.status) ? (
-        <Text style={styles.fieldIrrigationHint}>
-          {field.irrigation.status === 'scheduled' || field.irrigation.status === 'pending' ? 'Υπάρχει προγραμματισμένο πότισμα'
-            : field.irrigation.status === 'held' ? 'Πρόγραμμα σε αναστολή'
-              : field.irrigation.status === 'preparation_due' ? 'Απαιτείται προετοιμασία βανών'
-                : field.irrigation.status === 'station_busy' ? 'Το αντλιοστάσιο απασχολείται'
-                  : 'Υπάρχει καταγεγραμμένη δραστηριότητα άρδευσης'}
-        </Text>
+        <View style={styles.fieldIrrigationBlock}>
+          <Text style={styles.fieldIrrigationHint}>
+            {['scheduled', 'pending'].includes(field.irrigation.status) ? 'Προγραμματισμένο πότισμα'
+              : field.irrigation.status === 'held' ? 'Πρόγραμμα σε αναστολή'
+                : field.irrigation.status === 'paused' ? 'Πρόγραμμα σε παύση'
+                  : field.irrigation.status === 'preparation_due' ? 'Απαιτείται προετοιμασία βανών'
+                    : field.irrigation.status === 'station_busy' ? 'Το αντλιοστάσιο απασχολείται'
+                      : field.irrigation.status === 'overdue' ? 'Εκπρόθεσμο πρόγραμμα'
+                        : 'Άρδευση σε εξέλιξη'}
+          </Text>
+          {(field.irrigation.currentSchedule || field.irrigation.nextSchedule) ? (
+            <Text style={styles.fieldIrrigationDetail}>
+              {formatTime((field.irrigation.currentSchedule || field.irrigation.nextSchedule).scheduled_at)}
+              {` · ${formatDuration((field.irrigation.currentSchedule || field.irrigation.nextSchedule).planned_duration_seconds)} · έως ${formatTime((field.irrigation.currentSchedule || field.irrigation.nextSchedule).scheduled_end_at)}`}
+            </Text>
+          ) : field.irrigation.operation?.started_at ? (
+            <Text style={styles.fieldIrrigationDetail}>Έναρξη: {formatTime(field.irrigation.operation.started_at)}</Text>
+          ) : null}
+        </View>
       ) : null}
     </Pressable>
   );
@@ -409,7 +428,9 @@ const styles = StyleSheet.create({
   fieldCardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 10, gap: 8 },
   fieldStatusMessage: { fontSize: 12, fontWeight: '600', flex: 1 },
   fieldLastSeen: { fontSize: 11, color: Colors.subtle },
-  fieldIrrigationHint: { fontSize: 11, color: Colors.primary, marginTop: 8, fontWeight: '600' },
+  fieldIrrigationBlock: { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.background },
+  fieldIrrigationHint: { fontSize: 12, color: Colors.primary, fontWeight: '700' },
+  fieldIrrigationDetail: { fontSize: 11, color: Colors.subtle, marginTop: 3 },
   offlineText: { color: Colors.offline },
   summaryItem: { width: '50%', alignItems: 'center', paddingVertical: 7 },
   summaryValue: { fontSize: 23, fontWeight: '700', color: Colors.text },
