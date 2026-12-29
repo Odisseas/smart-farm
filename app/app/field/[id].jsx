@@ -188,10 +188,6 @@ export default function FieldDetailScreen() {
         <Pill tone={status === 'start_confirmed_recent' ? 'good' : ['held','preparation_due','overdue','start_evidence_stale','state_uncertain','uncertain'].includes(status) ? 'warning' : 'neutral'}>{STATUS[status] ?? 'Άγνωστη κατάσταση'}</Pill>
       </View>
 
-      {demoMode ? <View style={styles.demoNotice}><Text style={styles.demoTitle}>DEMO · ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ</Text>
-        <Text style={styles.demoCopy}>Τα στοιχεία είναι ενδεικτικά. Δεν αναπαριστούν πραγματική εγκατάσταση, φυσική θέση βανών, τηλεμετρία, τροφοδοσία ή επιβεβαίωση λειτουργίας.</Text>
-      </View> : null}
-
       <View style={styles.stationBanner}><View style={styles.rowMain}>
         <Text style={styles.stationLabel}>ΑΝΤΛΙΟΣΤΑΣΙΟ</Text><Text style={styles.stationName}>{station?.name ?? 'Δεν έχει οριστεί σύνδεση'}</Text>
         <Text style={styles.muted}>{station ? 'Στατική σύνδεση εγκατάστασης' : 'Το χωράφι δεν έχει συνδεθεί με φυσικό σταθμό.'}</Text>
@@ -239,18 +235,18 @@ export default function FieldDetailScreen() {
           : <Text style={styles.muted}>Δεν υπάρχουν καταγεγραμμένα τμήματα άρδευσης για αυτό το χωράφι.</Text>}
         <Text style={styles.muted}>Το ιστορικό αποτυπώνει καταγεγραμμένα τμήματα δρομολόγησης και τα διαθέσιμα στοιχεία τους· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
-      {demoMode ? <Section title={`Ιστορικό προσομοιώσεων · ${demoHistory.length}`}>
+      {demoMode ? <Section title={`Χειροκίνητες δοκιμές · ${demoHistory.length}`}>
         {demoHistory.length ? demoHistory.map(item => {
           const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
           const statusLabel = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
           return <View key={item.id} style={styles.listRow}>
-            <View style={styles.rowMain}><Text style={styles.rowTitle}>ΠΡΟΣΟΜΟΙΩΣΗ · {statusLabel}</Text>
+            <View style={styles.rowMain}><Text style={styles.rowTitle}>{statusLabel}</Text>
               <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Διάρκεια: {duration(item.duration_seconds)}</Text>
               <Text style={styles.muted}>Προγραμματισμένη λήξη: {dateTime(item.planned_end_at)}</Text>
-            </View><Pill tone={item.status === 'running' && !expired ? 'warning' : 'neutral'}>DEMO</Pill>
+            </View><Pill tone={item.status === 'running' && !expired ? 'warning' : 'neutral'}>Δοκιμή</Pill>
           </View>;
         }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό το χωράφι.</Text>}
-        <Text style={styles.muted}>Οι εγγραφές αυτές είναι εκπαιδευτικές και δεν αποτελούν πραγματικά ποτίσματα ή αποδείξεις ροής νερού.</Text>
+        <Text style={styles.muted}>Δοκιμαστικές καταχωρίσεις μόνο · δεν αποστέλλονται εντολές σε εξοπλισμό.</Text>
       </Section> : null}
 
       <Section title="Πληροφορίες χωραφιού"><View style={styles.infoCard}>
@@ -276,8 +272,6 @@ const styles = StyleSheet.create({
   fieldHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
   fieldHeadingCopy: { flex: 1 }, fieldName: { color: Colors.text, fontSize: 26, fontWeight: '800' },
   subtitle: { color: Colors.subtle, fontSize: 13, marginTop: 4 },
-  demoNotice: { backgroundColor: '#fff7e6', borderColor: '#e7c98b', borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 14 },
-  demoTitle: { color: '#76551b', fontSize: 11, fontWeight: '900', marginBottom: 5 }, demoCopy: { color: '#76551b', fontSize: 11, lineHeight: 17 },
   stationBanner: { backgroundColor: Colors.white, borderRadius: 12, padding: 14, marginBottom: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 7, elevation: 1 },
   stationLabel: { color: Colors.subtle, fontSize: 10, fontWeight: '800', letterSpacing: 0.8, marginBottom: 4 }, stationName: { color: Colors.text, fontSize: 16, fontWeight: '800' },
   stationLink: { backgroundColor: Colors.background, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9 }, stationLinkText: { color: Colors.primary, fontSize: 12, fontWeight: '800' },
