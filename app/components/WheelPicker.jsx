@@ -17,7 +17,7 @@ export default function WheelPicker({ items, selectedValue, onValueChange, width
   onValueChangeRef.current = onValueChange;
 
   const panResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
+    onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponderCapture: (_, gesture) => (
       Math.abs(gesture.dy) > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx)
     ),
