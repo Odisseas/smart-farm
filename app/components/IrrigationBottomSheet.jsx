@@ -38,6 +38,11 @@ function formatDuration(seconds) {
   return hours ? `${hours}ω ${minutes % 60}λ` : `${minutes}λ`;
 }
 
+function formatRemaining(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '—';
+  return seconds < 60 ? `${seconds}δ` : formatDuration(seconds);
+}
+
 function operationLabel(operation, status) {
   if (!operation) return 'Δεν υπάρχει ενεργή λειτουργία';
   const labels = {
@@ -745,11 +750,11 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                     <Text style={styles.bodyText}>Χωράφι: {dashboard?.fields?.find(item => item.id === activeDemoSimulation.field_id)?.name ?? field.name}</Text>
                     <Text style={styles.bodyText}>Έναρξη: {formatDateTime(activeDemoSimulation.started_at)}</Text>
                     <Text style={styles.bodyText}>Προγραμματισμένη λήξη: {formatDateTime(activeDemoSimulation.planned_end_at)}</Text>
-                    <Text style={styles.statusTitle}>Απομένουν {formatDuration(demoRemainingSeconds)}</Text>
+                    <Text style={styles.statusTitle}>Απομένουν {formatRemaining(demoRemainingSeconds)}</Text>
                     <Text style={styles.evidenceNote}>Εικονική λειτουργία μόνο. Δεν αποδεικνύεται ροή νερού και δεν αποστέλλεται εντολή στην αντλία.</Text>
                     <ActionButton label="Διακοπή προσομοίωσης" onPress={stopDemoSimulation} danger disabled={saving} loading={saving} />
                   </View>
-                ) : <Text style={styles.muted}>Δεν υπάρχει ενεργή προσομοίωση στον σταθμό.</Text>}
+                 ) : !demoLoading ? <Text style={styles.muted}>Δεν υπάρχει ενεργή προσομοίωση στον σταθμό.</Text> : null}
                 {demoSimulations.length ? (
                   <View style={styles.preparationList}>
                     <Text style={styles.label}>Πρόσφατες προσομοιώσεις</Text>
