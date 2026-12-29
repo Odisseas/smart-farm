@@ -101,14 +101,15 @@ function ScheduleRow({ schedule, onPress }) {
     {editable && schedule.status !== 'paused' ? <Text style={styles.chevron}>›</Text> : null}
   </Pressable>;
 }
-function HistoryRow({ event }) {
+function HistoryRow({ event, onPress }) {
   const confirmed = Boolean(event.start_received_at);
-  return <View style={styles.listRow}>
+  return <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
     <View style={styles.rowMain}><Text style={styles.rowTitle}>{dateTime(event.started_at)}</Text>
       <Text style={styles.muted}>{event.ended_at ? `Έως ${dateTime(event.ended_at)}` : 'Δεν έχει καταγραφεί λήξη'}</Text>
       <Text style={styles.muted}>{confirmed ? 'Υπάρχει λήψη στοιχείου έναρξης' : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης'}{event.end_received_at ? ' · Υπάρχει λήψη στοιχείου λήξης' : ''}</Text>
     </View><Pill tone={confirmed ? 'good' : 'warning'}>{confirmed ? 'Με στοιχείο' : 'Μη επιβεβαιωμένο'}</Pill>
-  </View>;
+    <Text style={styles.chevron}>›</Text>
+  </Pressable>;
 }
 function InfoRow({ label, value, last = false }) {
   if (value === null || value === undefined || value === '') return null;
@@ -330,7 +331,7 @@ export default function FieldDetailScreen() {
       </Section>
 
       <Section title={`Ιστορικό άρδευσης · ${history.length}`} collapsible defaultExpanded={false}>
-        {history.length ? history.map(event => <HistoryRow key={event.id} event={event} />)
+        {history.length ? history.map(event => <HistoryRow key={event.id} event={event} onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: event.operation_id, kind: 'operation' } })} />)
           : <Text style={styles.muted}>Δεν υπάρχουν καταγεγραμμένα τμήματα άρδευσης για αυτό το χωράφι.</Text>}
         <Text style={styles.muted}>Το ιστορικό αποτυπώνει καταγεγραμμένα τμήματα δρομολόγησης και τα διαθέσιμα στοιχεία τους· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
@@ -342,6 +343,9 @@ export default function FieldDetailScreen() {
             <View style={styles.rowMain}><Text style={styles.rowTitle}>{statusLabel}</Text>
               <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Διάρκεια: {duration(item.duration_seconds)}</Text>
               <Text style={styles.muted}>{item.status === 'paused' ? `Υπόλοιπος χρόνος: ${duration(item.remaining_duration_seconds)}` : `Προγραμματισμένη λήξη: ${dateTime(item.planned_end_at)}`}</Text>
+              <Pressable onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: item.id, kind: 'demo' } })} hitSlop={6}>
+                <Text style={styles.sectionAction}>Λεπτομέρειες ›</Text>
+              </Pressable>
             </View>
             <Pill
               tone={item.status === 'paused' || (item.status === 'running' && !expired) ? 'warning' : 'neutral'}
