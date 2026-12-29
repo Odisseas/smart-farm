@@ -74,7 +74,7 @@ function windDirectionSector(degrees) {
 }
 function ReadingChart({ title, unit, readings, directionReadings = [] }) {
   const plotted = readings.filter(item => item.value != null && Number.isFinite(Number(item.value)));
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [selectedIndex, setSelectedIndex] = useState(Math.max(0, plotted.length - 1));
   if (!plotted.length) return <View style={styles.chartEmpty}><Text style={styles.muted}>Δεν υπάρχουν μετρήσεις κατά τη διάρκεια αυτής της άρδευσης.</Text></View>;
   const values = plotted.map(item => Number(item.value));
   const min = Math.min(...values);
