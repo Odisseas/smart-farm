@@ -93,7 +93,7 @@ readings as (
              mod((extract(day from i.started_at)::integer * 11
                + sample.sample_no * 7)::integer, 360)::double precision
          end,
-         case when sample.sample_no % 19 = 0 then 'suspect' else 'valid' end,
+         'valid',
          true
   from inserted i
   cross join lateral generate_series(0, floor(i.duration_seconds / 180.0)::integer) as sample(sample_no)
