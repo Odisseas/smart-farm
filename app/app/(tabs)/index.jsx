@@ -668,9 +668,9 @@ export default function HomeScreen() {
         ) : null}
 
         {showDashboardData && isDemoFarm ? (
-          <Section title="Προσομοιώσεις άρδευσης" count={demoSimulations.filter(item => !activeDemoSimulations.some(active => active.id === item.id)).length}>
-            {demoSimulations.some(item => !activeDemoSimulations.some(active => active.id === item.id)) ? <View style={styles.listCard}>
-              {demoSimulations.filter(item => !activeDemoSimulations.some(active => active.id === item.id)).map((item, index) => {
+          <Section title="Προσομοιώσεις άρδευσης" count={pastDemoSimulations.length}>
+            {pastDemoSimulations.length ? <View style={styles.listCard}>
+              {pastDemoSimulations.map((item, index) => {
                 const field = dashboard.fields.find(row => row.id === item.field_id);
                 const station = dashboard.stations.find(row => row.id === item.station_id);
                 const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
@@ -687,7 +687,7 @@ export default function HomeScreen() {
                     </View>
                   </Pressable>
                   <Text style={styles.cardMeta}>Έναρξη: {formatDateTime(item.started_at)} · Προγραμματισμένη λήξη: {formatDateTime(item.planned_end_at)}</Text>
-                  {index < demoSimulations.filter(item => !activeDemoSimulations.some(active => active.id === item.id)).length - 1 ? <View style={styles.divider} /> : null}
+                  {index < pastDemoSimulations.length - 1 ? <View style={styles.divider} /> : null}
                 </View>;
               })}
             </View> : <Text style={styles.emptyText}>Δεν έχουν καταχωριστεί ακόμη προσομοιώσεις χειροκίνητης άρδευσης.</Text>}
