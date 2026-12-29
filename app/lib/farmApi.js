@@ -271,7 +271,7 @@ export async function getIrrigationDetailData(farmId, operationId) {
   if (schedule.error) throw new Error(`Unable to load irrigation schedule: ${schedule.error.message}`);
 
   const sensors = (station?.sensors ?? []).filter(sensor =>
-    ['temperature', 'temperature_c', 'wind', 'wind_speed', 'wind_speed_kmh'].includes(sensor.measurement_type)
+    ['temperature', 'temperature_c', 'wind', 'wind_speed', 'wind_speed_kmh', 'wind_direction', 'wind_direction_deg'].includes(sensor.measurement_type)
   );
   const readings = await Promise.all(sensors.map(async sensor => ({
     sensor,
@@ -351,7 +351,7 @@ export async function getDemoIrrigationDetailData(farmId, simulationId) {
   if (eventResult.error) throw new Error(`Unable to load demo irrigation timeline: ${eventResult.error.message}`);
   if (readingResult.error) throw new Error(`Unable to load demo irrigation readings: ${readingResult.error.message}`);
   const allReadings = readingResult.data ?? [];
-  const telemetry = ['temperature', 'wind_speed'].map(measurementType => {
+  const telemetry = ['temperature', 'wind_speed', 'wind_direction'].map(measurementType => {
     const readings = allReadings.filter(item => item.measurement_type === measurementType);
     return {
       sensor: {
