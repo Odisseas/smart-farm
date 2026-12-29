@@ -264,7 +264,7 @@ export default function FieldDetailScreen() {
           </View>
           <View style={styles.heroStationBar}>
             {station ? <Pressable onPress={() => router.push(`/station/${station.id}`)} style={({ pressed }) => [styles.heroStationLink, pressed && styles.heroStationPressed]} accessibilityRole="button" accessibilityLabel={`Άνοιγμα αντλιοστασίου ${station.name}`}>
-              <Text style={styles.heroStationEyebrow}>ΑΝΤΛΙΟΣΤΑΣΙΟ</Text>
+              <Text style={styles.heroStationEyebrow}>ΠΟΜΟΝΑ</Text>
               <Text style={styles.heroStationName} numberOfLines={1}>{station.name}</Text>
             </Pressable> : <View style={styles.heroStationLink}>
               <Text style={styles.heroStationEyebrow}>ΑΝΤΛΙΟΣΤΑΣΙΟ</Text>
