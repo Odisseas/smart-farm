@@ -430,9 +430,10 @@ export default function HomeScreen() {
         || String(a.sensor.code || a.sensor.measurement_type).localeCompare(String(b.sensor.code || b.sensor.measurement_type));
     });
   })();
-  const hasActiveDemoSimulation = isDemoFarm && demoSimulations.some(item =>
+  const activeDemoSimulations = isDemoFarm ? demoSimulations.filter(item =>
     item.status === 'running' && Date.parse(item.planned_end_at) > Date.now()
-  );
+  ) : [];
+  const hasActiveDemoSimulation = activeDemoSimulations.length > 0;
   const allClear = dashboard.alerts.length === 0
     && !hasActiveDemoSimulation
     && activeOperations.length === 0
