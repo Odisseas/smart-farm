@@ -12,7 +12,7 @@ export default function StatusPill({ label, tone = 'neutral', active = false, in
       {active
         ? <ActivityIndicator size={11} color={inverted ? Colors.white : Colors.accent} />
         : <View style={[styles.dot, { backgroundColor: inverted ? Colors.white : color }]} />}
-      <Text style={[styles.label, { color: inverted ? Colors.white : color }]}>{label}</Text>
+      <Text style={[styles.label, { color: labelColor }]} numberOfLines={1}>{label}</Text>
     </View>
   );
 }
