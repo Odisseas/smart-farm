@@ -95,9 +95,9 @@ begin
         updated_at = v_now
     where id = p_simulation_id and farm_id = p_farm_id;
   else
-    v_remaining := pg_catalog.greatest(
+    v_remaining := greatest(
       1,
-      pg_catalog.ceil(pg_catalog.extract(epoch from (v_simulation.planned_end_at - v_now)))::integer
+      ceil(extract(epoch from (v_simulation.planned_end_at - v_now)))::integer
     );
     update public.demo_irrigation_simulations
     set status = 'paused',
