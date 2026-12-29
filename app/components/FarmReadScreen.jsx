@@ -105,13 +105,13 @@ function FieldCard({ field, onPress, simulation }) {
             {field.seed_variety ? ` · ${field.seed_variety}` : ''}
           </Text>
         </View>
-        <View style={[styles.fieldStatusDot, telemetry.tone === 'good' ? styles.fieldStatusGood : telemetry.tone === 'warning' ? styles.fieldStatusWarning : styles.fieldStatusOffline]} />
+        <View style={[styles.fieldStatusDot, telemetry.tone === 'good' ? styles.fieldStatusGood : telemetry.tone === 'warning' ? styles.fieldStatusWarning : styles.fieldStatusOffline, currentIrrigation && { backgroundColor: Colors.white }]} />
       </View>
 
       <View style={styles.fieldInfoPills}>
         {field.irrigation_type ? <Text style={[styles.fieldInfoPill, currentIrrigation && { backgroundColor: '#24563f', color: Colors.white }]}>{IRRIGATION_TYPE_LABELS[field.irrigation_type] ?? field.irrigation_type}</Text> : null}
-        {field.area_stremma != null ? <Text style={styles.fieldInfoPill}>{field.area_stremma} στρ.</Text> : null}
-        <Text style={styles.fieldInfoPill}>{rented ? 'Ενοικίαση' : field.is_rented === false ? 'Ιδιοκτησία' : 'Ιδιοκτησία άγνωστη'}</Text>
+        {field.area_stremma != null ? <Text style={[styles.fieldInfoPill, currentIrrigation && { backgroundColor: '#24563f', color: Colors.white }]}>{field.area_stremma} στρ.</Text> : null}
+        <Text style={[styles.fieldInfoPill, currentIrrigation && { backgroundColor: '#24563f', color: Colors.white }]}>{rented ? 'Ενοικίαση' : field.is_rented === false ? 'Ιδιοκτησία' : 'Ιδιοκτησία άγνωστη'}</Text>
       </View>
 
       <View style={styles.fieldCardFooter}>
@@ -122,11 +122,11 @@ function FieldCard({ field, onPress, simulation }) {
       </View>
       {simulation ? (
         <View style={styles.fieldSimulationBlock}>
-          <Text style={styles.fieldSimulationTitle}>Χειροκίνητη άρδευση σε εξέλιξη</Text>
+          <Text style={[styles.fieldSimulationTitle, currentIrrigation && { color: Colors.white }]}>Χειροκίνητη άρδευση σε εξέλιξη</Text>
           <Text style={[styles.fieldIrrigationDetail, currentIrrigation && { color: '#e5f2e9' }]}>
             Έναρξη: {formatTime(simulation.started_at)} · λήξη: {formatTime(simulation.planned_end_at)}
           </Text>
-          <Text style={styles.fieldSimulationNote}>Δοκιμαστική καταχώριση · χωρίς εντολή εξοπλισμού</Text>
+          <Text style={[styles.fieldSimulationNote, currentIrrigation && { color: '#e5f2e9' }]}>Δοκιμαστική καταχώριση · χωρίς εντολή εξοπλισμού</Text>
         </View>
       ) : null}
       {field.irrigation?.status && !['idle', 'unassigned', 'junction_missing'].includes(field.irrigation.status) ? (
@@ -141,7 +141,7 @@ function FieldCard({ field, onPress, simulation }) {
                         : 'Άρδευση σε εξέλιξη'}
           </Text>
           {(field.irrigation.currentSchedule || field.irrigation.nextSchedule) ? (
-            <Text style={styles.fieldIrrigationDetail}>
+            <Text style={[styles.fieldIrrigationDetail, currentIrrigation && { color: '#e5f2e9' }]}>
               {formatTime((field.irrigation.currentSchedule || field.irrigation.nextSchedule).scheduled_at)}
               {` · ${formatDuration((field.irrigation.currentSchedule || field.irrigation.nextSchedule).planned_duration_seconds)} · έως ${formatTime((field.irrigation.currentSchedule || field.irrigation.nextSchedule).scheduled_end_at)}`}
             </Text>
