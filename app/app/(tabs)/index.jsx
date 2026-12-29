@@ -95,7 +95,7 @@ function ActiveOperationCard({ station, field, onFieldPress, onIrrigationPress }
           onPress={onIrrigationPress}
           style={({ pressed }) => [styles.operationStatusPill, { color, backgroundColor: color + '18', opacity: pressed ? 0.72 : 1 }]}
         >
-          {getStationOperationLabel(status)}
+          <Text style={{ color, fontSize: 10, fontWeight: '800' }}>{getStationOperationLabel(status)}</Text>
         </Pressable>
       </View>
       <View style={styles.irrigatingField}>
@@ -120,14 +120,14 @@ function ActiveOperationCard({ station, field, onFieldPress, onIrrigationPress }
     </Pressable>
   );
 }
-function ActiveManualTestCard({ simulation, field, station, onPress }) {
+function ActiveManualTestCard({ simulation, field, station, onFieldPress, onIrrigationPress }) {
   const remaining = Math.max(0, Math.ceil((Date.parse(simulation.planned_end_at) - Date.now()) / 1000));
   return (
-    <Pressable style={({ pressed }) => [styles.irrigatingCard, pressed && { opacity: 0.82 }]} onPress={onPress}>
+    <Pressable style={({ pressed }) => [styles.irrigatingCard, pressed && { opacity: 0.82 }]} onPress={onFieldPress}>
       <View style={styles.irrigatingHeader}>
         <View style={[styles.liveDot, { backgroundColor: Colors.info }]} />
         <Text style={styles.irrigatingStation}>{station?.name ?? 'Σταθμός'}</Text>
-        <Text style={[styles.operationStatusPill, { color: Colors.info, backgroundColor: Colors.info + '18' }]}>Δοκιμή</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Άνοιγμα χειροκίνητης άρδευσης" hitSlop={8} onPress={onIrrigationPress} style={styles.operationStatusPill}><Text style={{ color: Colors.info, fontSize: 10, fontWeight: '800' }}>Δοκιμή</Text></Pressable>
       </View>
       <View style={styles.irrigatingField}>
         <TabIcon icon={Icons.downRight} size={14} />
@@ -593,7 +593,8 @@ export default function HomeScreen() {
                 simulation={simulation}
                 field={dashboard.fields.find(item => item.id === simulation.field_id)}
                 station={dashboard.stations.find(item => item.id === simulation.station_id)}
-                onPress={() => openIrrigationSheet(simulation.field_id)}
+                onFieldPress={() => simulation.field_id ? router.push(`/field/${simulation.field_id}`) : router.push(`/station/${simulation.station_id}`)}
+                onIrrigationPress={() => openIrrigationSheet(simulation.field_id)}
               />
             ))}
           </Section>
