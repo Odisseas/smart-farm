@@ -224,3 +224,92 @@ export async function getStationOperationHistory(farmId, stationId, limit = 12) 
   if (error) throw new Error(`Unable to load station operation history: ${error.message}`);
   return data ?? [];
 }
+
+
+export async function getIrrigationDetailData(farmId, operationId) {
+  if (!farmId || !operationId) throw new Error('An active farm and irrigation operation are required.');
+  const [operationResult, historyResult, segmentResult, model] = await Promise.all([
+    supabase
+      .from('station_operations')
+      .select('id,farm_id,station_id,schedule_id,source,status,requested_duration_seconds,remaining_duration_seconds,stop_deadline_at,stop_intent,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at,updated_at')
+      .eq('farm_id', farmId)
+      .eq('id', operationId)
+      .maybeSingle(),
+    supabase
+      .from('station_operation_history')
+      .select('id,event_type,previous_status,new_status,actor_type,reason,metadata,occurred_at,received_at')
+      .eq('farm_id', farmId)
+      .eq('operation_id', operationId)
+      .order('occurred_at', { ascending: true }),
+    supabase
+      .from('field_irrigation_segments')
+      .select('id,field_id,started_at,start_received_at,ended_at,end_received_at,start_source,start_reason,end_source,end_reason')
+      .eq('farm_id', farmId)
+      .eq('operation_id', operationId)
+      .order('started_at', { ascending: true }),
+    getFarmReadModel(farmId),
+  ]);
+  if (operationResult.error) throw new Error(`Unable to load irrigation operation: ${operationResult.error.message}`);
+  if (historyResult.error) throw new Error(`Unable to load irrigation timeline: ${historyResult.error.message}`);
+  if (segmentResult.error) throw new Error(`Unable to load field irrigation segments: ${segmentResult.error.message}`);
+  const operation = operationResult.data;
+  if (!operation) throw new Error('Η λειτουργία άρδευσης δεν βρέθηκε.');
+  const station = model.stations.find(item => item.id === operation.station_id) ?? null;
+  const segments = segmentResult.data ?? [];
+  const fields = segments.map(segment => ({
+    ...segment,
+    field: model.fields.find(item => item.id === segment.field_id) ?? null,
+  }));
+  const schedule = operation.schedule_id
+    ? await supabase
+      .from('irrigation_schedules')
+      .select('id,scheduled_at,scheduled_end_at,planned_duration_seconds,status,version')
+      .eq('farm_id', farmId)
+      .eq('id', operation.schedule_id)
+      .maybeSingle()
+    : { data: null, error: null };
+  if (schedule.error) throw new Error(`Unable to load irrigation schedule: ${schedule.error.message}`);
+
+  const sensors = (station?.sensors ?? []).filter(sensor =>
+    ['temperature', 'temperature_c', 'wind', 'wind_speed', 'wind_speed_kmh'].includes(sensor.measurement_type)
+  );
+  const readings = await Promise.all(sensors.map(async sensor => ({
+    sensor,
+    readings: await getSensorReadingHistory(farmId, sensor.id, 200),
+  })));
+  const start = Date.parse(operation.started_at ?? operation.created_at);
+  const end = Date.parse(operation.ended_at ?? new Date().toISOString());
+  const telemetry = readings.map(item => ({
+    ...item,
+    readings: item.readings.filter(reading => {
+      const timestamp = Date.parse(reading.recorded_at);
+      return Number.isFinite(timestamp) && timestamp >= start && timestamp <= end;
+    }).sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at)),
+  }));
+  return {
+    operation,
+    station,
+    fields,
+    history: historyResult.data ?? [],
+    schedule: schedule.data ?? null,
+    telemetry,
+  };
+}
+
+export async function getDemoIrrigationDetailData(farmId, simulationId) {
+  if (!farmId || !simulationId) throw new Error('An active farm and demo irrigation are required.');
+  const { data, error } = await supabase
+    .from('demo_irrigation_simulations')
+    .select('id,farm_id,station_id,field_id,duration_seconds,remaining_duration_seconds,status,started_at,planned_end_at,paused_at,ended_at,end_reason')
+    .eq('farm_id', farmId)
+    .eq('id', simulationId)
+    .maybeSingle();
+  if (error) throw new Error(`Unable to load demo irrigation: ${error.message}`);
+  if (!data) throw new Error('Η δοκιμαστική άρδευση δεν βρέθηκε.');
+  const model = await getFarmReadModel(farmId);
+  return {
+    simulation: data,
+    station: model.stations.find(item => item.id === data.station_id) ?? null,
+    field: model.fields.find(item => item.id === data.field_id) ?? null,
+  };
+}

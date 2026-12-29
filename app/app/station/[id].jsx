@@ -498,12 +498,13 @@ export default function StationDetailScreen() {
       </Section>
 
       <Section title={`Ιστορικό λειτουργιών · ${history.length}`}>
-        {history.length ? history.map(item => <View key={item.id} style={styles.listRow}>
+        {history.length ? history.map(item => <Pressable key={item.id} onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: item.id, kind: 'operation' } })} accessibilityRole="button" style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
           <View style={styles.rowMain}><Text style={styles.rowTitle}>{dateTime(item.started_at)} · {enumLabel(item.status, OPERATION_STATUS_LABELS)}</Text>
             <Text style={styles.muted}>Λήξη: {dateTime(item.ended_at)} · {item.end_reason ? enumLabel(item.end_reason, END_REASON_LABELS) : 'Αιτία μη καταχωρισμένη'}</Text>
             <Text style={styles.muted}>{item.end_received_at ? `Λήψη στοιχείου λήξης: ${dateTime(item.end_received_at)}` : 'Δεν υπάρχει στοιχείο επιβεβαίωσης λήξης.'}</Text>
           </View><Pill tone={item.end_received_at ? 'good' : 'warning'}>{item.end_received_at ? 'Με στοιχείο λήξης' : 'Χωρίς επιβεβαίωση'}</Pill>
-        </View>) : <Text style={styles.muted}>Δεν υπάρχουν ολοκληρωμένες λειτουργίες με καταγεγραμμένη λήξη.</Text>}
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>) : <Text style={styles.muted}>Δεν υπάρχουν ολοκληρωμένες λειτουργίες με καταγεγραμμένη λήξη.</Text>}
         <Text style={styles.muted}>Το ιστορικό αποτυπώνει καταγεγραμμένες λειτουργίες και διαθέσιμα στοιχεία λήξης· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
       {demoMode ? <Section title={`Χειροκίνητες δοκιμές · ${demoHistory.length}`}>
@@ -515,6 +516,9 @@ export default function StationDetailScreen() {
             <View style={styles.rowMain}><Text style={styles.rowTitle}>{fieldName}</Text>
               <Text style={styles.muted}>{statusLabel} · {duration(item.duration_seconds)}</Text>
               <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Λήξη: {dateTime(item.ended_at ?? item.planned_end_at)}</Text>
+              <Pressable onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: item.id, kind: 'demo' } })} hitSlop={6}>
+                <Text style={styles.sectionAction}>Λεπτομέρειες ›</Text>
+              </Pressable>
             </View><Pill tone={item.status === 'running' && !expired ? 'warning' : 'neutral'}>Δοκιμή</Pill>
           </View>;
         }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό το αντλιοστάσιο.</Text>}
