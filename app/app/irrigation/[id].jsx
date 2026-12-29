@@ -131,19 +131,32 @@ export default function IrrigationDetailScreen() {
   const operation = detail?.operation;
   const simulation = detail?.simulation;
   const segments = detail?.fields ?? [];
-  const timeline = [
-    ...(detail?.history ?? []).map(item => ({
-      id: item.id, time: item.occurred_at,
-      title: EVENT[item.event_type] ?? String(item.event_type ?? 'Ενημέρωση').replaceAll('_', ' '),
-      detail: item.reason || (item.previous_status || item.new_status
-        ? [STATUS[item.previous_status] ?? item.previous_status, STATUS[item.new_status] ?? item.new_status].filter(Boolean).join(' → ')
-        : null),
-    })),
-    ...segments.flatMap(segment => [
-      { id: `${segment.id}-start`, time: segment.started_at, title: `Έναρξη άρδευσης · ${segment.field?.name ?? 'Χωράφι'}`, detail: SOURCE[segment.start_source] ?? segment.start_source },
-      ...(segment.ended_at ? [{ id: `${segment.id}-end`, time: segment.ended_at, title: `Λήξη άρδευσης · ${segment.field?.name ?? 'Χωράφι'}`, detail: END[segment.end_reason] ?? segment.end_reason ?? 'Αιτία μη καταχωρισμένη' }] : []),
-    ]),
-  ].filter(item => item.time).sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  const timeline = (demo
+    ? (detail?.history ?? []).map(item => ({
+      id: item.id,
+      time: item.occurred_at,
+      title: ({
+        started: 'Έναρξη δοκιμής',
+        paused: 'Παύση δοκιμής',
+        resumed: 'Συνέχιση δοκιμής',
+        completed: 'Ολοκλήρωση δοκιμής',
+        stopped: 'Διακοπή δοκιμής',
+      })[item.event_type] ?? String(item.event_type ?? 'Ενημέρωση').replaceAll('_', ' '),
+      detail: item.detail,
+    }))
+    : [
+      ...(detail?.history ?? []).map(item => ({
+        id: item.id, time: item.occurred_at,
+        title: EVENT[item.event_type] ?? String(item.event_type ?? 'Ενημέρωση').replaceAll('_', ' '),
+        detail: item.reason || (item.previous_status || item.new_status
+          ? [STATUS[item.previous_status] ?? item.previous_status, STATUS[item.new_status] ?? item.new_status].filter(Boolean).join(' → ')
+          : null),
+      })),
+      ...segments.flatMap(segment => [
+        { id: String(segment.id) + '-start', time: segment.started_at, title: 'Έναρξη άρδευσης · ' + (segment.field?.name ?? 'Χωράφι'), detail: SOURCE[segment.start_source] ?? segment.start_source },
+        ...(segment.ended_at ? [{ id: String(segment.id) + '-end', time: segment.ended_at, title: 'Λήξη άρδευσης · ' + (segment.field?.name ?? 'Χωράφι'), detail: END[segment.end_reason] ?? segment.end_reason ?? 'Αιτία μη καταχωρισμένη' }] : []),
+      ]),
+    ]).filter(item => item.time).sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
 
   const startAt = demo ? simulation?.started_at : operation?.started_at;
   const endAt = demo ? simulation?.ended_at ?? (simulation?.status === 'completed' ? simulation?.planned_end_at : null) : operation?.ended_at;
@@ -182,19 +195,22 @@ export default function IrrigationDetailScreen() {
           {timeline.length ? timeline.map((item, index) => <TimelineItem key={item.id} title={item.title} time={item.time} detail={item.detail} last={index === timeline.length - 1} />)
             : <Text style={styles.muted}>Δεν υπάρχουν επιπλέον συμβάντα χρονολογίου για αυτή τη λειτουργία.</Text>}
         </Panel> : <Panel title="Καταγεγραμμένα συμβάντα">
-          <TimelineItem title="Έναρξη δοκιμής" time={simulation.started_at} detail="Δημιουργήθηκε προσομοίωση άρδευσης." />
-          {simulation.paused_at ? <TimelineItem title="Τελευταία παύση" time={simulation.paused_at} detail="Η δοκιμή τέθηκε σε παύση. Δεν διατηρείται πλήρες ιστορικό προηγούμενων παύσεων." /> : null}
-          {simulation.ended_at ? <TimelineItem title={simulation.status === 'completed' ? 'Ολοκλήρωση δοκιμής' : 'Διακοπή δοκιμής'} time={simulation.ended_at} detail={END[simulation.end_reason] ?? simulation.end_reason} last /> : null}
-          {!simulation.ended_at && !simulation.paused_at ? <Text style={styles.muted}>Δεν έχουν καταγραφεί άλλα συμβάντα.</Text> : null}
+          {timeline.length ? timeline.map((item, index) => <TimelineItem
+            key={item.id}
+            title={item.title}
+            time={item.time}
+            detail={item.detail}
+            last={index === timeline.length - 1}
+          />) : <Text style={styles.muted}>Δεν έχουν καταγραφεί συμβάντα για αυτή τη δοκιμή.</Text>}
         </Panel>}
-        {!demo ? <Panel title="Κλιματικές συνθήκες κατά την άρδευση">
+        <Panel title={demo ? 'Ενδεικτικές συνθήκες κατά τη δοκιμή' : 'Κλιματικές συνθήκες κατά την άρδευση'}>
           {(detail.telemetry ?? []).filter(item => item.sensor.measurement_type?.startsWith('temperature') || item.sensor.measurement_type === 'temperature').map(item =>
             <ReadingChart key={item.sensor.id} title="Θερμοκρασία" unit={item.sensor.unit} readings={item.readings} />)}
           {(detail.telemetry ?? []).filter(item => ['wind', 'wind_speed', 'wind_speed_kmh'].includes(item.sensor.measurement_type)).map(item =>
             <ReadingChart key={item.sensor.id} title="Ταχύτητα ανέμου" unit={item.sensor.unit} readings={item.readings} />)}
           {!(detail.telemetry ?? []).some(item => ['temperature','temperature_c','wind','wind_speed','wind_speed_kmh'].includes(item.sensor.measurement_type)) ? <Text style={styles.muted}>Δεν υπάρχουν συνδεδεμένοι αισθητήρες θερμοκρασίας ή ανέμου για αυτό το αντλιοστάσιο.</Text> : null}
-          <Text style={styles.chartFoot}>Εμφανίζονται μόνο πραγματικές εγγραφές αισθητήρων εντός του χρονικού διαστήματος της λειτουργίας. Τα κενά δεν συμπληρώνονται.</Text>
-        </Panel> : null}
+          <Text style={styles.chartFoot}>{demo ? 'Συνθετικές ενδεικτικές τιμές για τη δοκιμή της εφαρμογής — δεν προέρχονται από φυσικούς αισθητήρες.' : 'Εμφανίζονται μόνο πραγματικές εγγραφές αισθητήρων εντός του χρονικού διαστήματος της λειτουργίας. Τα κενά δεν συμπληρώνονται.'}</Text>
+        </Panel>
         {!demo ? <Text style={styles.footer}>Τα στοιχεία έναρξης, λήξης και τηλεμετρίας είναι ξεχωριστές εγγραφές. Η καταγραφή λειτουργίας ή η έξοδος ελεγκτή δεν αποτελεί από μόνη της ανεξάρτητη απόδειξη ροής νερού.</Text> : null}
       </>}
     </ScrollView>
