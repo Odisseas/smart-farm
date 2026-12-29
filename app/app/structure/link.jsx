@@ -92,7 +92,7 @@ export default function ManageFieldJunctionsScreen() {
   const detach = link => {
     Alert.alert(
       'Αφαίρεση σύνδεσης βάνας με το χωράφι;',
-      'Αυτό αφαιρεί μόνο τη σύνδεση στην εφαρμογή. Δεν αλλάζει τις φυσικές σωληνώσεις ή τη θέση της βάνας. Το χωράφι διατηρεί τη σταθερή σύνδεσή του με το αντλιοστάσιο.',
+      'Αυτό αφαιρεί μόνο τη σύνδεση στην εφαρμογή. Δεν αλλάζει τις φυσικές σωληνώσεις ή τη θέση της βάνας. Το χωράφι διατηρεί τη σταθερή σύνδεσή του με την πομόνα.',
       [
         { text: 'Άκυρο', style: 'cancel' },
         { text: 'Αφαίρεση σύνδεσης', style: 'destructive', onPress: async () => {
@@ -128,7 +128,7 @@ export default function ManageFieldJunctionsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
         <Text style={styles.title}>Διαχείριση βανών χωραφιού</Text>
-        <Text style={styles.subtitle}>Σύνδεσε τις χειροκίνητες βάνες του αντλιοστασίου που συνδέονται φυσικά με αυτό το χωράφι. Μια βάνα μπορεί να χρησιμοποιείται από περισσότερα χωράφια.</Text>
+        <Text style={styles.subtitle}>Σύνδεσε τις χειροκίνητες βάνες της πομόνας που συνδέονται φυσικά με αυτό το χωράφι. Μια βάνα μπορεί να χρησιμοποιείται από περισσότερα χωράφια.</Text>
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Επιλογή χωραφιού</Text>
@@ -136,7 +136,7 @@ export default function ManageFieldJunctionsScreen() {
             <Pressable key={field.id} onPress={() => { setFieldId(field.id); setChosenStationId(field.station_id ?? null); }} style={[styles.option, fieldId === field.id && styles.selected]}>
               <View style={styles.flex}>
                 <Text style={[styles.optionText, fieldId === field.id && styles.selectedText]}>{field.name}</Text>
-                <Text style={styles.muted}>{field.station_id ? (stations.find(item => item.id === field.station_id)?.name ?? 'Αντλιοστάσιο συνδεδεμένο') : 'Δεν υπάρχει ακόμη σύνδεση με αντλιοστάσιο'}</Text>
+                <Text style={styles.muted}>{field.station_id ? (stations.find(item => item.id === field.station_id)?.name ?? 'Πομόνα συνδεδεμένο') : 'Δεν υπάρχει ακόμη σύνδεση με πομόνα'}</Text>
               </View>
               {fieldId === field.id ? <Text style={styles.selectedText}>Επιλεγμένο</Text> : null}
             </Pressable>
@@ -146,8 +146,8 @@ export default function ManageFieldJunctionsScreen() {
 
         {selectedField && !selectedField.station_id ? (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Επιλογή φυσικού αντλιοστασίου</Text>
-            <Text style={styles.muted}>Η πρώτη σύνδεση βάνας καθορίζει το σταθερό αντλιοστάσιο του χωραφιού. Δεν μπορεί να αλλάξει από τη συνήθη διαχείριση συνδέσεων.</Text>
+            <Text style={styles.sectionTitle}>Επιλογή φυσικού πομόνας</Text>
+            <Text style={styles.muted}>Η πρώτη σύνδεση βάνας καθορίζει το σταθερό πομόνα του χωραφιού. Δεν μπορεί να αλλάξει από τη συνήθη διαχείριση συνδέσεων.</Text>
             {stations.map(station => (
               <Pressable key={station.id} onPress={() => setChosenStationId(station.id)} style={[styles.option, chosenStationId === station.id && styles.selected]}>
                 <Text style={[styles.optionText, chosenStationId === station.id && styles.selectedText]}>{station.name}</Text>
@@ -175,7 +175,7 @@ export default function ManageFieldJunctionsScreen() {
                   </View>
                 );
               }) : <Text style={styles.muted}>Δεν έχουν συνδεθεί ακόμη βάνες με αυτό το χωράφι.</Text>}
-              {selectedField.station_id ? <Text style={styles.muted}>Σύνδεση αντλιοστασίου: {selectedStation?.name ?? 'Άγνωστο αντλιοστάσιο'}. Η αποσύνδεση της τελευταίας βάνας δεν καταργεί αυτή τη σταθερή σύνδεση.</Text> : null}
+              {selectedField.station_id ? <Text style={styles.muted}>Σύνδεση πομόνας: {selectedStation?.name ?? 'Άγνωστην πομόνα'}. Η αποσύνδεση της τελευταίας βάνας δεν καταργεί αυτή τη σταθερή σύνδεση.</Text> : null}
             </View>
 
             <View style={styles.card}>
@@ -187,19 +187,19 @@ export default function ManageFieldJunctionsScreen() {
                   </Pressable>
                 ) : null}
               </View>
-              {!stationId ? <Text style={styles.muted}>Επίλεξε πρώτα το αντλιοστάσιο του χωραφιού.</Text> : null}
+              {!stationId ? <Text style={styles.muted}>Επίλεξε πρώτα την πομόνα του χωραφιού.</Text> : null}
               {stationId ? unattachedJunctions.map(junction => (
                 <View key={junction.id} style={styles.attachment}>
                   <View style={styles.flex}>
                     <Text style={styles.optionText}>{junction.name}</Text>
-                    <Text style={styles.muted}>{junction.notes || 'Χωρίς σημειώσεις'} · {junctions.filter(item => item.id === junction.id).length ? 'Κατάλογος αντλιοστασίου' : ''}</Text>
+                    <Text style={styles.muted}>{junction.notes || 'Χωρίς σημειώσεις'} · {junctions.filter(item => item.id === junction.id).length ? 'Κατάλογος πομόνας' : ''}</Text>
                   </View>
                   <Pressable onPress={() => attach(junction)} disabled={Boolean(savingId)} style={styles.attachButton}>
                     {savingId === junction.id ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.attachText}>Σύνδεση</Text>}
                   </Pressable>
                 </View>
               )) : null}
-              {stationId && !unattachedJunctions.length ? <Text style={styles.muted}>Δεν υπάρχουν διαθέσιμες ασύνδετες βάνες για αυτό το αντλιοστάσιο. Πρόσθεσε πρώτα μια βάνα.</Text> : null}
+              {stationId && !unattachedJunctions.length ? <Text style={styles.muted}>Δεν υπάρχουν διαθέσιμες ασύνδετες βάνες για αυτό την πομόνα. Πρόσθεσε πρώτα μια βάνα.</Text> : null}
             </View>
           </>
         ) : null}
