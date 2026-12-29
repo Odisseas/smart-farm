@@ -1252,6 +1252,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               </View>
             </View>
             <Text style={styles.durationSummary}>Συνολική διάρκεια: {scheduleMinutes} λεπτά</Text>
+            <Text style={styles.scheduleEndSummary}>Λήξη: {new Date(scheduleEnd).toLocaleString('el-GR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}</Text>
             {!scheduleStation ? <Text style={styles.warningText}>Το χωράφι δεν έχει στατική σύνδεση με αντλιοστάσιο.</Text> : null}
             {!scheduleJunctions.length ? <Text style={styles.warningText}>Δεν υπάρχουν ενεργές χειροκίνητες βάνες συνδεδεμένες με αυτό το χωράφι.</Text> : null}
             <Text style={styles.label}>Βάνες που θα χρειαστεί να ελέγξετε όταν έρθει η ώρα</Text>
@@ -1348,6 +1349,7 @@ const styles = StyleSheet.create({
   durationPickerColumn: { alignItems: 'center', width: 120 },
   durationPickerLabel: { color: Colors.subtle, fontSize: 11, fontWeight: '700', marginBottom: 4 },
   durationSummary: { color: Colors.primary, fontSize: 12, fontWeight: '800', textAlign: 'center', marginTop: 6 },
+  scheduleEndSummary: { color: Colors.subtle, fontSize: 11, textAlign: 'center', marginTop: 3 },
   conflictBox: { backgroundColor: Colors.warning + '18', borderRadius: 11, padding: 12, marginTop: 12 },
   displacedSchedule: { borderTopWidth: 1, borderTopColor: Colors.white, paddingTop: 9, marginTop: 8 },
   choiceRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 9 },
