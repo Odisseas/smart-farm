@@ -33,9 +33,9 @@ const duration = seconds => {
 function Pill({ children, tone = 'neutral' }) {
   return <Text style={[styles.pill, tone === 'good' && styles.pillGood, tone === 'warning' && styles.pillWarning]}>{children}</Text>;
 }
-function Section({ title, action, onAction, children, collapsible = false, defaultExpanded = true, accent = Colors.primary }) {
+function Section({ title, action, onAction, children, collapsible = false, defaultExpanded = true }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
-  return <View style={[styles.section, { borderLeftColor: accent, backgroundColor: accent + '0A' }]}>
+  return <View style={styles.section}>
     <View style={styles.sectionHeading}>
       {collapsible ? (
         <Pressable onPress={() => setExpanded(value => !value)} style={styles.sectionToggle} accessibilityRole="button">
@@ -218,7 +218,7 @@ export default function FieldDetailScreen() {
           {station ? <ActionButton label="Σταθμός" secondary onPress={() => router.push(`/station/${station.id}`)} /> : null}</View>
       </View>
 
-      <Section title={`Προγράμματα άρδευσης · ${schedules.length}`} collapsible accent={Colors.purple}>
+      <Section title={`Προγράμματα άρδευσης · ${schedules.length}`} collapsible>
         {schedules.length ? schedules.slice(0, 8).map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} />)
           : <Text style={styles.muted}>Δεν υπάρχουν ενεργά ή επόμενα προγράμματα για αυτό το χωράφι.</Text>}
         {nextSchedule && !schedules.some(item => item.id === nextSchedule.id) ? <ScheduleRow schedule={nextSchedule} /> : null}
@@ -238,12 +238,12 @@ export default function FieldDetailScreen() {
           : <Text style={styles.muted}>Δεν υπάρχουν ενεργοί αισθητήρες συνδεδεμένοι με αυτό το χωράφι.</Text>}
       </Section>
 
-      <Section title={`Ιστορικό άρδευσης · ${history.length}`} collapsible defaultExpanded={false} accent={Colors.success}>
+      <Section title={`Ιστορικό άρδευσης · ${history.length}`} collapsible defaultExpanded={false}>
         {history.length ? history.map(event => <HistoryRow key={event.id} event={event} />)
           : <Text style={styles.muted}>Δεν υπάρχουν καταγεγραμμένα τμήματα άρδευσης για αυτό το χωράφι.</Text>}
         <Text style={styles.muted}>Το ιστορικό αποτυπώνει καταγεγραμμένα τμήματα δρομολόγησης και τα διαθέσιμα στοιχεία τους· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
-      {demoMode ? <Section title={`Χειροκίνητες δοκιμές · ${demoHistory.length}`} collapsible defaultExpanded={false} accent={Colors.teal}>
+      {demoMode ? <Section title={`Χειροκίνητες δοκιμές · ${demoHistory.length}`} collapsible defaultExpanded={false}>
         {demoHistory.length ? demoHistory.map(item => {
           const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
           const statusLabel = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
@@ -265,6 +265,12 @@ export default function FieldDetailScreen() {
         <InfoRow label="Αναφορά δήλωσης" value={field.tax_declaration_ref} /><InfoRow label="Αγροτικός κωδικός" value={field.agrotiko_code} />
         <InfoRow label="Σημειώσεις" value={field.notes} last />
       </View></Section>
+      {canManageStructure ? (
+        <View style={styles.actionsSection}>
+          <Text style={styles.actionsTitle}>Ενέργειες χωραφιού</Text>
+          <ActionButton label="Επεξεργασία στοιχείων χωραφιού" secondary onPress={() => router.push(`/structure/edit?kind=field&id=${field.id}`)} />
+        </View>
+      ) : null}
     </ScrollView>
 
     <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} onComplete={loadData} onSimulationChange={loadData} />
@@ -289,10 +295,11 @@ const styles = StyleSheet.create({
   warningText: { color: Colors.warning, fontSize: 11, lineHeight: 16, marginTop: 5 }, buttonRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   actionButton: { flex: 1, minHeight: 43, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary },
   actionText: { color: Colors.white, fontSize: 12, fontWeight: '800', textAlign: 'center' }, secondaryAction: { backgroundColor: Colors.background }, secondaryActionText: { color: Colors.primary },
-  pressed: { opacity: 0.76 }, section: { backgroundColor: Colors.white, borderLeftWidth: 4, borderRadius: 12, padding: 14, marginBottom: 13, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 7, elevation: 1 },
-  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5, gap: 10 }, sectionToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 28 }, sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '800' }, sectionChevron: { color: Colors.subtle, fontSize: 22, lineHeight: 24, paddingHorizontal: 5 }, sectionContent: { paddingTop: 2 }, sectionAction: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
-  infoCard: { marginTop: 3 }, infoRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingVertical: 9 }, infoDivider: { borderBottomWidth: 1, borderBottomColor: Colors.background },
+  pressed: { opacity: 0.76 }, section: { marginBottom: 17 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 10 }, sectionToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 30 }, sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '800' }, sectionChevron: { color: Colors.subtle, fontSize: 22, lineHeight: 24, paddingHorizontal: 5 }, sectionContent: { paddingTop: 1 }, sectionAction: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
+  infoCard: { backgroundColor: Colors.white, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 4, shadowColor: Colors.text, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 5, elevation: 1 }, infoRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingVertical: 9 }, infoDivider: { borderBottomWidth: 1, borderBottomColor: Colors.background },
   infoLabel: { color: Colors.subtle, fontSize: 12, flex: 0.9 }, infoValue: { color: Colors.text, fontSize: 12, fontWeight: '700', flex: 1.1, textAlign: 'right' },
+  actionsSection: { marginTop: 2, marginBottom: 18 }, actionsTitle: { color: Colors.text, fontSize: 15, fontWeight: '800', marginBottom: 5 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.background }, rowMain: { flex: 1 }, rowTitle: { color: Colors.text, fontSize: 13, fontWeight: '700' },
   chevron: { color: Colors.subtle, fontSize: 23 }, sensorValue: { alignItems: 'flex-end', gap: 6, maxWidth: '42%' }, value: { color: Colors.text, fontSize: 15, fontWeight: '800' },
   pill: { overflow: 'hidden', color: Colors.text, backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '700', textAlign: 'center' },
