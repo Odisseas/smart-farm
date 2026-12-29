@@ -81,7 +81,7 @@ function Summary({ items, compact = false }) {
   );
 }
 
-function FieldCard({ field, onPress }) {
+function FieldCard({ field, onPress, onEdit, canManageStructure }) {
   const telemetry = getFieldTelemetry(field);
   const rented = field.is_rented === true;
 
@@ -95,6 +95,7 @@ function FieldCard({ field, onPress }) {
             {field.seed_variety ? ` · ${field.seed_variety}` : ''}
           </Text>
         </View>
+        {canManageStructure ? <Pressable onPress={onEdit} style={styles.inlineAction}><Text style={styles.inlineActionText}>Επεξεργασία</Text></Pressable> : null}
         <View style={[styles.fieldStatusDot, telemetry.tone === 'good' ? styles.fieldStatusGood : telemetry.tone === 'warning' ? styles.fieldStatusWarning : styles.fieldStatusOffline]} />
       </View>
 
@@ -363,7 +364,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         <Summary items={summary} compact />
         {collection.length
           ? (mode === 'fields'
-            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} onPress={() => router.push(`/field/${field.id}`)} />)
+            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} canManageStructure={canManageStructure} onPress={() => router.push(`/field/${field.id}`)} onEdit={() => router.push(`/structure/edit?kind=field&id=${field.id}`)} />)
             : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onViewStation={() => router.push(`/station/${station.id}`)} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Η εγγραφή δεν βρέθηκε' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'Δεν υπάρχουν αντλιοστάσια ακόμη'}</Text>
