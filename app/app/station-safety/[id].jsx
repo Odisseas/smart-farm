@@ -103,7 +103,7 @@ export default function StationSafetyScreen() {
     if (stationResult.error) throw stationResult.error;
     if (settingsResult.error) throw settingsResult.error;
     if (historyResult.error) throw historyResult.error;
-    if (!stationResult.data) throw new Error('Το αντλιοστάσιο δεν βρέθηκε στην ενεργή εκμετάλλευση.');
+    if (!stationResult.data) throw new Error('Η πομόνα δεν βρέθηκε στην ενεργή εκμετάλλευση.');
     setCanManage(Boolean(permission.data));
     setStationName(stationResult.data.name);
     setHasSettings(Boolean(settingsResult.data));
@@ -129,7 +129,7 @@ export default function StationSafetyScreen() {
     let cancelled = false;
     setLoading(true);
     load().catch(loadError => {
-      if (!cancelled) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των ρυθμίσεων ασφαλείας του αντλιοστασίου.');
+      if (!cancelled) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των ρυθμίσεων ασφαλείας της πομόνας.');
     }).finally(() => {
       if (!cancelled) setLoading(false);
     });
@@ -171,7 +171,7 @@ export default function StationSafetyScreen() {
       if (saveError) throw saveError;
       setReason('');
       await load();
-      Alert.alert('Το προφίλ ασφαλείας αποθηκεύτηκε', 'Οι ρυθμίσεις ασφαλείας του αντλιοστασίου και το ιστορικό ελέγχου ενημερώθηκαν.');
+      Alert.alert('Το προφίλ ασφαλείας αποθηκεύτηκε', 'Οι ρυθμίσεις ασφαλείας της πομόνας και το ιστορικό ελέγχου ενημερώθηκαν.');
     } catch (saveError) {
       Alert.alert('Δεν ήταν δυνατή η αποθήκευση του προφίλ ασφαλείας', saveError.message || 'Έλεγξε τις τιμές και δοκίμασε ξανά.');
     } finally {
@@ -182,7 +182,7 @@ export default function StationSafetyScreen() {
   if (loading) {
     return <SafeAreaView style={styles.safe}><View style={styles.center}>
       <ActivityIndicator size="large" color={Colors.primary} />
-      <Text style={styles.muted}>Φόρτωση προφίλ ασφαλείας αντλιοστασίου…</Text>
+      <Text style={styles.muted}>Φόρτωση προφίλ ασφαλείας πομόνας…</Text>
     </View></SafeAreaView>;
   }
 
@@ -190,9 +190,9 @@ export default function StationSafetyScreen() {
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω στο αντλιοστάσιο</Text></Pressable>
-          <Text style={styles.title}>Προφίλ ασφαλείας αντλιοστασίου</Text>
-          <Text style={styles.subtitle}>{stationName || 'Αντλιοστάσιο'}</Text>
+          <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω στην πομόνα</Text></Pressable>
+          <Text style={styles.title}>Προφίλ ασφαλείας πομόνας</Text>
+          <Text style={styles.subtitle}>{stationName || 'Πομόνα'}</Text>
 
           {error ? <View style={styles.card}><Text style={styles.error}>{error}</Text></View> : null}
           {!canManage ? (
@@ -209,7 +209,7 @@ export default function StationSafetyScreen() {
                 </Text>
               </View>
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>{hasSettings ? 'Τρέχουσα διαμόρφωση' : 'Διαμόρφωση αντλιοστασίου'}</Text>
+                <Text style={styles.cardTitle}>{hasSettings ? 'Τρέχουσα διαμόρφωση' : 'Διαμόρφωση πομόνας'}</Text>
                 {SETTING_FIELDS.map(field => (
                   <NumberField
                     key={field.key}
