@@ -17,6 +17,30 @@ import { useFarm } from '../../context/FarmContext';
 import { supabase } from '../../lib/supabase';
 import * as ImagePicker from 'expo-image-picker';
 
+function decodeBase64ToArrayBuffer(value) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const clean = String(value ?? '').replace(/[^A-Za-z0-9+/=]/g, '');
+  if (!clean || clean.length % 4 !== 0) throw new Error('Δεν ήταν δυνατή η ανάγνωση των δεδομένων της φωτογραφίας.');
+  const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
+  const bytes = new Uint8Array((clean.length / 4) * 3 - padding);
+  let buffer = 0;
+  let bits = 0;
+  let offset = 0;
+  for (const character of clean) {
+    if (character === '=') break;
+    const value6 = alphabet.indexOf(character);
+    if (value6 < 0) continue;
+    buffer = (buffer << 6) | value6;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes[offset++] = (buffer >> bits) & 0xff;
+    }
+  }
+  if (!offset) throw new Error('Η φωτογραφία δεν περιέχει δεδομένα.');
+  return bytes.buffer.slice(0, offset);
+}
+
 const POWER_SOURCES = [
   { label: 'Δίκτυο', value: 'grid' },
   { label: 'Γεννήτρια', value: 'generator' },
@@ -203,8 +227,8 @@ export default function EditStructureProfileScreen() {
         return;
       }
       const result = useCamera
-        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.82 })
-        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.82 });
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.82, base64: true })
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.82, base64: true });
       if (!result.canceled && result.assets?.[0]) {
         setPendingPhoto(result.assets[0]);
         setImageUri(result.assets[0].uri);
@@ -290,9 +314,9 @@ export default function EditStructureProfileScreen() {
           const mimeType = pendingPhoto.mimeType || 'image/jpeg';
           const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
           nextImagePath = `${activeFarm.id}/${recordId}/${Date.now()}.${extension}`;
-          const response = await fetch(pendingPhoto.uri);
-          const blob = await response.blob();
-          const { error: uploadError } = await supabase.storage.from('field-photos').upload(nextImagePath, blob, { contentType: mimeType, upsert: false });
+          if (!pendingPhoto.base64) throw new Error('Δεν ήταν διαθέσιμα τα δεδομένα της επιλεγμένης φωτογραφίας. Επιλέξτε ξανά τη φωτογραφία.');
+          const imageData = decodeBase64ToArrayBuffer(pendingPhoto.base64);
+          const { error: uploadError } = await supabase.storage.from('field-photos').upload(nextImagePath, imageData, { contentType: mimeType, upsert: false });
           if (uploadError) throw uploadError;
           uploadedPhotoPath = nextImagePath;
         }
