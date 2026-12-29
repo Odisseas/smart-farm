@@ -654,7 +654,7 @@ export default function HomeScreen() {
               <ScheduleCard key={schedule.id} schedule={schedule} kind="overdue" onPress={() => schedule.field_id ? router.push(`/field/${schedule.field_id}`) : schedule.station_id ? router.push(`/station/${schedule.station_id}`) : null} />
             ))}
             {dashboard.heldSchedules.map(schedule => (
-              <ScheduleCard key={schedule.id} schedule={schedule} kind="held" onPress={() => openIrrigationSheet(schedule.field_id)} />
+              <ScheduleCard key={schedule.id} schedule={schedule} kind="held" onPress={() => schedule.field_id ? router.push(`/field/${schedule.field_id}`) : schedule.station_id ? router.push(`/station/${schedule.station_id}`) : null} />
             ))}
           </Section>
         ) : null}
@@ -662,14 +662,14 @@ export default function HomeScreen() {
         {showDashboardData && dashboard.pausedSchedules.length ? (
           <Section title="Σε παύση" count={dashboard.pausedSchedules.length}>
             {dashboard.pausedSchedules.map(schedule => (
-              <ScheduleCard key={schedule.id} schedule={schedule} kind="paused" onPress={() => openIrrigationSheet(schedule.field_id)} />
+              <ScheduleCard key={schedule.id} schedule={schedule} kind="paused" onPress={() => schedule.field_id ? router.push(`/field/${schedule.field_id}`) : schedule.station_id ? router.push(`/station/${schedule.station_id}`) : null} />
             ))}
           </Section>
         ) : null}
 
         {showDashboardData && dashboard.upcomingSchedules.length ? (
           <Section title={`Επόμενες ${preferences.schedule_window_hours} ώρες`} count={dashboard.upcomingSchedules.length}>
-            <View style={styles.listCard}>{dashboard.upcomingSchedules.map((schedule, index) => <View key={schedule.id}><ScheduleCard schedule={schedule} kind="upcoming" onPress={() => openIrrigationSheet(schedule.field_id)} />{index < dashboard.upcomingSchedules.length - 1 ? <View style={styles.divider} /> : null}</View>)}</View>
+            <View style={styles.listCard}>{dashboard.upcomingSchedules.map((schedule, index) => <View key={schedule.id}><ScheduleCard schedule={schedule} kind="upcoming" onPress={() => schedule.field_id ? router.push(`/field/${schedule.field_id}`) : schedule.station_id ? router.push(`/station/${schedule.station_id}`) : null} />{index < dashboard.upcomingSchedules.length - 1 ? <View style={styles.divider} /> : null}</View>)}</View>
           </Section>
         ) : null}
 
@@ -688,7 +688,7 @@ export default function HomeScreen() {
                 const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
                 const status = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
                 return <View key={item.id}>
-                  <Pressable style={styles.recentRow} onPress={() => openIrrigationSheet(item.field_id)}>
+                  <Pressable style={styles.recentRow} onPress={() => item.field_id ? router.push(`/field/${item.field_id}`) : item.station_id ? router.push(`/station/${item.station_id}`) : null}>
                     <View style={styles.recentLeft}>
                       <Text style={styles.recentStation}>{field?.name ?? 'Χωράφι'}</Text>
                       <Text style={styles.recentField}>{station?.name ?? 'Αντλιοστάσιο'} · {status}</Text>
