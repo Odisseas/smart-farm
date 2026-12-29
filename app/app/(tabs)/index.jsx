@@ -77,19 +77,26 @@ function StatusPill({ label, tone = 'neutral' }) {
   );
 }
 
-function ActiveOperationCard({ station, field, onPress }) {
+function ActiveOperationCard({ station, field, onFieldPress, onIrrigationPress }) {
   const operation = station.operation.record;
   const status = station.operation.status;
-  const confirmed = status === 'start_confirmed_recent';
   const uncertain = ['starting', 'start_evidence_stale', 'state_uncertain', 'uncertain', 'stop_pending', 'interrupted'].includes(status);
   const color = uncertain ? Colors.warning : Colors.success;
 
   return (
-    <Pressable style={({ pressed }) => [styles.irrigatingCard, uncertain ? styles.irrigatingUncertain : styles.irrigatingConfirmed, pressed && { opacity: 0.82 }]} onPress={onPress}>
+    <Pressable style={({ pressed }) => [styles.irrigatingCard, styles.irrigatingConfirmed, pressed && { opacity: 0.82 }]} onPress={onFieldPress}>
       <View style={styles.irrigatingHeader}>
         <View style={[styles.liveDot, { backgroundColor: color }]} />
         <Text style={styles.irrigatingStation}>{station.name}</Text>
-        <Text style={[styles.operationStatusPill, { color, backgroundColor: color + '18' }]}>{getStationOperationLabel(status)}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Άνοιγμα ενεργειών άρδευσης: ${getStationOperationLabel(status)}`}
+          hitSlop={8}
+          onPress={onIrrigationPress}
+          style={({ pressed }) => [styles.operationStatusPill, { color, backgroundColor: color + '18', opacity: pressed ? 0.72 : 1 }]}
+        >
+          {getStationOperationLabel(status)}
+        </Pressable>
       </View>
       <View style={styles.irrigatingField}>
         <TabIcon icon={Icons.downRight} size={14} />
@@ -113,7 +120,6 @@ function ActiveOperationCard({ station, field, onPress }) {
     </Pressable>
   );
 }
-
 function ActiveManualTestCard({ simulation, field, station, onPress }) {
   const remaining = Math.max(0, Math.ceil((Date.parse(simulation.planned_end_at) - Date.now()) / 1000));
   return (
@@ -492,7 +498,7 @@ export default function HomeScreen() {
         <View style={styles.header}>
           <Text style={styles.greeting}>{getGreeting()}{userName ? `, ${userName}` : ''}! 👋</Text>
           <View style={styles.statusRow}>
-            <StatusPill label={`Ενεργές λειτουργίες · ${activeOperationCount}`} tone={activeOperationCount ? 'info' : 'neutral'} />
+            <StatusPill label={`Ενεργές λειτουργίες · ${activeOperationCount}`} tone={activeOperationCount ? 'good' : 'neutral'} />
             {dashboard.alerts.length ? <StatusPill label={`Ειδοποιήσεις · ${dashboard.alerts.length}`} tone="warning" /> : null}
             {dashboard.heldSchedules.length || dashboard.overdueSchedules.length || interruptedOperations.length
               ? <StatusPill label={`Απαιτούν ενέργεια · ${dashboard.heldSchedules.length + dashboard.overdueSchedules.length + interruptedOperations.length}`} tone="danger" />
@@ -576,7 +582,8 @@ export default function HomeScreen() {
                   key={station.id}
                   station={station}
                   field={field}
-                  onPress={() => field?.id ? router.push(`/field/${field.id}`) : router.push(`/station/${station.id}`)}
+                  onFieldPress={() => field?.id ? router.push(`/field/${field.id}`) : router.push(`/station/${station.id}`)}
+                  onIrrigationPress={() => openIrrigationSheet(field?.id)}
                 />
               );
             })}
