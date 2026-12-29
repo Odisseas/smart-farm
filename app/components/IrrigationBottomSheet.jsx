@@ -822,7 +822,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             {demoMode ? (
               <Section title="Χειροκίνητη άρδευση">
                 {demoLoading ? <View style={styles.loading}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση καταχωρίσεων…</Text></View> : null}
-                {activeDemoSimulation?.field_id === field?.id ? (
+                {activeDemoSimulation && field?.id && activeDemoSimulation.field_id === field.id ? (
                   <View style={styles.statusCard}>
                     <Text style={styles.statusTitle}>Δοκιμή σε εξέλιξη για αυτό το χωράφι</Text>
                     <Text style={styles.bodyText}>Έναρξη: {formatDateTime(activeDemoSimulation.started_at)}</Text>
