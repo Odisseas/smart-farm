@@ -34,7 +34,7 @@ export default function FarmManagementScreen() {
   const router = useRouter();
   const { activeFarm, loading: farmLoading } = useFarm();
   const [canManage, setCanManage] = useState(false);
-  const [fields, setΧωράφια] = useState([]);
+  const [fields, setFields] = useState([]);
   const [stations, setStations] = useState([]);
   const [junctions, setJunctions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -42,7 +42,7 @@ export default function FarmManagementScreen() {
 
   const load = useCallback(async () => {
     if (!activeFarm?.id) {
-      setΧωράφια([]);
+      setFields([]);
       setStations([]);
       setJunctions([]);
       setCanManage(false);
@@ -66,11 +66,11 @@ export default function FarmManagementScreen() {
       if (stationResult.error) throw stationResult.error;
       if (junctionResult.error) throw junctionResult.error;
       setCanManage(Boolean(permission.data));
-      setΧωράφια(fieldResult.data ?? []);
+      setFields(fieldResult.data ?? []);
       setStations(stationResult.data ?? []);
       setJunctions(junctionResult.data ?? []);
     } catch (loadError) {
-      setError(loadError.message || 'Could not load farm structure.');
+      setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση της δομής της εκμετάλλευσης.');
     } finally {
       setLoading(false);
     }
@@ -134,7 +134,7 @@ export default function FarmManagementScreen() {
             </View>
           ))}
           {!fields.length ? <Text style={styles.empty}>Δεν έχουν προστεθεί ακόμη χωράφια.</Text> : null}
-          <ActionRow title="Προσθήκη χωραφιού" description="Create a field profile and its crop details." action="+ Προσθήκη" onPress={() => router.push('/structure/new?kind=field')} last />
+          <ActionRow title="Προσθήκη χωραφιού" description="Δημιούργησε το προφίλ του χωραφιού και καταχώρισε τα στοιχεία της καλλιέργειας." action="+ Προσθήκη" onPress={() => router.push('/structure/new?kind=field')} last />
         </Section>
 
         <Section title="Αντλιοστάσια" count={stations.length}>
@@ -162,7 +162,7 @@ export default function FarmManagementScreen() {
             );
           })}
           {!stations.length ? <Text style={styles.empty}>Δεν έχουν προστεθεί ακόμη αντλιοστάσια.</Text> : null}
-          <ActionRow title="Προσθήκη αντλιοστασίου" description="Register a station. This does not configure or operate hardware." action="+ Προσθήκη" onPress={() => router.push('/structure/new?kind=station')} last />
+          <ActionRow title="Προσθήκη αντλιοστασίου" description="Καταχώρισε ένα αντλιοστάσιο. Η ενέργεια δεν ρυθμίζει ούτε ενεργοποιεί εξοπλισμό." action="+ Προσθήκη" onPress={() => router.push('/structure/new?kind=station')} last />
         </Section>
 
         <Section title="Χειροκίνητες βάνες" count={junctions.length}>
