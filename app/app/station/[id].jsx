@@ -364,7 +364,7 @@ export default function StationDetailScreen() {
       <Text style={styles.muted}>{error || 'Το αντλιοστάσιο δεν είναι διαθέσιμο στην ενεργή εκμετάλλευση.'}</Text></View>
   </View></SafeAreaView>;
 
-  const operationTone = station.operation.status === 'start_confirmed_recent' ? 'good'
+  const operationTone = ['start_confirmed_recent', 'running'].includes(station.operation.status) ? 'good'
     : ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(station.operation.status) ? 'warning' : 'neutral';
 
   return <SafeAreaView style={styles.safeArea}>
