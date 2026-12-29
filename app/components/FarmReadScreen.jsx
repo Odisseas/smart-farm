@@ -13,7 +13,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import { Colors } from '../constants/colors';
 import { useFarm } from '../context/FarmContext';
-import { getFarmReadModel, getFarmDashboardData } from '../lib/farmApi';
+import { getFarmReadModel, getFarmDashboardData, getDemoIrrigationSimulations } from '../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../lib/farmReadModel.mjs';
 
 const POWER_SOURCE_LABELS = { grid: 'Δίκτυο', generator: 'Γεννήτρια', solar: 'Ηλιακή ενέργεια', other: 'Άλλο' };
@@ -62,6 +62,13 @@ const OPERATION_LABELS = {
   unknown: 'Άγνωστη κατάσταση λειτουργίας',
 };
 
+function formatDuration(seconds) {
+  if (!Number.isFinite(Number(seconds)) || Number(seconds) < 0) return '—';
+  const minutes = Math.floor(Number(seconds) / 60);
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours}ω `${minutes % 60}λ` : `${minutes}λ`;
+}
+
 function formatTime(value) {
   if (!value) return '—';
   const date = new Date(value);
@@ -81,9 +88,21 @@ function Summary({ items, compact = false }) {
   );
 }
 
-function FieldCard({ field, onPress }) {
+function FieldCard({ field, demoSimulation, onPress }) {
   const telemetry = getFieldTelemetry(field);
   const rented = field.is_rented === true;
+  const irrigation = field.irrigation ?? {};
+  const operation = irrigation.operation;
+  const operationStatuses = new Set(['starting', 'running', 'stop_pending', 'state_uncertain', 'interrupted']);
+  const hasActiveOperation = operation && operationStatuses.has(operation.status);
+  const demoActive = demoSimulation?.status === 'running'
+    && Date.parse(demoSimulation.planned_end_at) > Date.now();
+  const schedule = irrigation.currentSchedule ?? irrigation.nextSchedule ?? null;
+  const scheduleLabel = schedule?.status === 'held' ? 'ΣΕ ΑΝΑΣΤΟΛΗ'
+    : schedule?.status === 'paused' ? 'ΣΕ ΠΑΥΣΗ'
+      : schedule?.status === 'starting' || schedule?.status === 'running' || schedule?.status === 'cancelling' ? 'ΣΕ ΕΞΕΛΙΞΗ'
+        : schedule && Date.parse(schedule.scheduled_at) <= Date.now() ? 'ΑΝΑΜΟΝΗ ΠΡΟΕΤΟΙΜΑΣΙΑΣ'
+          : 'ΕΠΟΜΕΝΟ ΠΡΟΓΡΑΜΜΑ';
 
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.fieldOverviewCard, pressed && { opacity: 0.78 }]}>
@@ -110,14 +129,31 @@ function FieldCard({ field, onPress }) {
         </Text>
         <Text style={styles.fieldLastSeen}>◷ {telemetry.lastSeen}</Text>
       </View>
-      {field.irrigation?.status && !['idle', 'unassigned', 'junction_missing'].includes(field.irrigation.status) ? (
-        <Text style={styles.fieldIrrigationHint}>
-          {field.irrigation.status === 'scheduled' || field.irrigation.status === 'pending' ? 'Υπάρχει προγραμματισμένο πότισμα'
-            : field.irrigation.status === 'held' ? 'Πρόγραμμα σε αναστολή'
-              : field.irrigation.status === 'preparation_due' ? 'Απαιτείται προετοιμασία βανών'
-                : field.irrigation.status === 'station_busy' ? 'Το αντλιοστάσιο απασχολείται'
-                  : 'Υπάρχει καταγεγραμμένη δραστηριότητα άρδευσης'}
-        </Text>
+
+      {demoActive ? (
+        <View style={[styles.fieldIrrigationPanel, styles.fieldIrrigationDemo]}>
+          <Text style={[styles.fieldIrrigationTitle, { color: Colors.info }]}>ΠΡΟΣΟΜΟΙΩΣΗ · ΣΕ ΕΞΕΛΙΞΗ</Text>
+          <Text style={styles.fieldIrrigationDetail}>Έναρξη: {formatTime(demoSimulation.started_at)}</Text>
+          <Text style={styles.fieldIrrigationDetail}>Προγραμματισμένη λήξη: {formatTime(demoSimulation.planned_end_at)}</Text>
+          <Text style={styles.fieldIrrigationNote}>Εκπαιδευτική προσομοίωση — δεν επιβεβαιώνει φυσική ροή νερού.</Text>
+        </View>
+      ) : hasActiveOperation ? (
+        <View style={styles.fieldIrrigationPanel}>
+          <Text style={[styles.fieldIrrigationTitle, { color: operation.status === 'running' ? Colors.info : Colors.warning }]}>
+            {OPERATION_LABELS[operation.status] ?? OPERATION_LABELS.unknown}
+          </Text>
+          <Text style={styles.fieldIrrigationDetail}>Αίτημα / έναρξη: {formatTime(operation.started_at ?? operation.created_at)}</Text>
+          <Text style={styles.fieldIrrigationDetail}>Προγραμματισμένη λήξη: {formatTime(operation.stop_deadline_at)}</Text>
+          <Text style={styles.fieldIrrigationNote}>Η καταχώριση λειτουργίας δεν αποτελεί από μόνη της απόδειξη ροής νερού.</Text>
+        </View>
+      ) : schedule ? (
+        <View style={styles.fieldIrrigationPanel}>
+          <Text style={[styles.fieldIrrigationTitle, { color: schedule.status === 'held' ? Colors.warning : Colors.primary }]}>{scheduleLabel}</Text>
+          <Text style={styles.fieldIrrigationDetail}>Έναρξη: {formatTime(schedule.scheduled_at)}</Text>
+          <Text style={styles.fieldIrrigationDetail}>Διάρκεια: {formatDuration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)}</Text>
+          <Text style={styles.fieldIrrigationDetail}>Λήξη: {formatTime(schedule.scheduled_end_at)}</Text>
+          {schedule.hold_reason ? <Text style={styles.fieldIrrigationNote}>Αιτία αναστολής: {schedule.hold_reason}</Text> : null}
+        </View>
       ) : null}
     </Pressable>
   );
@@ -212,6 +248,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const [error, setError] = useState(null);
   const [clockNow, setClockNow] = useState(Date.now());
   const [lastLoadedAt, setLastLoadedAt] = useState(null);
+  const [demoSimulations, setDemoSimulations] = useState([]);
   const requestVersion = useRef(0);
 
   useEffect(() => {
@@ -245,17 +282,22 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     const version = ++requestVersion.current;
     if (!farmId) {
       setModel({ fields: [], stations: [] });
+      setDemoSimulations([]);
       setLastLoadedAt(null);
       setLoading(false);
       return;
     }
     setError(null);
     try {
-      const result = mode === 'fields'
-        ? await getFarmDashboardData(farmId)
-        : await getFarmReadModel(farmId);
+      const [result, simulations] = await Promise.all([
+        mode === 'fields' ? getFarmDashboardData(farmId) : getFarmReadModel(farmId),
+        mode === 'fields' && activeFarm?.is_demo
+          ? getDemoIrrigationSimulations(farmId, { limit: 50 })
+          : Promise.resolve([]),
+      ]);
       if (version === requestVersion.current) {
         setModel(result);
+        setDemoSimulations(simulations);
         setLastLoadedAt(Date.now());
       }
     } catch (loadError) {
@@ -263,7 +305,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [farmId, mode, recordId]);
+  }, [farmId, mode, recordId, activeFarm?.is_demo]);
 
   useFocusEffect(useCallback(() => {
     setLoading(true);
@@ -363,7 +405,14 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         <Summary items={summary} compact />
         {collection.length
           ? (mode === 'fields'
-            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} onPress={() => router.push(`/field/${field.id}`)} />)
+            ? orderedCollection.map(field => (
+                <FieldCard
+                  key={field.id}
+                  field={field}
+                  demoSimulation={demoSimulations.find(item => item.field_id === field.id && item.status === 'running') ?? null}
+                  onPress={() => router.push(`/field/${field.id}`)}
+                />
+              ))
             : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onViewStation={() => router.push(`/station/${station.id}`)} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Η εγγραφή δεν βρέθηκε' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'Δεν υπάρχουν αντλιοστάσια ακόμη'}</Text>
@@ -409,7 +458,11 @@ const styles = StyleSheet.create({
   fieldCardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 10, gap: 8 },
   fieldStatusMessage: { fontSize: 12, fontWeight: '600', flex: 1 },
   fieldLastSeen: { fontSize: 11, color: Colors.subtle },
-  fieldIrrigationHint: { fontSize: 11, color: Colors.primary, marginTop: 8, fontWeight: '600' },
+  fieldIrrigationPanel: { backgroundColor: Colors.background, borderRadius: 10, padding: 11, marginTop: 12, gap: 3 },
+  fieldIrrigationDemo: { borderWidth: 1, borderColor: Colors.info + '45' },
+  fieldIrrigationTitle: { fontSize: 11, fontWeight: '800', marginBottom: 3 },
+  fieldIrrigationDetail: { color: Colors.text, fontSize: 11 },
+  fieldIrrigationNote: { color: Colors.subtle, fontSize: 10, lineHeight: 14, marginTop: 4 },
   offlineText: { color: Colors.offline },
   summaryItem: { width: '50%', alignItems: 'center', paddingVertical: 7 },
   summaryValue: { fontSize: 23, fontWeight: '700', color: Colors.text },
