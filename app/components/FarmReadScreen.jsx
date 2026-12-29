@@ -316,7 +316,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   }
 
   const title = mode === 'fields' ? 'Χωράφια' : 'Αντλιοστάσια & Δίκτυο';
-  const isDemoFarm = activeFarm?.name?.startsWith('DEMO ·') === true;
+  const isDemoFarm = activeFarm?.is_demo === true;
   const allCollection = mode === 'fields' ? displayModel.fields : displayModel.stations;
   const collection = recordId ? allCollection.filter(item => item.id === recordId) : allCollection;
   const orderedCollection = mode === 'fields' ? [...collection].sort((a, b) => getFieldTelemetry(a).rank - getFieldTelemetry(b).rank) : collection;
@@ -349,12 +349,6 @@ export default function FarmReadScreen({ mode, recordId = null }) {
           ) : null}
         </View>
         <Text style={styles.muted}>Τελευταία ενημέρωση: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Τραβήξτε προς τα κάτω για ανανέωση</Text>
-        {isDemoFarm ? (
-          <View style={styles.demoNotice}>
-            <Text style={styles.demoNoticeTitle}>ΜΟΝΟ ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ</Text>
-            <Text style={styles.demoNoticeText}>Πρόκειται για ενδεικτικές εγγραφές. Δεν αναπαριστούν πραγματική εγκατάσταση, φυσική θέση βανών, τηλεμετρία, τροφοδοσία ή ρυθμίσεις ασφαλείας.</Text>
-          </View>
-        ) : null}
         <View style={styles.notice}>
           <Text style={styles.noticeText}>{mode === 'fields'
             ? 'Επιλέξτε ένα χωράφι για να ανοίξετε τον χώρο εργασίας του, με την άρδευση, τις βάνες, τους αισθητήρες, το ιστορικό και τις πληροφορίες του.'
@@ -376,9 +370,6 @@ export default function FarmReadScreen({ mode, recordId = null }) {
 }
 
 const styles = StyleSheet.create({
-  demoNotice: { backgroundColor: '#fff7e6', borderColor: '#e7c98b', borderWidth: 1, borderRadius: 10, padding: 11, marginBottom: 12 },
-  demoNoticeTitle: { color: '#76551b', fontSize: 12, fontWeight: '800', marginBottom: 4 },
-  demoNoticeText: { color: '#76551b', fontSize: 11, lineHeight: 16 },
   safeArea: { flex: 1, backgroundColor: Colors.background },
   content: { padding: 16, paddingBottom: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
