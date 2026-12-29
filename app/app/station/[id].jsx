@@ -233,6 +233,7 @@ export default function StationDetailScreen() {
   const [history, setHistory] = useState([]);
   const [demoHistory, setDemoHistory] = useState([]);
   const [selectedFieldId, setSelectedFieldId] = useState(null);
+  const [selectedSchedule, setSelectedSchedule] = useState(null);
   const [fieldPickerVisible, setFieldPickerVisible] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -334,7 +335,8 @@ export default function StationDetailScreen() {
   const actuatorCount = station?.actuators?.length ?? 0;
 
   const onRefresh = useCallback(() => { setRefreshing(true); loadData(); }, [loadData]);
-  const openIrrigation = useCallback(fieldId => {
+  const openIrrigation = useCallback((fieldId, schedule = null) => {
+    setSelectedSchedule(schedule ? { ...schedule } : null);
     if (selectedFieldId === fieldId) sheetRef.current?.snapToIndex(0);
     else setSelectedFieldId(fieldId);
   }, [selectedFieldId]);
@@ -441,7 +443,7 @@ export default function StationDetailScreen() {
       </Section>
 
       <Section title={`Προγράμματα σταθμού · ${schedules.length}`}>
-        {schedules.length ? schedules.slice(0, 12).map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} onPress={() => schedule.field_id && openIrrigation(schedule.field_id)} />)
+        {schedules.length ? schedules.slice(0, 12).map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} onPress={() => schedule.field_id && openIrrigation(schedule.field_id, schedule)} />)
           : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα, σε αναστολή ή ενεργά προγράμματα για τον σταθμό.</Text>}
         <Text style={styles.muted}>Οι συγκρούσεις προγραμμάτων ελέγχονται σε επίπεδο αντλιοστασίου, όχι μόνο ανά χωράφι.</Text>
       </Section>
@@ -549,7 +551,7 @@ export default function StationDetailScreen() {
         </View>
       </View>
     </Modal>
-        {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} onComplete={loadData} onSimulationChange={loadData} /> : null}
+        {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} initialSchedule={selectedSchedule} onComplete={loadData} onSimulationChange={loadData} onClose={() => setSelectedSchedule(null)} /> : null}
   </SafeAreaView>;
 }
 
