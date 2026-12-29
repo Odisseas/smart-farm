@@ -255,7 +255,7 @@ export default function StationDetailScreen() {
       const [nextDashboard, nextHistory, nextDemoHistory, nextCompletedSchedules] = await Promise.all([
         getFarmDashboardData(farmId),
         getStationOperationHistory(farmId, id),
-        activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 50 }) : Promise.resolve([]),
+        activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 100 }) : Promise.resolve([]),
         getCompletedIrrigationSchedules(farmId, { stationId: id, limit: 30 }),
       ]);
       if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); setCompletedSchedules(nextCompletedSchedules); }
