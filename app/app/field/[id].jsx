@@ -300,7 +300,7 @@ export default function FieldDetailScreen() {
           {operation.stop_deadline_at ? <Text style={styles.muted}>Προγραμματισμένο όριο διακοπής: {dateTime(operation.stop_deadline_at)}</Text> : null}
           <Text style={styles.muted}>{operation.start_received_at ? `Λήψη στοιχείου επιβεβαίωσης έναρξης: ${dateTime(operation.start_received_at)}` : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.'}</Text>
         </View> : null}
-        {irrigation?.busyOperation ? <Text style={styles.warningText}>Το αντλιοστάσιο έχει άλλη ενεργή ή αβέβαιη λειτουργία. Δεν μπορεί να ξεκινήσει ανεξάρτητη λειτουργία για αυτό το χωράφι.</Text> : null}
+        {irrigation?.busyOperation ? <Text style={styles.warningText}>Η πομόνα έχει άλλη ενεργή ή αβέβαιη λειτουργία. Δεν μπορεί να ξεκινήσει ανεξάρτητη λειτουργία για αυτό το χωράφι.</Text> : null}
         <Text style={styles.muted}>Η αποστολή ή αποδοχή αιτήματος δεν αποτελεί απόδειξη φυσικής ροής νερού. Η πραγματική κατάσταση εμφανίζεται μόνο όταν υπάρχουν κατάλληλα και πρόσφατα στοιχεία.</Text>
         <View style={styles.buttonRow}><ActionButton label="Άρδευση / Πρόγραμμα" onPress={() => sheetRef.current?.snapToIndex(0)} />
           {station ? <ActionButton label="Πομόνα" secondary onPress={() => router.push(`/station/${station.id}`)} /> : null}</View>
@@ -392,7 +392,7 @@ export default function FieldDetailScreen() {
       {canManageStructure ? (
         <View style={styles.actionsSection}>
           <Text style={styles.actionsTitle}>Ενέργειες χωραφιού</Text>
-          <ActionButton label={station ? 'Αλλαγή αντλιοστασίου' : 'Σύνδεση με αντλιοστάσιο'} secondary onPress={() => router.push(`/structure/assign?fieldId=${field.id}`)} />
+          <ActionButton label={station ? 'Αλλαγή πομόνας' : 'Σύνδεση με πομόνα'} secondary onPress={() => router.push(`/structure/assign?fieldId=${field.id}`)} />
           <ActionButton label="Επεξεργασία στοιχείων χωραφιού" secondary onPress={() => router.push(`/structure/edit?kind=field&id=${field.id}`)} />
         </View>
       ) : null}
