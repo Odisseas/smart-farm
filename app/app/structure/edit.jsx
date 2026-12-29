@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +15,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { useFarm } from '../../context/FarmContext';
 import { supabase } from '../../lib/supabase';
+import * as ImagePicker from 'expo-image-picker';
 
 const POWER_SOURCES = [
   { label: 'Δίκτυο', value: 'grid' },
@@ -80,6 +82,10 @@ export default function EditStructureProfileScreen() {
   const [canManage, setCanManage] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [imagePath, setImagePath] = useState(null);
+  const [initialImagePath, setInitialImagePath] = useState(null);
+  const [imageUri, setImageUri] = useState(null);
+  const [pendingPhoto, setPendingPhoto] = useState(null);
 
   const set = useCallback((key, value) => {
     setValues(current => ({ ...current, [key]: value }));
@@ -114,7 +120,7 @@ export default function EditStructureProfileScreen() {
             .is('retired_at', null)
             .maybeSingle()
           : supabase.from('fields')
-            .select('id,name,area_stremma,crop_type,seed_variety,irrigation_type,owner_name,is_rented,renter_name,tax_declaration_ref,agrotiko_code,notes')
+            .select('id,name,area_stremma,crop_type,seed_variety,irrigation_type,image_path,owner_name,is_rented,renter_name,tax_declaration_ref,agrotiko_code,notes')
             .eq('farm_id', activeFarm.id)
             .eq('id', recordId)
             .is('archived_at', null)
@@ -156,6 +162,12 @@ export default function EditStructureProfileScreen() {
         }));
       } else {
         const field = recordResult.data;
+        setImagePath(field.image_path ?? null);
+        setInitialImagePath(field.image_path ?? null);
+        if (field.image_path) {
+          const { data: signedImage } = await supabase.storage.from('field-photos').createSignedUrl(field.image_path, 3600);
+          if (!cancelled) setImageUri(signedImage?.signedUrl ?? null);
+        }
         setValues({
           ...EMPTY,
           name: field.name ?? '',
@@ -183,6 +195,25 @@ export default function EditStructureProfileScreen() {
     return () => { cancelled = true; };
   }, [activeFarm?.id, recordId, isStation, isJunction]);
 
+  const choosePhoto = useCallback(async (useCamera = false) => {
+    try {
+      const permission = useCamera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Απαιτείται άδεια', useCamera ? 'Επίτρεψε την πρόσβαση στην κάμερα.' : 'Επίτρεψε την πρόσβαση στις φωτογραφίες.');
+        return;
+      }
+      const result = useCamera
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.82 })
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.82 });
+      if (!result.canceled && result.assets?.[0]) {
+        setPendingPhoto(result.assets[0]);
+        setImageUri(result.assets[0].uri);
+      }
+    } catch (error) {
+      Alert.alert('Δεν ήταν δυνατή η επιλογή φωτογραφίας', error.message || 'Δοκίμασε ξανά.');
+    }
+  }, []);
+
   const save = useCallback(async () => {
     if (!activeFarm?.id || !recordId || !canManage || saving) return;
     if (!values.name.trim()) {
@@ -191,6 +222,7 @@ export default function EditStructureProfileScreen() {
     }
 
     setSaving(true);
+    let uploadedPhotoPath = null;
     try {
       let rpc;
       let args;
@@ -252,15 +284,32 @@ export default function EditStructureProfileScreen() {
 
       const { error } = await supabase.rpc(rpc, args);
       if (error) throw error;
+      if (isField && (pendingPhoto || imagePath !== initialImagePath)) {
+        let nextImagePath = imagePath;
+        if (pendingPhoto) {
+          const mimeType = pendingPhoto.mimeType || 'image/jpeg';
+          const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+          nextImagePath = `${activeFarm.id}/${recordId}/${Date.now()}.${extension}`;
+          const response = await fetch(pendingPhoto.uri);
+          const blob = await response.blob();
+          const { error: uploadError } = await supabase.storage.from('field-photos').upload(nextImagePath, blob, { contentType: mimeType, upsert: false });
+          if (uploadError) throw uploadError;
+          uploadedPhotoPath = nextImagePath;
+        }
+        const { error: imageError } = await supabase.rpc('update_farm_field_image', { p_farm_id: activeFarm.id, p_field_id: recordId, p_image_path: nextImagePath });
+        if (imageError) throw imageError;
+        if (initialImagePath && initialImagePath !== nextImagePath) await supabase.storage.from('field-photos').remove([initialImagePath]);
+      }
       Alert.alert(isField ? 'Το χωράφι ενημερώθηκε' : isStation ? 'Το αντλιοστάσιο ενημερώθηκε' : 'Η βάνα ενημερώθηκε', 'Τα στοιχεία αποθηκεύτηκαν.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (error) {
+      if (uploadedPhotoPath) await supabase.storage.from('field-photos').remove([uploadedPhotoPath]);
       Alert.alert('Δεν ήταν δυνατή η αποθήκευση', error.message || 'Έλεγξε τα στοιχεία και δοκίμασε ξανά.');
     } finally {
       setSaving(false);
     }
-  }, [activeFarm?.id, recordId, canManage, saving, values, isField, isStation, router]);
+  }, [activeFarm?.id, recordId, canManage, saving, values, isField, isStation, router, pendingPhoto, imagePath, initialImagePath]);
 
   if (farmLoading || checking || loading) {
     return <SafeAreaView style={styles.safe}><View style={styles.center}>
@@ -293,6 +342,17 @@ export default function EditStructureProfileScreen() {
           <Field label={isField ? 'Ονομασία χωραφιού *' : isStation ? 'Ονομασία αντλιοστασίου *' : 'Ονομασία βάνας *'} value={values.name} onChangeText={v => set('name', v)} />
           {isField ? (
             <>
+              <View style={styles.photoField}>
+                <Text style={styles.label}>Φωτογραφία χωραφιού</Text>
+                {imageUri ? <Image source={{ uri: imageUri }} style={styles.photoPreview} resizeMode="cover" /> : <View style={styles.photoPlaceholder}><Text style={styles.muted}>Δεν έχει επιλεγεί φωτογραφία</Text></View>}
+                <Pressable style={styles.photoButton} onPress={() => Alert.alert('Φωτογραφία χωραφιού', 'Πώς θέλεις να προσθέσεις φωτογραφία;', [
+                  { text: 'Κάμερα', onPress: () => choosePhoto(true) },
+                  { text: 'Συλλογή', onPress: () => choosePhoto(false) },
+                  ...(imageUri ? [{ text: 'Αφαίρεση', style: 'destructive', onPress: () => { setImageUri(null); setImagePath(null); setPendingPhoto(null); } }] : []),
+                  { text: 'Ακύρωση', style: 'cancel' },
+                ])}><Text style={styles.photoButtonText}>{imageUri ? 'Αλλαγή φωτογραφίας' : 'Προσθήκη φωτογραφίας'}</Text></Pressable>
+                <Text style={styles.muted}>Η φωτογραφία αποθηκεύεται ιδιωτικά στην εκμετάλλευση και εμφανίζεται στην κορυφή της σελίδας του χωραφιού.</Text>
+              </View>
               <Field label="Έκταση (στρέμματα)" value={values.area} onChangeText={v => set('area', v)} keyboardType="decimal-pad" />
               <Field label="Καλλιέργεια" value={values.crop} onChangeText={v => set('crop', v)} />
               <Field label="Ποικιλία σπόρου" value={values.variety} onChangeText={v => set('variety', v)} />
@@ -338,6 +398,11 @@ const styles = StyleSheet.create({
   title: { color: Colors.text, fontSize: 25, fontWeight: '800' },
   subtitle: { color: Colors.subtle, marginTop: 4, marginBottom: 14 },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginTop: 12 },
+  photoField: { marginBottom: 16 },
+  photoPreview: { width: '100%', height: 170, borderRadius: 11, backgroundColor: Colors.background },
+  photoPlaceholder: { height: 120, borderRadius: 11, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
+  photoButton: { alignSelf: 'flex-start', backgroundColor: Colors.primary, borderRadius: 9, paddingHorizontal: 13, paddingVertical: 10, marginTop: 8, marginBottom: 7 },
+  photoButtonText: { color: Colors.white, fontSize: 12, fontWeight: '800' },
   cardTitle: { color: Colors.text, fontSize: 16, fontWeight: '800', marginBottom: 6 },
   field: { marginBottom: 14 },
   label: { color: Colors.text, fontSize: 12, fontWeight: '700', marginBottom: 6 },
