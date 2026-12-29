@@ -364,7 +364,6 @@ export default function StationDetailScreen() {
 
   const operationTone = station.operation.status === 'start_confirmed_recent' ? 'good'
     : ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(station.operation.status) ? 'warning' : 'neutral';
-  const isDemo = demoMode;
 
   return <SafeAreaView style={styles.safeArea}>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}>
@@ -374,10 +373,6 @@ export default function StationDetailScreen() {
           <Text style={styles.subtitle}>{station.location_notes || 'Δεν έχει καταχωριστεί τοποθεσία'}</Text>
         </View><Pill tone={operationTone}>{getStationOperationLabel(station.operation.status)}</Pill>
       </View>
-
-      {isDemo ? <View style={styles.demoNotice}><Text style={styles.demoTitle}>DEMO · ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ</Text>
-        <Text style={styles.demoCopy}>Τα στοιχεία είναι ενδεικτικά και δεν αναπαριστούν πραγματική τροφοδοσία, υγεία συσκευών, φυσική θέση βανών ή επιβεβαίωση ενεργοποιητών.</Text>
-      </View> : null}
 
       <View style={styles.metrics}>
         <Metric label="Συσκευές" value={deviceCount} />
@@ -494,19 +489,19 @@ export default function StationDetailScreen() {
         </View>) : <Text style={styles.muted}>Δεν υπάρχουν ολοκληρωμένες λειτουργίες με καταγεγραμμένη λήξη.</Text>}
         <Text style={styles.muted}>Το ιστορικό αποτυπώνει καταγεγραμμένες λειτουργίες και διαθέσιμα στοιχεία λήξης· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
-      {demoMode ? <Section title={`Ιστορικό προσομοιώσεων · ${demoHistory.length}`}>
+      {demoMode ? <Section title={`Χειροκίνητες δοκιμές · ${demoHistory.length}`}>
         {demoHistory.length ? demoHistory.map(item => {
           const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
           const statusLabel = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
           const fieldName = connectedFields.find(field => field.id === item.field_id)?.name ?? 'Χωράφι';
           return <View key={item.id} style={styles.listRow}>
-            <View style={styles.rowMain}><Text style={styles.rowTitle}>ΠΡΟΣΟΜΟΙΩΣΗ · {fieldName}</Text>
+            <View style={styles.rowMain}><Text style={styles.rowTitle}>{fieldName}</Text>
               <Text style={styles.muted}>{statusLabel} · {duration(item.duration_seconds)}</Text>
               <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Λήξη: {dateTime(item.ended_at ?? item.planned_end_at)}</Text>
-            </View><Pill tone={item.status === 'running' && !expired ? 'warning' : 'neutral'}>DEMO</Pill>
+            </View><Pill tone={item.status === 'running' && !expired ? 'warning' : 'neutral'}>Δοκιμή</Pill>
           </View>;
         }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό το αντλιοστάσιο.</Text>}
-        <Text style={styles.muted}>Οι εγγραφές είναι εκπαιδευτικές και δεν αποτελούν πραγματική λειτουργία αντλίας ή απόδειξη ροής νερού.</Text>
+        <Text style={styles.muted}>Δοκιμαστικές καταχωρίσεις μόνο · δεν αποστέλλονται εντολές σε εξοπλισμό.</Text>
       </Section> : null}
 
       <Section title="Στοιχεία αντλιοστασίου">
@@ -563,8 +558,6 @@ const styles = StyleSheet.create({
   back: { color: Colors.primary, fontSize: 15, fontWeight: '700' },
   heading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 15 },
   headingCopy: { flex: 1 }, title: { color: Colors.text, fontSize: 26, fontWeight: '800' }, subtitle: { color: Colors.subtle, fontSize: 13, marginTop: 4 },
-  demoNotice: { backgroundColor: '#fff7e6', borderColor: '#e7c98b', borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 14 },
-  demoTitle: { color: '#76551b', fontSize: 11, fontWeight: '900', marginBottom: 5 }, demoCopy: { color: '#76551b', fontSize: 11, lineHeight: 17 },
   metrics: { flexDirection: 'row', backgroundColor: Colors.white, borderRadius: 14, paddingVertical: 12, marginBottom: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 7, elevation: 1 },
   metric: { flex: 1, alignItems: 'center' }, metricValue: { color: Colors.text, fontSize: 20, fontWeight: '800' }, metricLabel: { color: Colors.subtle, fontSize: 10, marginTop: 3 },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },

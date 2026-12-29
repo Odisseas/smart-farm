@@ -452,9 +452,10 @@ export default function HomeScreen() {
         || String(a.sensor.code || a.sensor.measurement_type).localeCompare(String(b.sensor.code || b.sensor.measurement_type));
     });
   })();
-  const hasActiveDemoSimulation = isDemoFarm && demoSimulations.some(item =>
+  const activeDemoSimulations = isDemoFarm ? demoSimulations.filter(item =>
     item.status === 'running' && Date.parse(item.planned_end_at) > Date.now()
-  );
+  ) : [];
+  const hasActiveDemoSimulation = activeDemoSimulations.length > 0;
   const allClear = dashboard.alerts.length === 0
     && !hasActiveDemoSimulation
     && activeOperations.length === 0
@@ -495,13 +496,6 @@ export default function HomeScreen() {
             ? <Text style={styles.lastUpdated}>Τελευταία ενημέρωση: {lastUpdated.toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</Text>
             : <Text style={styles.lastUpdated}>Τα δεδομένα ενημερώνονται από την ενεργή εκμετάλλευση.</Text>}
         </View>
-
-        {isDemoFarm ? (
-          <View style={styles.demoNotice}>
-            <Text style={styles.demoNoticeTitle}>DEMO · Εκπαιδευτική εκμετάλλευση</Text>
-            <Text style={styles.demoNoticeText}>Τα χωράφια, ο σταθμός και οι βάνες είναι φανταστικά δεδομένα για δοκιμή. Δεν υπάρχουν πραγματικές ενδείξεις αισθητήρων, επιβεβαιώσεις εξοπλισμού ή έλεγχος υλικού.</Text>
-          </View>
-        ) : null}
 
         {preferences.weather_enabled ? <WeatherStrip weather={weather} preferences={preferences} /> : null}
 
@@ -668,7 +662,7 @@ export default function HomeScreen() {
         ) : null}
 
         {showDashboardData && isDemoFarm ? (
-          <Section title="Προσομοιώσεις άρδευσης" count={pastDemoSimulations.length}>
+          <Section title="Χειροκίνητες δοκιμές" count={pastDemoSimulations.length}>
             {pastDemoSimulations.length ? <View style={styles.listCard}>
               {pastDemoSimulations.map((item, index) => {
                 const field = dashboard.fields.find(row => row.id === item.field_id);
@@ -678,11 +672,11 @@ export default function HomeScreen() {
                 return <View key={item.id}>
                   <Pressable style={styles.recentRow} onPress={() => item.field_id ? setSelectedFieldId(item.field_id) : null}>
                     <View style={styles.recentLeft}>
-                      <Text style={styles.recentStation}>ΠΡΟΣΟΜΟΙΩΣΗ · {field?.name ?? 'Χωράφι'}</Text>
+                      <Text style={styles.recentStation}>{field?.name ?? 'Χωράφι'}</Text>
                       <Text style={styles.recentField}>{station?.name ?? 'Αντλιοστάσιο'} · {status}</Text>
                     </View>
                     <View style={styles.recentRight}>
-                      <Text style={styles.recentTime}>DEMO</Text>
+                      <Text style={styles.recentTime}>Δοκιμή</Text>
                       <Text style={styles.recentDuration}>{formatDuration(item.duration_seconds)}</Text>
                     </View>
                   </Pressable>
@@ -690,8 +684,8 @@ export default function HomeScreen() {
                   {index < pastDemoSimulations.length - 1 ? <View style={styles.divider} /> : null}
                 </View>;
               })}
-            </View> : <Text style={styles.emptyText}>Δεν έχουν καταχωριστεί ακόμη προσομοιώσεις χειροκίνητης άρδευσης.</Text>}
-            <Text style={styles.safetyNote}>Οι προσομοιώσεις είναι εκπαιδευτικές εγγραφές. Δεν αποτελούν πραγματικά ποτίσματα ή επιβεβαίωση λειτουργίας εξοπλισμού.</Text>
+            </View> : <Text style={styles.emptyText}>Δεν υπάρχουν πρόσφατες χειροκίνητες δοκιμές.</Text>}
+            <Text style={styles.safetyNote}>Δοκιμαστικές καταχωρίσεις μόνο · δεν αποστέλλονται εντολές σε εξοπλισμό.</Text>
           </Section>
         ) : null}
 
@@ -729,9 +723,6 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  demoNotice: { backgroundColor: '#fff7e6', borderColor: '#e7c98b', borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 16 },
-  demoNoticeTitle: { color: '#76551b', fontSize: 12, fontWeight: '800', marginBottom: 4 },
-  demoNoticeText: { color: '#76551b', fontSize: 11, lineHeight: 16 },
   safeArea: { flex: 1, backgroundColor: Colors.background },
   content: { padding: 16, paddingBottom: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
