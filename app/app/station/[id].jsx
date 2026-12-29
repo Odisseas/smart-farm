@@ -10,6 +10,7 @@ import { getFarmDashboardData, getStationOperationHistory, getDemoIrrigationSimu
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
+import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
 import TelemetryGrid from '../../components/TelemetryGrid';
 
 const POWER_SOURCE_LABELS = { grid: 'Δίκτυο', generator: 'Γεννήτρια', solar: 'Ηλιακή ενέργεια', other: 'Άλλο' };
@@ -382,6 +383,17 @@ export default function StationDetailScreen() {
         <Metric label="Βάνες" value={junctionCount} />
         <Metric label="Ενεργοποιητές" value={actuatorCount} />
       </View>
+
+      {currentOperation && ['starting', 'running'].includes(currentOperation.status) ? (
+        <ActiveIrrigationCard
+          operation={currentOperation}
+          status={station.operation.status}
+          fieldName={activeField?.name ?? 'Χωράφι δεν προσδιορίστηκε'}
+          stationName={station.name}
+          now={clockNow}
+          onManage={() => activeField ? openIrrigation(activeField.id) : openStationIrrigation()}
+        />
+      ) : null}
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Κατάσταση λειτουργίας</Text>
