@@ -180,10 +180,6 @@ export default function FieldDetailScreen() {
         <Pill tone={status === 'start_confirmed_recent' ? 'good' : ['held','preparation_due','overdue','start_evidence_stale','state_uncertain','uncertain'].includes(status) ? 'warning' : 'neutral'}>{STATUS[status] ?? 'Άγνωστη κατάσταση'}</Pill>
       </View>
 
-      {demoMode ? <View style={styles.demoNotice}><Text style={styles.demoTitle}>DEMO · ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ</Text>
-        <Text style={styles.demoCopy}>Τα στοιχεία είναι ενδεικτικά. Δεν αναπαριστούν πραγματική εγκατάσταση, φυσική θέση βανών, τηλεμετρία, τροφοδοσία ή επιβεβαίωση λειτουργίας.</Text>
-      </View> : null}
-
       <View style={styles.stationBanner}><View style={styles.rowMain}>
         <Text style={styles.stationLabel}>ΑΝΤΛΙΟΣΤΑΣΙΟ</Text><Text style={styles.stationName}>{station?.name ?? 'Δεν έχει οριστεί σύνδεση'}</Text>
         <Text style={styles.muted}>{station ? 'Στατική σύνδεση εγκατάστασης' : 'Το χωράφι δεν έχει συνδεθεί με φυσικό σταθμό.'}</Text>
