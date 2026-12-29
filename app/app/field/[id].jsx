@@ -151,7 +151,7 @@ export default function FieldDetailScreen() {
       const [nextDashboard, nextHistory, nextDemoHistory, nextCompletedSchedules] = await Promise.all([
         getFarmDashboardData(farmId),
         getFieldIrrigationHistory(farmId, id),
-        activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { fieldId: id, limit: 12 }) : Promise.resolve([]),
+        activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { fieldId: id, limit: 50 }) : Promise.resolve([]),
         getCompletedIrrigationSchedules(farmId, { fieldId: id, limit: 20 }),
       ]);
       if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); setCompletedSchedules(nextCompletedSchedules); }
@@ -237,7 +237,7 @@ export default function FieldDetailScreen() {
     <ActivityIndicator size="large" color={Colors.primary} /><Text style={styles.muted}>Φόρτωση στοιχείων χωραφιού…</Text>
   </View></SafeAreaView>;
 
-  if (error || !field) return <SafeAreaView style={styles.safeArea}><View style={styles.content}>
+  if (!field) return <SafeAreaView style={styles.safeArea}><View style={styles.content}>
     <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
     <View style={styles.card}><Text style={styles.cardTitle}>{error ? 'Δεν ήταν δυνατή η φόρτωση' : 'Δεν βρέθηκε το χωράφι'}</Text>
       <Text style={styles.muted}>{error || 'Το χωράφι δεν είναι διαθέσιμο στην ενεργή εκμετάλλευση.'}</Text></View>
@@ -246,6 +246,7 @@ export default function FieldDetailScreen() {
   return <SafeAreaView style={styles.safeArea}>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}>
       <Pressable onPress={() => router.back()} style={styles.backButton}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
+      {error ? <Text style={styles.warningText}>{error}</Text> : null}
       <View style={styles.fieldHeading}>
         <Text style={styles.fieldHeroName}>{field.name}</Text>
         <Text style={styles.fieldHeroSubtitle}>{field.crop_type || 'Καλλιέργεια δεν έχει οριστεί'}{field.seed_variety ? ` · ${field.seed_variety}` : ''}</Text>
