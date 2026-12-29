@@ -162,11 +162,11 @@ export default function FarmManagementScreen() {
             );
           })}
           {!stations.length ? <Text style={styles.empty}>Δεν έχουν προστεθεί ακόμη πομόνες.</Text> : null}
-          <ActionRow title="Προσθήκη πομόνας" description="Καταχώρισε ένα πομόνα. Η ενέργεια δεν ρυθμίζει ούτε ενεργοποιεί εξοπλισμό." action="+ Προσθήκη" onPress={() => router.push('/structure/new?kind=station')} last />
+          <ActionRow title="Προσθήκη πομόνας" description="Καταχώρισε μία πομόνα. Η ενέργεια δεν ρυθμίζει ούτε ενεργοποιεί εξοπλισμό." action="+ Προσθήκη" onPress={() => router.push('/structure/new?kind=station')} last />
         </Section>
 
         <Section title="Χειροκίνητες βάνες" count={junctions.length}>
-          <Text style={styles.sectionNote}>Οι βάνες ανήκουν σε ένα πομόνα. Χρησιμοποίησε την ενέργεια «Βάνες» σε κάθε χωράφι για να συνδέσεις ή να αποσυνδέσεις κοινόχρηστες βάνες. Αυτές οι εγγραφές δεν δηλώνουν τη φυσική θέση των βανών.</Text>
+          <Text style={styles.sectionNote}>Οι βάνες ανήκουν σε μία πομόνα. Χρησιμοποίησε την ενέργεια «Βάνες» σε κάθε χωράφι για να συνδέσεις ή να αποσυνδέσεις κοινόχρηστες βάνες. Αυτές οι εγγραφές δεν δηλώνουν τη φυσική θέση των βανών.</Text>
           {junctions.length ? junctions.map((junction, index) => (
             <ActionRow key={junction.id} title={junction.name} description={stationName(junction.station_id)} action="Επεξεργασία" onPress={() => router.push(`/structure/edit?kind=junction&id=${junction.id}`)} last={index === junctions.length - 1} />
           )) : <Text style={styles.empty}>Δεν έχουν καταχωριστεί χειροκίνητες βάνες.</Text>}
