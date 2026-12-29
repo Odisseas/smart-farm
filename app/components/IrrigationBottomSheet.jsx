@@ -213,7 +213,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   useEffect(() => {
     let cancelled = false;
     async function loadPermissions() {
-      if (!farmId) {
+      if (!farmId || !field?.id) {
         setPermissions({ operate: false, schedules: false });
         setCheckingPermissions(false);
         return;
@@ -770,8 +770,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     );
   };
 
-  if (!field) return null;
-
   return (
     <BottomSheet
       ref={sheetRef}
@@ -792,7 +790,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       <BottomSheetScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={styles.title}>Άρδευση · {field.name}</Text>
+            <Text style={styles.title}>Άρδευση · {field?.name ?? ''}</Text>
             <Text style={styles.subtitle}>
               {assignedStation ? `Σταθμός: ${assignedStation.name}` : 'Δεν υπάρχει ενεργή ανάθεση σταθμού'}
             </Text>
@@ -890,7 +888,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                                       : 'Δεν υπάρχει ενεργή λειτουργία'}
                   </Text>
                   {assignedStation ? <Text style={styles.bodyText}>Σταθμός: {assignedStation.name}</Text> : null}
-                  {irrigation.status === 'unassigned' && field.junctions?.length ? (
+                  {irrigation.status === 'unassigned' && field?.junctions?.length ? (
                     <Text style={styles.muted}>Η σύνδεση του χωραφιού με σταθμό ορίζεται όταν συνδεθεί η πρώτη βάνα του χωραφιού.</Text>
                   ) : null}
                   {irrigation.nextSchedule ? <Text style={styles.bodyText}>Επόμενο πρόγραμμα: {formatDateTime(irrigation.nextSchedule.scheduled_at)}</Text> : null}
