@@ -65,9 +65,13 @@ select is((select count(*)::integer from public.station_operations
  where farm_id='34000000-0000-0000-0000-000000000001'),
  0, 'demo simulation creates no physical station operation');
 
+reset role;
+
 select is((select count(*)::integer from public.device_commands
  where farm_id='34000000-0000-0000-0000-000000000001'),
  0, 'demo simulation queues no hardware command');
+
+set local role authenticated;
 
 select throws_ok(
  $$select public.start_demo_irrigation_simulation(
