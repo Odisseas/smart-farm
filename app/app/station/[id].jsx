@@ -75,6 +75,10 @@ const ACTUATOR_STATE_LABELS = {
 const OPERATION_STATUS_LABELS = {
   starting: 'Αίτημα έναρξης',
   running: 'Καταγεγραμμένη λειτουργία',
+  start_confirmed_recent: 'Λήφθηκε στοιχείο έναρξης πρόσφατα',
+  start_evidence_stale: 'Το στοιχείο έναρξης έχει παλιώσει',
+  uncertain: 'Ελλιπή στοιχεία λειτουργίας',
+  unknown: 'Άγνωστη κατάσταση λειτουργίας',
   stop_pending: 'Αίτημα διακοπής',
   state_uncertain: 'Αβέβαιη κατάσταση',
   interrupted: 'Διακόπηκε',
@@ -86,7 +90,9 @@ const OPERATION_SOURCE_LABELS = {
   manual: 'Χειροκίνητη ενέργεια',
   operator: 'Χειριστής',
   schedule: 'Πρόγραμμα',
+  scheduled: 'Πρόγραμμα',
   scheduler: 'Χρονοπρογραμματιστής',
+  automated: 'Αυτοματοποιημένη λειτουργία',
   system: 'Σύστημα',
 };
 const SCHEDULE_STATUS_LABELS = {
@@ -110,12 +116,19 @@ const HOLD_REASON_LABELS = {
   power_report_stale: 'Η αναφορά τροφοδοσίας έχει παλιώσει',
   safety_profile_missing: 'Δεν έχει οριστεί προφίλ ασφαλείας',
   telemetry_stale: 'Η τηλεμετρία έχει παλιώσει',
+  device_unhealthy: 'Η συσκευή αναφέρει πρόβλημα',
+  actuator_unknown: 'Η κατάσταση ενεργοποιητή είναι άγνωστη',
+  controller_unavailable: 'Ο ελεγκτής δεν είναι διαθέσιμος',
+  schedule_conflict: 'Υπάρχει σύγκρουση προγράμματος',
+  station_schedule_overlap: 'Υπάρχει επικάλυψη προγραμμάτων στο αντλιοστάσιο',
 };
 const END_REASON_LABELS = {
   completed: 'Ολοκληρώθηκε',
   manual_stop: 'Διακοπή από χειριστή',
   operator_stop: 'Διακοπή από χειριστή',
   schedule_end: 'Λήξη προγράμματος',
+  schedule_elapsed: 'Ολοκληρώθηκε ο προγραμματισμένος χρόνος',
+  safety_timeout: 'Λήξη ορίου ασφαλείας',
   timeout: 'Έληξε το χρονικό όριο',
   safety_interlock: 'Διακοπή από δικλείδα ασφαλείας',
   controller_failure: 'Βλάβη ελεγκτή',
@@ -453,7 +466,7 @@ export default function StationDetailScreen() {
       <Section title={`Ιστορικό λειτουργιών · ${history.length}`}>
         {history.length ? history.map(item => <View key={item.id} style={styles.listRow}>
           <View style={styles.rowMain}><Text style={styles.rowTitle}>{dateTime(item.started_at)} · {enumLabel(item.status, OPERATION_STATUS_LABELS)}</Text>
-            <Text style={styles.muted}>Λήξη: {dateTime(item.ended_at)} · {enumLabel(item.end_reason, END_REASON_LABELS)}</Text>
+            <Text style={styles.muted}>Λήξη: {dateTime(item.ended_at)} · {item.end_reason ? enumLabel(item.end_reason, END_REASON_LABELS) : 'Αιτία μη καταχωρισμένη'}</Text>
             <Text style={styles.muted}>{item.end_received_at ? `Λήψη στοιχείου λήξης: ${dateTime(item.end_received_at)}` : 'Δεν υπάρχει στοιχείο επιβεβαίωσης λήξης.'}</Text>
           </View><Pill tone={item.end_received_at ? 'good' : 'warning'}>{item.end_received_at ? 'Με στοιχείο λήξης' : 'Χωρίς επιβεβαίωση'}</Pill>
         </View>) : <Text style={styles.muted}>Δεν υπάρχουν ολοκληρωμένες λειτουργίες με καταγεγραμμένη λήξη.</Text>}
