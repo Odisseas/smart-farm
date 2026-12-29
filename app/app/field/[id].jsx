@@ -148,7 +148,7 @@ export default function FieldDetailScreen() {
   const irrigation = field?.irrigation ?? null;
   const schedules = irrigation?.schedules ?? [];
   const status = irrigation?.status ?? 'unknown';
-  const demoMode = activeFarm?.name?.startsWith('DEMO ·') === true;
+  const demoMode = activeFarm?.is_demo === true;
   const operation = irrigation?.operation ?? null;
   const activeOperation = operation && ['starting','running','stop_pending','state_uncertain'].includes(operation.status);
   const nextSchedule = irrigation?.nextSchedule;
