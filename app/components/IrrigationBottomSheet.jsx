@@ -269,6 +269,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
   useEffect(() => {
     setPreparationConfirmed(false);
+    setDemoResumeConfirmed(false);
   }, [field?.id, preparationSetKey]);
 
   useEffect(() => {
