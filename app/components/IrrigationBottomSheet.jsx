@@ -147,7 +147,12 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const visibleSchedules = allSchedules.filter(schedule => {
     if (['starting', 'running', 'cancelling'].includes(schedule.status)) return true;
     const scheduledAt = Date.parse(schedule.scheduled_at);
-    return Number.isFinite(scheduledAt) && scheduledAt >= scheduleNow && scheduledAt <= scheduleHorizonEnd;
+    const scheduledEnd = Date.parse(schedule.scheduled_end_at);
+    const insideUpcomingWindow = Number.isFinite(scheduledAt) && scheduledAt >= scheduleNow && scheduledAt <= scheduleHorizonEnd;
+    const dueNow = ['pending', 'held'].includes(schedule.status)
+      && Number.isFinite(scheduledAt) && scheduledAt <= scheduleNow
+      && Number.isFinite(scheduledEnd) && scheduledEnd > scheduleNow;
+    return insideUpcomingWindow || dueNow;
   });
 
   const loadDemoSimulations = useCallback(async () => {
