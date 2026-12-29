@@ -285,7 +285,15 @@ export default function FieldDetailScreen() {
           : <Text style={styles.muted}>Δεν υπάρχουν ενεργά ή επόμενα προγράμματα για αυτό το χωράφι.</Text>}
         {nextSchedule && !schedules.some(item => item.id === nextSchedule.id) ? <ScheduleRow
           schedule={nextSchedule}
-          onPress={item => { setScheduleToEdit({ ...item, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }}
+          onPress={item => {
+            if (item.status === 'paused') {
+              setScheduleToEdit(null);
+              sheetRef.current?.snapToIndex(0);
+              return;
+            }
+            setScheduleToEdit({ ...item, _openRequest: Date.now() });
+            sheetRef.current?.snapToIndex(0);
+          }}
         /> : null}
       </Section>
 
