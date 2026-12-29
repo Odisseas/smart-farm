@@ -93,7 +93,7 @@ function ChoiceRow({ label, selected, onPress, disabled }) {
   );
 }
 
-export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, onComplete, onSimulationChange, onClose }) {
+export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, initialSchedule = null, onComplete, onSimulationChange, onClose }) {
   const snapPoints = useMemo(() => ['72%', '92%'], []);
   const [permissions, setPermissions] = useState({ operate: false, schedules: false });
   const [checkingPermissions, setCheckingPermissions] = useState(true);
@@ -467,6 +467,12 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setOperationResolution('none');
     setMode('schedule');
   };
+
+  useEffect(() => {
+    if (initialSchedule?.id && initialSchedule.field_id === field?.id) {
+      openScheduleEditor(initialSchedule);
+    }
+  }, [initialSchedule, field?.id]);
 
   const scheduleStation = assignedStation;
   const scheduleJunctions = assignedJunctions;
