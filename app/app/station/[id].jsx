@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
@@ -233,6 +233,7 @@ export default function StationDetailScreen() {
   const [history, setHistory] = useState([]);
   const [demoHistory, setDemoHistory] = useState([]);
   const [selectedFieldId, setSelectedFieldId] = useState(null);
+  const [fieldPickerVisible, setFieldPickerVisible] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -337,6 +338,13 @@ export default function StationDetailScreen() {
     if (selectedFieldId === fieldId) sheetRef.current?.snapToIndex(0);
     else setSelectedFieldId(fieldId);
   }, [selectedFieldId]);
+  const openStationIrrigation = useCallback(() => {
+    if (connectedFields.length === 1) {
+      openIrrigation(connectedFields[0].id);
+      return;
+    }
+    if (connectedFields.length > 1) setFieldPickerVisible(true);
+  }, [connectedFields, openIrrigation]);
 
   useEffect(() => {
     if (selectedField) sheetRef.current?.snapToIndex(0);
@@ -413,6 +421,11 @@ export default function StationDetailScreen() {
         </View> : <Text style={styles.warningText}>Δεν έχει οριστεί προφίλ ασφαλείας. Τα αιτήματα λειτουργίας παραμένουν αποκλεισμένα όταν απαιτούνται αυτές οι ρυθμίσεις.</Text>}
         {canManageSafety ? <ActionButton label="Ρυθμίσεις ασφαλείας" secondary onPress={() => router.push(`/station-safety/${station.id}`)} /> : null}
       </View>
+
+      <Section title="Άρδευση αντλιοστασίου">
+        <Text style={styles.muted}>Επίλεξε ποιο από τα συνδεδεμένα χωράφια θέλεις να ποτίσεις ή για ποιο θέλεις να διαχειριστείς πρόγραμμα.</Text>
+        <ActionButton label="Επιλογή χωραφιού για άρδευση" onPress={openStationIrrigation} disabled={!connectedFields.length} />
+      </Section>
 
       <Section title={`Συνδεδεμένα χωράφια · ${connectedFields.length}`}>
         {connectedFields.length ? connectedFields.map(field => <View key={field.id} style={styles.fieldCard}>
@@ -505,7 +518,38 @@ export default function StationDetailScreen() {
       </Section>
     </ScrollView>
 
-    {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} onComplete={loadData} onSimulationChange={loadData} /> : null}
+    <Modal
+      visible={fieldPickerVisible}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setFieldPickerVisible(false)}
+    >
+      <View style={styles.fieldPickerBackdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setFieldPickerVisible(false)} />
+        <View style={styles.fieldPickerCard}>
+          <Text style={styles.fieldPickerTitle}>Επιλογή χωραφιού</Text>
+          <Text style={styles.muted}>Η άρδευση και τα προγράμματα αφορούν ένα χωράφι κάθε φορά.</Text>
+          {connectedFields.map(field => (
+            <Pressable
+              key={field.id}
+              style={styles.fieldPickerRow}
+              onPress={() => {
+                setFieldPickerVisible(false);
+                openIrrigation(field.id);
+              }}
+            >
+              <View style={styles.rowMain}>
+                <Text style={styles.rowTitle}>{field.name}</Text>
+                <Text style={styles.muted}>{field.crop_type || 'Καλλιέργεια δεν έχει οριστεί'}</Text>
+              </View>
+              <Text style={styles.fieldPickerArrow}>›</Text>
+            </Pressable>
+          ))}
+          <ActionButton label="Ακύρωση" secondary onPress={() => setFieldPickerVisible(false)} />
+        </View>
+      </View>
+    </Modal>
+        {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} onComplete={loadData} onSimulationChange={loadData} /> : null}
   </SafeAreaView>;
 }
 
@@ -531,6 +575,11 @@ const styles = StyleSheet.create({
   rowMain: { flex: 1 }, rowTitle: { color: Colors.text, fontSize: 13, fontWeight: '700' }, mutedSmall: { color: Colors.subtle, fontSize: 10 },
   listRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.background },
   right: { alignItems: 'flex-end', gap: 6, maxWidth: '46%' }, value: { color: Colors.text, fontSize: 15, fontWeight: '800' },
+  fieldPickerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.48)', justifyContent: 'center', padding: 22 },
+  fieldPickerCard: { backgroundColor: Colors.white, borderRadius: 18, padding: 18, gap: 12 },
+  fieldPickerTitle: { color: Colors.text, fontSize: 19, fontWeight: '800' },
+  fieldPickerRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderTopWidth: 1, borderTopColor: Colors.border, gap: 12 },
+  fieldPickerArrow: { color: Colors.primary, fontSize: 26, fontWeight: '600' },
   fieldCard: { borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 11, marginTop: 5 }, fieldCardHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   fieldActions: { flexDirection: 'row', gap: 8, marginTop: 10 }, actionButton: { flex: 1, minHeight: 42, borderRadius: 10, paddingHorizontal: 11, paddingVertical: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary },
   actionText: { color: Colors.white, fontSize: 11, fontWeight: '800', textAlign: 'center' }, secondaryAction: { backgroundColor: Colors.background }, secondaryActionText: { color: Colors.primary },
