@@ -244,7 +244,7 @@ export default function IrrigationDetailScreen() {
         <Panel title="Σύνοψη">
           <View style={styles.statusRow}><Text style={styles.statusLabel}>Κατάσταση</Text><Text style={[styles.statusValue, demo ? styles.demoStatus : null]}>{status}</Text></View>
           <Info label="Χωράφι" value={demo ? detail.field?.name : segments.map(item => item.field?.name).filter(Boolean).join(', ')} />
-          <Info label="Αντλιοστάσιο" value={detail.station?.name} />
+          <Info label="Πομόνα" value={detail.station?.name} />
           <Info label="Έναρξη" value={dateTime(startAt)} />
           <Info label="Λήξη" value={dateTime(endAt)} />
           <Info label="Διάρκεια" value={actualSeconds !== null ? duration(actualSeconds) : duration(demo ? simulation?.remaining_duration_seconds ?? simulation?.duration_seconds : operation?.requested_duration_seconds)} />
@@ -273,7 +273,7 @@ export default function IrrigationDetailScreen() {
             <ReadingChart key={item.sensor.id} title="Θερμοκρασία" unit={item.sensor.unit} readings={item.readings} />)}
           {telemetry.filter(item => ['wind', 'wind_speed', 'wind_speed_kmh'].includes(item.sensor.measurement_type)).map(item =>
             <ReadingChart key={item.sensor.id} title="Ταχύτητα ανέμου" unit={item.sensor.unit} readings={item.readings} directionReadings={windDirection?.readings ?? []} />)}
-          {!telemetry.some(item => ['temperature','temperature_c','wind','wind_speed','wind_speed_kmh'].includes(item.sensor.measurement_type)) ? <Text style={styles.muted}>Δεν υπάρχουν συνδεδεμένοι αισθητήρες θερμοκρασίας ή ανέμου για αυτό το αντλιοστάσιο.</Text> : null}
+          {!telemetry.some(item => ['temperature','temperature_c','wind','wind_speed','wind_speed_kmh'].includes(item.sensor.measurement_type)) ? <Text style={styles.muted}>Δεν υπάρχουν συνδεδεμένοι αισθητήρες θερμοκρασίας ή ανέμου για αυτό την πομόνα.</Text> : null}
           <Text style={styles.chartFoot}>{demo ? 'Συνθετικές ενδεικτικές τιμές για τη δοκιμή της εφαρμογής — δεν προέρχονται από φυσικούς αισθητήρες.' : 'Εμφανίζονται μόνο πραγματικές εγγραφές αισθητήρων εντός του χρονικού διαστήματος της λειτουργίας. Τα κενά δεν συμπληρώνονται.'}</Text>
         </Panel>
         {!demo ? <Text style={styles.footer}>Τα στοιχεία έναρξης, λήξης και τηλεμετρίας είναι ξεχωριστές εγγραφές. Η καταγραφή λειτουργίας ή η έξοδος ελεγκτή δεν αποτελεί από μόνη της ανεξάρτητη απόδειξη ροής νερού.</Text> : null}
