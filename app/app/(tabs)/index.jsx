@@ -84,7 +84,7 @@ function ActiveOperationCard({ station, field, onFieldPress, onIrrigationPress }
   const color = uncertain ? Colors.warning : Colors.success;
 
   return (
-    <Pressable style={({ pressed }) => [styles.irrigatingCard, styles.irrigatingConfirmed, pressed && { opacity: 0.82 }]} onPress={onFieldPress}>
+    <View style={[styles.irrigatingCard, uncertain ? styles.irrigatingUncertain : styles.irrigatingConfirmed]}>
       <View style={styles.irrigatingHeader}>
         <View style={[styles.liveDot, { backgroundColor: color }]} />
         <Text style={styles.irrigatingStation}>{station.name}</Text>
@@ -98,48 +98,57 @@ function ActiveOperationCard({ station, field, onFieldPress, onIrrigationPress }
           <Text style={{ color, fontSize: 10, fontWeight: '800' }}>{getStationOperationLabel(status)}</Text>
         </Pressable>
       </View>
-      <View style={styles.irrigatingField}>
-        <TabIcon icon={Icons.downRight} size={14} />
-        <Text style={styles.irrigatingFieldName}>{field?.name ?? 'Το χωράφι δεν προσδιορίστηκε'}</Text>
-        {field?.crop_type ? <Text style={styles.irrigatingCrop}>{field.crop_type}</Text> : null}
-      </View>
-      <View style={styles.irrigatingFooter}>
-        <Text style={styles.irrigatingFooterText}>
-          {operation.started_at ? `Καταγραφή: ${formatDateTime(operation.started_at)}` : `Αίτημα: ${formatDateTime(operation.created_at)}`}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Άνοιγμα χωραφιού: ${field?.name ?? station.name}`}
+        onPress={onFieldPress}
+        style={({ pressed }) => [styles.irrigatingCardBody, pressed && { opacity: 0.78 }]}
+      >
+        <View style={styles.irrigatingField}>
+          <TabIcon icon={Icons.downRight} size={14} />
+          <Text style={styles.irrigatingFieldName}>{field?.name ?? 'Το χωράφι δεν προσδιορίστηκε'}</Text>
+          {field?.crop_type ? <Text style={styles.irrigatingCrop}>{field.crop_type}</Text> : null}
+        </View>
+        <View style={styles.irrigatingFooter}>
+          <Text style={styles.irrigatingFooterText}>
+            {operation.started_at ? `Καταγραφή: ${formatDateTime(operation.started_at)}` : `Αίτημα: ${formatDateTime(operation.created_at)}`}
+          </Text>
+          <Text style={styles.irrigatingFooterText}>
+            {operation.stop_deadline_at ? `Όριο διακοπής: ${formatDateTime(operation.stop_deadline_at)}` : 'Χωρίς όριο διακοπής'}
+          </Text>
+        </View>
+        <Text style={styles.operationEvidence}>
+          {operation.start_received_at
+            ? `Λήψη στοιχείου έναρξης: ${formatDateTime(operation.start_received_at)}`
+            : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.'}
+          {' '}Η καταχώριση δεν αποτελεί από μόνη της απόδειξη ροής νερού.
         </Text>
-        <Text style={styles.irrigatingFooterText}>
-          {operation.stop_deadline_at ? `Όριο διακοπής: ${formatDateTime(operation.stop_deadline_at)}` : 'Χωρίς όριο διακοπής'}
-        </Text>
-      </View>
-      <Text style={styles.operationEvidence}>
-        {operation.start_received_at
-          ? `Λήψη στοιχείου έναρξης: ${formatDateTime(operation.start_received_at)}`
-          : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.'}
-        {' '}Η καταχώριση δεν αποτελεί από μόνη της απόδειξη ροής νερού.
-      </Text>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 }
 function ActiveManualTestCard({ simulation, field, station, onFieldPress, onIrrigationPress }) {
   const remaining = Math.max(0, Math.ceil((Date.parse(simulation.planned_end_at) - Date.now()) / 1000));
   return (
-    <Pressable style={({ pressed }) => [styles.irrigatingCard, pressed && { opacity: 0.82 }]} onPress={onFieldPress}>
+    <View style={[styles.irrigatingCard, styles.irrigatingConfirmed]}>
       <View style={styles.irrigatingHeader}>
         <View style={[styles.liveDot, { backgroundColor: Colors.info }]} />
         <Text style={styles.irrigatingStation}>{station?.name ?? 'Σταθμός'}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Άνοιγμα χειροκίνητης άρδευσης" hitSlop={8} onPress={onIrrigationPress} style={styles.operationStatusPill}><Text style={{ color: Colors.info, fontSize: 10, fontWeight: '800' }}>Δοκιμή</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Άνοιγμα χειροκίνητης άρδευσης" hitSlop={8} onPress={onIrrigationPress} style={[styles.operationStatusPill, { backgroundColor: Colors.info + '18' }]}><Text style={{ color: Colors.info, fontSize: 10, fontWeight: '800' }}>Δοκιμή</Text></Pressable>
       </View>
-      <View style={styles.irrigatingField}>
-        <TabIcon icon={Icons.downRight} size={14} />
-        <Text style={styles.irrigatingFieldName}>{field?.name ?? 'Χωράφι'}</Text>
-        {field?.crop_type ? <Text style={styles.irrigatingCrop}>{field.crop_type}</Text> : null}
-      </View>
-      <View style={styles.irrigatingFooter}>
-        <Text style={styles.irrigatingFooterText}>Έναρξη: {formatDateTime(simulation.started_at)}</Text>
-        <Text style={styles.irrigatingFooterText}>Λήξη: {formatDateTime(simulation.planned_end_at)}</Text>
-      </View>
-      <Text style={styles.operationEvidence}>Απομένουν {formatDuration(remaining)} · δοκιμαστική καταχώριση χωρίς εντολή εξοπλισμού.</Text>
-    </Pressable>
+      <Pressable onPress={onFieldPress} style={({ pressed }) => [styles.irrigatingCardBody, pressed && { opacity: 0.78 }]}>
+        <View style={styles.irrigatingField}>
+          <TabIcon icon={Icons.downRight} size={14} />
+          <Text style={styles.irrigatingFieldName}>{field?.name ?? 'Χωράφι'}</Text>
+          {field?.crop_type ? <Text style={styles.irrigatingCrop}>{field.crop_type}</Text> : null}
+        </View>
+        <View style={styles.irrigatingFooter}>
+          <Text style={styles.irrigatingFooterText}>Έναρξη: {formatDateTime(simulation.started_at)}</Text>
+          <Text style={styles.irrigatingFooterText}>Λήξη: {formatDateTime(simulation.planned_end_at)}</Text>
+        </View>
+        <Text style={styles.operationEvidence}>Απομένουν {formatDuration(remaining)} · δοκιμαστική καταχώριση χωρίς εντολή εξοπλισμού.</Text>
+      </Pressable>
+    </View>
   );
 }
 function QuickFieldAction({ field, onPress }) {
@@ -603,7 +612,7 @@ export default function HomeScreen() {
         {showDashboardData && dashboard.activeSchedules?.filter(schedule => !activeOperations.some(station => station.operation?.record?.schedule_id === schedule.id)).length ? (
           <Section title="Προγράμματα σε εξέλιξη" count={dashboard.activeSchedules.filter(schedule => !activeOperations.some(station => station.operation?.record?.schedule_id === schedule.id)).length}>
             {dashboard.activeSchedules.filter(schedule => !activeOperations.some(station => station.operation?.record?.schedule_id === schedule.id)).map(schedule => (
-              <Pressable key={schedule.id} style={styles.scheduleCard} onPress={() => openIrrigationSheet(schedule.field_id)}>
+              <Pressable key={schedule.id} style={styles.scheduleCard} onPress={() => schedule.field_id ? router.push(`/field/${schedule.field_id}`) : schedule.station_id ? router.push(`/station/${schedule.station_id}`) : null}>
                 <View style={styles.scheduleMainRow}>
                   <View style={styles.scheduleCopy}>
                     <Text style={styles.cardTitle}>{schedule.field?.name ?? "Χωρίς χωράφι"}</Text>
@@ -631,7 +640,8 @@ export default function HomeScreen() {
                   key={station.id}
                   station={station}
                   field={field}
-                  onPress={() => field?.id ? router.push(`/field/${field.id}`) : router.push(`/station/${station.id}`)}
+                  onFieldPress={() => field?.id ? router.push(`/field/${field.id}`) : router.push(`/station/${station.id}`)}
+                  onIrrigationPress={() => openIrrigationSheet(field?.id)}
                 />
               );
             })}
@@ -641,10 +651,10 @@ export default function HomeScreen() {
         {showDashboardData && (dashboard.overdueSchedules.length || dashboard.heldSchedules.length) ? (
           <Section title="Προγράμματα που χρειάζονται ενέργεια" count={dashboard.overdueSchedules.length + dashboard.heldSchedules.length}>
             {dashboard.overdueSchedules.map(schedule => (
-              <ScheduleCard key={schedule.id} schedule={schedule} kind="overdue" onPress={() => openIrrigationSheet(schedule.field_id)} />
+              <ScheduleCard key={schedule.id} schedule={schedule} kind="overdue" onPress={() => schedule.field_id ? router.push(`/field/${schedule.field_id}`) : schedule.station_id ? router.push(`/station/${schedule.station_id}`) : null} />
             ))}
             {dashboard.heldSchedules.map(schedule => (
-              <ScheduleCard key={schedule.id} schedule={schedule} kind="held" onPress={() => openIrrigationSheet(schedule.field_id)} />
+              <ScheduleCard key={schedule.id} schedule={schedule} kind="held" onPress={() => schedule.field_id ? router.push(`/field/${schedule.field_id}`) : schedule.station_id ? router.push(`/station/${schedule.station_id}`) : null} />
             ))}
           </Section>
         ) : null}
@@ -652,14 +662,14 @@ export default function HomeScreen() {
         {showDashboardData && dashboard.pausedSchedules.length ? (
           <Section title="Σε παύση" count={dashboard.pausedSchedules.length}>
             {dashboard.pausedSchedules.map(schedule => (
-              <ScheduleCard key={schedule.id} schedule={schedule} kind="paused" onPress={() => openIrrigationSheet(schedule.field_id)} />
+              <ScheduleCard key={schedule.id} schedule={schedule} kind="paused" onPress={() => schedule.field_id ? router.push(`/field/${schedule.field_id}`) : schedule.station_id ? router.push(`/station/${schedule.station_id}`) : null} />
             ))}
           </Section>
         ) : null}
 
         {showDashboardData && dashboard.upcomingSchedules.length ? (
           <Section title={`Επόμενες ${preferences.schedule_window_hours} ώρες`} count={dashboard.upcomingSchedules.length}>
-            <View style={styles.listCard}>{dashboard.upcomingSchedules.map((schedule, index) => <View key={schedule.id}><ScheduleCard schedule={schedule} kind="upcoming" onPress={() => openIrrigationSheet(schedule.field_id)} />{index < dashboard.upcomingSchedules.length - 1 ? <View style={styles.divider} /> : null}</View>)}</View>
+            <View style={styles.listCard}>{dashboard.upcomingSchedules.map((schedule, index) => <View key={schedule.id}><ScheduleCard schedule={schedule} kind="upcoming" onPress={() => schedule.field_id ? router.push(`/field/${schedule.field_id}`) : schedule.station_id ? router.push(`/station/${schedule.station_id}`) : null} />{index < dashboard.upcomingSchedules.length - 1 ? <View style={styles.divider} /> : null}</View>)}</View>
           </Section>
         ) : null}
 
@@ -678,7 +688,7 @@ export default function HomeScreen() {
                 const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
                 const status = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
                 return <View key={item.id}>
-                  <Pressable style={styles.recentRow} onPress={() => openIrrigationSheet(item.field_id)}>
+                  <Pressable style={styles.recentRow} onPress={() => item.field_id ? router.push(`/field/${item.field_id}`) : item.station_id ? router.push(`/station/${item.station_id}`) : null}>
                     <View style={styles.recentLeft}>
                       <Text style={styles.recentStation}>{field?.name ?? 'Χωράφι'}</Text>
                       <Text style={styles.recentField}>{station?.name ?? 'Αντλιοστάσιο'} · {status}</Text>
@@ -756,7 +766,8 @@ const styles = StyleSheet.create({
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '700' },
   sectionCount: { color: '#7c8588', fontSize: 11, fontWeight: '700', backgroundColor: '#edf1ef', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 },
-  irrigatingCard: { borderRadius: 14, padding: 16, marginBottom: 8, borderWidth: 1, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.02, elevation: 1 },
+  irrigatingCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 8, borderWidth: 1, borderColor: '#e3e9e5', shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.02, shadowRadius: 8, elevation: 1 },
+  irrigatingCardBody: { marginHorizontal: -2 },
   irrigatingConfirmed: { backgroundColor: Colors.white, borderColor: '#e3e9e5' },
   irrigatingUncertain: { backgroundColor: '#fff7e8', borderColor: '#f1dfb8' },
   irrigatingHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
