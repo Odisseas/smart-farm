@@ -308,7 +308,7 @@ export default function FieldDetailScreen() {
             <View style={styles.rowMain}><Text style={styles.rowTitle}>{statusLabel}</Text>
               <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Διάρκεια: {duration(item.duration_seconds)}</Text>
               <Text style={styles.muted}>{item.status === 'paused' ? `Υπόλοιπος χρόνος: ${duration(item.remaining_duration_seconds)}` : `Προγραμματισμένη λήξη: ${dateTime(item.planned_end_at)}`}</Text>
-            </View><Pill tone={item.status === 'running' && !expired ? 'warning' : 'neutral'}>Δοκιμή</Pill>
+            </View><Pill tone={item.status === 'paused' || (item.status === 'running' && !expired) ? 'warning' : 'neutral'}>{item.status === 'paused' ? 'Σε παύση' : 'Δοκιμή'}</Pill>
           </View>;
         }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό το χωράφι.</Text>}
         <Text style={styles.muted}>Δοκιμαστικές καταχωρίσεις μόνο · δεν αποστέλλονται εντολές σε εξοπλισμό.</Text>
