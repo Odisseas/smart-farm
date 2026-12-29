@@ -12,6 +12,7 @@ import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
+import { getDemoIrrigationSimulations } from '../lib/farmApi';
 import WheelPicker from './WheelPicker';
 
 const ACTIVE_OPERATION_STATUSES = new Set(['starting', 'running', 'stop_pending', 'state_uncertain']);
@@ -36,6 +37,11 @@ function formatDuration(seconds) {
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
   return hours ? `${hours}ω ${minutes % 60}λ` : `${minutes}λ`;
+}
+
+function formatRemaining(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '—';
+  return seconds < 60 ? `${seconds}δ` : formatDuration(seconds);
 }
 
 function operationLabel(operation, status) {
@@ -85,7 +91,7 @@ function ChoiceRow({ label, selected, onPress, disabled }) {
   );
 }
 
-export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, onComplete, onClose }) {
+export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, onComplete, onSimulationChange, onClose }) {
   const snapPoints = useMemo(() => ['72%', '92%'], []);
   const [permissions, setPermissions] = useState({ operate: false, schedules: false });
   const [checkingPermissions, setCheckingPermissions] = useState(true);
@@ -105,6 +111,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [datePickerMode, setDatePickerMode] = useState(null);
   const [extensionMinutes, setExtensionMinutes] = useState('30');
   const [stationSchedules, setStationSchedules] = useState([]);
+  const [demoSimulations, setDemoSimulations] = useState([]);
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoNow, setDemoNow] = useState(Date.now());
   const [loadingExtensionSchedules, setLoadingExtensionSchedules] = useState(false);
   const [extensionResolution, setExtensionResolution] = useState('none');
   const [extensionMoveTimes, setExtensionMoveTimes] = useState({});
@@ -128,6 +137,38 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     ...(irrigation.currentSchedule ? [irrigation.currentSchedule] : []),
   ].filter((row, index, list) => list.findIndex(item => item.id === row.id) === index)
     .sort((a, b) => (Date.parse(a.scheduled_at) || 0) - (Date.parse(b.scheduled_at) || 0));
+
+  const loadDemoSimulations = useCallback(async () => {
+    if (!demoMode || !farmId || !assignedStation?.id) {
+      setDemoSimulations([]);
+      return;
+    }
+    setDemoLoading(true);
+    try {
+      const data = await getDemoIrrigationSimulations(farmId, { stationId: assignedStation.id, limit: 20 });
+      setDemoSimulations(data);
+    } catch {
+      setNotice('Δεν ήταν δυνατή η φόρτωση των προσομοιώσεων. Δοκιμάστε ξανά.');
+    }
+    setDemoLoading(false);
+  }, [demoMode, farmId, assignedStation?.id]);
+
+  useEffect(() => {
+    if (!demoMode) return undefined;
+    loadDemoSimulations();
+    const clock = setInterval(() => setDemoNow(Date.now()), 1000);
+    return () => clearInterval(clock);
+  }, [demoMode, loadDemoSimulations]);
+
+  const activeDemoSimulation = demoSimulations.find(item =>
+    item.status === 'running' && Date.parse(item.planned_end_at) > demoNow
+  ) ?? null;
+  const demoRemainingSeconds = activeDemoSimulation
+    ? Math.max(0, Math.ceil((Date.parse(activeDemoSimulation.planned_end_at) - demoNow) / 1000))
+    : 0;
+  const demoCanSubmitStart = permissions.operate && Boolean(assignedStation) && assignedJunctions.length > 0
+    && preparationConfirmed && Number.isInteger(Number(durationMinutes))
+    && Number(durationMinutes) > 0 && Number(durationMinutes) <= 1440 && !activeDemoSimulation;
 
   const controller = assignedStation?.devices?.find(device =>
     device.device_role === 'station_controller' && device.enabled && !device.retired_at
@@ -217,7 +258,71 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     await onComplete?.();
   }, [onComplete]);
 
+  const startDemoSimulation = async () => {
+    const minutes = Number(durationMinutes);
+    if (!permissions.operate || !assignedStation || !assignedJunctions.length || !preparationConfirmed) {
+      Alert.alert('Απαιτείται προετοιμασία', 'Ελέγξτε και επιβεβαιώστε την προετοιμασία όλων των συνδεδεμένων βανών.');
+      return;
+    }
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+      Alert.alert('Μη έγκυρη διάρκεια', 'Η διάρκεια πρέπει να είναι ακέραιος αριθμός από 1 έως 1.440 λεπτά.');
+      return;
+    }
+    if (activeDemoSimulation) {
+      Alert.alert('Υπάρχει ενεργή προσομοίωση', 'Ο σταθμός έχει ήδη ενεργή προσομοίωση.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc('start_demo_irrigation_simulation', {
+        p_farm_id: farmId,
+        p_station_id: assignedStation.id,
+        p_field_id: field.id,
+        p_duration_seconds: minutes * 60,
+        p_junction_ids: assignedJunctions.map(junction => junction.id),
+      });
+      if (error) throw error;
+      setPreparationConfirmed(false);
+      setMode('overview');
+      await loadDemoSimulations();
+      await onSimulationChange?.();
+      setNotice('Η προσομοίωση ξεκίνησε. Δεν ενεργοποιήθηκε αντλία και δεν επιβεβαιώνεται φυσική ροή νερού.');
+    } catch (error) {
+      Alert.alert('Δεν ήταν δυνατή η έναρξη προσομοίωσης', error.message || 'Δοκιμάστε ξανά.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const stopDemoSimulation = () => {
+    if (!activeDemoSimulation || !permissions.operate) return;
+    Alert.alert('Διακοπή προσομοίωσης;', 'Θα τερματιστεί μόνο η εγγραφή προσομοίωσης. Δεν αποστέλλεται εντολή σε εξοπλισμό.', [
+      { text: 'Ακύρωση', style: 'cancel' },
+      { text: 'Διακοπή προσομοίωσης', style: 'destructive', onPress: async () => {
+        setSaving(true);
+        try {
+          const { error } = await supabase.rpc('stop_demo_irrigation_simulation', {
+            p_farm_id: farmId,
+            p_simulation_id: activeDemoSimulation.id,
+          });
+          if (error) throw error;
+          await loadDemoSimulations();
+          await onSimulationChange?.();
+          setNotice('Η προσομοίωση διακόπηκε. Δεν υπήρξε φυσική λειτουργία εξοπλισμού.');
+        } catch (error) {
+          Alert.alert('Δεν ήταν δυνατή η διακοπή προσομοίωσης', error.message || 'Δοκιμάστε ξανά.');
+        } finally {
+          setSaving(false);
+        }
+      } },
+    ]);
+  };
+
   const startNow = () => {
+    if (demoMode) {
+      startDemoSimulation();
+      return;
+    }
     if (!canSubmitStart) {
       Alert.alert('Απαιτείται προετοιμασία', 'Ελέγξτε όλες τις συνδεδεμένες βάνες και επιβεβαιώστε ότι τις έχετε προετοιμάσει φυσικά.');
       return;
@@ -627,7 +732,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         {demoMode ? (
           <View style={styles.demoModeNotice}>
             <Text style={styles.demoModeNoticeTitle}>DEMO · ΠΕΡΙΒΑΛΛΟΝ ΕΚΠΑΙΔΕΥΣΗΣ</Text>
-            <Text style={styles.demoModeNoticeText}>Μπορείτε να δημιουργείτε, να επεξεργάζεστε και να ακυρώνετε δοκιμαστικά προγράμματα και να εξασκείστε στην επιβεβαίωση προετοιμασίας βανών. Ο scheduler λειτουργεί μόνο σε dry-run και δεν στέλνει εντολές σε εξοπλισμό. Η επιβεβαίωση προετοιμασίας είναι δήλωση χειριστή, όχι απόδειξη θέσης βάνας. Δεν υπάρχουν πραγματικές ενδείξεις αισθητήρων ή φυσικής κατάστασης. Η χειροκίνητη εκκίνηση παραμένει αποκλεισμένη χωρίς πραγματική εγκατάσταση και επικυρωμένο προφίλ ασφαλείας.</Text>
+            <Text style={styles.demoModeNoticeText}>Μπορείτε να δοκιμάζετε χειροκίνητη άρδευση σε προσομοίωση, να διαχειρίζεστε δοκιμαστικά προγράμματα και να εξασκείστε στην προετοιμασία βανών. Η προσομοίωση δεν ενεργοποιεί εξοπλισμό και δεν αποτελεί ένδειξη φυσικής ροής νερού. Ο scheduler παραμένει σε dry-run. Η επιβεβαίωση προετοιμασίας είναι δήλωση χειριστή, όχι απόδειξη θέσης βάνας.</Text>
           </View>
         ) : null}
         {checkingPermissions ? (
@@ -636,6 +741,37 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
         {mode === 'overview' ? (
           <>
+            {demoMode ? (
+              <Section title="Προσομοίωση χειροκίνητης άρδευσης">
+                {demoLoading ? <View style={styles.loading}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση προσομοιώσεων…</Text></View> : null}
+                {activeDemoSimulation ? (
+                  <View style={styles.statusCard}>
+                    <Text style={styles.statusTitle}>ΠΡΟΣΟΜΟΙΩΣΗ · Σε εξέλιξη</Text>
+                    <Text style={styles.bodyText}>Χωράφι: {dashboard?.fields?.find(item => item.id === activeDemoSimulation.field_id)?.name ?? field.name}</Text>
+                    <Text style={styles.bodyText}>Έναρξη: {formatDateTime(activeDemoSimulation.started_at)}</Text>
+                    <Text style={styles.bodyText}>Προγραμματισμένη λήξη: {formatDateTime(activeDemoSimulation.planned_end_at)}</Text>
+                    <Text style={styles.statusTitle}>Απομένουν {formatRemaining(demoRemainingSeconds)}</Text>
+                    <Text style={styles.evidenceNote}>Εικονική λειτουργία μόνο. Δεν αποδεικνύεται ροή νερού και δεν αποστέλλεται εντολή στην αντλία.</Text>
+                    <ActionButton label="Διακοπή προσομοίωσης" onPress={stopDemoSimulation} danger disabled={saving} loading={saving} />
+                  </View>
+                 ) : !demoLoading ? <Text style={styles.muted}>Δεν υπάρχει ενεργή προσομοίωση στον σταθμό.</Text> : null}
+                {demoSimulations.length ? (
+                  <View style={styles.preparationList}>
+                    <Text style={styles.label}>Πρόσφατες προσομοιώσεις</Text>
+                    {demoSimulations.map(item => {
+                      const itemField = dashboard?.fields?.find(row => row.id === item.field_id);
+                      const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= demoNow;
+                      const status = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'completed' ? 'Ολοκληρώθηκε' : item.status === 'stopped' ? 'Διακόπηκε' : 'Σε εξέλιξη';
+                      return <View key={item.id} style={styles.preparationValve}>
+                        <Text style={styles.preparationValveName}>{itemField?.name ?? 'Χωράφι'}</Text>
+                        <Text style={styles.muted}>ΠΡΟΣΟΜΟΙΩΣΗ · {status} · {formatDuration(item.duration_seconds)}</Text>
+                        <Text style={styles.muted}>{formatDateTime(item.started_at)}</Text>
+                      </View>;
+                    })}
+                  </View>
+                ) : null}
+              </Section>
+            ) : (
             <Section title="Τρέχουσα κατάσταση">
               {currentOperation ? (
                 <View style={styles.statusCard}>
@@ -694,6 +830,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 </View>
               )}
             </Section>
+            )}
 
             <Section title="Προγράμματα χωραφιού">
               {allSchedules.length ? allSchedules.map(schedule => (
@@ -760,7 +897,14 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               )) : <Text style={styles.muted}>Δεν υπάρχουν ενεργά ή επόμενα προγράμματα για αυτό το χωράφι.</Text>}
             </Section>
 
-            {permissions.operate ? (
+            {demoMode ? (
+              <Section title="Χειροκίνητη άρδευση · προσομοίωση">
+                <Text style={styles.muted}>Η προσομοίωση χρησιμοποιεί τη διάρκεια και τις βάνες του χωραφιού, αλλά δεν αποστέλλει εντολές σε πραγματικό εξοπλισμό.</Text>
+                <ActionButton label="Έναρξη προσομοίωσης" onPress={() => { setPreparationConfirmed(false); setMode('demo-start'); }} disabled={!permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) || saving} />
+                {!permissions.operate ? <Text style={styles.muted}>Απαιτείται δικαίωμα Operator ή Manager.</Text> : null}
+                {!assignedJunctions.length ? <Text style={styles.warningText}>Δεν υπάρχουν ενεργές βάνες συνδεδεμένες με αυτό το χωράφι.</Text> : null}
+              </Section>
+            ) : permissions.operate ? (
               <Section title="Χειροκίνητη λειτουργία">
                 <Text style={styles.muted}>Η εκκίνηση ελέγχεται ξανά από τον διακομιστή με βάση το προφίλ ασφαλείας, την τροφοδοσία, τον ελεγκτή και την ανεξάρτητη ανάδραση αντλίας. Οι χειροκίνητες βάνες δεν παρακολουθούνται από την εφαρμογή.</Text>
                 {startBlockers.length ? (
@@ -771,11 +915,11 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 ) : null}
                 <ActionButton label="Έναρξη τώρα" onPress={() => { setPreparationConfirmed(false); setMode('start'); }} disabled={!canStart || saving} />
               </Section>
-            ) : (
+            ) : !demoMode ? (
               <Text style={styles.muted}>Προβολή μόνο. Η λειτουργία άρδευσης απαιτεί ρόλο Operator ή Manager.</Text>
-            )}
+            ) : null}
 
-            {currentOperation?.status === 'interrupted' && permissions.operate ? (
+            {!demoMode && currentOperation?.status === 'interrupted' && permissions.operate ? (
               <Section title="Διακοπείσα λειτουργία">
                 <Text style={styles.muted}>Απομένουν {formatDuration(currentOperation.remaining_duration_seconds)}. Η συνέχιση δημιουργεί νέα λειτουργία και απαιτεί νέα φυσική προετοιμασία όλων των συνδεδεμένων βανών.</Text>
                 {resumeBlockers.length ? (
@@ -794,6 +938,34 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               <Text style={styles.muted}>Η διαχείριση προγραμμάτων απαιτεί δικαίωμα διαχείρισης άρδευσης.</Text>
             )}
           </>
+        ) : null}
+
+        {mode === 'demo-start' ? (
+          <Section title="Έναρξη προσομοίωσης χειροκίνητης άρδευσης">
+            <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
+            <Text style={styles.bodyText}>Σταθμός: {assignedStation?.name ?? '—'}</Text>
+            <Text style={styles.label}>Διάρκεια (λεπτά)</Text>
+            <TextInput value={durationMinutes} onChangeText={setDurationMinutes} keyboardType="number-pad" style={styles.input} />
+            <Text style={styles.label}>Χειροκίνητες βάνες προς προετοιμασία</Text>
+            <View style={styles.preparationList}>
+              {assignedJunctions.map(junction => (
+                <View key={junction.id} style={styles.preparationValve}>
+                  <Text style={styles.preparationValveName}>{junction.name}</Text>
+                  <Text style={styles.muted}>Εικονική βάνα · η φυσική θέση δεν παρακολουθείται.</Text>
+                  {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή με: {junction.sharedWithFields.map(item => item.name).join(', ')}.</Text> : null}
+                </View>
+              ))}
+            </View>
+            <Pressable onPress={() => setPreparationConfirmed(value => !value)} disabled={!assignedJunctions.length || saving} style={[styles.preparationConfirm, preparationConfirmed && styles.preparationConfirmSelected]}>
+              <View style={[styles.preparationCheck, preparationConfirmed && styles.preparationCheckSelected]}>
+                {preparationConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
+              </View>
+              <Text style={styles.preparationConfirmText}>Έχω ολοκληρώσει την εκπαιδευτική διαδικασία προετοιμασίας για όλες τις παραπάνω βάνες.</Text>
+            </Pressable>
+            <Text style={styles.muted}>Η επιβεβαίωση είναι άσκηση/δήλωση χειριστή και δεν αποτελεί απόδειξη θέσης βάνας ή ροής νερού.</Text>
+            <ActionButton label="Έναρξη προσομοίωσης" onPress={startDemoSimulation} disabled={!demoCanSubmitStart || saving} loading={saving} />
+            <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
+          </Section>
         ) : null}
 
         {mode === 'resume' ? (

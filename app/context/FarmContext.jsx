@@ -38,7 +38,7 @@ export function FarmProvider({ children }) {
 
     const { data, error: queryError } = await supabase
       .from('farms')
-      .select('id, name, timezone, country_code, created_at')
+      .select('id, name, timezone, country_code, is_demo, created_at')
       .is('archived_at', null)
       .order('name', { ascending: true });
 
