@@ -102,6 +102,7 @@ function getFieldStatusPill(field, simulation) {
     start_confirmed_recent: 'Ποτίζει',
     start_evidence_stale: 'Αβέβαιο',
     stop_pending: 'Διακοπή',
+    cancelling: 'Διακοπή',
     state_uncertain: 'Αβέβαιο',
     uncertain: 'Αβέβαιο',
     scheduled: 'Προγραμματισμένο',
@@ -115,7 +116,7 @@ function getFieldStatusPill(field, simulation) {
     failed: 'Απέτυχε',
   };
   const tone = ['start_confirmed_recent'].includes(status) ? 'good'
-    : ['starting', 'running', 'start_evidence_stale', 'stop_pending', 'state_uncertain', 'uncertain', 'station_busy', 'preparation_due', 'held', 'paused'].includes(status) ? 'warning'
+    : ['starting', 'running', 'start_evidence_stale', 'stop_pending', 'cancelling', 'state_uncertain', 'uncertain', 'station_busy', 'preparation_due', 'held', 'paused'].includes(status) ? 'warning'
       : status === 'overdue' || status === 'failed' ? 'danger'
         : ['scheduled', 'pending'].includes(status) ? 'info' : 'neutral';
   return { label: labels[status] ?? 'Άγνωστη κατάσταση', tone, active: status === 'start_confirmed_recent' };
