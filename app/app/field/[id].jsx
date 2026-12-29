@@ -221,6 +221,7 @@ export default function FieldDetailScreen() {
   const demoMode = activeFarm?.is_demo === true;
   const operation = irrigation?.operation ?? null;
   const activeOperation = operation && ['starting','running','stop_pending','state_uncertain'].includes(operation.status);
+  const activeDemoSimulation = demoMode ? demoHistory.find(item => item.status === 'running' && Date.parse(item.planned_end_at) > clockNow) ?? null : null;
   const nextSchedule = irrigation?.nextSchedule;
   const powerLabel = station?.power?.freshness === 'fresh'
     ? station.power.status === 'available' ? 'Διαθέσιμη' : station.power.status === 'unavailable' ? 'Μη διαθέσιμη' : 'Άγνωστη'
@@ -257,10 +258,11 @@ export default function FieldDetailScreen() {
         {station ? <Text style={styles.muted}>Τροφοδοσία: {powerLabel} · {station.power?.freshness === 'fresh' ? 'Πρόσφατη αναφορά' : 'Χωρίς πρόσφατη επιβεβαίωση'}</Text> : null}
       </View>{station ? <Pressable onPress={() => router.push(`/station/${station.id}`)} style={styles.stationLink}><Text style={styles.stationLinkText}>Προβολή ›</Text></Pressable> : null}</View>
 
-      {activeOperation ? (
+      {activeOperation || activeDemoSimulation ? (
         <ActiveIrrigationCard
-          operation={operation}
-          status={status}
+          operation={activeDemoSimulation ? { started_at: activeDemoSimulation.started_at, stop_deadline_at: activeDemoSimulation.planned_end_at, requested_duration_seconds: activeDemoSimulation.duration_seconds } : operation}
+          status={activeDemoSimulation ? 'demo_running' : status}
+          demoSimulation={Boolean(activeDemoSimulation)}
           fieldName={field.name}
           stationName={station?.name}
           now={clockNow}
