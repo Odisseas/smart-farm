@@ -472,7 +472,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     if (initialSchedule?.id && initialSchedule.field_id === field?.id) {
       openScheduleEditor(initialSchedule);
     }
-  }, [initialSchedule?.id, field?.id]);
+  }, [initialSchedule, field?.id]);
 
   const scheduleStation = assignedStation;
   const scheduleJunctions = assignedJunctions;
