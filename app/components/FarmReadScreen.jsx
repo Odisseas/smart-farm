@@ -230,7 +230,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         setLastLoadedAt(Date.now());
       }
     } catch (loadError) {
-      if (version === requestVersion.current) setError(loadError.message || 'Unable to load farm data.');
+      if (version === requestVersion.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων της εκμετάλλευσης.');
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
