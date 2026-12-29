@@ -66,10 +66,10 @@ select is((select count(*)::integer from public.station_operations
  0, 'demo simulation creates no physical station operation');
 
 select lives_ok(
- $select public.pause_demo_irrigation_simulation(
+ $pause_test$select public.pause_demo_irrigation_simulation(
   '34000000-0000-0000-0000-000000000001',
   (select id from public.demo_irrigation_simulations where farm_id='34000000-0000-0000-0000-000000000001')
- )$,
+ )$pause_test$,
  'Operator can pause a demo simulation');
 
 select is((select status from public.demo_irrigation_simulations
@@ -77,11 +77,11 @@ select is((select status from public.demo_irrigation_simulations
  'paused', 'pause preserves the simulation as a resumable state');
 
 select lives_ok(
- $select public.resume_demo_irrigation_simulation(
+ $resume_test$select public.resume_demo_irrigation_simulation(
   '34000000-0000-0000-0000-000000000001',
   (select id from public.demo_irrigation_simulations where farm_id='34000000-0000-0000-0000-000000000001'),
   array['d4000000-0000-0000-0000-000000000001'::uuid]
- )$,
+ )$resume_test$,
  'Operator can resume a paused demo simulation after checking its valve set');
 
 select is((select status from public.demo_irrigation_simulations
