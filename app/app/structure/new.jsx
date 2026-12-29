@@ -176,7 +176,7 @@ export default function CreateStructureScreen() {
           p_notes: values.notes.trim() || null,
         };
       } else {
-        if (!stationId || !stationName) throw new Error('Άνοιξε τη δημιουργία βάνας από την πομόνα στο οποίο θα ανήκει.');
+        if (!stationId || !stationName) throw new Error('Άνοιξε τη δημιουργία βάνας από την πομόνα στην οποία θα ανήκει.');
         rpc = 'create_farm_junction';
         args = {
           p_farm_id: activeFarm.id,
