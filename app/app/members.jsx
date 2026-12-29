@@ -161,7 +161,7 @@ export default function MembersScreen() {
         setInvitations([]);
       }
     } catch (loadError) {
-      setError(loadError?.message || 'Unable to load farm members.');
+      setError(loadError?.message || 'Δεν ήταν δυνατή η φόρτωση των μελών της εκμετάλλευσης.');
     } finally {
       setLoading(false);
       setRefreshing(false);
