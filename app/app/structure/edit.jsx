@@ -121,7 +121,7 @@ export default function EditStructureProfileScreen() {
       if (!activeFarm?.id || !recordId || (!isStation && !isJunction && !isField)) {
         setChecking(false);
         setLoading(false);
-        setLoadError('Το χωράφι, την πομόνα ή η βάνα δεν είναι διαθέσιμα.');
+        setLoadError('Το χωράφι, η πομόνα ή η βάνα δεν είναι διαθέσιμα.');
         return;
       }
 
@@ -178,7 +178,7 @@ export default function EditStructureProfileScreen() {
           .maybeSingle();
         if (cancelled) return;
         if (stationError) setLoadError(stationError.message);
-        setStationName(station?.name ?? 'Άγνωστην πομόνα');
+        setStationName(station?.name ?? 'Άγνωστη πομόνα');
         setValues(current => ({
           ...current,
           name: junction.name ?? '',
