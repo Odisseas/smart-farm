@@ -187,7 +187,7 @@ export default function IrrigationDetailScreen() {
           {simulation.ended_at ? <TimelineItem title={simulation.status === 'completed' ? 'Ολοκλήρωση δοκιμής' : 'Διακοπή δοκιμής'} time={simulation.ended_at} detail={END[simulation.end_reason] ?? simulation.end_reason} last /> : null}
           {!simulation.ended_at && !simulation.paused_at ? <Text style={styles.muted}>Δεν έχουν καταγραφεί άλλα συμβάντα.</Text> : null}
         </Panel>}
-        {!demo ? <Panel title="Κлиматικές συνθήκες κατά την άρδευση">
+        {!demo ? <Panel title="Κλιματικές συνθήκες κατά την άρδευση">
           {(detail.telemetry ?? []).filter(item => item.sensor.measurement_type?.startsWith('temperature') || item.sensor.measurement_type === 'temperature').map(item =>
             <ReadingChart key={item.sensor.id} title="Θερμοκρασία" unit={item.sensor.unit} readings={item.readings} />)}
           {(detail.telemetry ?? []).filter(item => ['wind', 'wind_speed', 'wind_speed_kmh'].includes(item.sensor.measurement_type)).map(item =>
