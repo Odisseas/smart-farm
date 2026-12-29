@@ -117,6 +117,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [demoSimulations, setDemoSimulations] = useState([]);
   const [demoLoading, setDemoLoading] = useState(false);
   const [demoNow, setDemoNow] = useState(Date.now());
+  const [demoResumeConfirmed, setDemoResumeConfirmed] = useState(false);
   const [loadingExtensionSchedules, setLoadingExtensionSchedules] = useState(false);
   const [extensionResolution, setExtensionResolution] = useState('none');
   const [extensionMoveTimes, setExtensionMoveTimes] = useState({});
@@ -180,9 +181,12 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const activeDemoSimulation = demoSimulations.find(item =>
     item.status === 'running' && Date.parse(item.planned_end_at) > demoNow
   ) ?? null;
+  const pausedDemoSimulation = demoSimulations.find(item =>
+    item.status === 'paused' && item.field_id === field?.id
+  ) ?? null;
   const demoRemainingSeconds = activeDemoSimulation
     ? Math.max(0, Math.ceil((Date.parse(activeDemoSimulation.planned_end_at) - demoNow) / 1000))
-    : 0;
+    : Math.max(0, Number(pausedDemoSimulation?.remaining_duration_seconds) || 0);
   const demoCanSubmitStart = permissions.operate && Boolean(assignedStation) && assignedJunctions.length > 0
     && preparationConfirmed && Number.isInteger(manualDurationMinutes)
     && manualDurationMinutes > 0 && manualDurationMinutes <= 1440 && !activeDemoSimulation;
@@ -320,21 +324,21 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     }
   };
 
-  const stopDemoSimulation = () => {
-    if (!activeDemoSimulation || !permissions.operate) return;
-    Alert.alert('Διακοπή χειροκίνητης δοκιμής;', 'Θα τερματιστεί μόνο η δοκιμαστική καταχώριση. Δεν αποστέλλεται εντολή εξοπλισμού.', [
+  const stopDemoSimulation = (simulation = activeDemoSimulation ?? pausedDemoSimulation) => {
+    if (!simulation || !permissions.operate) return;
+    Alert.alert('Διακοπή λειτουργίας;', 'Θα τερματιστεί η καταχώριση και θα χαθεί ο υπόλοιπος χρόνος.', [
       { text: 'Ακύρωση', style: 'cancel' },
       { text: 'Διακοπή', style: 'destructive', onPress: async () => {
         setSaving(true);
         try {
           const { error } = await supabase.rpc('stop_demo_irrigation_simulation', {
             p_farm_id: farmId,
-            p_simulation_id: activeDemoSimulation.id,
+            p_simulation_id: simulation.id,
           });
           if (error) throw error;
           await loadDemoSimulations();
           await onSimulationChange?.();
-          setNotice('Η δοκιμαστική καταχώριση διακόπηκε.');
+          setNotice('Η λειτουργία διακόπηκε.');
         } catch (error) {
           Alert.alert('Δεν ήταν δυνατή η διακοπή', error.message || 'Δοκιμάστε ξανά.');
         } finally {
@@ -342,6 +346,52 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         }
       } },
     ]);
+  };
+
+  const pauseDemoSimulation = () => {
+    if (!activeDemoSimulation || !permissions.operate) return;
+    Alert.alert('Παύση άρδευσης;', 'Η λειτουργία θα σταματήσει προσωρινά και θα διατηρηθεί ο υπόλοιπος χρόνος για συνέχιση.', [
+      { text: 'Ακύρωση', style: 'cancel' },
+      { text: 'Παύση', onPress: async () => {
+        setSaving(true);
+        try {
+          const { error } = await supabase.rpc('pause_demo_irrigation_simulation', {
+            p_farm_id: farmId,
+            p_simulation_id: activeDemoSimulation.id,
+          });
+          if (error) throw error;
+          await loadDemoSimulations();
+          await onSimulationChange?.();
+          setDemoResumeConfirmed(false);
+          setNotice('Η λειτουργία τέθηκε σε παύση. Ο υπόλοιπος χρόνος διατηρήθηκε.');
+        } catch (error) {
+          Alert.alert('Δεν ήταν δυνατή η παύση', error.message || 'Δοκιμάστε ξανά.');
+        } finally {
+          setSaving(false);
+        }
+      } },
+    ]);
+  };
+
+  const resumeDemoSimulation = async () => {
+    if (!pausedDemoSimulation || !permissions.operate || !demoResumeConfirmed || !assignedJunctions.length) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc('resume_demo_irrigation_simulation', {
+        p_farm_id: farmId,
+        p_simulation_id: pausedDemoSimulation.id,
+        p_junction_ids: assignedJunctions.map(junction => junction.id),
+      });
+      if (error) throw error;
+      setDemoResumeConfirmed(false);
+      await loadDemoSimulations();
+      await onSimulationChange?.();
+      setNotice('Η λειτουργία συνεχίστηκε με τον διατηρημένο υπόλοιπο χρόνο.');
+    } catch (error) {
+      Alert.alert('Δεν ήταν δυνατή η συνέχιση', error.message || 'Ελέγξτε ξανά τις συνδεδεμένες βάνες.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const startNow = () => {
@@ -431,33 +481,38 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     );
   };
 
-  const requestStop = () => {
+  const requestOperationStop = action => {
     if (!currentOperation || !currentOperationStation || !permissions.operate) return;
     if (!['starting', 'running'].includes(currentOperation.status)) {
-      Alert.alert('Η διακοπή δεν είναι διαθέσιμη', 'Η λειτουργία δεν βρίσκεται σε κατάσταση που δέχεται νέο αίτημα διακοπής. Ελέγξτε πρώτα την κατάσταση του σταθμού.');
+      Alert.alert('Η ενέργεια δεν είναι διαθέσιμη', 'Η λειτουργία δεν βρίσκεται σε κατάσταση που δέχεται νέο αίτημα. Ελέγξτε πρώτα την κατάσταση του σταθμού.');
       return;
     }
+    const pausing = action === 'pause';
     Alert.alert(
-      'Αίτημα διακοπής;',
-      'Θα ζητηθεί διακοπή τώρα. Αυτό δεν σημαίνει ότι η αντλία έχει ήδη σταματήσει.',
+      pausing ? 'Παύση ποτίσματος;' : 'Διακοπή ποτίσματος;',
+      pausing
+        ? 'Θα ζητηθεί ασφαλής διακοπή της τρέχουσας λειτουργίας. Αν επιβεβαιωθεί, θα διατηρηθεί ο υπόλοιπος χρόνος για χειροκίνητη συνέχιση.'
+        : 'Θα ζητηθεί διακοπή τώρα. Αυτό δεν σημαίνει ότι η αντλία έχει ήδη σταματήσει.',
       [
         { text: 'Ακύρωση', style: 'cancel' },
-        { text: 'Αίτημα διακοπής', style: 'destructive', onPress: async () => {
+        { text: pausing ? 'Αίτημα παύσης' : 'Αίτημα διακοπής', style: pausing ? 'default' : 'destructive', onPress: async () => {
           setSaving(true);
           try {
             const { error } = await supabase.rpc('request_station_operation_stop', {
               p_farm_id: farmId,
               p_station_id: currentOperationStation.id,
               p_operation_id: currentOperation.id,
-              p_action: 'stop',
+              p_action: action,
               p_execute_at: null,
-              p_reason: 'Stop requested from Home field sheet',
+              p_reason: pausing ? 'Manual pause requested from field sheet' : 'Stop requested from field sheet',
               p_idempotency_key: makeIdempotencyKey(),
             });
             if (error) throw error;
-            await complete('Το αίτημα διακοπής καταχωρίστηκε. Δεν θα εμφανιστεί ως σταματημένο μέχρι να ληφθεί επιβεβαίωση λήξης.');
+            await complete(pausing
+              ? 'Το αίτημα παύσης καταχωρίστηκε. Η παύση θα εμφανιστεί αφού επιβεβαιωθεί η διακοπή από τον ελεγκτή.'
+              : 'Το αίτημα διακοπής καταχωρίστηκε. Δεν θα εμφανιστεί ως σταματημένο μέχρι να ληφθεί επιβεβαίωση λήξης.');
           } catch (error) {
-            Alert.alert('Δεν ήταν δυνατή η διακοπή', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+            Alert.alert(pausing ? 'Δεν ήταν δυνατή η παύση' : 'Δεν ήταν δυνατή η διακοπή', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
           } finally {
             setSaving(false);
           }
@@ -465,6 +520,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       ],
     );
   };
+  const requestStop = () => requestOperationStop('stop');
+  const requestPause = () => requestOperationStop('pause');
 
   const openScheduleEditor = schedule => {
     setEditingSchedule(schedule ?? null);
@@ -824,12 +881,40 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 {demoLoading ? <View style={styles.loading}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση καταχωρίσεων…</Text></View> : null}
                 {activeDemoSimulation && field?.id && activeDemoSimulation.field_id === field.id ? (
                   <View style={styles.statusCard}>
-                    <Text style={styles.statusTitle}>Δοκιμή σε εξέλιξη για αυτό το χωράφι</Text>
+                    <Text style={styles.statusTitle}>Άρδευση σε εξέλιξη</Text>
                     <Text style={styles.bodyText}>Έναρξη: {formatDateTime(activeDemoSimulation.started_at)}</Text>
                     <Text style={styles.bodyText}>Προγραμματισμένη λήξη: {formatDateTime(activeDemoSimulation.planned_end_at)}</Text>
                     <Text style={styles.statusTitle}>Απομένουν {formatRemaining(demoRemainingSeconds)}</Text>
-                    <Text style={styles.evidenceNote}>Δοκιμαστική καταχώριση · δεν αποστέλλεται εντολή εξοπλισμού.</Text>
-                    <ActionButton label="Διακοπή δοκιμής" onPress={stopDemoSimulation} danger disabled={saving} loading={saving} />
+                    <View style={styles.actionRow}>
+                      <ActionButton label="Παύση" onPress={pauseDemoSimulation} secondary disabled={saving} loading={saving} />
+                      <ActionButton label="Διακοπή" onPress={() => stopDemoSimulation(activeDemoSimulation)} danger disabled={saving} />
+                    </View>
+                  </View>
+                ) : pausedDemoSimulation ? (
+                  <View style={styles.statusCard}>
+                    <Text style={styles.statusTitle}>Η άρδευση βρίσκεται σε παύση</Text>
+                    <Text style={styles.bodyText}>Υπόλοιπος χρόνος: {formatRemaining(demoRemainingSeconds)}</Text>
+                    <Text style={styles.label}>Ελέγξτε τις βάνες πριν από τη συνέχιση</Text>
+                    {assignedJunctions.map(junction => (
+                      <View key={junction.id} style={styles.preparationValve}>
+                        <Text style={styles.preparationValveName}>{junction.name}</Text>
+                        {junction.sharedWithFields?.length ? <Text style={styles.muted}>Κοινή σύνδεση με: {junction.sharedWithFields.map(item => item.name).join(', ')}</Text> : null}
+                      </View>
+                    ))}
+                    <Pressable
+                      onPress={() => setDemoResumeConfirmed(value => !value)}
+                      disabled={!assignedJunctions.length || saving}
+                      style={[styles.preparationConfirm, demoResumeConfirmed && styles.preparationConfirmSelected]}
+                    >
+                      <View style={[styles.preparationCheck, demoResumeConfirmed && styles.preparationCheckSelected]}>
+                        {demoResumeConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
+                      </View>
+                      <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει φυσικά τις παραπάνω βάνες.</Text>
+                    </Pressable>
+                    <View style={styles.actionRow}>
+                      <ActionButton label="Συνέχιση" onPress={resumeDemoSimulation} disabled={!demoResumeConfirmed || !assignedJunctions.length || saving} loading={saving} />
+                      <ActionButton label="Διακοπή" onPress={() => stopDemoSimulation(pausedDemoSimulation)} danger disabled={saving} />
+                    </View>
                   </View>
                 ) : activeDemoSimulation ? (
                   <View style={styles.statusCard}>
@@ -853,14 +938,23 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                     : <Text style={styles.evidenceNote}>Η τρέχουσα φυσική κατάσταση δεν μπορεί να θεωρηθεί επιβεβαιωμένη από παλαιότερη ή ελλιπή ένδειξη.</Text>}
                   {permissions.operate ? (
                     <>
+                    {currentOperation.status === 'running' && !currentOperation.stop_intent ? (
+                      <ActionButton
+                        label="Παύση ποτίσματος"
+                        secondary
+                        onPress={requestPause}
+                        disabled={saving}
+                        loading={saving}
+                      />
+                    ) : null}
                     <ActionButton
-                      label={currentOperation.status === 'starting' || currentOperation.status === 'running' ? 'Αίτημα διακοπής τώρα' : 'Διακοπή μη διαθέσιμη'}
+                      label={currentOperation.status === 'starting' || currentOperation.status === 'running' ? 'Διακοπή ποτίσματος' : 'Διακοπή μη διαθέσιμη'}
                       onPress={requestStop}
-                      disabled={!['starting', 'running'].includes(currentOperation.status) || saving}
+                      disabled={!['starting', 'running'].includes(currentOperation.status) || Boolean(currentOperation.stop_intent) || saving}
                       danger
                       loading={saving}
                     />
-                    {currentOperation.status === 'running' ? (
+                    {currentOperation.status === 'running' && !currentOperation.stop_intent ? (
                       <ActionButton
                         label="Παράταση διάρκειας"
                         secondary
