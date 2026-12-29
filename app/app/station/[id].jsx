@@ -500,7 +500,7 @@ export default function StationDetailScreen() {
           const statusLabel = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
           const fieldName = connectedFields.find(field => field.id === item.field_id)?.name ?? 'Χωράφι';
           return <View key={item.id} style={styles.listRow}>
-            <View style={styles.rowMain}><Text style={styles.rowTitle}>ΠΡΟΣΟΜΟΙΩΣΗ · {fieldName}</Text>
+            <View style={styles.rowMain}><Text style={styles.rowTitle}>{fieldName}</Text>
               <Text style={styles.muted}>{statusLabel} · {duration(item.duration_seconds)}</Text>
               <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Λήξη: {dateTime(item.ended_at ?? item.planned_end_at)}</Text>
             </View><Pill tone={item.status === 'running' && !expired ? 'warning' : 'neutral'}>Δοκιμή</Pill>
