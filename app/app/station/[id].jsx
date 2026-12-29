@@ -255,7 +255,7 @@ export default function StationDetailScreen() {
       const [nextDashboard, nextHistory, nextDemoHistory, nextCompletedSchedules] = await Promise.all([
         getFarmDashboardData(farmId),
         getStationOperationHistory(farmId, id),
-        activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 12 }) : Promise.resolve([]),
+        activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 50 }) : Promise.resolve([]),
         getCompletedIrrigationSchedules(farmId, { stationId: id, limit: 30 }),
       ]);
       if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); setCompletedSchedules(nextCompletedSchedules); }
@@ -363,7 +363,7 @@ export default function StationDetailScreen() {
     <ActivityIndicator size="large" color={Colors.primary} /><Text style={styles.muted}>Φόρτωση αντλιοστασίου…</Text>
   </View></SafeAreaView>;
 
-  if (error || !station) return <SafeAreaView style={styles.safeArea}><View style={styles.content}>
+  if (!station) return <SafeAreaView style={styles.safeArea}><View style={styles.content}>
     <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
     <View style={styles.card}><Text style={styles.cardTitle}>{error ? 'Δεν ήταν δυνατή η φόρτωση' : 'Δεν βρέθηκε το αντλιοστάσιο'}</Text>
       <Text style={styles.muted}>{error || 'Το αντλιοστάσιο δεν είναι διαθέσιμο στην ενεργή εκμετάλλευση.'}</Text></View>
@@ -375,6 +375,7 @@ export default function StationDetailScreen() {
   return <SafeAreaView style={styles.safeArea}>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}>
       <Pressable onPress={() => router.back()} style={styles.backButton}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
+      {error ? <Text style={styles.warningText}>{error}</Text> : null}
       <View style={styles.heading}>
         <View style={styles.headingCopy}><Text style={styles.title}>{station.name}</Text>
           <Text style={styles.subtitle}>{station.location_notes || 'Δεν έχει καταχωριστεί τοποθεσία'}</Text>
