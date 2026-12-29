@@ -184,7 +184,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const pausedDemoSimulation = demoSimulations.find(item =>
     item.status === 'paused' && item.field_id === field?.id
   ) ?? null;
-  const demoRemainingSeconds = activeDemoSimulation
+  const demoRemainingSeconds = activeDemoSimulation?.field_id === field?.id
     ? Math.max(0, Math.ceil((Date.parse(activeDemoSimulation.planned_end_at) - demoNow) / 1000))
     : Math.max(0, Number(pausedDemoSimulation?.remaining_duration_seconds) || 0);
   const demoCanSubmitStart = permissions.operate && Boolean(assignedStation) && assignedJunctions.length > 0
@@ -261,6 +261,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setNotice(null);
     setPreparationConfirmed(false);
     setSchedulePreparationConfirmed(false);
+    setDemoResumeConfirmed(false);
     setEditingSchedule(null);
     setOperationResolution('none');
     setScheduleAt(new Date(Date.now() + 15 * 60 * 1000));
@@ -912,7 +913,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                       <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει φυσικά τις παραπάνω βάνες.</Text>
                     </Pressable>
                     <View style={styles.actionRow}>
-                      <ActionButton label="Συνέχιση" onPress={resumeDemoSimulation} disabled={!demoResumeConfirmed || !assignedJunctions.length || saving} loading={saving} />
+                      <ActionButton label="Συνέχιση" onPress={resumeDemoSimulation} disabled={!demoResumeConfirmed || !assignedJunctions.length || Boolean(activeDemoSimulation) || saving} loading={saving} />
                       <ActionButton label="Διακοπή" onPress={() => stopDemoSimulation(pausedDemoSimulation)} danger disabled={saving} />
                     </View>
                   </View>
@@ -1424,6 +1425,7 @@ const styles = StyleSheet.create({
   scheduleHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   scheduleTitle: { color: Colors.text, fontSize: 12, fontWeight: '800', flex: 1 },
   scheduleTime: { color: Colors.subtle, fontSize: 10 },
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   scheduleActions: { flexDirection: 'row', gap: 18, marginTop: 10 },
   linkAction: { color: Colors.primary, fontSize: 12, fontWeight: '800' },
   cancelAction: { color: Colors.danger, fontSize: 12, fontWeight: '800' },
