@@ -72,6 +72,10 @@ const ACTUATOR_STATE_LABELS = {
   open: 'Ανοικτή',
   closed: 'Κλειστή',
   unknown: 'Άγνωστη κατάσταση',
+  true: 'Ενεργό',
+  false: 'Ανενεργό',
+  1: 'Ενεργό',
+  0: 'Ανενεργό',
 };
 const OPERATION_STATUS_LABELS = {
   starting: 'Αίτημα έναρξης',
