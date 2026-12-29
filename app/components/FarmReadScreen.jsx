@@ -99,39 +99,39 @@ function FieldCard({ field, onPress, simulation }) {
     <Pressable onPress={onPress} style={({ pressed }) => [styles.fieldOverviewCard, currentIrrigation && styles.fieldOverviewCardIrrigating, pressed && { opacity: 0.78 }]}>
       <View style={styles.fieldCardHeader}>
         <View style={styles.fieldCardTitleBlock}>
-          <Text style={styles.fieldOverviewName}>{field.name}</Text>
-          <Text style={styles.fieldOverviewCrop}>
+          <Text style={[styles.fieldOverviewName, currentIrrigation && { color: Colors.white }]}>{field.name}</Text>
+          <Text style={[styles.fieldOverviewCrop, currentIrrigation && { color: '#e5f2e9' }]}>
             {field.crop_type || 'Καλλιέργεια δεν έχει οριστεί'}
             {field.seed_variety ? ` · ${field.seed_variety}` : ''}
           </Text>
         </View>
-        <View style={[styles.fieldStatusDot, telemetry.tone === 'good' ? styles.fieldStatusGood : telemetry.tone === 'warning' ? styles.fieldStatusWarning : styles.fieldStatusOffline]} />
+        <View style={[styles.fieldStatusDot, telemetry.tone === 'good' ? styles.fieldStatusGood : telemetry.tone === 'warning' ? styles.fieldStatusWarning : styles.fieldStatusOffline, currentIrrigation && { backgroundColor: Colors.white }]} />
       </View>
 
       <View style={styles.fieldInfoPills}>
-        {field.irrigation_type ? <Text style={styles.fieldInfoPill}>{IRRIGATION_TYPE_LABELS[field.irrigation_type] ?? field.irrigation_type}</Text> : null}
-        {field.area_stremma != null ? <Text style={styles.fieldInfoPill}>{field.area_stremma} στρ.</Text> : null}
-        <Text style={styles.fieldInfoPill}>{rented ? 'Ενοικίαση' : field.is_rented === false ? 'Ιδιοκτησία' : 'Ιδιοκτησία άγνωστη'}</Text>
+        {field.irrigation_type ? <Text style={[styles.fieldInfoPill, currentIrrigation && { backgroundColor: '#24563f', color: Colors.white }]}>{IRRIGATION_TYPE_LABELS[field.irrigation_type] ?? field.irrigation_type}</Text> : null}
+        {field.area_stremma != null ? <Text style={[styles.fieldInfoPill, currentIrrigation && { backgroundColor: '#24563f', color: Colors.white }]}>{field.area_stremma} στρ.</Text> : null}
+        <Text style={[styles.fieldInfoPill, currentIrrigation && { backgroundColor: '#24563f', color: Colors.white }]}>{rented ? 'Ενοικίαση' : field.is_rented === false ? 'Ιδιοκτησία' : 'Ιδιοκτησία άγνωστη'}</Text>
       </View>
 
       <View style={styles.fieldCardFooter}>
-        <Text style={[styles.fieldStatusMessage, telemetry.tone === 'good' ? styles.good : telemetry.tone === 'warning' ? styles.warning : styles.offlineText]}>
+        <Text style={[styles.fieldStatusMessage, telemetry.tone === 'good' ? styles.good : telemetry.tone === 'warning' ? styles.warning : styles.offlineText, currentIrrigation && { color: Colors.white }]}>
           {telemetry.message}
         </Text>
-        <Text style={styles.fieldLastSeen}>◷ {telemetry.lastSeen}</Text>
+        <Text style={[styles.fieldLastSeen, currentIrrigation && { color: '#e5f2e9' }]}>◷ {telemetry.lastSeen}</Text>
       </View>
       {simulation ? (
         <View style={styles.fieldSimulationBlock}>
-          <Text style={styles.fieldSimulationTitle}>Χειροκίνητη άρδευση σε εξέλιξη</Text>
-          <Text style={styles.fieldIrrigationDetail}>
+          <Text style={[styles.fieldSimulationTitle, currentIrrigation && { color: Colors.white }]}>Χειροκίνητη άρδευση σε εξέλιξη</Text>
+          <Text style={[styles.fieldIrrigationDetail, currentIrrigation && { color: '#e5f2e9' }]}>
             Έναρξη: {formatTime(simulation.started_at)} · λήξη: {formatTime(simulation.planned_end_at)}
           </Text>
-          <Text style={styles.fieldSimulationNote}>Δοκιμαστική καταχώριση · χωρίς εντολή εξοπλισμού</Text>
+          <Text style={[styles.fieldSimulationNote, currentIrrigation && { color: '#e5f2e9' }]}>Δοκιμαστική καταχώριση · χωρίς εντολή εξοπλισμού</Text>
         </View>
       ) : null}
       {field.irrigation?.status && !['idle', 'unassigned', 'junction_missing'].includes(field.irrigation.status) ? (
-        <View style={styles.fieldIrrigationBlock}>
-          <Text style={styles.fieldIrrigationHint}>
+        <View style={[styles.fieldIrrigationBlock, currentIrrigation && { borderTopColor: '#ffffff55' }]}>
+          <Text style={[styles.fieldIrrigationHint, currentIrrigation && { color: Colors.white }]}>
             {['scheduled', 'pending'].includes(field.irrigation.status) ? 'Προγραμματισμένο πότισμα'
               : field.irrigation.status === 'held' ? 'Πρόγραμμα σε αναστολή'
                 : field.irrigation.status === 'paused' ? 'Πρόγραμμα σε παύση'
@@ -141,7 +141,7 @@ function FieldCard({ field, onPress, simulation }) {
                         : 'Άρδευση σε εξέλιξη'}
           </Text>
           {(field.irrigation.currentSchedule || field.irrigation.nextSchedule) ? (
-            <Text style={styles.fieldIrrigationDetail}>
+            <Text style={[styles.fieldIrrigationDetail, currentIrrigation && { color: '#e5f2e9' }]}>
               {formatTime((field.irrigation.currentSchedule || field.irrigation.nextSchedule).scheduled_at)}
               {` · ${formatDuration((field.irrigation.currentSchedule || field.irrigation.nextSchedule).planned_duration_seconds)} · έως ${formatTime((field.irrigation.currentSchedule || field.irrigation.nextSchedule).scheduled_end_at)}`}
             </Text>
@@ -418,7 +418,7 @@ const styles = StyleSheet.create({
   summaryCompact: { flexWrap: 'nowrap', justifyContent: 'space-around', paddingHorizontal: 5, paddingVertical: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   summaryItemCompact: { width: '25%', paddingHorizontal: 1 },
   fieldOverviewCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
-  fieldOverviewCardIrrigating: { backgroundColor: '#e8f5eb', borderColor: '#b9dfc2', borderWidth: 1 },
+  fieldOverviewCardIrrigating: { backgroundColor: Colors.primary, borderColor: Colors.primary, borderWidth: 1 },
   fieldCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
   fieldCardTitleBlock: { flex: 1 },
   fieldOverviewName: { fontSize: 16, fontWeight: '700', color: Colors.text },
