@@ -176,7 +176,7 @@ export default function CreateStructureScreen() {
           p_notes: values.notes.trim() || null,
         };
       } else {
-        if (!stationId || !stationName) throw new Error('Άνοιξε τη δημιουργία βάνας από το αντλιοστάσιο στο οποίο θα ανήκει.');
+        if (!stationId || !stationName) throw new Error('Άνοιξε τη δημιουργία βάνας από την πομόνα στο οποίο θα ανήκει.');
         rpc = 'create_farm_junction';
         args = {
           p_farm_id: activeFarm.id,
@@ -187,7 +187,7 @@ export default function CreateStructureScreen() {
       }
       const { error } = await supabase.rpc(rpc, args);
       if (error) throw error;
-      Alert.alert(isField ? 'Το χωράφι δημιουργήθηκε' : isStation ? 'Το αντλιοστάσιο δημιουργήθηκε' : 'Η βάνα δημιουργήθηκε', 'Η νέα εγγραφή προστέθηκε στην εκμετάλλευση.', [
+      Alert.alert(isField ? 'Το χωράφι δημιουργήθηκε' : isStation ? 'Η πομόνα δημιουργήθηκε' : 'Η βάνα δημιουργήθηκε', 'Η νέα εγγραφή προστέθηκε στην εκμετάλλευση.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (error) {
@@ -209,7 +209,7 @@ export default function CreateStructureScreen() {
       </View>
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Απαιτείται ρόλος Ιδιοκτήτη ή Διαχειριστή</Text>
-        <Text style={styles.muted}>Η δημιουργία χωραφιών, αντλιοστασίων και χειροκίνητων βανών απαιτεί ρόλο Ιδιοκτήτη ή Διαχειριστή.</Text>
+        <Text style={styles.muted}>Η δημιουργία χωραφιών, πομονών και χειροκίνητων βανών απαιτεί ρόλο Ιδιοκτήτη ή Διαχειριστή.</Text>
       </View>
     </SafeAreaView>;
   }
@@ -218,7 +218,7 @@ export default function CreateStructureScreen() {
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
-        <Text style={styles.title}>{isField ? 'Προσθήκη χωραφιού' : isStation ? 'Προσθήκη αντλιοστασίου' : 'Προσθήκη χειροκίνητης βάνας'}</Text>
+        <Text style={styles.title}>{isField ? 'Προσθήκη χωραφιού' : isStation ? 'Προσθήκη πομόνας' : 'Προσθήκη χειροκίνητης βάνας'}</Text>
         <Text style={styles.subtitle}>{activeFarm?.name}</Text>
         <View style={styles.card}>
           <Field label="Ονομασία *" value={values.name} onChangeText={v => set('name', v)} />
@@ -244,11 +244,11 @@ export default function CreateStructureScreen() {
               <Field label="Μοντέλο καρουλιού" value={values.reel} onChangeText={v => set('reel', v)} />
             </>
           ) : (
-            <Text style={styles.muted}>Αντλιοστάσιο: {stationName || 'Δεν βρέθηκε αντλιοστάσιο'}</Text>
+            <Text style={styles.muted}>Πομόνα: {stationName || 'Δεν βρέθηκε πομόνα'}</Text>
           )}
           <Field label="Σημειώσεις" value={values.notes} onChangeText={v => set('notes', v)} multiline />
           <Pressable style={[styles.saveButton, (saving || (isJunction && !stationName)) && styles.disabled]} onPress={save} disabled={saving || (isJunction && !stationName)}>
-            {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.saveText}>Δημιουργία {isField ? 'χωραφιού' : isStation ? 'αντλιοστασίου' : 'βάνας'}</Text>}
+            {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.saveText}>Δημιουργία {isField ? 'χωραφιού' : isStation ? 'πομόνας' : 'βάνας'}</Text>}
           </Pressable>
         </View>
         <Text style={styles.footnote}>Αυτό δημιουργεί μόνο εγγραφή καταλόγου. Η καταχώριση χειροκίνητης βάνας δεν την ενεργοποιεί ούτε επιβεβαιώνει τη φυσική της θέση.</Text>
