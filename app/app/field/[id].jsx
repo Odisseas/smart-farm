@@ -9,6 +9,7 @@ import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { getFarmDashboardData, getFieldIrrigationHistory, getDemoIrrigationSimulations } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
+import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
 import TelemetryGrid from '../../components/TelemetryGrid';
 
 const CROP_PLACEHOLDERS = {
@@ -255,6 +256,17 @@ export default function FieldDetailScreen() {
         <Text style={styles.muted}>{station ? 'Στατική σύνδεση εγκατάστασης' : 'Το χωράφι δεν έχει συνδεθεί με φυσικό σταθμό.'}</Text>
         {station ? <Text style={styles.muted}>Τροφοδοσία: {powerLabel} · {station.power?.freshness === 'fresh' ? 'Πρόσφατη αναφορά' : 'Χωρίς πρόσφατη επιβεβαίωση'}</Text> : null}
       </View>{station ? <Pressable onPress={() => router.push(`/station/${station.id}`)} style={styles.stationLink}><Text style={styles.stationLinkText}>Προβολή ›</Text></Pressable> : null}</View>
+
+      {activeOperation ? (
+        <ActiveIrrigationCard
+          operation={operation}
+          status={status}
+          fieldName={field.name}
+          stationName={station?.name}
+          now={clockNow}
+          onManage={() => sheetRef.current?.snapToIndex(0)}
+        />
+      ) : null}
 
       <View style={styles.card}>
         <View style={styles.cardHeading}><Text style={styles.cardTitle}>Έλεγχος ποτίσματος</Text><Pill tone={activeOperation ? 'warning' : 'neutral'}>{activeOperation ? 'Υπάρχει λειτουργία' : 'Κατάσταση'}</Pill></View>
