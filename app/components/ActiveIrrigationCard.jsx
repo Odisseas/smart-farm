@@ -32,7 +32,9 @@ export default function ActiveIrrigationCard({ operation, status, fieldName, sta
   const plannedSeconds = Number.isFinite(startedMs) && Number.isFinite(deadlineMs) && deadlineMs > startedMs
     ? Math.floor((deadlineMs - startedMs) / 1000)
     : Number(operation.requested_duration_seconds) > 0 ? Number(operation.requested_duration_seconds) : null;
-  const remainingSeconds = Number.isFinite(deadlineMs) ? Math.max(0, Math.ceil((deadlineMs - now) / 1000)) : null;
+  const remainingSeconds = Number.isFinite(deadlineMs)
+    ? Math.max(0, Math.ceil((deadlineMs - now) / 1000))
+    : plannedSeconds !== null && elapsedSeconds !== null ? Math.max(0, plannedSeconds - elapsedSeconds) : null;
   const progress = plannedSeconds && elapsedSeconds !== null
     ? Math.max(0, Math.min(100, (elapsedSeconds / plannedSeconds) * 100))
     : null;
