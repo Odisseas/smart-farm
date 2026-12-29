@@ -229,7 +229,7 @@ export default function FieldDetailScreen() {
       <Pressable onPress={() => router.back()} style={styles.backButton}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
       <ImageBackground source={fieldPhotoUrl ? { uri: fieldPhotoUrl } : cropPlaceholder(field.crop_type)} style={styles.fieldHero} imageStyle={styles.fieldHeroImage} resizeMode="cover">
         <View style={styles.fieldHeroShade}>
-          <Pill tone={status === 'start_confirmed_recent' ? 'good' : ['held','preparation_due','overdue','start_evidence_stale','state_uncertain','uncertain'].includes(status) ? 'warning' : 'neutral'}>{STATUS[status] ?? 'Άγνωστη κατάσταση'}</Pill>
+          <Pill tone={['start_confirmed_recent', 'running'].includes(status) ? 'good' : ['held','preparation_due','overdue','start_evidence_stale','state_uncertain','uncertain'].includes(status) ? 'warning' : 'neutral'}>{STATUS[status] ?? 'Άγνωστη κατάσταση'}</Pill>
           <View><Text style={styles.fieldHeroName}>{field.name}</Text>
             <Text style={styles.fieldHeroSubtitle}>{field.crop_type || 'Καλλιέργεια δεν έχει οριστεί'}{field.seed_variety ? ` · ${field.seed_variety}` : ''}</Text>
           </View>
