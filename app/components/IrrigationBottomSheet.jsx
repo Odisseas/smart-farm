@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -9,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
 import { getDemoIrrigationSimulations } from '../lib/farmApi';
@@ -98,7 +99,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [mode, setMode] = useState('overview');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState(null);
-  const [durationMinutes, setDurationMinutes] = useState('60');
+  const [durationHours, setDurationHours] = useState(2);
+  const [durationMins, setDurationMins] = useState(0);
   const [scheduleAt, setScheduleAt] = useState(() => new Date(Date.now() + 15 * 60 * 1000));
   const [scheduleDurationHours, setScheduleDurationHours] = useState(1);
   const [scheduleDurationMins, setScheduleDurationMins] = useState(0);
@@ -120,6 +122,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [extensionPickerScheduleId, setExtensionPickerScheduleId] = useState(null);
   const [extensionPickerMode, setExtensionPickerMode] = useState(null);
 
+  const manualDurationMinutes = Number(durationHours) * 60 + Number(durationMins);
   const irrigation = field?.irrigation ?? {};
   const assignedStation = field?.station ?? null;
   const assignedJunctions = (field?.junctions ?? [])
@@ -167,8 +170,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     ? Math.max(0, Math.ceil((Date.parse(activeDemoSimulation.planned_end_at) - demoNow) / 1000))
     : 0;
   const demoCanSubmitStart = permissions.operate && Boolean(assignedStation) && assignedJunctions.length > 0
-    && preparationConfirmed && Number.isInteger(Number(durationMinutes))
-    && Number(durationMinutes) > 0 && Number(durationMinutes) <= 1440 && !activeDemoSimulation;
+    && preparationConfirmed && Number.isInteger(manualDurationMinutes)
+    && manualDurationMinutes > 0 && manualDurationMinutes <= 1440 && !activeDemoSimulation;
 
   const controller = assignedStation?.devices?.find(device =>
     device.device_role === 'station_controller' && device.enabled && !device.retired_at
@@ -259,7 +262,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   }, [onComplete]);
 
   const startDemoSimulation = async () => {
-    const minutes = Number(durationMinutes);
+    const minutes = manualDurationMinutes;
     if (!permissions.operate || !assignedStation || !assignedJunctions.length || !preparationConfirmed) {
       Alert.alert('Απαιτείται προετοιμασία', 'Ελέγξτε και επιβεβαιώστε την προετοιμασία όλων των συνδεδεμένων βανών.');
       return;
@@ -327,7 +330,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       Alert.alert('Απαιτείται προετοιμασία', 'Ελέγξτε όλες τις συνδεδεμένες βάνες και επιβεβαιώστε ότι τις έχετε προετοιμάσει φυσικά.');
       return;
     }
-    const minutes = Number(durationMinutes);
+    const minutes = manualDurationMinutes;
     if (!Number.isInteger(minutes) || minutes <= 0) {
       Alert.alert('Μη έγκυρη διάρκεια', 'Η διάρκεια πρέπει να είναι θετικός ακέραιος αριθμός λεπτών.');
       return;
@@ -479,6 +482,56 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const scheduleConflictBlocked = hasOperationConflict && !conflictCanResolve;
   const scheduleCanSave = permissions.schedules && permissions.operate && scheduleValid && !scheduleConflictBlocked
     && (!hasOperationConflict || operationResolution !== 'none');
+
+  const openScheduleDatePicker = () => {
+    if (Platform.OS !== 'android') {
+      setDatePickerMode('date');
+      return;
+    }
+    DateTimePickerAndroid.open({
+      value: scheduleAt,
+      mode: 'date',
+      display: 'calendar',
+      minimumDate: new Date(),
+      onChange: (event, selectedDate) => {
+        if (event.type !== 'set' || !selectedDate) return;
+        const next = new Date(scheduleAt);
+        next.setFullYear(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
+        DateTimePickerAndroid.open({
+          value: next,
+          mode: 'time',
+          display: 'clock',
+          is24Hour: true,
+          onChange: (timeEvent, selectedTime) => {
+            if (timeEvent.type !== 'set' || !selectedTime) return;
+            next.setHours(selectedTime.getHours(), selectedTime.getMinutes(), 0, 0);
+            setScheduleAt(next);
+            setOperationResolution('none');
+          },
+        });
+      },
+    });
+  };
+
+  const openScheduleTimePicker = () => {
+    if (Platform.OS !== 'android') {
+      setDatePickerMode('time');
+      return;
+    }
+    DateTimePickerAndroid.open({
+      value: scheduleAt,
+      mode: 'time',
+      display: 'clock',
+      is24Hour: true,
+      onChange: (event, selectedTime) => {
+        if (event.type !== 'set' || !selectedTime) return;
+        const next = new Date(scheduleAt);
+        next.setHours(selectedTime.getHours(), selectedTime.getMinutes(), 0, 0);
+        setScheduleAt(next);
+        setOperationResolution('none');
+      },
+    });
+  };
 
   const extensionSeconds = Number(extensionMinutes) * 60;
   const extensionCurrentDeadline = Date.parse(currentOperation?.stop_deadline_at);
@@ -944,8 +997,21 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           <Section title="Έναρξη προσομοίωσης χειροκίνητης άρδευσης">
             <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
             <Text style={styles.bodyText}>Σταθμός: {assignedStation?.name ?? '—'}</Text>
-            <Text style={styles.label}>Διάρκεια (λεπτά)</Text>
-            <TextInput value={durationMinutes} onChangeText={setDurationMinutes} keyboardType="number-pad" style={styles.input} />
+            <Text style={styles.label}>Διάρκεια ποτίσματος</Text>
+            <View style={styles.durationPickers}>
+              <View style={styles.durationPickerColumn}>
+                <Text style={styles.durationPickerLabel}>Ώρες</Text>
+                <WheelPicker width={120} selectedValue={durationHours} onValueChange={value => {
+                  setDurationHours(value);
+                  if (value === 24) setDurationMins(0);
+                }} items={Array.from({ length: 25 }, (_, index) => ({ label: `${index} ώρες`, value: index }))} />
+              </View>
+              <View style={styles.durationPickerColumn}>
+                <Text style={styles.durationPickerLabel}>Λεπτά</Text>
+                <WheelPicker width={120} selectedValue={durationMins} onValueChange={setDurationMins} items={Array.from({ length: 60 }, (_, index) => ({ label: `${String(index).padStart(2, '0')} λεπτά`, value: index }))} />
+              </View>
+            </View>
+            <Text style={styles.durationSummary}>Συνολική διάρκεια: {manualDurationMinutes} λεπτά</Text>
             <Text style={styles.label}>Χειροκίνητες βάνες προς προετοιμασία</Text>
             <View style={styles.preparationList}>
               {assignedJunctions.map(junction => (
@@ -1003,8 +1069,21 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           <Section title="Έναρξη ποτίσματος">
             <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
             <Text style={styles.bodyText}>Σταθμός: {assignedStation?.name ?? '—'}</Text>
-            <Text style={styles.label}>Διάρκεια (λεπτά)</Text>
-            <TextInput value={durationMinutes} onChangeText={setDurationMinutes} keyboardType="number-pad" style={styles.input} />
+            <Text style={styles.label}>Διάρκεια ποτίσματος</Text>
+            <View style={styles.durationPickers}>
+              <View style={styles.durationPickerColumn}>
+                <Text style={styles.durationPickerLabel}>Ώρες</Text>
+                <WheelPicker width={120} selectedValue={durationHours} onValueChange={value => {
+                  setDurationHours(value);
+                  if (value === 24) setDurationMins(0);
+                }} items={Array.from({ length: 25 }, (_, index) => ({ label: `${index} ώρες`, value: index }))} />
+              </View>
+              <View style={styles.durationPickerColumn}>
+                <Text style={styles.durationPickerLabel}>Λεπτά</Text>
+                <WheelPicker width={120} selectedValue={durationMins} onValueChange={setDurationMins} items={Array.from({ length: 60 }, (_, index) => ({ label: `${String(index).padStart(2, '0')} λεπτά`, value: index }))} />
+              </View>
+            </View>
+            <Text style={styles.durationSummary}>Συνολική διάρκεια: {manualDurationMinutes} λεπτά</Text>
             <Text style={styles.label}>Βάνες που πρέπει να προετοιμαστούν</Text>
             <View style={styles.preparationList}>
               {assignedJunctions.map(junction => (
@@ -1131,16 +1210,15 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             <Text style={styles.bodyText}>Σταθμός: {scheduleStation?.name ?? 'Δεν υπάρχει στατική σύνδεση'}</Text>
             <Text style={styles.label}>Ημερομηνία και ώρα έναρξης</Text>
             <View style={styles.dateActions}>
-              <ActionButton label={scheduleAt.toLocaleDateString('el-GR')} secondary onPress={() => setDatePickerMode('date')} />
-              <ActionButton label={scheduleAt.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false })} secondary onPress={() => setDatePickerMode('time')} />
+              <ActionButton label={scheduleAt.toLocaleDateString('el-GR')} secondary onPress={openScheduleDatePicker} />
+              <ActionButton label={scheduleAt.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false })} secondary onPress={openScheduleTimePicker} />
             </View>
-            {datePickerMode ? (
+            {Platform.OS !== 'android' && datePickerMode ? (
               <DateTimePicker
                 value={scheduleAt}
                 mode={datePickerMode}
-                display="default"
+                display="spinner"
                 onChange={(event, selected) => {
-                  setDatePickerMode(null);
                   if (event.type === 'set' && selected) {
                     const next = new Date(scheduleAt);
                     if (datePickerMode === 'date') next.setFullYear(selected.getFullYear(), selected.getMonth(), selected.getDate());
@@ -1148,6 +1226,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                     setScheduleAt(next);
                     setOperationResolution('none');
                   }
+                  if (event.type === 'dismissed') setDatePickerMode(null);
                 }}
               />
             ) : null}
