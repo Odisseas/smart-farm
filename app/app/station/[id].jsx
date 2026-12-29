@@ -220,6 +220,7 @@ function ScheduleRow({ schedule, onPress }) {
       <Text style={styles.muted}>{dateTime(schedule.scheduled_at)} · {duration(schedule.planned_duration_seconds)} · {statusLabel}</Text>
       {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {enumLabel(schedule.hold_reason, HOLD_REASON_LABELS)}</Text> : null}
     </View><Pill tone={schedule.status === 'held' ? 'warning' : 'neutral'}>{statusLabel}</Pill>
+    {schedule.operation_id ? <Text style={styles.chevron}>›</Text> : null}
   </Pressable>;
 }
 
