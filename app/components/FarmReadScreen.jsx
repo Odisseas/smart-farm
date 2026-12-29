@@ -373,7 +373,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     }
     return [
       { value: displayModel.stations.length, label: 'Σύνολο' },
-      { value: displayModel.stations.filter(station => station.operation.status === 'start_confirmed_recent').length, label: 'Σταθμοί με πρόσφατο στοιχείο έναρξης' },
+      { value: displayModel.stations.filter(station => station.operation.status === 'start_confirmed_recent').length, label: 'Πομόνες με πρόσφατο στοιχείο έναρξης' },
       { value: displayModel.stations.filter(station => ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(station.operation.status)).length, label: 'Σε αναμονή / αβέβαιες' },
       { value: displayModel.stations.filter(station => station.power.freshness !== 'fresh').length, label: 'Παλιές / άγνωστες αναφορές τροφοδοσίας' },
     ];
