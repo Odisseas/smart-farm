@@ -163,7 +163,7 @@ export default function FieldDetailScreen() {
   }, [farmId, id, activeFarm?.is_demo]);
 
   useFocusEffect(useCallback(() => {
-    setLoading(true);
+    // Refresh on focus without replacing the mounted ScrollView or resetting its position.
     loadData();
     return () => { requestId.current += 1; };
   }, [loadData]));
@@ -246,21 +246,22 @@ export default function FieldDetailScreen() {
   return <SafeAreaView style={styles.safeArea}>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}>
       <Pressable onPress={() => router.back()} style={styles.backButton}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
-      <ImageBackground source={fieldPhotoUrl ? { uri: fieldPhotoUrl } : cropPlaceholder(field.crop_type)} style={styles.fieldHero} imageStyle={styles.fieldHeroImage} resizeMode="cover">
-        <View style={styles.fieldHeroShade}>
-          <Pill tone={['start_confirmed_recent', 'running'].includes(status) ? 'good' : ['held','preparation_due','overdue','start_evidence_stale','state_uncertain','uncertain'].includes(status) ? 'warning' : 'neutral'}>{STATUS[status] ?? 'Άγνωστη κατάσταση'}</Pill>
-          <View><Text style={styles.fieldHeroName}>{field.name}</Text>
-            <Text style={styles.fieldHeroSubtitle}>{field.crop_type || 'Καλλιέργεια δεν έχει οριστεί'}{field.seed_variety ? ` · ${field.seed_variety}` : ''}</Text>
-          </View>
-          {fieldPhotoUrl ? <Text style={styles.fieldHeroPhotoTag}>Φωτογραφία χωραφιού</Text> : <Text style={styles.fieldHeroPhotoTag}>Εικόνα καλλιέργειας</Text>}
-        </View>
-      </ImageBackground>
+      <View style={styles.fieldHeading}>
+        <Text style={styles.fieldHeroName}>{field.name}</Text>
+        <Text style={styles.fieldHeroSubtitle}>{field.crop_type || 'Καλλιέργεια δεν έχει οριστεί'}{field.seed_variety ? ` · ${field.seed_variety}` : ''}</Text>
+      </View>
+      <ImageBackground source={fieldPhotoUrl ? { uri: fieldPhotoUrl } : cropPlaceholder(field.crop_type)} style={styles.fieldHero} imageStyle={styles.fieldHeroImage} resizeMode="cover" />
 
-      <View style={styles.stationBanner}><View style={styles.rowMain}>
-        <Text style={styles.stationLabel}>ΑΝΤΛΙΟΣΤΑΣΙΟ</Text><Text style={styles.stationName}>{station?.name ?? 'Δεν έχει οριστεί σύνδεση'}</Text>
-        <Text style={styles.muted}>{station ? 'Στατική σύνδεση εγκατάστασης' : 'Το χωράφι δεν έχει συνδεθεί με φυσικό σταθμό.'}</Text>
-        {station ? <Text style={styles.muted}>Τροφοδοσία: {powerLabel} · {station.power?.freshness === 'fresh' ? 'Πρόσφατη αναφορά' : 'Χωρίς πρόσφατη επιβεβαίωση'}</Text> : null}
-      </View>{station ? <Pressable onPress={() => router.push(`/station/${station.id}`)} style={styles.stationLink}><Text style={styles.stationLinkText}>Προβολή ›</Text></Pressable> : null}</View>
+      <View style={styles.stationBanner}>
+        <View style={styles.rowMain}>
+          <Text style={styles.stationLabel}>ΑΝΤΛΙΟΣΤΑΣΙΟ</Text>
+          <Text style={styles.stationName}>{station?.name ?? 'Δεν έχει οριστεί σύνδεση'}</Text>
+        </View>
+        {station ? <Pressable onPress={() => router.push(`/station/${station.id}`)} style={styles.stationPowerLink} accessibilityRole="button">
+          <View style={[styles.powerDot, station.power?.freshness === 'fresh' && station.power.status === 'available' ? styles.powerDotAvailable : station.power?.freshness === 'fresh' && station.power.status === 'unavailable' ? styles.powerDotUnavailable : styles.powerDotUnknown]} />
+          <Text style={styles.powerLabel}>{powerLabel}</Text>
+        </Pressable> : null}
+      </View>
 
       {activeOperation || activeDemoSimulation ? (
         <ActiveIrrigationCard
@@ -392,16 +393,17 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   backButton: { alignSelf: 'flex-start', marginTop: 4, marginBottom: 12, paddingVertical: 4, paddingRight: 12 },
   back: { color: Colors.primary, fontSize: 15, fontWeight: '700' },
+  fieldHeading: { marginBottom: 12 },
   fieldHero: { height: 224, borderRadius: 16, overflow: 'hidden', marginBottom: 15, backgroundColor: Colors.primary },
   fieldHeroImage: { borderRadius: 16 },
-  fieldHeroShade: { flex: 1, justifyContent: 'space-between', padding: 16, backgroundColor: 'rgba(12, 30, 21, 0.34)' },
-  fieldHeroName: { color: Colors.white, fontSize: 27, fontWeight: '900', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 5 },
-  fieldHeroSubtitle: { color: Colors.white, fontSize: 13, fontWeight: '600', marginTop: 4, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 4 },
-  fieldHeroPhotoTag: { color: Colors.white, fontSize: 10, fontWeight: '700', alignSelf: 'flex-start', backgroundColor: 'rgba(0,0,0,0.32)', borderRadius: 12, paddingHorizontal: 9, paddingVertical: 5 },
+  fieldHeroName: { color: Colors.text, fontSize: 27, fontWeight: '900' },
+  fieldHeroSubtitle: { color: Colors.subtle, fontSize: 13, fontWeight: '600', marginTop: 4 },
   subtitle: { color: Colors.subtle, fontSize: 13, marginTop: 4 },
   stationBanner: { backgroundColor: Colors.white, borderRadius: 12, padding: 14, marginBottom: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 7, elevation: 1 },
   stationLabel: { color: Colors.subtle, fontSize: 10, fontWeight: '800', letterSpacing: 0.8, marginBottom: 4 }, stationName: { color: Colors.text, fontSize: 16, fontWeight: '800' },
-  stationLink: { backgroundColor: Colors.background, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9 }, stationLinkText: { color: Colors.primary, fontSize: 12, fontWeight: '800' },
+  stationPowerLink: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 5, paddingLeft: 10 },
+  powerDot: { width: 9, height: 9, borderRadius: 5 }, powerDotAvailable: { backgroundColor: '#16a34a' }, powerDotUnavailable: { backgroundColor: '#dc5b55' }, powerDotUnknown: { backgroundColor: '#a3a3a3' },
+  powerLabel: { color: Colors.subtle, fontSize: 11, fontWeight: '700' },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, cardTitle: { color: Colors.text, fontSize: 17, fontWeight: '800' },
   operationText: { color: Colors.text, fontSize: 15, fontWeight: '700', marginTop: 10 }, operationDetails: { marginTop: 5 }, muted: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 4 },
