@@ -216,6 +216,7 @@ export default function FieldDetailScreen() {
   }, [field?.image_path]);
 
   const station = field?.station ?? null;
+  const powerLabel = !station ? '—' : station.power?.freshness === 'fresh' && station.power.status === 'available' ? 'Online' : station.power?.freshness === 'fresh' && station.power.status === 'unavailable' ? 'Διακοπή' : 'Άγνωστη';
   const irrigation = field?.irrigation ?? null;
   const schedules = [
     ...(irrigation?.currentSchedule ? [irrigation.currentSchedule] : []),
@@ -261,7 +262,7 @@ export default function FieldDetailScreen() {
             </View>}
             <View style={styles.heroPowerStatus} accessibilityLabel={station ? `Κατάσταση τροφοδοσίας: ${powerLabel}` : 'Δεν έχει οριστεί αντλιοστάσιο'}>
               <View style={[styles.powerDot, station?.power?.freshness === 'fresh' && station.power.status === 'available' ? styles.powerDotAvailable : station?.power?.freshness === 'fresh' && station.power.status === 'unavailable' ? styles.powerDotUnavailable : styles.powerDotUnknown]} />
-              <Text style={styles.heroPowerLabel}>{station ? (station.power?.freshness === 'fresh' && station.power.status === 'available' ? 'Online' : station.power?.freshness === 'fresh' && station.power.status === 'unavailable' ? 'Διακοπή' : 'Άγνωστη') : '—'}</Text>
+              <Text style={styles.heroPowerLabel}>{powerLabel}</Text>
             </View>
           </View>
         </View>
