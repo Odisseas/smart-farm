@@ -136,7 +136,7 @@ function FieldCard({ field, onPress, simulation }) {
               : field.irrigation.status === 'held' ? 'Πρόγραμμα σε αναστολή'
                 : field.irrigation.status === 'paused' ? 'Πρόγραμμα σε παύση'
                   : field.irrigation.status === 'preparation_due' ? 'Απαιτείται προετοιμασία βανών'
-                    : field.irrigation.status === 'station_busy' ? 'Το αντλιοστάσιο απασχολείται'
+                    : field.irrigation.status === 'station_busy' ? 'Η πομόνα απασχολείται'
                       : field.irrigation.status === 'overdue' ? 'Εκπρόθεσμο πρόγραμμα'
                         : 'Άρδευση σε εξέλιξη'}
           </Text>
@@ -216,7 +216,7 @@ function StationCard({ station, fields, canManageStructure, canManageSafety, onV
         <View style={styles.fieldMetaItem}><Text style={styles.fieldMetaValue}>{station.sensors.length}</Text><Text style={styles.fieldMetaLabel}>Αισθητήρες</Text></View>
         <View style={styles.fieldMetaItem}><Text style={styles.fieldMetaValue}>{station.devices.length}</Text><Text style={styles.fieldMetaLabel}>Συσκευές</Text></View>
       </View>
-      {fields.length ? <Text style={styles.muted}>Συνδεδεμένα χωράφια: {fields.map(field => field.name).join(' · ')}</Text> : <Text style={styles.warning}>Δεν έχουν συνδεθεί χωράφια με αυτό το αντλιοστάσιο.</Text>}
+      {fields.length ? <Text style={styles.muted}>Συνδεδεμένα χωράφια: {fields.map(field => field.name).join(' · ')}</Text> : <Text style={styles.warning}>Δεν έχουν συνδεθεί χωράφια με αυτή την πομόνα.</Text>}
       <Text style={styles.muted}>Οι χειροκίνητες βάνες δεν διαθέτουν παρακολούθηση φυσικής θέσης.</Text>
 
       {canManageStructure ? (
@@ -300,9 +300,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   }, [farmId, mode, recordId, activeFarm?.is_demo]);
 
   useFocusEffect(useCallback(() => {
-    setLoading(true);
-    setModel({ fields: [], stations: [] });
-    setLastLoadedAt(null);
+    // Keep the current list visible while refreshing in the background on tab focus.
     loadData();
     return undefined;
   }, [loadData]));
@@ -344,11 +342,11 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   if (farmLoading || loading) {
     return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
       <ActivityIndicator size="large" color={Colors.primary} />
-      <Text style={styles.muted}>Φόρτωση {mode === 'fields' ? 'χωραφιών' : 'αντλιοστασίων'}…</Text>
+      <Text style={styles.muted}>Φόρτωση {mode === 'fields' ? 'χωραφιών' : 'πομονών'}…</Text>
     </View></SafeAreaView>;
   }
 
-  const title = mode === 'fields' ? 'Χωράφια' : 'Αντλιοστάσια & Δίκτυο';
+  const title = mode === 'fields' ? 'Χωράφια' : 'Πομόνες & Δίκτυο';
   const allCollection = mode === 'fields' ? displayModel.fields : displayModel.stations;
   const collection = recordId ? allCollection.filter(item => item.id === recordId) : allCollection;
   const orderedCollection = mode === 'fields' ? [...collection].sort((a, b) => getFieldTelemetry(a).rank - getFieldTelemetry(b).rank) : collection;
@@ -370,7 +368,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
                 style={styles.addButton}
                 onPress={() => router.push(`/structure/new?kind=${mode === 'fields' ? 'field' : 'station'}`)}
               >
-                <Text style={styles.addButtonText}>{mode === 'fields' ? '+ Χωράφι' : '+ Αντλιοστάσιο'}</Text>
+                <Text style={styles.addButtonText}>{mode === 'fields' ? '+ Χωράφι' : '+ Πομόνα'}</Text>
               </Pressable>
               {mode === 'network' ? (
                 <Pressable style={styles.secondaryAddButton} onPress={() => router.push('/structure/link')}>
@@ -382,7 +380,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         </View>
         <Text style={styles.muted}>Τελευταία ενημέρωση: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Τραβήξτε προς τα κάτω για ανανέωση</Text>
         {mode === 'network' ? <View style={styles.notice}>
-          <Text style={styles.noticeText}>Ανοίξτε ένα αντλιοστάσιο για λεπτομέρειες λειτουργίας, τροφοδοσίας, συσκευών, αισθητήρων και χειροκίνητων βανών. Τα στοιχεία ανανεώνονται με κίνηση προς τα κάτω και η επικαιρότητά τους υπολογίζεται τοπικά.</Text>
+          <Text style={styles.noticeText}>Ανοίξτε μια πομόνα για λεπτομέρειες λειτουργίας, τροφοδοσίας, συσκευών, αισθητήρων και χειροκίνητων βανών. Τα στοιχεία ανανεώνονται με κίνηση προς τα κάτω και η επικαιρότητά τους υπολογίζεται τοπικά.</Text>
         </View> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Summary items={summary} compact />

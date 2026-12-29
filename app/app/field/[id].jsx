@@ -6,6 +6,7 @@ import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
+import { useAppData } from '../../context/AppDataContext';
 import { getFarmDashboardData, getFieldIrrigationHistory, getDemoIrrigationSimulations, getCompletedIrrigationSchedules } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
@@ -39,8 +40,8 @@ function cropPlaceholder(crop) {
 }
 
 const STATUS = {
-  idle: 'Δεν υπάρχει ενεργή άρδευση', unassigned: 'Δεν έχει συνδεθεί αντλιοστάσιο',
-  junction_missing: 'Δεν έχουν συνδεθεί χειροκίνητες βάνες', station_busy: 'Το αντλιοστάσιο εξυπηρετεί άλλη λειτουργία',
+  idle: 'Δεν υπάρχει ενεργή άρδευση', unassigned: 'Δεν έχει συνδεθεί πομόνα',
+  junction_missing: 'Δεν έχουν συνδεθεί χειροκίνητες βάνες', station_busy: 'Η πομόνα εξυπηρετεί άλλη λειτουργία',
   starting: 'Το αίτημα έναρξης εκκρεμεί', running: 'Υπάρχει καταγεγραμμένη λειτουργία', cancelling: 'Το αίτημα διακοπής εκκρεμεί',
   start_confirmed_recent: 'Η έναρξη επιβεβαιώθηκε πρόσφατα', start_evidence_stale: 'Η επιβεβαίωση έναρξης έχει παλιώσει',
   stop_pending: 'Το αίτημα διακοπής εκκρεμεί', state_uncertain: 'Η κατάσταση της λειτουργίας είναι αβέβαιη',
@@ -128,12 +129,13 @@ export default function FieldDetailScreen() {
   const router = useRouter();
   const { activeFarm, loading: farmLoading } = useFarm();
   const { preferences } = useUserPreferences();
+  const { dashboard: cachedDashboard } = useAppData();
+  const farmId = activeFarm?.id ?? null;
   const [fieldPhotoUrl, setFieldPhotoUrl] = useState(null);
   const [scheduleToEdit, setScheduleToEdit] = useState(null);
-  const farmId = activeFarm?.id ?? null;
   const sheetRef = useRef(null);
   const requestId = useRef(0);
-  const [dashboard, setDashboard] = useState(null);
+  const [dashboard, setDashboard] = useState(() => cachedDashboard?.farmId === farmId ? cachedDashboard : null);
   const [history, setHistory] = useState([]);
   const [demoHistory, setDemoHistory] = useState([]);
   const [completedSchedules, setCompletedSchedules] = useState([]);
@@ -161,6 +163,14 @@ export default function FieldDetailScreen() {
       if (currentRequest === requestId.current) { setLoading(false); setRefreshing(false); }
     }
   }, [farmId, id, activeFarm?.is_demo]);
+
+  useEffect(() => {
+    if (cachedDashboard?.farmId === farmId && dashboard?.farmId !== farmId) {
+      setDashboard(cachedDashboard);
+    } else if (dashboard?.farmId && dashboard.farmId !== farmId) {
+      setDashboard(null);
+    }
+  }, [cachedDashboard?.farmId, farmId, dashboard?.farmId]);
 
   useFocusEffect(useCallback(() => {
     // Refresh on focus without replacing the mounted ScrollView or resetting its position.
@@ -230,7 +240,7 @@ export default function FieldDetailScreen() {
   const nextSchedule = irrigation?.nextSchedule;
   const onRefresh = useCallback(() => { setRefreshing(true); loadData(); }, [loadData]);
 
-  if (farmLoading || loading) return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
+  if (farmLoading || (loading && !dashboard)) return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
     <ActivityIndicator size="large" color={Colors.primary} /><Text style={styles.muted}>Φόρτωση στοιχείων χωραφιού…</Text>
   </View></SafeAreaView>;
 
@@ -254,13 +264,13 @@ export default function FieldDetailScreen() {
           </View>
           <View style={styles.heroStationBar}>
             {station ? <Pressable onPress={() => router.push(`/station/${station.id}`)} style={({ pressed }) => [styles.heroStationLink, pressed && styles.heroStationPressed]} accessibilityRole="button" accessibilityLabel={`Άνοιγμα αντλιοστασίου ${station.name}`}>
-              <Text style={styles.heroStationEyebrow}>ΑΝΤΛΙΟΣΤΑΣΙΟ</Text>
+              <Text style={styles.heroStationEyebrow}>ΠΟΜΟΝΑ</Text>
               <Text style={styles.heroStationName} numberOfLines={1}>{station.name}</Text>
             </Pressable> : <View style={styles.heroStationLink}>
               <Text style={styles.heroStationEyebrow}>ΑΝΤΛΙΟΣΤΑΣΙΟ</Text>
               <Text style={styles.heroStationName}>Δεν έχει οριστεί</Text>
             </View>}
-            <View style={styles.heroPowerStatus} accessibilityLabel={station ? `Κατάσταση τροφοδοσίας: ${powerLabel}` : 'Δεν έχει οριστεί αντλιοστάσιο'}>
+            <View style={styles.heroPowerStatus} accessibilityLabel={station ? `Κατάσταση τροφοδοσίας: ${powerLabel}` : 'Δεν έχει οριστεί πομόνα'}>
               <View style={[styles.powerDot, station?.power?.freshness === 'fresh' && station.power.status === 'available' ? styles.powerDotAvailable : station?.power?.freshness === 'fresh' && station.power.status === 'unavailable' ? styles.powerDotUnavailable : styles.powerDotUnknown]} />
               <Text style={styles.heroPowerLabel}>{powerLabel}</Text>
             </View>
@@ -290,10 +300,10 @@ export default function FieldDetailScreen() {
           {operation.stop_deadline_at ? <Text style={styles.muted}>Προγραμματισμένο όριο διακοπής: {dateTime(operation.stop_deadline_at)}</Text> : null}
           <Text style={styles.muted}>{operation.start_received_at ? `Λήψη στοιχείου επιβεβαίωσης έναρξης: ${dateTime(operation.start_received_at)}` : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.'}</Text>
         </View> : null}
-        {irrigation?.busyOperation ? <Text style={styles.warningText}>Το αντλιοστάσιο έχει άλλη ενεργή ή αβέβαιη λειτουργία. Δεν μπορεί να ξεκινήσει ανεξάρτητη λειτουργία για αυτό το χωράφι.</Text> : null}
+        {irrigation?.busyOperation ? <Text style={styles.warningText}>Η πομόνα έχει άλλη ενεργή ή αβέβαιη λειτουργία. Δεν μπορεί να ξεκινήσει ανεξάρτητη λειτουργία για αυτό το χωράφι.</Text> : null}
         <Text style={styles.muted}>Η αποστολή ή αποδοχή αιτήματος δεν αποτελεί απόδειξη φυσικής ροής νερού. Η πραγματική κατάσταση εμφανίζεται μόνο όταν υπάρχουν κατάλληλα και πρόσφατα στοιχεία.</Text>
         <View style={styles.buttonRow}><ActionButton label="Άρδευση / Πρόγραμμα" onPress={() => sheetRef.current?.snapToIndex(0)} />
-          {station ? <ActionButton label="Σταθμός" secondary onPress={() => router.push(`/station/${station.id}`)} /> : null}</View>
+          {station ? <ActionButton label="Πομόνα" secondary onPress={() => router.push(`/station/${station.id}`)} /> : null}</View>
       </View>
 
       <Section title={`Προγράμματα άρδευσης · ${schedules.length}`} collapsible>
@@ -382,7 +392,7 @@ export default function FieldDetailScreen() {
       {canManageStructure ? (
         <View style={styles.actionsSection}>
           <Text style={styles.actionsTitle}>Ενέργειες χωραφιού</Text>
-          <ActionButton label={station ? 'Αλλαγή αντλιοστασίου' : 'Σύνδεση με αντλιοστάσιο'} secondary onPress={() => router.push(`/structure/assign?fieldId=${field.id}`)} />
+          <ActionButton label={station ? 'Αλλαγή πομόνας' : 'Σύνδεση με πομόνα'} secondary onPress={() => router.push(`/structure/assign?fieldId=${field.id}`)} />
           <ActionButton label="Επεξεργασία στοιχείων χωραφιού" secondary onPress={() => router.push(`/structure/edit?kind=field&id=${field.id}`)} />
         </View>
       ) : null}
