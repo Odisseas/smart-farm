@@ -129,7 +129,6 @@ function FieldCard({ field, onPress, simulation }) {
     && ['starting', 'running', 'start_confirmed_recent', 'start_evidence_stale', 'stop_pending', 'state_uncertain', 'uncertain'].includes(field.irrigation.status);
   const currentIrrigation = activeOperation && field.irrigation.status === 'start_confirmed_recent';
   const uncertainOperation = activeOperation && !currentIrrigation;
-  const highlighted = currentIrrigation || uncertainOperation;
   const titleColor = currentIrrigation ? Colors.white : Colors.text;
   const secondaryColor = currentIrrigation ? '#e5f2e9' : uncertainOperation ? '#805500' : Colors.subtle;
   const infoPillStyle = currentIrrigation
