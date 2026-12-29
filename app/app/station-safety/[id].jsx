@@ -129,7 +129,7 @@ export default function StationSafetyScreen() {
     let cancelled = false;
     setLoading(true);
     load().catch(loadError => {
-      if (!cancelled) setError(loadError.message || 'Could not load station safety settings.');
+      if (!cancelled) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των ρυθμίσεων ασφαλείας του αντλιοστασίου.');
     }).finally(() => {
       if (!cancelled) setLoading(false);
     });
