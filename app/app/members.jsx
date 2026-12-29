@@ -18,9 +18,7 @@ import { Colors } from '../constants/colors';
 import {
   buildFarmMembersModel,
   FARM_ROLES,
-  getMemberDisplayName,
   getMemberInitials,
-  getRoleLabel,
 } from '../lib/farmMembers.mjs';
 
 const PERMISSIONS = [
@@ -32,16 +30,35 @@ const PERMISSIONS = [
 ];
 
 const ROLE_DESCRIPTIONS = {
-  owner: 'Membership and invitation management, Owner assignments, ownership transfer and farm lifecycle decisions.',
-  manager: 'Membership and invitation management, farm settings, structure, hardware, safety and alert rules.',
-  operator: 'Irrigation operation and schedule management.',
-  viewer: 'Read-only access to farm information.',
+  owner: 'Διαχείριση μελών και προσκλήσεων, ανάθεση ρόλων Ιδιοκτήτη, μεταβίβαση ιδιοκτησίας και αποφάσεις για την εκμετάλλευση.',
+  manager: 'Διαχείριση μελών και προσκλήσεων, ρυθμίσεων εκμετάλλευσης, δομής, εξοπλισμού, ασφάλειας και κανόνων ειδοποιήσεων.',
+  operator: 'Εκτέλεση λειτουργιών άρδευσης και διαχείριση προγραμμάτων.',
+  viewer: 'Πρόσβαση μόνο για ανάγνωση στις πληροφορίες της εκμετάλλευσης.',
 };
+
+function roleLabel(role) {
+  return ({ owner: 'Ιδιοκτήτης', manager: 'Διαχειριστής', operator: 'Χειριστής', viewer: 'Παρατηρητής' })[role] ?? role;
+}
+
+function displayMemberName(member) {
+  const name = member?.profile?.full_name?.trim();
+  return name || `Μέλος ${String(member?.user_id ?? '').slice(0, 8)}`;
+}
+
+function invitationStatusLabel(status) {
+  return ({
+    pending: 'Σε αναμονή',
+    accepted: 'Αποδεκτή',
+    declined: 'Απορρίφθηκε',
+    revoked: 'Ανακλήθηκε',
+    expired: 'Έληξε',
+  })[status] ?? status ?? '—';
+}
 
 function formatDate(value) {
   if (!value) return '—';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('el-GR', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 function RoleChip({ role, active, onPress, disabled }) {
@@ -58,7 +75,7 @@ function RoleChip({ role, active, onPress, disabled }) {
       accessibilityState={{ selected: active, disabled }}
     >
       <Text style={[styles.roleChipText, active && styles.roleChipTextActive]}>
-        {active ? '✓ ' : '+ '}{getRoleLabel(role)}
+        {active ? '✓ ' : '+ '}{roleLabel(role)}
       </Text>
     </Pressable>
   );
@@ -144,7 +161,7 @@ export default function MembersScreen() {
         setInvitations([]);
       }
     } catch (loadError) {
-      setError(loadError?.message || 'Unable to load farm members.');
+      setError(loadError?.message || 'Δεν ήταν δυνατή η φόρτωση των μελών της εκμετάλλευσης.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -162,14 +179,15 @@ export default function MembersScreen() {
     if (isOwnerTarget && !permissions['farm.owners.manage']) return;
     if (role === 'owner' && !permissions['farm.owners.manage']) return;
 
-    const action = active ? 'Remove' : 'Grant';
+    const actionLabel = active ? 'Αφαίρεση' : 'Απόδοση';
+    const selectedRoleLabel = roleLabel(role);
     Alert.alert(
-      `${action} ${getRoleLabel(role)} role?`,
-      `${action} the ${role} assignment for ${getMemberDisplayName(member)}? Other role assignments will remain unchanged.`,
+      `${actionLabel} ρόλο «${selectedRoleLabel}»;`,
+      `${actionLabel} του ρόλου «${selectedRoleLabel}» για το μέλος ${displayMemberName(member)}; Οι υπόλοιπες αναθέσεις ρόλων θα παραμείνουν ως έχουν.`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: 'Άκυρο', style: 'cancel' },
         {
-          text: action,
+          text: actionLabel,
           style: active ? 'destructive' : 'default',
           onPress: async () => {
             const key = `${member.id}:${role}`;
@@ -185,7 +203,7 @@ export default function MembersScreen() {
               if (rpcError) throw rpcError;
               await load(true);
             } catch (actionError) {
-              Alert.alert('Role update failed', actionError.message || 'Unable to update this role.');
+              Alert.alert('Η ενημέρωση ρόλου απέτυχε', actionError.message || 'Δεν ήταν δυνατή η ενημέρωση του ρόλου.');
             } finally {
               setBusyKey(null);
             }
@@ -198,12 +216,12 @@ export default function MembersScreen() {
   const revokeInvitation = useCallback((invitation) => {
     if (!permissions['farm.invitations.manage'] || invitation.invitation_status !== 'pending') return;
     Alert.alert(
-      'Revoke invitation?',
-      `The invitation for ${invitation.email_normalized} will no longer be usable.`,
+      'Ανάκληση πρόσκλησης;',
+      `Η πρόσκληση για ${invitation.email_normalized} δεν θα μπορεί πλέον να χρησιμοποιηθεί.`,
       [
-        { text: 'Keep invitation', style: 'cancel' },
+        { text: 'Διατήρηση πρόσκλησης', style: 'cancel' },
         {
-          text: 'Revoke',
+          text: 'Ανάκληση',
           style: 'destructive',
           onPress: async () => {
             setBusyKey(invitation.invitation_id);
@@ -214,11 +232,11 @@ export default function MembersScreen() {
               });
               if (rpcError) throw rpcError;
               if (data === false) {
-                Alert.alert('Invitation expired', 'This invitation had already expired and is now marked as expired.');
+                Alert.alert('Η πρόσκληση έληξε', 'Η πρόσκληση είχε ήδη λήξει και σημειώθηκε ως ληγμένη.');
               }
               await load(true);
             } catch (actionError) {
-              Alert.alert('Could not revoke invitation', actionError.message || 'Please try again.');
+              Alert.alert('Δεν ήταν δυνατή η ανάκληση της πρόσκλησης', actionError.message || 'Δοκίμασε ξανά.');
             } finally {
               setBusyKey(null);
             }
@@ -231,12 +249,12 @@ export default function MembersScreen() {
   const transferOwnership = useCallback((member) => {
     if (!permissions['farm.owners.manage'] || member.roles.includes('owner')) return;
     Alert.alert(
-      'Transfer farm ownership?',
-      `This will grant Owner to ${getMemberDisplayName(member)} and remove your Owner assignment. Your other roles remain unchanged. This cannot be undone from this screen.`,
+      'Μεταβίβαση ιδιοκτησίας εκμετάλλευσης;',
+      `Θα αποδοθεί ο ρόλος Ιδιοκτήτη στον/στην ${displayMemberName(member)} και θα αφαιρεθεί από εσένα. Οι υπόλοιποι ρόλοι σου θα παραμείνουν ως έχουν. Η ενέργεια δεν μπορεί να αναιρεθεί από αυτή την οθόνη.`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: 'Άκυρο', style: 'cancel' },
         {
-          text: 'Transfer ownership',
+          text: 'Μεταβίβαση ιδιοκτησίας',
           style: 'destructive',
           onPress: async () => {
             setBusyKey(`transfer:${member.id}`);
@@ -247,9 +265,9 @@ export default function MembersScreen() {
               });
               if (rpcError) throw rpcError;
               await load(true);
-              Alert.alert('Ownership transferred', 'The new Owner assignment is active.');
+              Alert.alert('Η ιδιοκτησία μεταβιβάστηκε', 'Η νέα ανάθεση Ιδιοκτήτη είναι ενεργή.');
             } catch (actionError) {
-              Alert.alert('Ownership transfer failed', actionError.message || 'Unable to transfer ownership.');
+              Alert.alert('Η μεταβίβαση ιδιοκτησίας απέτυχε', actionError.message || 'Δεν ήταν δυνατή η μεταβίβαση ιδιοκτησίας.');
             } finally {
               setBusyKey(null);
             }
@@ -264,7 +282,7 @@ export default function MembersScreen() {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={styles.muted}>Loading farm members…</Text>
+          <Text style={styles.muted}>Φόρτωση μελών εκμετάλλευσης…</Text>
         </View>
       </SafeAreaView>
     );
@@ -274,12 +292,12 @@ export default function MembersScreen() {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()}><Text style={styles.backText}>‹ Back</Text></Pressable>
-          <Text style={styles.title}>Members</Text>
+          <Pressable onPress={() => router.back()}><Text style={styles.backText}>‹ Πίσω</Text></Pressable>
+          <Text style={styles.title}>Μέλη</Text>
         </View>
         <View style={styles.emptyCard}>
-          <Text style={styles.cardTitle}>Member access is restricted</Text>
-          <Text style={styles.muted}>Only farm Owners and Managers can view the member list.</Text>
+          <Text style={styles.cardTitle}>Η πρόσβαση στα μέλη είναι περιορισμένη</Text>
+          <Text style={styles.muted}>Μόνο οι Ιδιοκτήτες και οι Διαχειριστές μπορούν να δουν τη λίστα μελών.</Text>
         </View>
       </SafeAreaView>
     );
@@ -288,9 +306,9 @@ export default function MembersScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()}><Text style={styles.backText}>‹ Back</Text></Pressable>
-        <Text style={styles.title}>Farm members</Text>
-        <Text style={styles.subtitle}>{activeFarm?.name ?? 'Active farm'} · {members.length} active</Text>
+        <Pressable onPress={() => router.back()}><Text style={styles.backText}>‹ Πίσω</Text></Pressable>
+        <Text style={styles.title}>Μέλη εκμετάλλευσης</Text>
+        <Text style={styles.subtitle}>{activeFarm?.name ?? 'Ενεργή εκμετάλλευση'} · {members.length} ενεργά μέλη</Text>
       </View>
 
       <ScrollView
@@ -300,26 +318,26 @@ export default function MembersScreen() {
         {error ? (
           <View style={styles.errorCard}>
             <Text style={styles.errorText}>{error}</Text>
-            <Pressable onPress={() => load()}><Text style={styles.retryText}>Try again</Text></Pressable>
+            <Pressable onPress={() => load()}><Text style={styles.retryText}>Δοκιμή ξανά</Text></Pressable>
           </View>
         ) : null}
 
         <View style={styles.sectionHeading}>
-          <Text style={styles.sectionTitle}>People with access</Text>
-          <Text style={styles.muted}>Roles are independent. Assigning one never implies another.</Text>
+          <Text style={styles.sectionTitle}>Άτομα με πρόσβαση</Text>
+          <Text style={styles.muted}>Οι ρόλοι είναι ανεξάρτητοι. Η ανάθεση ενός ρόλου δεν συνεπάγεται την ανάθεση άλλου.</Text>
         </View>
 
         {members.map(member => {
           const canEditMember = permissions['farm.members.manage_non_owner']
             && (!member.roles.includes('owner') || permissions['farm.owners.manage']);
-          const displayName = getMemberDisplayName(member);
+          const displayName = displayMemberName(member);
           return (
             <View key={member.id} style={styles.memberCard}>
               <View style={styles.memberHeader}>
                 <View style={styles.avatar}><Text style={styles.avatarText}>{getMemberInitials(member)}</Text></View>
                 <View style={styles.memberIdentity}>
-                  <Text style={styles.memberName}>{displayName}{member.user_id === user?.id ? ' (you)' : ''}</Text>
-                  <Text style={styles.muted}>Joined {formatDate(member.joined_at)}</Text>
+                  <Text style={styles.memberName}>{displayName}{member.user_id === user?.id ? ' (εσύ)' : ''}</Text>
+                  <Text style={styles.muted}>Ένταξη: {formatDate(member.joined_at)}</Text>
                 </View>
               </View>
               <View style={styles.rolesWrap}>
@@ -342,7 +360,7 @@ export default function MembersScreen() {
               <Text style={styles.roleDescription}>
                 {member.roles.length
                   ? member.roles.map(role => ROLE_DESCRIPTIONS[role]).join(' ')
-                  : 'No active role assignment.'}
+                  : 'Δεν υπάρχει ενεργή ανάθεση ρόλου.'}
               </Text>
               {permissions['farm.owners.manage'] && !member.roles.includes('owner') ? (
                 <Pressable
@@ -350,7 +368,7 @@ export default function MembersScreen() {
                   disabled={Boolean(busyKey)}
                   onPress={() => transferOwnership(member)}
                 >
-                  <Text style={styles.transferText}>Transfer ownership to this member</Text>
+                  <Text style={styles.transferText}>Μεταβίβαση ιδιοκτησίας σε αυτό το μέλος</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -360,31 +378,31 @@ export default function MembersScreen() {
         {permissions['farm.invitations.read'] ? (
           <>
             <View style={[styles.sectionHeading, styles.invitationHeading]}>
-              <Text style={styles.sectionTitle}>Invitation history</Text>
-              <Text style={styles.muted}>Pending, accepted, declined, revoked and expired invitations.</Text>
+              <Text style={styles.sectionTitle}>Ιστορικό προσκλήσεων</Text>
+              <Text style={styles.muted}>Εκκρεμείς, αποδεκτές, απορριφθείσες, ανακληθείσες και ληγμένες προσκλήσεις.</Text>
             </View>
             {invitations.length === 0 ? (
-              <View style={styles.emptyCard}><Text style={styles.muted}>No invitations recorded for this farm.</Text></View>
+              <View style={styles.emptyCard}><Text style={styles.muted}>Δεν έχουν καταγραφεί προσκλήσεις για αυτή την εκμετάλλευση.</Text></View>
             ) : invitations.map(invitation => (
               <View key={invitation.invitation_id} style={styles.invitationCard}>
                 <View style={styles.invitationTop}>
                   <Text style={styles.invitationEmail}>{invitation.email_normalized}</Text>
                   <View style={[styles.statusPill, invitation.invitation_status === 'pending' && styles.pendingPill]}>
-                    <Text style={styles.statusText}>{invitation.invitation_status}</Text>
+                    <Text style={styles.statusText}>{invitationStatusLabel(invitation.invitation_status)}</Text>
                   </View>
                 </View>
-                <Text style={styles.muted}>Roles: {(invitation.proposed_roles ?? []).map(getRoleLabel).join(' · ') || '—'}</Text>
-                <Text style={styles.muted}>Created {formatDate(invitation.invitation_created_at)}</Text>
+                <Text style={styles.muted}>Ρόλοι: {(invitation.proposed_roles ?? []).map(roleLabel).join(' · ') || '—'}</Text>
+                <Text style={styles.muted}>Δημιουργήθηκε: {formatDate(invitation.invitation_created_at)}</Text>
                 {invitation.invitation_status === 'pending' ? (
                   <>
-                    <Text style={styles.muted}>Expires {formatDate(invitation.invitation_expires_at)}</Text>
+                    <Text style={styles.muted}>Λήγει: {formatDate(invitation.invitation_expires_at)}</Text>
                     {permissions['farm.invitations.manage'] ? (
                       <Pressable
                         style={styles.revokeButton}
                         disabled={busyKey === invitation.invitation_id}
                         onPress={() => revokeInvitation(invitation)}
                       >
-                        <Text style={styles.revokeText}>Revoke invitation</Text>
+                        <Text style={styles.revokeText}>Ανάκληση πρόσκλησης</Text>
                       </Pressable>
                     ) : null}
                   </>
@@ -395,9 +413,9 @@ export default function MembersScreen() {
         ) : null}
 
         <View style={styles.noticeCard}>
-          <Text style={styles.noticeTitle}>Inviting someone new</Text>
+          <Text style={styles.noticeTitle}>Πρόσκληση νέου μέλους</Text>
           <Text style={styles.muted}>
-            New invitation delivery is not enabled yet. It requires a trusted server-side invitation endpoint and an email provider. Invitation tokens are deliberately never exposed to this app.
+            Η αποστολή νέων προσκλήσεων δεν είναι ακόμη ενεργοποιημένη. Απαιτείται έμπιστο endpoint στον διακομιστή και πάροχος email. Τα διακριτικά πρόσκλησης δεν εκτίθενται ποτέ στην εφαρμογή.
           </Text>
         </View>
       </ScrollView>

@@ -16,16 +16,16 @@ import { useFarm } from '../../context/FarmContext';
 import { supabase } from '../../lib/supabase';
 
 const IRRIGATION_TYPES = [
-  { label: 'Drip', value: 'drip' },
-  { label: 'Sprinkler', value: 'sprinkler' },
-  { label: 'Water gun', value: 'water_gun' },
-  { label: 'Other', value: 'other' },
+  { label: 'Στάγδην', value: 'drip' },
+  { label: 'Καταιονισμός', value: 'sprinkler' },
+  { label: 'Κανόνι νερού', value: 'water_gun' },
+  { label: 'Άλλο', value: 'other' },
 ];
 const POWER_SOURCES = [
-  { label: 'Grid', value: 'grid' },
-  { label: 'Generator', value: 'generator' },
-  { label: 'Solar', value: 'solar' },
-  { label: 'Other', value: 'other' },
+  { label: 'Δίκτυο', value: 'grid' },
+  { label: 'Γεννήτρια', value: 'generator' },
+  { label: 'Ηλιακή ενέργεια', value: 'solar' },
+  { label: 'Άλλο', value: 'other' },
 ];
 
 function Field({ label, value, onChangeText, placeholder, keyboardType, multiline }) {
@@ -124,7 +124,7 @@ export default function CreateStructureScreen() {
   const save = useCallback(async () => {
     if (!activeFarm?.id || !canManage || saving) return;
     if (!values.name.trim()) {
-      Alert.alert('Name required', 'Enter a name before saving.');
+      Alert.alert('Απαιτείται ονομασία', 'Συμπλήρωσε μια ονομασία πριν από την αποθήκευση.');
       return;
     }
     setSaving(true);
@@ -134,7 +134,7 @@ export default function CreateStructureScreen() {
       if (isField) {
         const area = values.area.trim() ? Number(values.area.replace(',', '.')) : null;
         if (area !== null && (!Number.isFinite(area) || area <= 0)) {
-          throw new Error('Area must be a positive number of στρέμματα.');
+          throw new Error('Η έκταση πρέπει να είναι θετικός αριθμός στρεμμάτων.');
         }
         rpc = 'create_farm_field_profile';
         args = {
@@ -155,13 +155,13 @@ export default function CreateStructureScreen() {
         const latitude = values.latitude.trim() ? Number(values.latitude.replace(',', '.')) : null;
         const longitude = values.longitude.trim() ? Number(values.longitude.replace(',', '.')) : null;
         if ((latitude === null) !== (longitude === null)) {
-          throw new Error('Enter both latitude and longitude, or leave both empty.');
+          throw new Error('Συμπλήρωσε και το γεωγραφικό πλάτος και το μήκος ή άφησε και τα δύο κενά.');
         }
         if (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
-          throw new Error('Latitude must be between -90 and 90.');
+          throw new Error('Το γεωγραφικό πλάτος πρέπει να είναι μεταξύ -90 και 90.');
         }
         if (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
-          throw new Error('Longitude must be between -180 and 180.');
+          throw new Error('Το γεωγραφικό μήκος πρέπει να είναι μεταξύ -180 και 180.');
         }
         rpc = 'create_farm_pump_station';
         args = {
@@ -176,7 +176,7 @@ export default function CreateStructureScreen() {
           p_notes: values.notes.trim() || null,
         };
       } else {
-        if (!stationId || !stationName) throw new Error('Open valve creation from the intended pump station.');
+        if (!stationId || !stationName) throw new Error('Άνοιξε τη δημιουργία βάνας από το αντλιοστάσιο στο οποίο θα ανήκει.');
         rpc = 'create_farm_junction';
         args = {
           p_farm_id: activeFarm.id,
@@ -187,29 +187,29 @@ export default function CreateStructureScreen() {
       }
       const { error } = await supabase.rpc(rpc, args);
       if (error) throw error;
-      Alert.alert(isField ? 'Field created' : isStation ? 'Station created' : 'Valve created', 'The new record has been added to this farm.', [
+      Alert.alert(isField ? 'Το χωράφι δημιουργήθηκε' : isStation ? 'Το αντλιοστάσιο δημιουργήθηκε' : 'Η βάνα δημιουργήθηκε', 'Η νέα εγγραφή προστέθηκε στην εκμετάλλευση.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (error) {
-      Alert.alert('Could not save', error.message || 'Please review the details and try again.');
+      Alert.alert('Δεν ήταν δυνατή η αποθήκευση', error.message || 'Έλεγξε τα στοιχεία και δοκίμασε ξανά.');
     } finally {
       setSaving(false);
     }
   }, [activeFarm?.id, canManage, isField, isStation, isJunction, stationId, stationName, router, saving, values]);
 
   if (checking) {
-    return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Checking permissions…</Text></View></SafeAreaView>;
+    return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Έλεγχος δικαιωμάτων…</Text></View></SafeAreaView>;
   }
 
   if (!canManage) {
     return <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
-        <Text style={styles.title}>Structure management</Text>
+        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
+        <Text style={styles.title}>Διαχείριση δομής</Text>
       </View>
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Owner or Manager permission required</Text>
-        <Text style={styles.muted}>Creating fields, stations and manual valves requires the Owner or Manager role.</Text>
+        <Text style={styles.cardTitle}>Απαιτείται ρόλος Ιδιοκτήτη ή Διαχειριστή</Text>
+        <Text style={styles.muted}>Η δημιουργία χωραφιών, αντλιοστασίων και χειροκίνητων βανών απαιτεί ρόλο Ιδιοκτήτη ή Διαχειριστή.</Text>
       </View>
     </SafeAreaView>;
   }
@@ -217,41 +217,41 @@ export default function CreateStructureScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
-        <Text style={styles.title}>{isField ? 'Add a field' : isStation ? 'Add a pump station' : 'Add a manual valve'}</Text>
+        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
+        <Text style={styles.title}>{isField ? 'Προσθήκη χωραφιού' : isStation ? 'Προσθήκη αντλιοστασίου' : 'Προσθήκη χειροκίνητης βάνας'}</Text>
         <Text style={styles.subtitle}>{activeFarm?.name}</Text>
         <View style={styles.card}>
-          <Field label="Name *" value={values.name} onChangeText={v => set('name', v)} />
+          <Field label="Ονομασία *" value={values.name} onChangeText={v => set('name', v)} />
           {isField ? (
             <>
-              <Field label="Area (στρέμματα)" value={values.area} onChangeText={v => set('area', v)} keyboardType="decimal-pad" />
-              <Field label="Crop" value={values.crop} onChangeText={v => set('crop', v)} />
-              <Field label="Seed variety" value={values.variety} onChangeText={v => set('variety', v)} />
-              <Choice label="Irrigation type" options={IRRIGATION_TYPES} value={values.irrigation} onChange={v => set('irrigation', v)} />
-              <Field label="Owner" value={values.owner} onChangeText={v => set('owner', v)} />
-              <Choice label="Ownership" options={[{ label: 'Owned', value: 'owned' }, { label: 'Rented', value: 'rented' }]} value={values.rented} onChange={v => set('rented', v)} />
-              {values.rented === 'rented' ? <Field label="Renter" value={values.renter} onChangeText={v => set('renter', v)} /> : null}
-              <Field label="Tax declaration reference" value={values.taxRef} onChangeText={v => set('taxRef', v)} />
-              <Field label="Agricultural code" value={values.agrotikoCode} onChangeText={v => set('agrotikoCode', v)} />
+              <Field label="Έκταση (στρέμματα)" value={values.area} onChangeText={v => set('area', v)} keyboardType="decimal-pad" />
+              <Field label="Καλλιέργεια" value={values.crop} onChangeText={v => set('crop', v)} />
+              <Field label="Ποικιλία σπόρου" value={values.variety} onChangeText={v => set('variety', v)} />
+              <Choice label="Τύπος άρδευσης" options={IRRIGATION_TYPES} value={values.irrigation} onChange={v => set('irrigation', v)} />
+              <Field label="Ιδιοκτήτης" value={values.owner} onChangeText={v => set('owner', v)} />
+              <Choice label="Ιδιοκτησιακό καθεστώς" options={[{ label: 'Ιδιόκτητο', value: 'owned' }, { label: 'Μισθωμένο', value: 'rented' }]} value={values.rented} onChange={v => set('rented', v)} />
+              {values.rented === 'rented' ? <Field label="Μισθωτής" value={values.renter} onChangeText={v => set('renter', v)} /> : null}
+              <Field label="Αναφορά φορολογικής δήλωσης" value={values.taxRef} onChangeText={v => set('taxRef', v)} />
+              <Field label="Αγροτικός κωδικός" value={values.agrotikoCode} onChangeText={v => set('agrotikoCode', v)} />
             </>
           ) : isStation ? (
             <>
-              <Field label="Location notes" value={values.location} onChangeText={v => set('location', v)} />
-              <Field label="Latitude (optional)" value={values.latitude} onChangeText={v => set('latitude', v)} keyboardType="decimal-pad" />
-              <Field label="Longitude (optional)" value={values.longitude} onChangeText={v => set('longitude', v)} keyboardType="decimal-pad" />
-              <Choice label="Power source" options={POWER_SOURCES} value={values.power} onChange={v => set('power', v)} />
-              <Field label="Pump model" value={values.pump} onChangeText={v => set('pump', v)} />
-              <Field label="Reel model" value={values.reel} onChangeText={v => set('reel', v)} />
+              <Field label="Σημειώσεις τοποθεσίας" value={values.location} onChangeText={v => set('location', v)} />
+              <Field label="Γεωγραφικό πλάτος (προαιρετικό)" value={values.latitude} onChangeText={v => set('latitude', v)} keyboardType="decimal-pad" />
+              <Field label="Γεωγραφικό μήκος (προαιρετικό)" value={values.longitude} onChangeText={v => set('longitude', v)} keyboardType="decimal-pad" />
+              <Choice label="Πηγή τροφοδοσίας" options={POWER_SOURCES} value={values.power} onChange={v => set('power', v)} />
+              <Field label="Μοντέλο αντλίας" value={values.pump} onChangeText={v => set('pump', v)} />
+              <Field label="Μοντέλο καρουλιού" value={values.reel} onChangeText={v => set('reel', v)} />
             </>
           ) : (
-            <Text style={styles.muted}>Pump station: {stationName || 'Station not found'}</Text>
+            <Text style={styles.muted}>Αντλιοστάσιο: {stationName || 'Δεν βρέθηκε αντλιοστάσιο'}</Text>
           )}
-          <Field label="Notes" value={values.notes} onChangeText={v => set('notes', v)} multiline />
+          <Field label="Σημειώσεις" value={values.notes} onChangeText={v => set('notes', v)} multiline />
           <Pressable style={[styles.saveButton, (saving || (isJunction && !stationName)) && styles.disabled]} onPress={save} disabled={saving || (isJunction && !stationName)}>
-            {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.saveText}>Create {isField ? 'field' : isStation ? 'station' : 'valve'}</Text>}
+            {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.saveText}>Δημιουργία {isField ? 'χωραφιού' : isStation ? 'αντλιοστασίου' : 'βάνας'}</Text>}
           </Pressable>
         </View>
-        <Text style={styles.footnote}>This creates a catalogue record only. Registering a manual valve does not operate it or verify its physical position.</Text>
+        <Text style={styles.footnote}>Αυτό δημιουργεί μόνο εγγραφή καταλόγου. Η καταχώριση χειροκίνητης βάνας δεν την ενεργοποιεί ούτε επιβεβαιώνει τη φυσική της θέση.</Text>
       </ScrollView>
     </SafeAreaView>
   );

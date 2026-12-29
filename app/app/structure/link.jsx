@@ -62,7 +62,7 @@ export default function ManageFieldJunctionsScreen() {
     setLoading(true);
     load()
       .catch(error => {
-        if (!cancelled) Alert.alert('Could not load junctions', error.message || 'Please try again.');
+        if (!cancelled) Alert.alert('Δεν ήταν δυνατή η φόρτωση των βανών', error.message || 'Δοκίμασε ξανά.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -83,7 +83,7 @@ export default function ManageFieldJunctionsScreen() {
       if (error) throw error;
       await load();
     } catch (error) {
-      Alert.alert('Could not attach valve', error.message || 'The selected valve could not be attached to this field.');
+      Alert.alert('Δεν ήταν δυνατή η σύνδεση της βάνας', error.message || 'Δεν ήταν δυνατή η σύνδεση της επιλεγμένης βάνας με αυτό το χωράφι.');
     } finally {
       setSavingId(null);
     }
@@ -91,11 +91,11 @@ export default function ManageFieldJunctionsScreen() {
 
   const detach = link => {
     Alert.alert(
-      'Remove field attachment?',
-      'This removes the app association only. It does not change the physical plumbing or valve position. The field keeps its static pump-station connection.',
+      'Αφαίρεση σύνδεσης βάνας με το χωράφι;',
+      'Αυτό αφαιρεί μόνο τη σύνδεση στην εφαρμογή. Δεν αλλάζει τις φυσικές σωληνώσεις ή τη θέση της βάνας. Το χωράφι διατηρεί τη σταθερή σύνδεσή του με το αντλιοστάσιο.',
       [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Remove attachment', style: 'destructive', onPress: async () => {
+        { text: 'Άκυρο', style: 'cancel' },
+        { text: 'Αφαίρεση σύνδεσης', style: 'destructive', onPress: async () => {
           setSavingId(link.id);
           try {
             const { error } = await supabase.rpc('detach_junction_from_field', {
@@ -106,7 +106,7 @@ export default function ManageFieldJunctionsScreen() {
             if (error) throw error;
             await load();
           } catch (error) {
-            Alert.alert('Could not remove attachment', error.message || 'Please try again.');
+            Alert.alert('Δεν ήταν δυνατή η αφαίρεση της σύνδεσης', error.message || 'Δοκίμασε ξανά.');
           } finally {
             setSavingId(null);
           }
@@ -115,43 +115,43 @@ export default function ManageFieldJunctionsScreen() {
     );
   };
 
-  if (loading) return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Loading fields and valves…</Text></View></SafeAreaView>;
+  if (loading) return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση χωραφιών και βανών…</Text></View></SafeAreaView>;
 
   if (!canManage) return <SafeAreaView style={styles.safe}><View style={styles.content}>
-    <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
-    <Text style={styles.title}>Manage field valves</Text>
-    <View style={styles.card}><Text style={styles.cardTitle}>Owner or Manager permission required</Text><Text style={styles.muted}>Managing the physical valve inventory and field attachments requires the Owner or Manager role.</Text></View>
+    <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
+    <Text style={styles.title}>Διαχείριση βανών χωραφιού</Text>
+    <View style={styles.card}><Text style={styles.cardTitle}>Απαιτείται ρόλος Ιδιοκτήτη ή Διαχειριστή</Text><Text style={styles.muted}>Η διαχείριση του καταλόγου φυσικών βανών και των συνδέσεών τους με χωράφια απαιτεί ρόλο Ιδιοκτήτη ή Διαχειριστή.</Text></View>
   </View></SafeAreaView>;
 
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
-        <Text style={styles.title}>Manage field valves</Text>
-        <Text style={styles.subtitle}>Attach the station-owned manual valves that are physically connected to this field. A valve may be shared by multiple fields.</Text>
+        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
+        <Text style={styles.title}>Διαχείριση βανών χωραφιού</Text>
+        <Text style={styles.subtitle}>Σύνδεσε τις χειροκίνητες βάνες του αντλιοστασίου που συνδέονται φυσικά με αυτό το χωράφι. Μια βάνα μπορεί να χρησιμοποιείται από περισσότερα χωράφια.</Text>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Choose a field</Text>
+          <Text style={styles.sectionTitle}>Επιλογή χωραφιού</Text>
           {fields.map(field => (
             <Pressable key={field.id} onPress={() => { setFieldId(field.id); setChosenStationId(field.station_id ?? null); }} style={[styles.option, fieldId === field.id && styles.selected]}>
               <View style={styles.flex}>
                 <Text style={[styles.optionText, fieldId === field.id && styles.selectedText]}>{field.name}</Text>
-                <Text style={styles.muted}>{field.station_id ? (stations.find(item => item.id === field.station_id)?.name ?? 'Station connected') : 'No station connection yet'}</Text>
+                <Text style={styles.muted}>{field.station_id ? (stations.find(item => item.id === field.station_id)?.name ?? 'Αντλιοστάσιο συνδεδεμένο') : 'Δεν υπάρχει ακόμη σύνδεση με αντλιοστάσιο'}</Text>
               </View>
-              {fieldId === field.id ? <Text style={styles.selectedText}>Selected</Text> : null}
+              {fieldId === field.id ? <Text style={styles.selectedText}>Επιλεγμένο</Text> : null}
             </Pressable>
           ))}
-          {!fields.length ? <Text style={styles.muted}>Create a field first.</Text> : null}
+          {!fields.length ? <Text style={styles.muted}>Δημιούργησε πρώτα ένα χωράφι.</Text> : null}
         </View>
 
         {selectedField && !selectedField.station_id ? (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Choose its physical pump station</Text>
-            <Text style={styles.muted}>The first valve attachment establishes the field's static station connection. It cannot be changed through routine attachment management.</Text>
+            <Text style={styles.sectionTitle}>Επιλογή φυσικού αντλιοστασίου</Text>
+            <Text style={styles.muted}>Η πρώτη σύνδεση βάνας καθορίζει το σταθερό αντλιοστάσιο του χωραφιού. Δεν μπορεί να αλλάξει από τη συνήθη διαχείριση συνδέσεων.</Text>
             {stations.map(station => (
               <Pressable key={station.id} onPress={() => setChosenStationId(station.id)} style={[styles.option, chosenStationId === station.id && styles.selected]}>
                 <Text style={[styles.optionText, chosenStationId === station.id && styles.selectedText]}>{station.name}</Text>
-                {chosenStationId === station.id ? <Text style={styles.selectedText}>Selected</Text> : null}
+                {chosenStationId === station.id ? <Text style={styles.selectedText}>Επιλεγμένο</Text> : null}
               </Pressable>
             ))}
           </View>
@@ -160,46 +160,46 @@ export default function ManageFieldJunctionsScreen() {
         {selectedField ? (
           <>
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Current attachments · {attachedLinks.length}</Text>
+              <Text style={styles.sectionTitle}>Τρέχουσες συνδέσεις · {attachedLinks.length}</Text>
               {attachedLinks.length ? attachedLinks.map(link => {
                 const junction = junctions.find(item => item.id === link.junction_id);
                 return (
                   <View key={link.id} style={styles.attachment}>
                     <View style={styles.flex}>
-                      <Text style={styles.optionText}>{junction?.name ?? 'Unknown valve'}</Text>
-                      <Text style={styles.muted}>Manual valve · physical position not monitored</Text>
+                      <Text style={styles.optionText}>{junction?.name ?? 'Άγνωστη βάνα'}</Text>
+                      <Text style={styles.muted}>Χειροκίνητη βάνα · η φυσική θέση δεν παρακολουθείται</Text>
                     </View>
                     <Pressable onPress={() => detach(link)} disabled={Boolean(savingId)} style={styles.removeButton}>
-                      {savingId === link.id ? <ActivityIndicator color={Colors.danger} /> : <Text style={styles.removeText}>Detach</Text>}
+                      {savingId === link.id ? <ActivityIndicator color={Colors.danger} /> : <Text style={styles.removeText}>Αποσύνδεση</Text>}
                     </Pressable>
                   </View>
                 );
-              }) : <Text style={styles.muted}>No valves are attached to this field yet.</Text>}
-              {selectedField.station_id ? <Text style={styles.muted}>Station connection: {selectedStation?.name ?? 'Unknown station'}. Detaching the last valve does not clear this static connection.</Text> : null}
+              }) : <Text style={styles.muted}>Δεν έχουν συνδεθεί ακόμη βάνες με αυτό το χωράφι.</Text>}
+              {selectedField.station_id ? <Text style={styles.muted}>Σύνδεση αντλιοστασίου: {selectedStation?.name ?? 'Άγνωστο αντλιοστάσιο'}. Η αποσύνδεση της τελευταίας βάνας δεν καταργεί αυτή τη σταθερή σύνδεση.</Text> : null}
             </View>
 
             <View style={styles.card}>
               <View style={styles.cardHeader}>
-                <Text style={styles.sectionTitle}>Available valves</Text>
+                <Text style={styles.sectionTitle}>Διαθέσιμες βάνες</Text>
                 {stationId ? (
                   <Pressable onPress={() => router.push(`/structure/new?kind=junction&stationId=${stationId}`)} style={styles.createButton}>
-                    <Text style={styles.createText}>+ Add valve</Text>
+                    <Text style={styles.createText}>+ Προσθήκη βάνας</Text>
                   </Pressable>
                 ) : null}
               </View>
-              {!stationId ? <Text style={styles.muted}>Choose the field's pump station first.</Text> : null}
+              {!stationId ? <Text style={styles.muted}>Επίλεξε πρώτα το αντλιοστάσιο του χωραφιού.</Text> : null}
               {stationId ? unattachedJunctions.map(junction => (
                 <View key={junction.id} style={styles.attachment}>
                   <View style={styles.flex}>
                     <Text style={styles.optionText}>{junction.name}</Text>
-                    <Text style={styles.muted}>{junction.notes || 'No notes'} · {junctions.filter(item => item.id === junction.id).length ? 'Station inventory' : ''}</Text>
+                    <Text style={styles.muted}>{junction.notes || 'Χωρίς σημειώσεις'} · {junctions.filter(item => item.id === junction.id).length ? 'Κατάλογος αντλιοστασίου' : ''}</Text>
                   </View>
                   <Pressable onPress={() => attach(junction)} disabled={Boolean(savingId)} style={styles.attachButton}>
-                    {savingId === junction.id ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.attachText}>Attach</Text>}
+                    {savingId === junction.id ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.attachText}>Σύνδεση</Text>}
                   </Pressable>
                 </View>
               )) : null}
-              {stationId && !unattachedJunctions.length ? <Text style={styles.muted}>No unattached valves are available for this station. Add a valve above.</Text> : null}
+              {stationId && !unattachedJunctions.length ? <Text style={styles.muted}>Δεν υπάρχουν διαθέσιμες ασύνδετες βάνες για αυτό το αντλιοστάσιο. Πρόσθεσε πρώτα μια βάνα.</Text> : null}
             </View>
           </>
         ) : null}

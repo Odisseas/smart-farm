@@ -22,6 +22,23 @@ function getGreeting() {
   return 'Χαίρετε';
 }
 
+const HOLD_REASON_LABELS = {
+  missed_window: 'Παραλείφθηκε το χρονικό παράθυρο',
+  station_busy: 'Το αντλιοστάσιο εξυπηρετεί άλλη λειτουργία',
+  attachment_snapshot_changed: 'Οι συνδέσεις βανών έχουν αλλάξει',
+  operator_acknowledgement_missing: 'Δεν υπάρχει επιβεβαίωση προετοιμασίας',
+  power_unavailable: 'Η τροφοδοσία δεν είναι διαθέσιμη',
+  power_report_stale: 'Η αναφορά τροφοδοσίας έχει παλιώσει',
+  safety_profile_missing: 'Δεν έχει οριστεί προφίλ ασφαλείας',
+  telemetry_stale: 'Η τηλεμετρία έχει παλιώσει',
+  device_unhealthy: 'Η συσκευή αναφέρει πρόβλημα',
+  actuator_unknown: 'Η κατάσταση ενεργοποιητή είναι άγνωστη',
+  controller_unavailable: 'Ο ελεγκτής δεν είναι διαθέσιμος',
+  schedule_conflict: 'Υπάρχει σύγκρουση προγράμματος',
+  station_schedule_overlap: 'Υπάρχει επικάλυψη προγραμμάτων στο αντλιοστάσιο',
+};
+const holdReasonLabel = value => HOLD_REASON_LABELS[value] ?? 'Απαιτείται έλεγχος προγράμματος';
+
 function formatDateTime(value) {
   if (!value || !Number.isFinite(Date.parse(value))) return '—';
   return new Date(value).toLocaleString('el-GR', {
@@ -223,7 +240,7 @@ function ScheduleCard({ schedule, kind, onPress }) {
         </View>
       </View>
       <Text style={[styles.scheduleStatus, { color: kind === 'overdue' ? Colors.danger : Colors.warning }]}>{status}</Text>
-      {schedule.hold_reason ? <Text style={styles.cardMeta}>Αιτία αναστολής: {schedule.hold_reason.replaceAll('_', ' ')}</Text> : null}
+      {schedule.hold_reason ? <Text style={styles.cardMeta}>Αιτία αναστολής: {holdReasonLabel(schedule.hold_reason)}</Text> : null}
     </Pressable>
   );
 }

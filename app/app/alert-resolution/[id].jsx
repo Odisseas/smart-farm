@@ -17,6 +17,7 @@ import { supabase } from '../../lib/supabase';
 
 export default function ResolveAlertScreen() {
   const { id } = useLocalSearchParams();
+const SEVERITY_LABELS = { critical: 'ΚΡΙΣΙΜΟ', warning: 'ΠΡΟΕΙΔΟΠΟΙΗΣΗ', info: 'ΠΛΗΡΟΦΟΡΙΑ', high: 'ΥΨΗΛΟ', low: 'ΧΑΜΗΛΟ' };
   const alertId = Array.isArray(id) ? id[0] : id;
   const router = useRouter();
   const { activeFarm, loading: farmLoading } = useFarm();
@@ -107,9 +108,9 @@ export default function ResolveAlertScreen() {
       <View style={styles.content}>
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
         <View style={styles.card}>
-          <Text style={styles.title}>{!canResolve ? 'Απαιτείται δικαίωμα Manager' : 'Μη διαθέσιμη ειδοποίηση'}</Text>
+          <Text style={styles.title}>{!canResolve ? 'Απαιτείται δικαίωμα Διαχειριστή' : 'Μη διαθέσιμη ειδοποίηση'}</Text>
           <Text style={styles.muted}>{!canResolve
-            ? 'Μόνο ο Manager μπορεί να επιλύσει λειτουργικά συμβάντα.'
+            ? 'Μόνο ο Διαχειριστής μπορεί να επιλύσει λειτουργικά συμβάντα.'
             : error || 'Η ειδοποίηση δεν είναι πλέον ανοικτή.'}</Text>
         </View>
       </View>
@@ -125,7 +126,7 @@ export default function ResolveAlertScreen() {
         <View style={styles.card}>
           <View style={styles.alertHeading}>
             <Text style={styles.alertTitle}>{alertRecord.title}</Text>
-            <Text style={[styles.severity, { color: alertRecord.severity === 'critical' ? Colors.danger : alertRecord.severity === 'warning' ? Colors.warning : Colors.info }]}>{alertRecord.severity.toUpperCase()}</Text>
+            <Text style={[styles.severity, { color: alertRecord.severity === 'critical' ? Colors.danger : alertRecord.severity === 'warning' ? Colors.warning : Colors.info }]}>{SEVERITY_LABELS[alertRecord.severity] ?? alertRecord.severity.toUpperCase()}</Text>
           </View>
           <Text style={styles.alertSummary}>{alertRecord.summary}</Text>
         </View>

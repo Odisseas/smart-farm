@@ -16,6 +16,8 @@ import { useFarm } from '../context/FarmContext';
 import { getFarmReadModel, getFarmDashboardData } from '../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../lib/farmReadModel.mjs';
 
+const POWER_SOURCE_LABELS = { grid: 'Δίκτυο', generator: 'Γεννήτρια', solar: 'Ηλιακή ενέργεια', other: 'Άλλο' };
+
 const OPERATION_LABELS = {
   none: 'Δεν υπάρχει καταγεγραμμένη λειτουργία',
   starting: 'Αίτημα έναρξης · αναμονή επιβεβαίωσης',
@@ -124,7 +126,7 @@ function StationCard({ station, fields, canManageStructure, canManageSafety, onV
       </View>
       <Text style={styles.muted}>{station.location_notes || 'Δεν έχει καταχωριστεί τοποθεσία'}</Text>
       <View style={styles.pills}>
-        {station.power_source ? <Text style={styles.pill}>{station.power_source}</Text> : null}
+        {station.power_source ? <Text style={styles.pill}>{POWER_SOURCE_LABELS[station.power_source] ?? station.power_source}</Text> : null}
         <Text style={styles.pill}>{fields.length} χωράφια</Text>
         <Text style={styles.pill}>{station.junctions.length} χειροκίνητες βάνες</Text>
       </View>
@@ -228,7 +230,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         setLastLoadedAt(Date.now());
       }
     } catch (loadError) {
-      if (version === requestVersion.current) setError(loadError.message || 'Unable to load farm data.');
+      if (version === requestVersion.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων της εκμετάλλευσης.');
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }

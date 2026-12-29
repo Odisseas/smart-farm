@@ -11,6 +11,7 @@ import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import TelemetryGrid from '../../components/TelemetryGrid';
 
+const POWER_SOURCE_LABELS = { grid: 'Δίκτυο', generator: 'Γεννήτρια', solar: 'Ηλιακή ενέργεια', other: 'Άλλο' };
 const POWER_LABELS = {
   available: 'Τροφοδοσία διαθέσιμη',
   unavailable: 'Τροφοδοσία μη διαθέσιμη',
@@ -42,6 +43,110 @@ const FIELD_STATUS = {
   held: 'Σε αναστολή',
   paused: 'Σε παύση',
 };
+const DEVICE_ROLE_LABELS = {
+  controller: 'Ελεγκτής',
+  pump_controller: 'Ελεγκτής αντλίας',
+  relay_controller: 'Ελεγκτής ρελέ',
+  sensor_gateway: 'Πύλη αισθητήρων',
+  telemetry_gateway: 'Πύλη τηλεμετρίας',
+  power_monitor: 'Παρακολούθηση τροφοδοσίας',
+};
+const DEVICE_TYPE_LABELS = {
+  controller: 'Ελεγκτής',
+  gateway: 'Πύλη επικοινωνίας',
+  relay: 'Ρελέ',
+  pump_controller: 'Ελεγκτής αντλίας',
+  sensor_gateway: 'Πύλη αισθητήρων',
+  other: 'Άλλο',
+};
+const ACTUATOR_TYPE_LABELS = {
+  pump: 'Αντλία',
+  valve: 'Βάνα',
+  relay: 'Ρελέ',
+  motor: 'Κινητήρας',
+  other: 'Άλλο',
+};
+const ACTUATOR_STATE_LABELS = {
+  on: 'Ενεργό',
+  off: 'Ανενεργό',
+  open: 'Ανοικτή',
+  closed: 'Κλειστή',
+  unknown: 'Άγνωστη κατάσταση',
+  true: 'Ενεργό',
+  false: 'Ανενεργό',
+  1: 'Ενεργό',
+  0: 'Ανενεργό',
+};
+const OPERATION_STATUS_LABELS = {
+  starting: 'Αίτημα έναρξης',
+  running: 'Καταγεγραμμένη λειτουργία',
+  start_confirmed_recent: 'Λήφθηκε στοιχείο έναρξης πρόσφατα',
+  start_evidence_stale: 'Το στοιχείο έναρξης έχει παλιώσει',
+  uncertain: 'Ελλιπή στοιχεία λειτουργίας',
+  unknown: 'Άγνωστη κατάσταση λειτουργίας',
+  stop_pending: 'Αίτημα διακοπής',
+  state_uncertain: 'Αβέβαιη κατάσταση',
+  interrupted: 'Διακόπηκε',
+  completed: 'Ολοκληρώθηκε',
+  failed: 'Απέτυχε',
+  cancelled: 'Ακυρώθηκε',
+};
+const OPERATION_SOURCE_LABELS = {
+  manual: 'Χειροκίνητη ενέργεια',
+  operator: 'Χειριστής',
+  schedule: 'Πρόγραμμα',
+  scheduled: 'Πρόγραμμα',
+  scheduler: 'Χρονοπρογραμματιστής',
+  automated: 'Αυτοματοποιημένη λειτουργία',
+  system: 'Σύστημα',
+};
+const SCHEDULE_STATUS_LABELS = {
+  scheduled: 'Προγραμματισμένο',
+  pending: 'Εκκρεμεί',
+  held: 'Σε αναστολή',
+  paused: 'Σε παύση',
+  overdue: 'Εκπρόθεσμο',
+  preparation_due: 'Απαιτείται προετοιμασία',
+  running: 'Σε εξέλιξη',
+  completed: 'Ολοκληρώθηκε',
+  cancelled: 'Ακυρώθηκε',
+  failed: 'Απέτυχε',
+};
+const HOLD_REASON_LABELS = {
+  missed_window: 'Παραλείφθηκε το χρονικό παράθυρο',
+  station_busy: 'Το αντλιοστάσιο εξυπηρετεί άλλη λειτουργία',
+  attachment_snapshot_changed: 'Οι συνδέσεις βανών έχουν αλλάξει',
+  operator_acknowledgement_missing: 'Δεν υπάρχει επιβεβαίωση προετοιμασίας',
+  power_unavailable: 'Η τροφοδοσία δεν είναι διαθέσιμη',
+  power_report_stale: 'Η αναφορά τροφοδοσίας έχει παλιώσει',
+  safety_profile_missing: 'Δεν έχει οριστεί προφίλ ασφαλείας',
+  telemetry_stale: 'Η τηλεμετρία έχει παλιώσει',
+  device_unhealthy: 'Η συσκευή αναφέρει πρόβλημα',
+  actuator_unknown: 'Η κατάσταση ενεργοποιητή είναι άγνωστη',
+  controller_unavailable: 'Ο ελεγκτής δεν είναι διαθέσιμος',
+  schedule_conflict: 'Υπάρχει σύγκρουση προγράμματος',
+  station_schedule_overlap: 'Υπάρχει επικάλυψη προγραμμάτων στο αντλιοστάσιο',
+};
+const END_REASON_LABELS = {
+  completed: 'Ολοκληρώθηκε',
+  manual_stop: 'Διακοπή από χειριστή',
+  operator_stop: 'Διακοπή από χειριστή',
+  schedule_end: 'Λήξη προγράμματος',
+  schedule_elapsed: 'Ολοκληρώθηκε ο προγραμματισμένος χρόνος',
+  safety_timeout: 'Λήξη ορίου ασφαλείας',
+  timeout: 'Έληξε το χρονικό όριο',
+  safety_interlock: 'Διακοπή από δικλείδα ασφαλείας',
+  controller_failure: 'Βλάβη ελεγκτή',
+  power_loss: 'Απώλεια τροφοδοσίας',
+  operator_cancelled: 'Ακύρωση από χειριστή',
+};
+const SEVERITY_LABELS = {
+  critical: 'ΚΡΙΣΙΜΟ',
+  warning: 'ΠΡΟΕΙΔΟΠΟΙΗΣΗ',
+  info: 'ΕΝΗΜΕΡΩΣΗ',
+};
+const enumLabel = (value, labels) => labels[value] ?? (value ? String(value).replaceAll('_', ' ') : '—');
+
 const dateTime = value => {
   if (!value) return '—';
   const date = new Date(value);
@@ -70,32 +175,34 @@ function Metric({ label, value }) {
 function DeviceRow({ device }) {
   const state = device.state;
   const healthText = !device.enabled ? 'Απενεργοποιημένη συσκευή'
-    : state.freshness === 'fresh' ? state.reportedHealth
+    : state.freshness === 'fresh' ? state.reportedHealth === 'healthy' ? 'Υγιής' : state.reportedHealth === 'fault' ? 'Βλάβη' : 'Άγνωστη κατάσταση υγείας'
       : state.freshness === 'stale' || state.freshness === 'clock_skew' ? 'Παλιότερη αναφορά υγείας'
         : 'Υγεία / επικαιρότητα άγνωστη';
   const tone = state.freshness === 'fresh' && state.reportedHealth === 'healthy' ? 'good'
     : state.freshness === 'fresh' && state.reportedHealth === 'fault' ? 'danger' : 'warning';
   return <View style={styles.listRow}><View style={styles.rowMain}>
     <Text style={styles.rowTitle}>{device.name}</Text>
-    <Text style={styles.muted}>{device.device_role} · {device.device_type}</Text>
+    <Text style={styles.muted}>{enumLabel(device.device_role, DEVICE_ROLE_LABELS)} · {enumLabel(device.device_type, DEVICE_TYPE_LABELS)}</Text>
     <Text style={styles.muted}>Τελευταία λήψη: {dateTime(state.lastReceivedAt)}</Text>
   </View><Pill tone={tone}>{healthText}</Pill></View>;
 }
 function ActuatorRow({ actuator }) {
   const state = actuator.state;
+  const reportedState = enumLabel(state.reportedState, ACTUATOR_STATE_LABELS);
+  const desiredState = enumLabel(state.desiredState, ACTUATOR_STATE_LABELS);
   let evidenceText = 'Δεν υπάρχει στοιχείο κατάστασης ενεργοποιητή';
   if (state.evidence === 'independent_feedback') {
     evidenceText = state.independentlyConfirmed
-      ? `Ανεξάρτητη επιβεβαίωση: ${state.reportedState}`
+      ? `Ανεξάρτητη επιβεβαίωση: ${reportedState}`
       : state.freshness === 'stale'
-        ? `Παλιότερη ανεξάρτητη αναφορά: ${state.reportedState} · τρέχουσα κατάσταση άγνωστη`
-        : `Ανεξάρτητη αναφορά: ${state.reportedState} · επικαιρότητα μη επιβεβαιωμένη`;
+        ? `Παλιότερη ανεξάρτητη αναφορά: ${reportedState} · τρέχουσα κατάσταση άγνωστη`
+        : `Ανεξάρτητη αναφορά: ${reportedState} · επικαιρότητα μη επιβεβαιωμένη`;
   } else if (state.evidence === 'controller_output') {
-    evidenceText = `Έξοδος ελεγκτή: ${state.reportedState} · φυσική κατάσταση μη επιβεβαιωμένη`;
+    evidenceText = `Έξοδος ελεγκτή: ${reportedState} · φυσική κατάσταση μη επιβεβαιωμένη`;
   }
   return <View style={styles.listRow}><View style={styles.rowMain}>
     <Text style={styles.rowTitle}>{actuator.name}</Text>
-    <Text style={styles.muted}>{actuator.actuator_type} · επιθυμητή κατάσταση: {state.desiredState}</Text>
+    <Text style={styles.muted}>{enumLabel(actuator.actuator_type, ACTUATOR_TYPE_LABELS)} · επιθυμητή κατάσταση: {desiredState}</Text>
     <Text style={styles.muted}>{dateTime(state.reportedAt)}</Text>
   </View><Pill tone={state.independentlyConfirmed ? 'good' : 'warning'}>{evidenceText}</Pill></View>;
 }
@@ -105,11 +212,12 @@ function ActionButton({ label, onPress, secondary = false }) {
   </Pressable>;
 }
 function ScheduleRow({ schedule, onPress }) {
+  const statusLabel = enumLabel(schedule.status, SCHEDULE_STATUS_LABELS);
   return <Pressable onPress={onPress} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
     <View style={styles.rowMain}><Text style={styles.rowTitle}>{schedule.field?.name ?? 'Χωράφι μη προσδιορισμένο'}</Text>
-      <Text style={styles.muted}>{dateTime(schedule.scheduled_at)} · {duration(schedule.planned_duration_seconds)} · {schedule.status}</Text>
-      {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {schedule.hold_reason.replaceAll('_', ' ')}</Text> : null}
-    </View><Pill tone={schedule.status === 'held' ? 'warning' : 'neutral'}>{schedule.status}</Pill>
+      <Text style={styles.muted}>{dateTime(schedule.scheduled_at)} · {duration(schedule.planned_duration_seconds)} · {statusLabel}</Text>
+      {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {enumLabel(schedule.hold_reason, HOLD_REASON_LABELS)}</Text> : null}
+    </View><Pill tone={schedule.status === 'held' ? 'warning' : 'neutral'}>{statusLabel}</Pill>
   </Pressable>;
 }
 
@@ -270,7 +378,7 @@ export default function StationDetailScreen() {
         <Text style={styles.cardTitle}>Κατάσταση λειτουργίας</Text>
         <Text style={styles.operationText}>{getStationOperationLabel(station.operation.status)}</Text>
         {currentOperation ? <View style={styles.operationDetails}>
-          <Text style={styles.muted}>Καταχώριση: {currentOperation.status} · Πηγή: {currentOperation.source}</Text>
+          <Text style={styles.muted}>Καταχώριση: {enumLabel(currentOperation.status, OPERATION_STATUS_LABELS)} · Πηγή: {enumLabel(currentOperation.source, OPERATION_SOURCE_LABELS)}</Text>
           {currentOperation.started_at ? <Text style={styles.muted}>Καταγεγραμμένη έναρξη: {dateTime(currentOperation.started_at)}</Text> : null}
           {currentOperation.start_received_at ? <Text style={styles.muted}>Λήψη στοιχείου έναρξης: {dateTime(currentOperation.start_received_at)}</Text> : <Text style={styles.muted}>Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.</Text>}
           {currentOperation.stop_deadline_at ? <Text style={styles.muted}>Προγραμματισμένο όριο διακοπής: {dateTime(currentOperation.stop_deadline_at)}</Text> : null}
@@ -293,13 +401,13 @@ export default function StationDetailScreen() {
         <Text style={styles.operationText}>{powerLabel}</Text>
         <Text style={styles.muted}>{FRESHNESS_LABELS[power?.freshness] ?? 'Επικαιρότητα άγνωστη'}</Text>
         <Text style={styles.muted}>Αναφορά: {dateTime(power?.reportedAt)} · Λήψη: {dateTime(power?.receivedAt)}</Text>
-        {station.power_source ? <Text style={styles.muted}>Πηγή ενέργειας εγκατάστασης: {station.power_source}</Text> : null}
+        {station.power_source ? <Text style={styles.muted}>Πηγή ενέργειας εγκατάστασης: {POWER_SOURCE_LABELS[station.power_source] ?? station.power_source}</Text> : null}
         {station.safetySettings ? <View style={styles.safetySummary}>
           <Text style={styles.sectionSubTitle}>Όρια ασφαλείας</Text>
           <Text style={styles.muted}>Μέγιστη διάρκεια: {duration(station.safetySettings.maximum_runtime_seconds)}</Text>
-          <Text style={styles.muted}>Χρόνος προστασίας / cooldown: {station.safetySettings.cooldown_seconds}s</Text>
-          <Text style={styles.muted}>Σταθερότητα τροφοδοσίας: {station.safetySettings.power_stable_seconds}s</Text>
-          <Text style={styles.muted}>Μέγιστη ηλικία τηλεμετρίας: {station.safetySettings.telemetry_max_age_seconds}s</Text>
+          <Text style={styles.muted}>Χρόνος αναμονής: {station.safetySettings.cooldown_seconds} δευτ.</Text>
+          <Text style={styles.muted}>Σταθεροποίηση τροφοδοσίας: {station.safetySettings.power_stable_seconds} δευτ.</Text>
+          <Text style={styles.muted}>Μέγιστη ηλικία τηλεμετρίας: {station.safetySettings.telemetry_max_age_seconds} δευτ.</Text>
         </View> : <Text style={styles.warningText}>Δεν έχει οριστεί προφίλ ασφαλείας. Τα αιτήματα λειτουργίας παραμένουν αποκλεισμένα όταν απαιτούνται αυτές οι ρυθμίσεις.</Text>}
         {canManageSafety ? <ActionButton label="Ρυθμίσεις ασφαλείας" secondary onPress={() => router.push(`/station-safety/${station.id}`)} /> : null}
       </View>
@@ -355,15 +463,15 @@ export default function StationDetailScreen() {
       <Section title={`Ανοικτές ειδοποιήσεις · ${alerts.length}`}>
         {alerts.length ? alerts.map(alert => <View key={alert.id} style={styles.alertRow}>
           <View style={styles.rowMain}><Text style={styles.rowTitle}>{alert.title}</Text><Text style={styles.muted}>{alert.summary}</Text>
-            <Text style={styles.muted}>{alert.severity} · {dateTime(alert.last_occurred_at)}</Text></View>
+            <Text style={styles.muted}>{enumLabel(alert.severity, SEVERITY_LABELS)} · {dateTime(alert.last_occurred_at)}</Text></View>
           <Pill tone={alert.severity === 'critical' ? 'danger' : 'warning'}>{alert.severity}</Pill>
         </View>) : <Text style={styles.muted}>Δεν υπάρχουν ανοικτές ειδοποιήσεις για αυτό το αντλιοστάσιο.</Text>}
       </Section>
 
       <Section title={`Ιστορικό λειτουργιών · ${history.length}`}>
         {history.length ? history.map(item => <View key={item.id} style={styles.listRow}>
-          <View style={styles.rowMain}><Text style={styles.rowTitle}>{dateTime(item.started_at)} · {item.status}</Text>
-            <Text style={styles.muted}>Λήξη: {dateTime(item.ended_at)} · {item.end_reason || 'Αιτία μη καταχωρισμένη'}</Text>
+          <View style={styles.rowMain}><Text style={styles.rowTitle}>{dateTime(item.started_at)} · {enumLabel(item.status, OPERATION_STATUS_LABELS)}</Text>
+            <Text style={styles.muted}>Λήξη: {dateTime(item.ended_at)} · {item.end_reason ? enumLabel(item.end_reason, END_REASON_LABELS) : 'Αιτία μη καταχωρισμένη'}</Text>
             <Text style={styles.muted}>{item.end_received_at ? `Λήψη στοιχείου λήξης: ${dateTime(item.end_received_at)}` : 'Δεν υπάρχει στοιχείο επιβεβαίωσης λήξης.'}</Text>
           </View><Pill tone={item.end_received_at ? 'good' : 'warning'}>{item.end_received_at ? 'Με στοιχείο λήξης' : 'Χωρίς επιβεβαίωση'}</Pill>
         </View>) : <Text style={styles.muted}>Δεν υπάρχουν ολοκληρωμένες λειτουργίες με καταγεγραμμένη λήξη.</Text>}
