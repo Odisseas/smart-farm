@@ -642,10 +642,10 @@ export default function HomeScreen() {
         {showDashboardData && (dashboard.overdueSchedules.length || dashboard.heldSchedules.length) ? (
           <Section title="Προγράμματα που χρειάζονται ενέργεια" count={dashboard.overdueSchedules.length + dashboard.heldSchedules.length}>
             {dashboard.overdueSchedules.map(schedule => (
-              <ScheduleCard key={schedule.id} schedule={schedule} kind="overdue" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />
+              <ScheduleCard key={schedule.id} schedule={schedule} kind="overdue" onPress={() => openIrrigationSheet(schedule.field_id)} />
             ))}
             {dashboard.heldSchedules.map(schedule => (
-              <ScheduleCard key={schedule.id} schedule={schedule} kind="held" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />
+              <ScheduleCard key={schedule.id} schedule={schedule} kind="held" onPress={() => openIrrigationSheet(schedule.field_id)} />
             ))}
           </Section>
         ) : null}
@@ -653,20 +653,20 @@ export default function HomeScreen() {
         {showDashboardData && dashboard.pausedSchedules.length ? (
           <Section title="Σε παύση" count={dashboard.pausedSchedules.length}>
             {dashboard.pausedSchedules.map(schedule => (
-              <ScheduleCard key={schedule.id} schedule={schedule} kind="paused" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />
+              <ScheduleCard key={schedule.id} schedule={schedule} kind="paused" onPress={() => openIrrigationSheet(schedule.field_id)} />
             ))}
           </Section>
         ) : null}
 
         {showDashboardData && dashboard.upcomingSchedules.length ? (
           <Section title={`Επόμενες ${preferences.schedule_window_hours} ώρες`} count={dashboard.upcomingSchedules.length}>
-            <View style={styles.listCard}>{dashboard.upcomingSchedules.map((schedule, index) => <View key={schedule.id}><ScheduleCard schedule={schedule} kind="upcoming" onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null} />{index < dashboard.upcomingSchedules.length - 1 ? <View style={styles.divider} /> : null}</View>)}</View>
+            <View style={styles.listCard}>{dashboard.upcomingSchedules.map((schedule, index) => <View key={schedule.id}><ScheduleCard schedule={schedule} kind="upcoming" onPress={() => openIrrigationSheet(schedule.field_id)} />{index < dashboard.upcomingSchedules.length - 1 ? <View style={styles.divider} /> : null}</View>)}</View>
           </Section>
         ) : null}
 
         {showDashboardData && dashboard.recentOperations.length ? (
           <Section title="Πρόσφατα ποτίσματα" count={dashboard.recentOperations.length}>
-            <View style={styles.listCard}>{dashboard.recentOperations.map((operation, index) => <View key={operation.id}><RecentOperationCard operation={operation} onPress={() => router.push('/station/' + operation.station_id)} />{index < dashboard.recentOperations.length - 1 ? <View style={styles.divider} /> : null}</View>)}</View>
+            <View style={styles.listCard}>{dashboard.recentOperations.map((operation, index) => <View key={operation.id}><RecentOperationCard operation={operation} onPress={() => operation.field_id ? openIrrigationSheet(operation.field_id) : router.push('/station/' + operation.station_id)} />{index < dashboard.recentOperations.length - 1 ? <View style={styles.divider} /> : null}</View>)}</View>
           </Section>
         ) : null}
 
