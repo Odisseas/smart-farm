@@ -567,6 +567,26 @@ export default function HomeScreen() {
           </Section>
         ) : null}
 
+        {showDashboardData && dashboard.activeSchedules?.length ? (
+          <Section title="Προγράμματα σε εξέλιξη" count={dashboard.activeSchedules.length}>
+            {dashboard.activeSchedules.map(schedule => (
+              <Pressable key={schedule.id} style={styles.scheduleCard} onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null}>
+                <View style={styles.scheduleMainRow}>
+                  <View style={styles.scheduleCopy}>
+                    <Text style={styles.cardTitle}>{schedule.field?.name ?? "Χωρίς χωράφι"}</Text>
+                    <Text style={styles.cardMeta}>{schedule.station?.name ?? "Άγνωστος σταθμός"}</Text>
+                  </View>
+                  <View style={styles.scheduleTimeColumn}>
+                    <Text style={styles.scheduleTimeText}>{schedule.status === "starting" ? "Εκκίνηση" : schedule.status === "cancelling" ? "Διακοπή" : "Σε εξέλιξη"}</Text>
+                    <Text style={styles.scheduleDuration}>{formatDuration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)}</Text>
+                  </View>
+                </View>
+                <Text style={styles.cardMeta}>{formatDateTime(schedule.scheduled_at)} · έως {formatDateTime(schedule.scheduled_end_at)}</Text>
+              </Pressable>
+            ))}
+          </Section>
+        ) : null}
+
         {showDashboardData && interruptedOperations.length ? (
           <Section title="Λειτουργίες που χρειάζονται έλεγχο" count={interruptedOperations.length}>
             {interruptedOperations.map(station => {
