@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
   Platform,
   Pressable,
   StyleSheet,
@@ -121,6 +122,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [extensionMoveTimes, setExtensionMoveTimes] = useState({});
   const [extensionPickerScheduleId, setExtensionPickerScheduleId] = useState(null);
   const [extensionPickerMode, setExtensionPickerMode] = useState(null);
+  const sheetOpenRef = useRef(false);
 
   const manualDurationMinutes = Number(durationHours) * 60 + Number(durationMins);
   const irrigation = field?.irrigation ?? {};
@@ -251,6 +253,15 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   useEffect(() => {
     setPreparationConfirmed(false);
   }, [field?.id, preparationSetKey]);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!sheetOpenRef.current) return false;
+      sheetRef.current?.close();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [sheetRef]);
 
   const renderBackdrop = useCallback(props => (
     <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} pressBehavior="close" />
@@ -766,7 +777,11 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       handleIndicatorStyle={styles.handle}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
-      onClose={onClose}
+      onChange={index => { sheetOpenRef.current = index >= 0; }}
+      onClose={() => {
+        sheetOpenRef.current = false;
+        onClose?.();
+      }}
     >
       <BottomSheetScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
