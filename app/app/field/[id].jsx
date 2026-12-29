@@ -13,7 +13,7 @@ import TelemetryGrid from '../../components/TelemetryGrid';
 const STATUS = {
   idle: 'Δεν υπάρχει ενεργή άρδευση', unassigned: 'Δεν έχει συνδεθεί αντλιοστάσιο',
   junction_missing: 'Δεν έχουν συνδεθεί χειροκίνητες βάνες', station_busy: 'Το αντλιοστάσιο εξυπηρετεί άλλη λειτουργία',
-  starting: 'Το αίτημα έναρξης εκκρεμεί', running: 'Υπάρχει καταγεγραμμένη λειτουργία',
+  starting: 'Το αίτημα έναρξης εκκρεμεί', running: 'Υπάρχει καταγεγραμμένη λειτουργία', cancelling: 'Το αίτημα διακοπής εκκρεμεί',
   start_confirmed_recent: 'Η έναρξη επιβεβαιώθηκε πρόσφατα', start_evidence_stale: 'Η επιβεβαίωση έναρξης έχει παλιώσει',
   stop_pending: 'Το αίτημα διακοπής εκκρεμεί', state_uncertain: 'Η κατάσταση της λειτουργίας είναι αβέβαιη',
   uncertain: 'Τα στοιχεία λειτουργίας είναι ελλιπή', pending: 'Προγραμματισμένο', scheduled: 'Προγραμματισμένο',
@@ -41,11 +41,16 @@ function Section({ title, action, onAction, children }) {
   </View>;
 }
 function ScheduleRow({ schedule }) {
+  const statusLabel = STATUS[schedule.status] ?? schedule.status;
+  const tone = ['held', 'paused', 'overdue', 'cancelling'].includes(schedule.status)
+    ? 'warning'
+    : ['running'].includes(schedule.status) ? 'good' : 'neutral';
   return <View style={styles.listRow}>
-    <View style={styles.rowMain}><Text style={styles.rowTitle}>{dateTime(schedule.scheduled_at)}</Text>
-      <Text style={styles.muted}>{duration(schedule.planned_duration_seconds)} · {schedule.status}</Text>
+    <View style={styles.rowMain}>
+      <Text style={styles.rowTitle}>{dateTime(schedule.scheduled_at)}</Text>
+      <Text style={styles.muted}>{duration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)} · έως {dateTime(schedule.scheduled_end_at)}</Text>
       {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {schedule.hold_reason.replaceAll('_', ' ')}</Text> : null}
-    </View><Pill tone={schedule.status === 'held' ? 'warning' : 'neutral'}>{schedule.status}</Pill>
+    </View><Pill tone={tone}>{statusLabel}</Pill>
   </View>;
 }
 function HistoryRow({ event }) {
@@ -148,7 +153,10 @@ export default function FieldDetailScreen() {
   }, [rawField, displayModel, freshStation]);
   const station = field?.station ?? null;
   const irrigation = field?.irrigation ?? null;
-  const schedules = irrigation?.schedules ?? [];
+  const schedules = [
+    ...(irrigation?.currentSchedule ? [irrigation.currentSchedule] : []),
+    ...(irrigation?.schedules ?? []),
+  ].sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
   const status = irrigation?.status ?? 'unknown';
   const demoMode = activeFarm?.is_demo === true;
   const operation = irrigation?.operation ?? null;
@@ -208,7 +216,7 @@ export default function FieldDetailScreen() {
 
       <Section title={`Προγράμματα άρδευσης · ${schedules.length}`}>
         {schedules.length ? schedules.slice(0, 8).map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} />)
-          : <Text style={styles.muted}>Δεν υπάρχουν εκκρεμή, προγραμματισμένα ή σε αναστολή ποτίσματα για αυτό το χωράφι.</Text>}
+          : <Text style={styles.muted}>Δεν υπάρχουν ενεργά ή επόμενα προγράμματα για αυτό το χωράφι.</Text>}
         {nextSchedule && !schedules.some(item => item.id === nextSchedule.id) ? <ScheduleRow schedule={nextSchedule} /> : null}
       </Section>
 
