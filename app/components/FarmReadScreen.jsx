@@ -17,6 +17,35 @@ import { getFarmReadModel, getFarmDashboardData } from '../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../lib/farmReadModel.mjs';
 
 const POWER_SOURCE_LABELS = { grid: 'Δίκτυο', generator: 'Γεννήτρια', solar: 'Ηλιακή ενέργεια', other: 'Άλλο' };
+const IRRIGATION_TYPE_LABELS = {
+  drip: 'Στάγδην άρδευση',
+  sprinkler: 'Καταιονισμός',
+  flood: 'Κατάκλυση',
+  furrow: 'Αυλάκια',
+  other: 'Άλλος τύπος άρδευσης',
+};
+
+function getFieldTelemetry(field) {
+  const sensors = Array.isArray(field?.sensors) ? field.sensors : [];
+  if (!sensors.length) {
+    return { tone: 'offline', message: 'Δεν υπάρχουν αισθητήρες στο χωράφι', lastSeen: '—' };
+  }
+
+  const freshCount = sensors.filter(sensor => sensor.freshness === 'fresh').length;
+  const latestReading = sensors
+    .map(sensor => sensor.latestReading)
+    .filter(Boolean)
+    .sort((a, b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at))[0] ?? null;
+  const tone = freshCount === sensors.length ? 'good' : freshCount > 0 ? 'warning' : 'offline';
+
+  return {
+    tone,
+    message: freshCount
+      ? `${freshCount} από ${sensors.length} αισθητήρες με πρόσφατη ένδειξη`
+      : 'Δεν υπάρχει πρόσφατη ένδειξη αισθητήρων',
+    lastSeen: latestReading?.recorded_at ? formatTime(latestReading.recorded_at) : 'Χωρίς ενδείξεις',
+  };
+}
 
 const OPERATION_LABELS = {
   none: 'Δεν υπάρχει καταγεγραμμένη λειτουργία',
