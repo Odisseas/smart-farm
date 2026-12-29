@@ -11,6 +11,7 @@ import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import TelemetryGrid from '../../components/TelemetryGrid';
 
+const POWER_SOURCE_LABELS = { grid: 'Δίκτυο', generator: 'Γεννήτρια', solar: 'Ηλιακή ενέργεια', other: 'Άλλο' };
 const POWER_LABELS = {
   available: 'Τροφοδοσία διαθέσιμη',
   unavailable: 'Τροφοδοσία μη διαθέσιμη',
@@ -396,7 +397,7 @@ export default function StationDetailScreen() {
         <Text style={styles.operationText}>{powerLabel}</Text>
         <Text style={styles.muted}>{FRESHNESS_LABELS[power?.freshness] ?? 'Επικαιρότητα άγνωστη'}</Text>
         <Text style={styles.muted}>Αναφορά: {dateTime(power?.reportedAt)} · Λήψη: {dateTime(power?.receivedAt)}</Text>
-        {station.power_source ? <Text style={styles.muted}>Πηγή ενέργειας εγκατάστασης: {station.power_source}</Text> : null}
+        {station.power_source ? <Text style={styles.muted}>Πηγή ενέργειας εγκατάστασης: {POWER_SOURCE_LABELS[station.power_source] ?? station.power_source}</Text> : null}
         {station.safetySettings ? <View style={styles.safetySummary}>
           <Text style={styles.sectionSubTitle}>Όρια ασφαλείας</Text>
           <Text style={styles.muted}>Μέγιστη διάρκεια: {duration(station.safetySettings.maximum_runtime_seconds)}</Text>
