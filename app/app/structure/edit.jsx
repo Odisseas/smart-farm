@@ -59,8 +59,9 @@ function Choice({ label, options, value, onChange }) {
 }
 
 const EMPTY = {
-  name: '', location: '', latitude: '', longitude: '', power: '',
-  pump: '', reel: '', notes: '',
+  name: '', area: '', crop: '', variety: '', irrigation: '', owner: '', rented: 'owned',
+  renter: '', taxRef: '', agrotikoCode: '', location: '', latitude: '', longitude: '',
+  power: '', pump: '', reel: '', notes: '',
 };
 
 export default function EditStructureProfileScreen() {
@@ -69,6 +70,7 @@ export default function EditStructureProfileScreen() {
   const recordId = Array.isArray(id) ? id[0] : id;
   const isStation = recordKind === 'station';
   const isJunction = recordKind === 'junction';
+  const isField = recordKind === 'field';
   const router = useRouter();
   const { activeFarm, loading: farmLoading } = useFarm();
   const [values, setValues] = useState(EMPTY);
@@ -86,10 +88,10 @@ export default function EditStructureProfileScreen() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      if (!activeFarm?.id || !recordId || (!isStation && !isJunction)) {
+      if (!activeFarm?.id || !recordId || (!isStation && !isJunction && !isField)) {
         setChecking(false);
         setLoading(false);
-        setLoadError('Το αντλιοστάσιο ή η βάνα δεν είναι διαθέσιμα.');
+        setLoadError('Το χωράφι, το αντλιοστάσιο ή η βάνα δεν είναι διαθέσιμα.');
         return;
       }
 
@@ -104,12 +106,19 @@ export default function EditStructureProfileScreen() {
           .eq('id', recordId)
           .is('archived_at', null)
           .maybeSingle()
-        : supabase.from('junctions')
-          .select('id,name,notes,station_id,retired_at')
-          .eq('farm_id', activeFarm.id)
-          .eq('id', recordId)
-          .is('retired_at', null)
-          .maybeSingle();
+        : isJunction
+          ? supabase.from('junctions')
+            .select('id,name,notes,station_id,retired_at')
+            .eq('farm_id', activeFarm.id)
+            .eq('id', recordId)
+            .is('retired_at', null)
+            .maybeSingle()
+          : supabase.from('fields')
+            .select('id,name,area_stremma,crop_type,seed_variety,irrigation_type,owner_name,is_rented,renter_name,tax_declaration_ref,agrotiko_code,notes')
+            .eq('farm_id', activeFarm.id)
+            .eq('id', recordId)
+            .is('archived_at', null)
+            .maybeSingle();
 
       const [permission, recordResult] = await Promise.all([permissionPromise, recordPromise]);
       if (cancelled) return;
@@ -130,7 +139,7 @@ export default function EditStructureProfileScreen() {
           reel: station.reel_model ?? '',
           notes: station.notes ?? '',
         });
-      } else {
+      } else if (isJunction) {
         const junction = recordResult.data;
         const { data: station, error: stationError } = await supabase.from('pump_stations')
           .select('name')
@@ -145,6 +154,22 @@ export default function EditStructureProfileScreen() {
           name: junction.name ?? '',
           notes: junction.notes ?? '',
         }));
+      } else {
+        const field = recordResult.data;
+        setValues({
+          ...EMPTY,
+          name: field.name ?? '',
+          area: field.area_stremma == null ? '' : String(field.area_stremma),
+          crop: field.crop_type ?? '',
+          variety: field.seed_variety ?? '',
+          irrigation: field.irrigation_type ?? '',
+          owner: field.owner_name ?? '',
+          rented: field.is_rented ? 'rented' : 'owned',
+          renter: field.renter_name ?? '',
+          taxRef: field.tax_declaration_ref ?? '',
+          agrotikoCode: field.agrotiko_code ?? '',
+          notes: field.notes ?? '',
+        });
       }
       setLoading(false);
     }
@@ -169,7 +194,28 @@ export default function EditStructureProfileScreen() {
     try {
       let rpc;
       let args;
-      if (isStation) {
+      if (isField) {
+        const area = values.area.trim() ? Number(values.area.replace(',', '.')) : null;
+        if (area !== null && (!Number.isFinite(area) || area <= 0)) {
+          throw new Error('Η έκταση πρέπει να είναι θετικός αριθμός στρεμμάτων.');
+        }
+        rpc = 'update_farm_field_profile';
+        args = {
+          p_farm_id: activeFarm.id,
+          p_field_id: recordId,
+          p_name: values.name.trim(),
+          p_area_stremma: area,
+          p_crop_type: values.crop.trim() || null,
+          p_seed_variety: values.variety.trim() || null,
+          p_irrigation_type: values.irrigation || null,
+          p_owner_name: values.owner.trim() || null,
+          p_is_rented: values.rented === 'rented',
+          p_renter_name: values.rented === 'rented' ? (values.renter.trim() || null) : null,
+          p_tax_declaration_ref: values.taxRef.trim() || null,
+          p_agrotiko_code: values.agrotikoCode.trim() || null,
+          p_notes: values.notes.trim() || null,
+        };
+      } else if (isStation) {
         const latitude = values.latitude.trim() ? Number(values.latitude.replace(',', '.')) : null;
         const longitude = values.longitude.trim() ? Number(values.longitude.replace(',', '.')) : null;
         if ((latitude === null) !== (longitude === null)) {
@@ -206,7 +252,7 @@ export default function EditStructureProfileScreen() {
 
       const { error } = await supabase.rpc(rpc, args);
       if (error) throw error;
-      Alert.alert(isStation ? 'Το αντλιοστάσιο ενημερώθηκε' : 'Η βάνα ενημερώθηκε', 'Τα στοιχεία αποθηκεύτηκαν.', [
+      Alert.alert(isField ? 'Το χωράφι ενημερώθηκε' : isStation ? 'Το αντλιοστάσιο ενημερώθηκε' : 'Η βάνα ενημερώθηκε', 'Τα στοιχεία αποθηκεύτηκαν.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (error) {
@@ -214,7 +260,7 @@ export default function EditStructureProfileScreen() {
     } finally {
       setSaving(false);
     }
-  }, [activeFarm?.id, recordId, canManage, saving, values, isStation, router]);
+  }, [activeFarm?.id, recordId, canManage, saving, values, isField, isStation, router]);
 
   if (farmLoading || checking || loading) {
     return <SafeAreaView style={styles.safe}><View style={styles.center}>
@@ -228,9 +274,9 @@ export default function EditStructureProfileScreen() {
       <View style={styles.content}>
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{!canManage ? 'Απαιτείται ρόλος Ιδιοκτήτη ή Διαχειριστή' : 'Τα στοιχεία δεν είναι διαθέσιμα'}</Text>
+          <Text style={styles.cardTitle}>{!canManage ? 'Απαιτείται δικαίωμα διαχείρισης δομής' : 'Τα στοιχεία δεν είναι διαθέσιμα'}</Text>
           <Text style={styles.muted}>{!canManage
-            ? 'Η επεξεργασία στοιχείων αντλιοστασίων και χειροκίνητων βανών απαιτεί ρόλο Ιδιοκτήτη ή Διαχειριστή.'
+            ? 'Η επεξεργασία χωραφιών, αντλιοστασίων και χειροκίνητων βανών απαιτεί δικαίωμα διαχείρισης δομής.'
             : loadError}</Text>
         </View>
       </View>
@@ -241,11 +287,23 @@ export default function EditStructureProfileScreen() {
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
-        <Text style={styles.title}>{isStation ? 'Επεξεργασία αντλιοστασίου' : 'Επεξεργασία χειροκίνητης βάνας'}</Text>
-        <Text style={styles.subtitle}>{isStation ? activeFarm?.name : stationName}</Text>
+        <Text style={styles.title}>{isField ? 'Επεξεργασία χωραφιού' : isStation ? 'Επεξεργασία αντλιοστασίου' : 'Επεξεργασία χειροκίνητης βάνας'}</Text>
+        <Text style={styles.subtitle}>{isJunction ? stationName : activeFarm?.name}</Text>
         <View style={styles.card}>
-          <Field label={isStation ? 'Ονομασία αντλιοστασίου *' : 'Ονομασία βάνας *'} value={values.name} onChangeText={v => set('name', v)} />
-          {isStation ? (
+          <Field label={isField ? 'Ονομασία χωραφιού *' : isStation ? 'Ονομασία αντλιοστασίου *' : 'Ονομασία βάνας *'} value={values.name} onChangeText={v => set('name', v)} />
+          {isField ? (
+            <>
+              <Field label="Έκταση (στρέμματα)" value={values.area} onChangeText={v => set('area', v)} keyboardType="decimal-pad" />
+              <Field label="Καλλιέργεια" value={values.crop} onChangeText={v => set('crop', v)} />
+              <Field label="Ποικιλία σπόρου" value={values.variety} onChangeText={v => set('variety', v)} />
+              <Choice label="Τύπος άρδευσης" options={[{ label: 'Στάγδην', value: 'drip' }, { label: 'Καταιονισμός', value: 'sprinkler' }, { label: 'Κανόνι νερού', value: 'water_gun' }, { label: 'Άλλο', value: 'other' }]} value={values.irrigation} onChange={v => set('irrigation', v)} />
+              <Field label="Ιδιοκτήτης" value={values.owner} onChangeText={v => set('owner', v)} />
+              <Choice label="Ιδιοκτησιακό καθεστώς" options={[{ label: 'Ιδιόκτητο', value: 'owned' }, { label: 'Μισθωμένο', value: 'rented' }]} value={values.rented} onChange={v => set('rented', v)} />
+              {values.rented === 'rented' ? <Field label="Μισθωτής" value={values.renter} onChangeText={v => set('renter', v)} /> : null}
+              <Field label="Αναφορά φορολογικής δήλωσης" value={values.taxRef} onChangeText={v => set('taxRef', v)} />
+              <Field label="Αγροτικός κωδικός" value={values.agrotikoCode} onChangeText={v => set('agrotikoCode', v)} />
+            </>
+          ) : isStation ? (
             <>
               <Field label="Σημειώσεις τοποθεσίας" value={values.location} onChangeText={v => set('location', v)} />
               <Field label="Γεωγραφικό πλάτος (προαιρετικό)" value={values.latitude} onChangeText={v => set('latitude', v)} keyboardType="decimal-pad" />
@@ -262,9 +320,11 @@ export default function EditStructureProfileScreen() {
             {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.saveText}>Αποθήκευση στοιχείων</Text>}
           </Pressable>
         </View>
-        <Text style={styles.footnote}>{isStation
-          ? 'This changes station description only. It does not configure safety limits or operate equipment.'
-          : 'Valve labels cannot be changed while an operation is active at this station. This does not change the physical valve or its field attachments.'}</Text>
+        <Text style={styles.footnote}>{isField
+          ? 'Η αλλαγή ενημερώνει τα στοιχεία του χωραφιού χωρίς να αλλάζει τις συνδέσεις σταθμού ή βανών.'
+          : isStation
+            ? 'Η αλλαγή ενημερώνει τα στοιχεία του σταθμού. Δεν αλλάζει ρυθμίσεις ασφαλείας ή λειτουργία εξοπλισμού.'
+            : 'Η ονομασία δεν αλλάζει τη φυσική βάνα ή τις συνδέσεις της με χωράφια.'}</Text>
       </ScrollView>
     </SafeAreaView>
   );
