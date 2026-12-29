@@ -119,10 +119,11 @@ function ReadingChart({ title, unit, readings, directionReadings = [] }) {
         x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2*p0.x - 5*p1.x + 4*p2.x - p3.x) * t2 + (-p0.x + 3*p1.x - 3*p2.x + p3.x) * t3),
         y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2*p0.y - 5*p1.y + 4*p2.y - p3.y) * t2 + (-p0.y + 3*p1.y - 3*p2.y + p3.y) * t3),
       };
-      curveSegments.push({ from: previous, to: next, color: colorFor(p2.reading), key: `${p2.reading.id ?? index}-${stepIndex}` });
+      curveSegments.push({ from: previous, to: next, color: p2.reading.quality === 'invalid' ? '#9ca3af' : p2.reading.quality === 'suspect' ? '#e3a23d' : colorFor(p2.reading), key: `${p2.reading.id ?? index}-${stepIndex}` });
       previous = next;
     }
   }
+  const hasDirectionReadings = directionReadings.some(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)));
   const selected = plotted[Math.min(selectedIndex, plotted.length - 1)];
   const selectedDirection = nearestDirection(selected);
   const qualityLabel = selected.quality === 'suspect' ? ' · Ύποπτη μέτρηση' : selected.quality === 'invalid' ? ' · Μη έγκυρη μέτρηση' : '';
@@ -144,7 +145,7 @@ function ReadingChart({ title, unit, readings, directionReadings = [] }) {
       </View>
     </ScrollView>
     <Text style={styles.chartSelected}>{Number(selected.value).toFixed(1)} {unit ?? ''} · {dateTime(selected.recorded_at)}{qualityLabel}{selectedDirection ? ` · Άνεμος ${WIND_SECTORS[windDirectionSector(selectedDirection.value)].label} (${Math.round(Number(selectedDirection.value))}°)` : ''}</Text>
-    {directionReadings.length ? <View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View> : null}
+    {hasDirectionReadings ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
     <Text style={styles.chartFoot}>Από {dateTime(plotted[0].recorded_at)} έως {dateTime(plotted[plotted.length - 1].recorded_at)} · {plotted.length} μετρήσεις · πάτησε σημείο για λεπτομέρειες</Text>
   </View>;
 }
@@ -322,7 +323,8 @@ const styles = StyleSheet.create({
   chartPoint: { width: 6, height: 6, borderRadius: 4, borderWidth: 1, borderColor: Colors.white },
   chartPointSelected: { width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: Colors.text },
   chartSelected: { color: Colors.text, fontSize: 11, fontWeight: '700', marginTop: 7 },
-  directionLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8 },
+  directionLegendTitle: { color: Colors.subtle, fontSize: 10, fontWeight: '800', marginTop: 8, marginBottom: 4 },
+  directionLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   directionLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   directionSwatch: { width: 8, height: 8, borderRadius: 4 },
   directionLegendText: { color: Colors.subtle, fontSize: 10, fontWeight: '700' },
