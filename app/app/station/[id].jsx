@@ -364,7 +364,6 @@ export default function StationDetailScreen() {
 
   const operationTone = station.operation.status === 'start_confirmed_recent' ? 'good'
     : ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(station.operation.status) ? 'warning' : 'neutral';
-  const isDemo = demoMode;
 
   return <SafeAreaView style={styles.safeArea}>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}>
@@ -374,10 +373,6 @@ export default function StationDetailScreen() {
           <Text style={styles.subtitle}>{station.location_notes || 'Δεν έχει καταχωριστεί τοποθεσία'}</Text>
         </View><Pill tone={operationTone}>{getStationOperationLabel(station.operation.status)}</Pill>
       </View>
-
-      {isDemo ? <View style={styles.demoNotice}><Text style={styles.demoTitle}>DEMO · ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ</Text>
-        <Text style={styles.demoCopy}>Τα στοιχεία είναι ενδεικτικά και δεν αναπαριστούν πραγματική τροφοδοσία, υγεία συσκευών, φυσική θέση βανών ή επιβεβαίωση ενεργοποιητών.</Text>
-      </View> : null}
 
       <View style={styles.metrics}>
         <Metric label="Συσκευές" value={deviceCount} />
