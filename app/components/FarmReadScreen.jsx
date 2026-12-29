@@ -256,6 +256,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     const version = ++requestVersion.current;
     if (!farmId) {
       setModel({ fields: [], stations: [] });
+      setDemoSimulations([]);
       setLastLoadedAt(null);
       setLoading(false);
       return;
@@ -328,7 +329,6 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   }
 
   const title = mode === 'fields' ? 'Χωράφια' : 'Αντλιοστάσια & Δίκτυο';
-  const isDemoFarm = activeFarm?.is_demo === true;
   const allCollection = mode === 'fields' ? displayModel.fields : displayModel.stations;
   const collection = recordId ? allCollection.filter(item => item.id === recordId) : allCollection;
   const orderedCollection = mode === 'fields' ? [...collection].sort((a, b) => getFieldTelemetry(a).rank - getFieldTelemetry(b).rank) : collection;
