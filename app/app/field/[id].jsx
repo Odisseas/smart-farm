@@ -5,7 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
-import { getFarmDashboardData, getFieldIrrigationHistory } from '../../lib/farmApi';
+import { getFarmDashboardData, getFieldIrrigationHistory, getDemoIrrigationSimulations } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import TelemetryGrid from '../../components/TelemetryGrid';
@@ -77,6 +77,7 @@ export default function FieldDetailScreen() {
   const requestId = useRef(0);
   const [dashboard, setDashboard] = useState(null);
   const [history, setHistory] = useState([]);
+  const [demoHistory, setDemoHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -85,20 +86,21 @@ export default function FieldDetailScreen() {
 
   const loadData = useCallback(async () => {
     const currentRequest = ++requestId.current;
-    if (!farmId || !id) { setDashboard(null); setHistory([]); setLoading(false); return; }
+    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setLoading(false); return; }
     setError(null);
     try {
-      const [nextDashboard, nextHistory] = await Promise.all([
+      const [nextDashboard, nextHistory, nextDemoHistory] = await Promise.all([
         getFarmDashboardData(farmId),
         getFieldIrrigationHistory(farmId, id),
+        activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { fieldId: id, limit: 12 }) : Promise.resolve([]),
       ]);
-      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); }
+      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); }
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων.');
     } finally {
       if (currentRequest === requestId.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [farmId, id]);
+  }, [farmId, id, activeFarm?.is_demo]);
 
   useFocusEffect(useCallback(() => {
     setLoading(true);
@@ -229,6 +231,19 @@ export default function FieldDetailScreen() {
           : <Text style={styles.muted}>Δεν υπάρχουν καταγεγραμμένα τμήματα άρδευσης για αυτό το χωράφι.</Text>}
         <Text style={styles.muted}>Το ιστορικό αποτυπώνει καταγεγραμμένα τμήματα δρομολόγησης και τα διαθέσιμα στοιχεία τους· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
+      {demoMode ? <Section title={`Ιστορικό προσομοιώσεων · ${demoHistory.length}`}>
+        {demoHistory.length ? demoHistory.map(item => {
+          const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
+          const statusLabel = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
+          return <View key={item.id} style={styles.listRow}>
+            <View style={styles.rowMain}><Text style={styles.rowTitle}>ΠΡΟΣΟΜΟΙΩΣΗ · {statusLabel}</Text>
+              <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Διάρκεια: {duration(item.duration_seconds)}</Text>
+              <Text style={styles.muted}>Προγραμματισμένη λήξη: {dateTime(item.planned_end_at)}</Text>
+            </View><Pill tone={item.status === 'running' && !expired ? 'warning' : 'neutral'}>DEMO</Pill>
+          </View>;
+        }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό το χωράφι.</Text>}
+        <Text style={styles.muted}>Οι εγγραφές αυτές είναι εκπαιδευτικές και δεν αποτελούν πραγματικά ποτίσματα ή αποδείξεις ροής νερού.</Text>
+      </Section> : null}
 
       <Section title="Πληροφορίες χωραφιού"><View style={styles.infoCard}>
         <InfoRow label="Έκταση" value={field.area_stremma != null ? `${field.area_stremma} στρέμματα` : null} />
@@ -240,7 +255,7 @@ export default function FieldDetailScreen() {
       </View></Section>
     </ScrollView>
 
-    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} onComplete={loadData} />
+    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} onComplete={loadData} onSimulationChange={loadData} />
   </SafeAreaView>;
 }
 
