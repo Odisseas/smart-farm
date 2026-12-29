@@ -296,6 +296,33 @@ export async function getIrrigationDetailData(farmId, operationId) {
   };
 }
 
+export async function getCompletedIrrigationSchedules(farmId, { fieldId = null, stationId = null, limit = 30 } = {}) {
+  if (!farmId) throw new Error('An active farm is required to load completed schedules.');
+  let query = supabase
+    .from('irrigation_schedules')
+    .select('id,farm_id,station_id,field_id,scheduled_at,scheduled_end_at,planned_duration_seconds,status,version')
+    .eq('farm_id', farmId)
+    .in('status', ['completed', 'failed'])
+    .order('scheduled_at', { ascending: false })
+    .limit(Math.min(50, Math.max(1, Number(limit) || 30)));
+  if (fieldId) query = query.eq('field_id', fieldId);
+  if (stationId) query = query.eq('station_id', stationId);
+  const { data: schedules, error } = await query;
+  if (error) throw new Error(`Unable to load completed irrigation schedules: ${error.message}`);
+  if (!schedules?.length) return [];
+  const { data: operations, error: operationError } = await supabase
+    .from('station_operations')
+    .select('id,schedule_id')
+    .eq('farm_id', farmId)
+    .in('schedule_id', schedules.map(item => item.id))
+    .not('ended_at', 'is', null);
+  if (operationError) throw new Error(`Unable to match completed schedules to operations: ${operationError.message}`);
+  const operationBySchedule = new Map((operations ?? []).map(item => [item.schedule_id, item.id]));
+  return schedules
+    .map(schedule => ({ ...schedule, operation_id: operationBySchedule.get(schedule.id) ?? null }))
+    .filter(schedule => schedule.operation_id);
+}
+
 export async function getDemoIrrigationDetailData(farmId, simulationId) {
   if (!farmId || !simulationId) throw new Error('An active farm and demo irrigation are required.');
   const { data, error } = await supabase
@@ -306,10 +333,40 @@ export async function getDemoIrrigationDetailData(farmId, simulationId) {
     .maybeSingle();
   if (error) throw new Error(`Unable to load demo irrigation: ${error.message}`);
   if (!data) throw new Error('Η δοκιμαστική άρδευση δεν βρέθηκε.');
-  const model = await getFarmReadModel(farmId);
+  const [model, eventResult, readingResult] = await Promise.all([
+    getFarmReadModel(farmId),
+    supabase
+      .from('demo_irrigation_events')
+      .select('id,event_type,occurred_at,detail')
+      .eq('farm_id', farmId)
+      .eq('simulation_id', simulationId)
+      .order('occurred_at', { ascending: true }),
+    supabase
+      .from('demo_irrigation_readings')
+      .select('id,measurement_type,unit,recorded_at,value,quality,is_synthetic')
+      .eq('farm_id', farmId)
+      .eq('simulation_id', simulationId)
+      .order('recorded_at', { ascending: true }),
+  ]);
+  if (eventResult.error) throw new Error(`Unable to load demo irrigation timeline: ${eventResult.error.message}`);
+  if (readingResult.error) throw new Error(`Unable to load demo irrigation readings: ${readingResult.error.message}`);
+  const allReadings = readingResult.data ?? [];
+  const telemetry = ['temperature', 'wind_speed'].map(measurementType => {
+    const readings = allReadings.filter(item => item.measurement_type === measurementType);
+    return {
+      sensor: {
+        id: `demo-${measurementType}`,
+        measurement_type: measurementType,
+        unit: readings[0]?.unit ?? (measurementType === 'temperature' ? '°C' : 'km/h'),
+      },
+      readings,
+    };
+  });
   return {
     simulation: data,
     station: model.stations.find(item => item.id === data.station_id) ?? null,
     field: model.fields.find(item => item.id === data.field_id) ?? null,
+    history: eventResult.data ?? [],
+    telemetry,
   };
 }

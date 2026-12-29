@@ -6,7 +6,7 @@ import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
-import { getFarmDashboardData, getFieldIrrigationHistory, getDemoIrrigationSimulations } from '../../lib/farmApi';
+import { getFarmDashboardData, getFieldIrrigationHistory, getDemoIrrigationSimulations, getCompletedIrrigationSchedules } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
@@ -86,19 +86,20 @@ function ScheduleRow({ schedule, onPress }) {
     ? 'warning'
     : ['running'].includes(schedule.status) ? 'good' : 'neutral';
   const editable = ['pending', 'held', 'paused'].includes(schedule.status);
+  const canOpenDetail = Boolean(schedule.operation_id);
   return <Pressable
-    disabled={!editable}
+    disabled={!editable && !canOpenDetail}
     onPress={() => onPress?.(schedule)}
     style={({ pressed }) => [styles.listRow, pressed && styles.pressed, !editable && { opacity: 0.9 }]}
-    accessibilityRole={editable ? 'button' : undefined}
-    accessibilityLabel={schedule.status === 'paused' ? 'Άνοιγμα ενεργειών συνέχισης ποτίσματος' : editable ? 'Επεξεργασία προγράμματος άρδευσης' : undefined}
+    accessibilityRole={editable || canOpenDetail ? 'button' : undefined}
+    accessibilityLabel={canOpenDetail ? 'Άνοιγμα ιστορικού άρδευσης' : schedule.status === 'paused' ? 'Άνοιγμα ενεργειών συνέχισης ποτίσματος' : editable ? 'Επεξεργασία προγράμματος άρδευσης' : undefined}
   >
     <View style={styles.rowMain}>
       <Text style={styles.rowTitle}>{dateTime(schedule.scheduled_at)}</Text>
       <Text style={styles.muted}>{duration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)} · έως {dateTime(schedule.scheduled_end_at)}</Text>
       {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {schedule.hold_reason.replaceAll('_', ' ')}</Text> : null}
     </View><Pill tone={tone}>{statusLabel}</Pill>
-    {editable && schedule.status !== 'paused' ? <Text style={styles.chevron}>›</Text> : null}
+    {(editable && schedule.status !== 'paused') || canOpenDetail ? <Text style={styles.chevron}>›</Text> : null}
   </Pressable>;
 }
 function HistoryRow({ event, onPress }) {
@@ -135,6 +136,7 @@ export default function FieldDetailScreen() {
   const [dashboard, setDashboard] = useState(null);
   const [history, setHistory] = useState([]);
   const [demoHistory, setDemoHistory] = useState([]);
+  const [completedSchedules, setCompletedSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -143,15 +145,16 @@ export default function FieldDetailScreen() {
 
   const loadData = useCallback(async () => {
     const currentRequest = ++requestId.current;
-    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setLoading(false); return; }
+    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setCompletedSchedules([]); setLoading(false); return; }
     setError(null);
     try {
-      const [nextDashboard, nextHistory, nextDemoHistory] = await Promise.all([
+      const [nextDashboard, nextHistory, nextDemoHistory, nextCompletedSchedules] = await Promise.all([
         getFarmDashboardData(farmId),
         getFieldIrrigationHistory(farmId, id),
         activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { fieldId: id, limit: 12 }) : Promise.resolve([]),
+        getCompletedIrrigationSchedules(farmId, { fieldId: id, limit: 20 }),
       ]);
-      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); }
+      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); setCompletedSchedules(nextCompletedSchedules); }
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων.');
     } finally {
@@ -315,6 +318,13 @@ export default function FieldDetailScreen() {
           }}
         /> : null}
       </Section>
+      {completedSchedules.length ? <Section title={`Ολοκληρωμένα προγράμματα · ${completedSchedules.length}`} collapsible defaultExpanded={false}>
+        {completedSchedules.map(schedule => <ScheduleRow
+          key={schedule.id}
+          schedule={schedule}
+          onPress={item => router.push({ pathname: '/irrigation/[id]', params: { id: item.operation_id, kind: 'operation' } })}
+        />)}
+      </Section> : null}
 
       <Section title={`Χειροκίνητες βάνες · ${field.junctions?.length ?? 0}`} action={canManageStructure ? 'Διαχείριση' : undefined} onAction={() => router.push(`/structure/link?fieldId=${field.id}`)}>
         {field.junctions?.length ? field.junctions.map(junction => <Pressable key={junction.id} onPress={() => router.push(`/junction/${junction.id}`)} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
@@ -339,20 +349,18 @@ export default function FieldDetailScreen() {
         {demoHistory.length ? demoHistory.map(item => {
           const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
           const statusLabel = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'paused' ? 'Σε παύση' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
-          return <View key={item.id} style={styles.listRow}>
+          return <Pressable key={item.id} onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: item.id, kind: 'demo' } })} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
             <View style={styles.rowMain}><Text style={styles.rowTitle}>{statusLabel}</Text>
               <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Διάρκεια: {duration(item.duration_seconds)}</Text>
               <Text style={styles.muted}>{item.status === 'paused' ? `Υπόλοιπος χρόνος: ${duration(item.remaining_duration_seconds)}` : `Προγραμματισμένη λήξη: ${dateTime(item.planned_end_at)}`}</Text>
-              <Pressable onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: item.id, kind: 'demo' } })} hitSlop={6}>
-                <Text style={styles.sectionAction}>Λεπτομέρειες ›</Text>
-              </Pressable>
+              <Text style={styles.sectionAction}>Λεπτομέρειες ›</Text>
             </View>
             <Pill
               tone={item.status === 'paused' || (item.status === 'running' && !expired) ? 'warning' : 'neutral'}
               onPress={item.status === 'paused' ? () => { setScheduleToEdit(null); sheetRef.current?.snapToIndex(0); } : undefined}
               accessibilityLabel={item.status === 'paused' ? 'Συνέχιση δοκιμαστικής άρδευσης' : undefined}
             >{item.status === 'paused' ? 'Σε παύση' : 'Δοκιμή'}</Pill>
-          </View>;
+          </Pressable>;
         }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό το χωράφι.</Text>}
         <Text style={styles.muted}>Δοκιμαστικές καταχωρίσεις μόνο · δεν αποστέλλονται εντολές σε εξοπλισμό.</Text>
       </Section> : null}

@@ -6,7 +6,7 @@ import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
-import { getFarmDashboardData, getStationOperationHistory, getDemoIrrigationSimulations } from '../../lib/farmApi';
+import { getFarmDashboardData, getStationOperationHistory, getDemoIrrigationSimulations, getCompletedIrrigationSchedules } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
@@ -220,6 +220,7 @@ function ScheduleRow({ schedule, onPress }) {
       <Text style={styles.muted}>{dateTime(schedule.scheduled_at)} · {duration(schedule.planned_duration_seconds)} · {statusLabel}</Text>
       {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {enumLabel(schedule.hold_reason, HOLD_REASON_LABELS)}</Text> : null}
     </View><Pill tone={schedule.status === 'held' ? 'warning' : 'neutral'}>{statusLabel}</Pill>
+    {schedule.operation_id ? <Text style={styles.chevron}>›</Text> : null}
   </Pressable>;
 }
 
@@ -235,6 +236,7 @@ export default function StationDetailScreen() {
   const [dashboard, setDashboard] = useState(null);
   const [history, setHistory] = useState([]);
   const [demoHistory, setDemoHistory] = useState([]);
+  const [completedSchedules, setCompletedSchedules] = useState([]);
   const [selectedFieldId, setSelectedFieldId] = useState(null);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
   const [fieldPickerVisible, setFieldPickerVisible] = useState(false);
@@ -247,15 +249,16 @@ export default function StationDetailScreen() {
 
   const loadData = useCallback(async () => {
     const currentRequest = ++requestId.current;
-    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setLoading(false); return; }
+    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setCompletedSchedules([]); setLoading(false); return; }
     setError(null);
     try {
-      const [nextDashboard, nextHistory, nextDemoHistory] = await Promise.all([
+      const [nextDashboard, nextHistory, nextDemoHistory, nextCompletedSchedules] = await Promise.all([
         getFarmDashboardData(farmId),
         getStationOperationHistory(farmId, id),
         activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 12 }) : Promise.resolve([]),
+        getCompletedIrrigationSchedules(farmId, { stationId: id, limit: 30 }),
       ]);
-      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); }
+      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); setCompletedSchedules(nextCompletedSchedules); }
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση του αντλιοστασίου.');
     } finally {
@@ -460,6 +463,14 @@ export default function StationDetailScreen() {
         <Text style={styles.muted}>Οι συγκρούσεις προγραμμάτων ελέγχονται σε επίπεδο αντλιοστασίου, όχι μόνο ανά χωράφι.</Text>
       </Section>
 
+      {completedSchedules.length ? <Section title={`Ολοκληρωμένα προγράμματα · ${completedSchedules.length}`}>
+        {completedSchedules.map(schedule => <ScheduleRow
+          key={schedule.id}
+          schedule={schedule}
+          onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: schedule.operation_id, kind: 'operation' } })}
+        />)}
+      </Section> : null}
+
       <Section title={`Χειροκίνητες βάνες · ${junctionCount}`} action="Συνδέσεις" onAction={() => router.push(`/structure/link?stationId=${station.id}`)}>
         {station.junctions.length ? station.junctions.map(junction => <Pressable key={junction.id} onPress={() => router.push(`/junction/${junction.id}`)} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
           <View style={styles.rowMain}><Text style={styles.rowTitle}>{junction.name}</Text>
@@ -512,15 +523,13 @@ export default function StationDetailScreen() {
           const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
           const statusLabel = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
           const fieldName = connectedFields.find(field => field.id === item.field_id)?.name ?? 'Χωράφι';
-          return <View key={item.id} style={styles.listRow}>
+          return <Pressable key={item.id} onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: item.id, kind: 'demo' } })} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
             <View style={styles.rowMain}><Text style={styles.rowTitle}>{fieldName}</Text>
               <Text style={styles.muted}>{statusLabel} · {duration(item.duration_seconds)}</Text>
               <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Λήξη: {dateTime(item.ended_at ?? item.planned_end_at)}</Text>
-              <Pressable onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: item.id, kind: 'demo' } })} hitSlop={6}>
-                <Text style={styles.sectionAction}>Λεπτομέρειες ›</Text>
-              </Pressable>
+              <Text style={styles.sectionAction}>Λεπτομέρειες ›</Text>
             </View><Pill tone={item.status === 'running' && !expired ? 'warning' : 'neutral'}>Δοκιμή</Pill>
-          </View>;
+          </Pressable>;
         }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό το αντλιοστάσιο.</Text>}
         <Text style={styles.muted}>Δοκιμαστικές καταχωρίσεις μόνο · δεν αποστέλλονται εντολές σε εξοπλισμό.</Text>
       </Section> : null}
