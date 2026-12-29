@@ -48,7 +48,7 @@ export default function JunctionDetailScreen() {
   const refresh = async () => {
     setRefreshing(true);
     try { await load(); }
-    catch (loadError) { setError(loadError.message || 'Could not refresh valve details.'); }
+    catch (loadError) { setError(loadError.message || 'Δεν ήταν δυνατή η ανανέωση των στοιχείων της βάνας.'); }
     finally { setRefreshing(false); }
   };
 
