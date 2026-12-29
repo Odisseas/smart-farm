@@ -5,7 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
-import { getFarmDashboardData, getStationOperationHistory } from '../../lib/farmApi';
+import { getFarmDashboardData, getStationOperationHistory, getDemoIrrigationSimulations } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
@@ -231,6 +231,7 @@ export default function StationDetailScreen() {
   const requestId = useRef(0);
   const [dashboard, setDashboard] = useState(null);
   const [history, setHistory] = useState([]);
+  const [demoHistory, setDemoHistory] = useState([]);
   const [selectedFieldId, setSelectedFieldId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -241,20 +242,21 @@ export default function StationDetailScreen() {
 
   const loadData = useCallback(async () => {
     const currentRequest = ++requestId.current;
-    if (!farmId || !id) { setDashboard(null); setHistory([]); setLoading(false); return; }
+    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setLoading(false); return; }
     setError(null);
     try {
-      const [nextDashboard, nextHistory] = await Promise.all([
+      const [nextDashboard, nextHistory, nextDemoHistory] = await Promise.all([
         getFarmDashboardData(farmId),
         getStationOperationHistory(farmId, id),
+        activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 12 }) : Promise.resolve([]),
       ]);
-      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); }
+      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); }
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση του αντλιοστασίου.');
     } finally {
       if (currentRequest === requestId.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [farmId, id]);
+  }, [farmId, id, activeFarm?.is_demo]);
 
   useFocusEffect(useCallback(() => {
     setLoading(true);
@@ -477,6 +479,20 @@ export default function StationDetailScreen() {
         </View>) : <Text style={styles.muted}>Δεν υπάρχουν ολοκληρωμένες λειτουργίες με καταγεγραμμένη λήξη.</Text>}
         <Text style={styles.muted}>Το ιστορικό αποτυπώνει καταγεγραμμένες λειτουργίες και διαθέσιμα στοιχεία λήξης· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
+      {demoMode ? <Section title={`Ιστορικό προσομοιώσεων · ${demoHistory.length}`}>
+        {demoHistory.length ? demoHistory.map(item => {
+          const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
+          const statusLabel = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
+          const fieldName = connectedFields.find(field => field.id === item.field_id)?.name ?? 'Χωράφι';
+          return <View key={item.id} style={styles.listRow}>
+            <View style={styles.rowMain}><Text style={styles.rowTitle}>ΠΡΟΣΟΜΟΙΩΣΗ · {fieldName}</Text>
+              <Text style={styles.muted}>{statusLabel} · {duration(item.duration_seconds)}</Text>
+              <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Λήξη: {dateTime(item.ended_at ?? item.planned_end_at)}</Text>
+            </View><Pill tone={item.status === 'running' && !expired ? 'warning' : 'neutral'}>DEMO</Pill>
+          </View>;
+        }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό το αντλιοστάσιο.</Text>}
+        <Text style={styles.muted}>Οι εγγραφές είναι εκπαιδευτικές και δεν αποτελούν πραγματική λειτουργία αντλίας ή απόδειξη ροής νερού.</Text>
+      </Section> : null}
 
       <Section title="Στοιχεία αντλιοστασίου">
         <View style={styles.profileCard}>
@@ -489,7 +505,7 @@ export default function StationDetailScreen() {
       </Section>
     </ScrollView>
 
-    {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} onComplete={loadData} /> : null}
+    {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} onComplete={loadData} onSimulationChange={loadData} /> : null}
   </SafeAreaView>;
 }
 
