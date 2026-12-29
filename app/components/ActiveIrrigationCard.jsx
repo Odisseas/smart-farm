@@ -18,7 +18,7 @@ function formatDuration(seconds) {
   return hours ? `${hours}ω ${String(minutes).padStart(2, '0')}λ` : `${minutes}λ`;
 }
 
-export default function ActiveIrrigationCard({ operation, status, fieldName, stationName, now = Date.now(), onManage }) {
+export default function ActiveIrrigationCard({ operation, status, demoSimulation = false, fieldName, stationName, now = Date.now(), onManage }) {
   if (!operation) return null;
 
   const confirmed = status === 'start_confirmed_recent';
@@ -38,15 +38,15 @@ export default function ActiveIrrigationCard({ operation, status, fieldName, sta
   const progress = plannedSeconds && elapsedSeconds !== null
     ? Math.max(0, Math.min(100, (elapsedSeconds / plannedSeconds) * 100))
     : null;
-  const statusLabel = confirmed ? 'Ποτίζει' : starting ? 'Εκκίνηση' : stopping ? 'Διακοπή σε εξέλιξη' : 'Έλεγχος κατάστασης';
-  const statusColor = confirmed ? Colors.primary : Colors.warning;
+  const statusLabel = demoSimulation ? 'Δοκιμή σε εξέλιξη' : confirmed ? 'Ποτίζει' : starting ? 'Εκκίνηση' : stopping ? 'Διακοπή σε εξέλιξη' : 'Έλεγχος κατάστασης';
+  const statusColor = demoSimulation ? Colors.accent : confirmed ? Colors.primary : Colors.warning;
 
   return (
     <View style={[styles.card, uncertain && styles.uncertainCard]}>
       <View style={styles.header}>
         <View style={[styles.liveDot, { backgroundColor: statusColor }]} />
         <View style={styles.headerCopy}>
-          <Text style={styles.title}>Τρέχουσα άρδευση</Text>
+          <Text style={styles.title}>{demoSimulation ? 'Τρέχουσα δοκιμαστική άρδευση' : 'Τρέχουσα άρδευση'}</Text>
           <Text style={styles.subtitle}>{fieldName || 'Χωράφι'} · {stationName || 'Σταθμός'}</Text>
         </View>
         <View style={styles.status}>
@@ -83,9 +83,11 @@ export default function ActiveIrrigationCard({ operation, status, fieldName, sta
       ) : <Text style={styles.note}>Δεν υπάρχει διαθέσιμο χρονικό όριο για υπολογισμό προόδου.</Text>}
 
       <Text style={styles.note}>
-        {confirmed
-          ? 'Υπάρχει πρόσφατο στοιχείο επιβεβαίωσης έναρξης. Δεν αποτελεί συνεχή μέτρηση ροής νερού.'
-          : 'Η φυσική λειτουργία δεν εμφανίζεται ως επιβεβαιωμένη. Ελέγξτε την κατάσταση πριν από οποιαδήποτε ενέργεια.'}
+        {demoSimulation
+          ? 'Προσομοίωση για τη δοκιμή της εφαρμογής. Δεν ενεργοποιεί φυσικό εξοπλισμό.'
+          : confirmed
+            ? 'Υπάρχει πρόσφατο στοιχείο επιβεβαίωσης έναρξης. Δεν αποτελεί συνεχή μέτρηση ροής νερού.'
+            : 'Η φυσική λειτουργία δεν εμφανίζεται ως επιβεβαιωμένη. Ελέγξτε την κατάσταση πριν από οποιαδήποτε ενέργεια.'}
       </Text>
 
       <Pressable onPress={onManage} accessibilityRole="button" style={({ pressed }) => [styles.manageButton, pressed && styles.pressed]}>

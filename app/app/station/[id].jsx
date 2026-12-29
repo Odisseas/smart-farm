@@ -324,6 +324,7 @@ export default function StationDetailScreen() {
   }, [displayModel, id]);
   const alerts = (displayModel?.alerts ?? []).filter(alert => alert.station_id === id);
   const currentOperation = station?.operation?.record ?? null;
+  const activeDemoSimulation = demoMode ? demoHistory.find(item => item.status === 'running' && Date.parse(item.planned_end_at) > clockNow) ?? null : null;
   const activeSegments = station?.activeSegments ?? [];
   const activeField = connectedFields.find(field => field.irrigation?.operation?.id === currentOperation?.id)
     ?? connectedFields.find(field => activeSegments.some(segment => segment.field_id === field.id))
@@ -384,14 +385,15 @@ export default function StationDetailScreen() {
         <Metric label="Ενεργοποιητές" value={actuatorCount} />
       </View>
 
-      {currentOperation && ['starting', 'running'].includes(currentOperation.status) ? (
+      {currentOperation && ['starting', 'running'].includes(currentOperation.status) || activeDemoSimulation ? (
         <ActiveIrrigationCard
-          operation={currentOperation}
-          status={station.operation.status}
-          fieldName={activeField?.name ?? 'Χωράφι δεν προσδιορίστηκε'}
+          operation={activeDemoSimulation ? { started_at: activeDemoSimulation.started_at, stop_deadline_at: activeDemoSimulation.planned_end_at, requested_duration_seconds: activeDemoSimulation.duration_seconds } : currentOperation}
+          status={activeDemoSimulation ? 'demo_running' : station.operation.status}
+          demoSimulation={Boolean(activeDemoSimulation)}
+          fieldName={activeDemoSimulation ? connectedFields.find(field => field.id === activeDemoSimulation.field_id)?.name ?? 'Χωράφι' : activeField?.name ?? 'Χωράφι δεν προσδιορίστηκε'}
           stationName={station.name}
           now={clockNow}
-          onManage={() => activeField ? openIrrigation(activeField.id) : openStationIrrigation()}
+          onManage={() => activeDemoSimulation ? openIrrigation(activeDemoSimulation.field_id) : activeField ? openIrrigation(activeField.id) : openStationIrrigation()}
         />
       ) : null}
 
