@@ -85,7 +85,7 @@ function ActiveOperationCard({ station, field, onPress }) {
   const color = uncertain ? Colors.warning : Colors.success;
 
   return (
-    <Pressable style={({ pressed }) => [styles.irrigatingCard, pressed && { opacity: 0.82 }]} onPress={onPress}>
+    <Pressable style={({ pressed }) => [styles.irrigatingCard, uncertain ? styles.irrigatingUncertain : styles.irrigatingConfirmed, pressed && { opacity: 0.82 }]} onPress={onPress}>
       <View style={styles.irrigatingHeader}>
         <View style={[styles.liveDot, { backgroundColor: color }]} />
         <Text style={styles.irrigatingStation}>{station.name}</Text>
@@ -749,7 +749,9 @@ const styles = StyleSheet.create({
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '700' },
   sectionCount: { color: '#7c8588', fontSize: 11, fontWeight: '700', backgroundColor: '#edf1ef', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 },
-  irrigatingCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.02, elevation: 1 },
+  irrigatingCard: { borderRadius: 14, padding: 16, marginBottom: 8, borderWidth: 1, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.02, elevation: 1 },
+  irrigatingConfirmed: { backgroundColor: '#edf6ef', borderColor: '#d5e8d9' },
+  irrigatingUncertain: { backgroundColor: '#fff7e8', borderColor: '#f1dfb8' },
   irrigatingHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.success },
   irrigatingStation: { flex: 1, color: Colors.text, fontSize: 15, fontWeight: '700' },
