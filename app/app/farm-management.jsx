@@ -173,7 +173,7 @@ export default function FarmManagementScreen() {
         </Section>
 
         <Section title="Μέλη εκμετάλλευσης">
-          <ActionRow title="Άτομα και ρόλοι" description="Review members, role assignments and invitations." action="Διαχείριση ›" onPress={() => router.push('/members')} last />
+          <ActionRow title="Άτομα και ρόλοι" description="Δες τα μέλη, τους ρόλους τους και τις προσκλήσεις." action="Διαχείριση ›" onPress={() => router.push('/members')} last />
         </Section>
         <Text style={styles.footnote}>Οι αλλαγές εδώ ενημερώνουν μόνο τον κατάλογο της εκμετάλλευσης και τις συνδέσεις της εφαρμογής. Δεν ενεργοποιούν αντλίες, δεν μετακινούν βάνες και δεν επιβεβαιώνουν τη φυσική υδραυλική εγκατάσταση.</Text>
       </ScrollView>
