@@ -40,7 +40,7 @@ export default function JunctionDetailScreen() {
   useFocusEffect(useCallback(() => {
     let cancelled = false;
     setLoading(true);
-    load().catch(loadError => { if (!cancelled) setError(loadError.message || 'Could not load valve details.'); })
+    load().catch(loadError => { if (!cancelled) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων της βάνας.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [load]));
