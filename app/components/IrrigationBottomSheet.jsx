@@ -213,7 +213,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   useEffect(() => {
     let cancelled = false;
     async function loadPermissions() {
-      if (!farmId) {
+      if (!farmId || !field?.id) {
         setPermissions({ operate: false, schedules: false });
         setCheckingPermissions(false);
         return;
