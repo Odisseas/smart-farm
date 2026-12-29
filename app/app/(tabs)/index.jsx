@@ -247,7 +247,7 @@ function AlertCard({ alert, onPress, acknowledged, onAcknowledge, acknowledging,
   );
 }
 
-function ScheduleCard({ schedule, kind, onPress }) {
+function ScheduleCard({ schedule, kind, onPress, onIrrigationPress }) {
   if (kind === 'upcoming') {
     return (
       <Pressable style={({ pressed }) => [styles.upcomingRow, pressed && { opacity: 0.72 }]} onPress={onPress}>
