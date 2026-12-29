@@ -104,14 +104,15 @@ function RootLayoutNav() {
   }, []);
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, animation: "slide_from_right", gestureEnabled: true, fullScreenGestureEnabled: true }}>
       <Stack.Screen name="login" options={{ headerShown: false }} />
       <Stack.Screen name="farms" options={{ headerShown: false }} />
       <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
       <Stack.Screen name="reset-password" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="field/[id]" options={{ headerShown: false }} />
-      <Stack.Screen name="station/[id]" options={{ headerShown: false }} />
+      <Stack.Screen name="field/[id]" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="irrigation/[id]" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="station/[id]" options={{ headerShown: false, animation: "slide_from_right" }} />
       <Stack.Screen name="junction/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="sensor/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="members" options={{ headerShown: false }} />

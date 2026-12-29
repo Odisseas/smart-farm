@@ -83,6 +83,28 @@ export async function getFarmReadModel(farmId) {
 }
 
 
+async function getSensorReadingHistoryBetween(farmId, sensorId, startAt, endAt) {
+  if (!farmId || !sensorId || !startAt || !endAt) throw new Error('A farm, sensor and time range are required.');
+  const pageSize = 500;
+  const readings = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from('sensor_readings')
+      .select('id,sensor_id,recorded_at,received_at,value,quality,metadata')
+      .eq('farm_id', farmId)
+      .eq('sensor_id', sensorId)
+      .gte('recorded_at', startAt)
+      .lte('recorded_at', endAt)
+      .order('recorded_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw new Error(`Unable to load sensor reading history: ${error.message}`);
+    readings.push(...(data ?? []));
+    if (!data || data.length < pageSize) break;
+  }
+  return readings;
+}
+
 export async function getSensorReadingHistory(farmId, sensorId, limit = 48) {
   if (!farmId || !sensorId) throw new Error('An active farm and sensor are required.');
   const boundedLimit = Math.min(200, Math.max(1, Number(limit) || 48));
@@ -179,7 +201,7 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
 
 export async function getDemoIrrigationSimulations(farmId, { stationId = null, fieldId = null, limit = 20, activeOnly = false } = {}) {
   if (!farmId) throw new Error('An active farm is required to load demo simulations.');
-  const boundedLimit = Math.min(50, Math.max(1, Number(limit) || 20));
+  const boundedLimit = Math.min(100, Math.max(1, Number(limit) || 20));
   let query = supabase
     .from('demo_irrigation_simulations')
     .select('id,farm_id,station_id,field_id,duration_seconds,remaining_duration_seconds,status,started_at,planned_end_at,paused_at,ended_at,end_reason')
@@ -271,20 +293,17 @@ export async function getIrrigationDetailData(farmId, operationId) {
   if (schedule.error) throw new Error(`Unable to load irrigation schedule: ${schedule.error.message}`);
 
   const sensors = (station?.sensors ?? []).filter(sensor =>
-    ['temperature', 'temperature_c', 'wind', 'wind_speed', 'wind_speed_kmh'].includes(sensor.measurement_type)
+    ['temperature', 'temperature_c', 'wind', 'wind_speed', 'wind_speed_kmh', 'wind_direction', 'wind_direction_deg'].includes(sensor.measurement_type)
   );
+  const startAt = operation.started_at ?? operation.created_at;
+  const endAt = operation.ended_at ?? new Date().toISOString();
   const readings = await Promise.all(sensors.map(async sensor => ({
     sensor,
-    readings: await getSensorReadingHistory(farmId, sensor.id, 200),
+    readings: await getSensorReadingHistoryBetween(farmId, sensor.id, startAt, endAt),
   })));
-  const start = Date.parse(operation.started_at ?? operation.created_at);
-  const end = Date.parse(operation.ended_at ?? new Date().toISOString());
   const telemetry = readings.map(item => ({
     ...item,
-    readings: item.readings.filter(reading => {
-      const timestamp = Date.parse(reading.recorded_at);
-      return Number.isFinite(timestamp) && timestamp >= start && timestamp <= end;
-    }).sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at)),
+    readings: item.readings.sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at)),
   }));
   return {
     operation,
@@ -351,7 +370,7 @@ export async function getDemoIrrigationDetailData(farmId, simulationId) {
   if (eventResult.error) throw new Error(`Unable to load demo irrigation timeline: ${eventResult.error.message}`);
   if (readingResult.error) throw new Error(`Unable to load demo irrigation readings: ${readingResult.error.message}`);
   const allReadings = readingResult.data ?? [];
-  const telemetry = ['temperature', 'wind_speed'].map(measurementType => {
+  const telemetry = ['temperature', 'wind_speed', 'wind_direction'].map(measurementType => {
     const readings = allReadings.filter(item => item.measurement_type === measurementType);
     return {
       sensor: {
