@@ -114,6 +114,28 @@ function ActiveOperationCard({ station, field, onPress }) {
   );
 }
 
+function DemoSimulationCard({ simulation, field, station, onPress }) {
+  return (
+    <Pressable style={({ pressed }) => [styles.irrigatingCard, pressed && { opacity: 0.82 }]} onPress={onPress}>
+      <View style={styles.irrigatingHeader}>
+        <View style={[styles.liveDot, { backgroundColor: Colors.info }]} />
+        <Text style={styles.irrigatingStation}>{station?.name ?? 'Αντλιοστάσιο'}</Text>
+        <Text style={[styles.operationStatusPill, { color: Colors.info, backgroundColor: Colors.info + '18' }]}>ΠΡΟΣΟΜΟΙΩΣΗ · ΣΕ ΕΞΕΛΙΞΗ</Text>
+      </View>
+      <View style={styles.irrigatingField}>
+        <TabIcon icon={Icons.downRight} size={14} />
+        <Text style={styles.irrigatingFieldName}>{field?.name ?? 'Χωράφι'}</Text>
+        {field?.crop_type ? <Text style={styles.irrigatingCrop}>{field.crop_type}</Text> : null}
+      </View>
+      <View style={styles.irrigatingFooter}>
+        <Text style={styles.irrigatingFooterText}>Έναρξη: {formatDateTime(simulation.started_at)}</Text>
+        <Text style={styles.irrigatingFooterText}>Προγραμματισμένη λήξη: {formatDateTime(simulation.planned_end_at)}</Text>
+      </View>
+      <Text style={styles.operationEvidence}>Εκπαιδευτική προσομοίωση. Δεν ενεργοποιείται αντλία και δεν επιβεβαιώνεται φυσική ροή νερού.</Text>
+    </Pressable>
+  );
+}
+
 function QuickFieldAction({ field, onPress }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.quickFieldCard, pressed && { opacity: 0.78 }]}>
@@ -430,9 +452,10 @@ export default function HomeScreen() {
         || String(a.sensor.code || a.sensor.measurement_type).localeCompare(String(b.sensor.code || b.sensor.measurement_type));
     });
   })();
-  const hasActiveDemoSimulation = isDemoFarm && demoSimulations.some(item =>
+  const activeDemoSimulations = isDemoFarm ? demoSimulations.filter(item =>
     item.status === 'running' && Date.parse(item.planned_end_at) > Date.now()
-  );
+  ) : [];
+  const hasActiveDemoSimulation = activeDemoSimulations.length > 0;
   const allClear = dashboard.alerts.length === 0
     && !hasActiveDemoSimulation
     && activeOperations.length === 0
@@ -544,6 +567,20 @@ export default function HomeScreen() {
                 acknowledging={acknowledgingAlertId === alert.id}
                 canResolve={canResolveAlerts}
                 onResolve={() => router.push(`/alert-resolution/${alert.id}`)}
+              />
+            ))}
+          </Section>
+        ) : null}
+
+        {showDashboardData && activeDemoSimulations.length ? (
+          <Section title="Προσομοιώσεις σε εξέλιξη" count={activeDemoSimulations.length}>
+            {activeDemoSimulations.map(simulation => (
+              <DemoSimulationCard
+                key={simulation.id}
+                simulation={simulation}
+                field={dashboard.fields.find(item => item.id === simulation.field_id)}
+                station={dashboard.stations.find(item => item.id === simulation.station_id)}
+                onPress={() => simulation.field_id ? setSelectedFieldId(simulation.field_id) : null}
               />
             ))}
           </Section>
