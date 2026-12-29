@@ -184,7 +184,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const pausedDemoSimulation = demoSimulations.find(item =>
     item.status === 'paused' && item.field_id === field?.id
   ) ?? null;
-  const demoRemainingSeconds = activeDemoSimulation?.field_id === field?.id
+  const demoRemainingSeconds = activeDemoSimulation && field && activeDemoSimulation.field_id === field.id
     ? Math.max(0, Math.ceil((Date.parse(activeDemoSimulation.planned_end_at) - demoNow) / 1000))
     : Math.max(0, Number(pausedDemoSimulation?.remaining_duration_seconds) || 0);
   const demoCanSubmitStart = permissions.operate && Boolean(assignedStation) && assignedJunctions.length > 0
