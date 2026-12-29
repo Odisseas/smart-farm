@@ -69,7 +69,7 @@ export default function JunctionDetailScreen() {
         </View>
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Στοιχεία βάνας</Text>
-          <DetailRow label="Αντλιοστάσιο" value={junction.station?.name} />
+          <DetailRow label="Πομόνα" value={junction.station?.name} />
           <DetailRow label="Δημιουργήθηκε" value={junction.created_at ? new Date(junction.created_at).toLocaleString('el-GR', { dateStyle: 'medium', timeStyle: 'short' }) : null} />
           <DetailRow label="Τελευταία ενημέρωση" value={junction.updated_at ? new Date(junction.updated_at).toLocaleString('el-GR', { dateStyle: 'medium', timeStyle: 'short' }) : null} />
           <DetailRow label="Σημειώσεις" value={junction.notes} />
