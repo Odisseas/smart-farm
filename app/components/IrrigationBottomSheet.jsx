@@ -960,7 +960,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               <View style={[styles.preparationCheck, preparationConfirmed && styles.preparationCheckSelected]}>
                 {preparationConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
               </View>
-              <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει φυσικά όλες τις παραπάνω βάνες για αυτή την προσομοίωση.</Text>
+              <Text style={styles.preparationConfirmText}>Έχω ολοκληρώσει την εκπαιδευτική διαδικασία προετοιμασίας για όλες τις παραπάνω βάνες.</Text>
             </Pressable>
             <Text style={styles.muted}>Η επιβεβαίωση είναι άσκηση/δήλωση χειριστή και δεν αποτελεί απόδειξη θέσης βάνας ή ροής νερού.</Text>
             <ActionButton label="Έναρξη προσομοίωσης" onPress={startDemoSimulation} disabled={!demoCanSubmitStart || saving} loading={saving} />
