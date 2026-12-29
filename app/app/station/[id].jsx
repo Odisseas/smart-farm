@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
+import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { getFarmDashboardData, getStationOperationHistory, getDemoIrrigationSimulations } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
@@ -226,6 +227,7 @@ export default function StationDetailScreen() {
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const router = useRouter();
   const { activeFarm, loading: farmLoading } = useFarm();
+  const { preferences } = useUserPreferences();
   const farmId = activeFarm?.id ?? null;
   const sheetRef = useRef(null);
   const requestId = useRef(0);
@@ -362,7 +364,7 @@ export default function StationDetailScreen() {
       <Text style={styles.muted}>{error || 'Το αντλιοστάσιο δεν είναι διαθέσιμο στην ενεργή εκμετάλλευση.'}</Text></View>
   </View></SafeAreaView>;
 
-  const operationTone = station.operation.status === 'start_confirmed_recent' ? 'good'
+  const operationTone = ['start_confirmed_recent', 'running'].includes(station.operation.status) ? 'good'
     : ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(station.operation.status) ? 'warning' : 'neutral';
 
   return <SafeAreaView style={styles.safeArea}>
@@ -435,6 +437,7 @@ export default function StationDetailScreen() {
             <ActionButton label="Άρδευση / Πρόγραμμα" onPress={() => openIrrigation(field.id)} />
           </View>
         </View>) : <Text style={styles.muted}>Δεν υπάρχουν χωράφια με στατική σύνδεση σε αυτό το αντλιοστάσιο.</Text>}
+        {canManageStructure ? <ActionButton label="+ Σύνδεση χωραφιού" secondary onPress={() => router.push(`/structure/assign?stationId=${station.id}`)} /> : null}
       </Section>
 
       <Section title={`Προγράμματα σταθμού · ${schedules.length}`}>
@@ -546,7 +549,7 @@ export default function StationDetailScreen() {
         </View>
       </View>
     </Modal>
-        {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} initialSchedule={selectedSchedule} onComplete={loadData} onSimulationChange={loadData} onClose={() => setSelectedSchedule(null)} /> : null}
+        {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={selectedSchedule} onComplete={loadData} onSimulationChange={loadData} onClose={() => setSelectedSchedule(null)} /> : null}
   </SafeAreaView>;
 }
 

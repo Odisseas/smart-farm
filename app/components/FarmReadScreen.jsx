@@ -154,10 +154,9 @@ function FieldCard({ field, onPress, simulation }) {
 function StationCard({ station, fields, canManageStructure, canManageSafety, onViewStation, onAddJunction, onManageJunctions, onManageSafety, onEditStation }) {
   const operation = station.operation;
   const needsAttention = ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale'].includes(operation.status);
-  const operationColor = operation.status === 'start_confirmed_recent' ? Colors.success
+  const operationColor = ['start_confirmed_recent', 'running'].includes(operation.status) ? Colors.success
     : needsAttention ? Colors.warning
-      : operation.status === 'failed' ? Colors.danger
-        : operation.status === 'running' ? Colors.info : Colors.subtle;
+      : operation.status === 'failed' ? Colors.danger : Colors.subtle;
   const powerFresh = station.power.freshness === 'fresh';
   const powerText = powerFresh
     ? station.power.status === 'available' ? 'Τροφοδοσία διαθέσιμη'

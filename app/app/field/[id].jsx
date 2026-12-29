@@ -1,14 +1,41 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ImageBackground, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
+import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { getFarmDashboardData, getFieldIrrigationHistory, getDemoIrrigationSimulations } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import TelemetryGrid from '../../components/TelemetryGrid';
+
+const CROP_PLACEHOLDERS = {
+  olive: require('../../assets/images/util/trees1.jpg'), cotton: require('../../assets/images/util/cotton1.jpg'),
+  wheat: require('../../assets/images/util/wheat1.jpg'), barley: require('../../assets/images/util/barley1.jpg'),
+  corn: require('../../assets/images/util/corn1.jpg'), maize: require('../../assets/images/util/corn1.jpg'),
+  vine: require('../../assets/images/util/vine1.jpg'), vineyard: require('../../assets/images/util/vine1.jpg'),
+  tomato: require('../../assets/images/util/tomato1.jpg'), onion: require('../../assets/images/util/onion1.jpg'),
+  kiwi: require('../../assets/images/util/kiwi1.jpg'), melon: require('../../assets/images/util/melon1.jpg'),
+  watermelon: require('../../assets/images/util/watermelon1.jpg'),
+};
+function cropPlaceholder(crop) {
+  const value = String(crop ?? '').toLowerCase();
+  if (value.includes('ελιά') || value.includes('olive')) return CROP_PLACEHOLDERS.olive;
+  if (value.includes('βαμβάκ') || value.includes('cotton')) return CROP_PLACEHOLDERS.cotton;
+  if (value.includes('σιτάρ') || value.includes('wheat')) return CROP_PLACEHOLDERS.wheat;
+  if (value.includes('κριθάρ') || value.includes('barley')) return CROP_PLACEHOLDERS.barley;
+  if (value.includes('καλαμπόκ') || value.includes('corn') || value.includes('maize')) return CROP_PLACEHOLDERS.corn;
+  if (value.includes('αμπελ') || value.includes('vine')) return CROP_PLACEHOLDERS.vine;
+  if (value.includes('ντομάτ') || value.includes('tomato')) return CROP_PLACEHOLDERS.tomato;
+  if (value.includes('κρεμμύδ') || value.includes('onion')) return CROP_PLACEHOLDERS.onion;
+  if (value.includes('ακτινίδ') || value.includes('kiwi')) return CROP_PLACEHOLDERS.kiwi;
+  if (value.includes('πεπόν') || value.includes('melon')) return CROP_PLACEHOLDERS.melon;
+  if (value.includes('καρπούζ') || value.includes('watermelon')) return CROP_PLACEHOLDERS.watermelon;
+  const key = Object.keys(CROP_PLACEHOLDERS).find(item => value.includes(item));
+  return key ? CROP_PLACEHOLDERS[key] : require('../../assets/images/util/bg1.jpg');
+}
 
 const STATUS = {
   idle: 'Δεν υπάρχει ενεργή άρδευση', unassigned: 'Δεν έχει συνδεθεί αντλιοστάσιο',
@@ -85,6 +112,8 @@ export default function FieldDetailScreen() {
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const router = useRouter();
   const { activeFarm, loading: farmLoading } = useFarm();
+  const { preferences } = useUserPreferences();
+  const [fieldPhotoUrl, setFieldPhotoUrl] = useState(null);
   const farmId = activeFarm?.id ?? null;
   const sheetRef = useRef(null);
   const requestId = useRef(0);
@@ -159,6 +188,15 @@ export default function FieldDetailScreen() {
       } : null,
     };
   }, [rawField, displayModel, freshStation]);
+  useEffect(() => {
+    let cancelled = false;
+    if (!field?.image_path) { setFieldPhotoUrl(null); return undefined; }
+    supabase.storage.from('field-photos').createSignedUrl(field.image_path, 3600)
+      .then(({ data, error: imageError }) => { if (!cancelled) setFieldPhotoUrl(imageError ? null : data?.signedUrl ?? null); })
+      .catch(() => { if (!cancelled) setFieldPhotoUrl(null); });
+    return () => { cancelled = true; };
+  }, [field?.image_path]);
+
   const station = field?.station ?? null;
   const irrigation = field?.irrigation ?? null;
   const schedules = [
@@ -189,12 +227,15 @@ export default function FieldDetailScreen() {
   return <SafeAreaView style={styles.safeArea}>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}>
       <Pressable onPress={() => router.back()} style={styles.backButton}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
-      <View style={styles.fieldHeading}>
-        <View style={styles.fieldHeadingCopy}><Text style={styles.fieldName}>{field.name}</Text>
-          <Text style={styles.subtitle}>{field.crop_type || 'Καλλιέργεια δεν έχει οριστεί'}{field.seed_variety ? ` · ${field.seed_variety}` : ''}</Text>
+      <ImageBackground source={fieldPhotoUrl ? { uri: fieldPhotoUrl } : cropPlaceholder(field.crop_type)} style={styles.fieldHero} imageStyle={styles.fieldHeroImage} resizeMode="cover">
+        <View style={styles.fieldHeroShade}>
+          <Pill tone={['start_confirmed_recent', 'running'].includes(status) ? 'good' : ['held','preparation_due','overdue','start_evidence_stale','state_uncertain','uncertain'].includes(status) ? 'warning' : 'neutral'}>{STATUS[status] ?? 'Άγνωστη κατάσταση'}</Pill>
+          <View><Text style={styles.fieldHeroName}>{field.name}</Text>
+            <Text style={styles.fieldHeroSubtitle}>{field.crop_type || 'Καλλιέργεια δεν έχει οριστεί'}{field.seed_variety ? ` · ${field.seed_variety}` : ''}</Text>
+          </View>
+          {fieldPhotoUrl ? <Text style={styles.fieldHeroPhotoTag}>Φωτογραφία χωραφιού</Text> : <Text style={styles.fieldHeroPhotoTag}>Εικόνα καλλιέργειας</Text>}
         </View>
-        <Pill tone={status === 'start_confirmed_recent' ? 'good' : ['held','preparation_due','overdue','start_evidence_stale','state_uncertain','uncertain'].includes(status) ? 'warning' : 'neutral'}>{STATUS[status] ?? 'Άγνωστη κατάσταση'}</Pill>
-      </View>
+      </ImageBackground>
 
       <View style={styles.stationBanner}><View style={styles.rowMain}>
         <Text style={styles.stationLabel}>ΑΝΤΛΙΟΣΤΑΣΙΟ</Text><Text style={styles.stationName}>{station?.name ?? 'Δεν έχει οριστεί σύνδεση'}</Text>
@@ -268,12 +309,13 @@ export default function FieldDetailScreen() {
       {canManageStructure ? (
         <View style={styles.actionsSection}>
           <Text style={styles.actionsTitle}>Ενέργειες χωραφιού</Text>
+          <ActionButton label={station ? 'Αλλαγή αντλιοστασίου' : 'Σύνδεση με αντλιοστάσιο'} secondary onPress={() => router.push(`/structure/assign?fieldId=${field.id}`)} />
           <ActionButton label="Επεξεργασία στοιχείων χωραφιού" secondary onPress={() => router.push(`/structure/edit?kind=field&id=${field.id}`)} />
         </View>
       ) : null}
     </ScrollView>
 
-    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} onComplete={loadData} onSimulationChange={loadData} />
+    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} onComplete={loadData} onSimulationChange={loadData} />
   </SafeAreaView>;
 }
 
@@ -283,8 +325,12 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   backButton: { alignSelf: 'flex-start', marginTop: 4, marginBottom: 12, paddingVertical: 4, paddingRight: 12 },
   back: { color: Colors.primary, fontSize: 15, fontWeight: '700' },
-  fieldHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
-  fieldHeadingCopy: { flex: 1 }, fieldName: { color: Colors.text, fontSize: 26, fontWeight: '800' },
+  fieldHero: { height: 224, borderRadius: 16, overflow: 'hidden', marginBottom: 15, backgroundColor: Colors.primary },
+  fieldHeroImage: { borderRadius: 16 },
+  fieldHeroShade: { flex: 1, justifyContent: 'space-between', padding: 16, backgroundColor: 'rgba(12, 30, 21, 0.34)' },
+  fieldHeroName: { color: Colors.white, fontSize: 27, fontWeight: '900', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 5 },
+  fieldHeroSubtitle: { color: Colors.white, fontSize: 13, fontWeight: '600', marginTop: 4, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 4 },
+  fieldHeroPhotoTag: { color: Colors.white, fontSize: 10, fontWeight: '700', alignSelf: 'flex-start', backgroundColor: 'rgba(0,0,0,0.32)', borderRadius: 12, paddingHorizontal: 9, paddingVertical: 5 },
   subtitle: { color: Colors.subtle, fontSize: 13, marginTop: 4 },
   stationBanner: { backgroundColor: Colors.white, borderRadius: 12, padding: 14, marginBottom: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 7, elevation: 1 },
   stationLabel: { color: Colors.subtle, fontSize: 10, fontWeight: '800', letterSpacing: 0.8, marginBottom: 4 }, stationName: { color: Colors.text, fontSize: 16, fontWeight: '800' },

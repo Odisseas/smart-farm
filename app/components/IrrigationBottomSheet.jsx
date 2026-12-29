@@ -93,7 +93,7 @@ function ChoiceRow({ label, selected, onPress, disabled }) {
   );
 }
 
-export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, initialSchedule = null, onComplete, onSimulationChange, onClose }) {
+export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, scheduleWindowHours = 12, initialSchedule = null, onComplete, onSimulationChange, onClose }) {
   const snapPoints = useMemo(() => ['72%', '92%'], []);
   const [permissions, setPermissions] = useState({ operate: false, schedules: false });
   const [checkingPermissions, setCheckingPermissions] = useState(true);
@@ -142,6 +142,18 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     ...(irrigation.currentSchedule ? [irrigation.currentSchedule] : []),
   ].filter((row, index, list) => list.findIndex(item => item.id === row.id) === index)
     .sort((a, b) => (Date.parse(a.scheduled_at) || 0) - (Date.parse(b.scheduled_at) || 0));
+  const scheduleNow = Date.now();
+  const scheduleHorizonEnd = scheduleNow + Math.max(1, Number(scheduleWindowHours) || 12) * 60 * 60 * 1000;
+  const visibleSchedules = allSchedules.filter(schedule => {
+    if (['starting', 'running', 'cancelling'].includes(schedule.status)) return true;
+    const scheduledAt = Date.parse(schedule.scheduled_at);
+    const scheduledEnd = Date.parse(schedule.scheduled_end_at);
+    const insideUpcomingWindow = Number.isFinite(scheduledAt) && scheduledAt >= scheduleNow && scheduledAt <= scheduleHorizonEnd;
+    const dueNow = ['pending', 'held'].includes(schedule.status)
+      && Number.isFinite(scheduledAt) && scheduledAt <= scheduleNow
+      && Number.isFinite(scheduledEnd) && scheduledEnd > scheduleNow;
+    return insideUpcomingWindow || dueNow || ['held', 'paused'].includes(schedule.status);
+  });
 
   const loadDemoSimulations = useCallback(async () => {
     if (!demoMode || !farmId || !assignedStation?.id) {
@@ -150,7 +162,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     }
     setDemoLoading(true);
     try {
-      const data = await getDemoIrrigationSimulations(farmId, { stationId: assignedStation.id, limit: 20 });
+      const data = await getDemoIrrigationSimulations(farmId, { stationId: assignedStation.id, limit: 10, activeOnly: true });
       setDemoSimulations(data);
     } catch {
       setNotice('Δεν ήταν δυνατή η φόρτωση των προσομοιώσεων. Δοκιμάστε ξανά.');
@@ -810,32 +822,22 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             {demoMode ? (
               <Section title="Χειροκίνητη άρδευση">
                 {demoLoading ? <View style={styles.loading}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση καταχωρίσεων…</Text></View> : null}
-                {activeDemoSimulation ? (
+                {activeDemoSimulation?.field_id === field?.id ? (
                   <View style={styles.statusCard}>
-                    <Text style={styles.statusTitle}>Σε εξέλιξη</Text>
-                    <Text style={styles.bodyText}>Χωράφι: {dashboard?.fields?.find(item => item.id === activeDemoSimulation.field_id)?.name ?? field.name}</Text>
+                    <Text style={styles.statusTitle}>Δοκιμή σε εξέλιξη για αυτό το χωράφι</Text>
                     <Text style={styles.bodyText}>Έναρξη: {formatDateTime(activeDemoSimulation.started_at)}</Text>
                     <Text style={styles.bodyText}>Προγραμματισμένη λήξη: {formatDateTime(activeDemoSimulation.planned_end_at)}</Text>
                     <Text style={styles.statusTitle}>Απομένουν {formatRemaining(demoRemainingSeconds)}</Text>
                     <Text style={styles.evidenceNote}>Δοκιμαστική καταχώριση · δεν αποστέλλεται εντολή εξοπλισμού.</Text>
-                    <ActionButton label="Διακοπή" onPress={stopDemoSimulation} danger disabled={saving} loading={saving} />
+                    <ActionButton label="Διακοπή δοκιμής" onPress={stopDemoSimulation} danger disabled={saving} loading={saving} />
                   </View>
-                 ) : !demoLoading ? <Text style={styles.muted}>Δεν υπάρχει ενεργή χειροκίνητη δοκιμή στον σταθμό.</Text> : null}
-                {demoSimulations.length ? (
-                  <View style={styles.preparationList}>
-                    <Text style={styles.label}>Πρόσφατες δοκιμές</Text>
-                    {demoSimulations.map(item => {
-                      const itemField = dashboard?.fields?.find(row => row.id === item.field_id);
-                      const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= demoNow;
-                      const status = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'completed' ? 'Ολοκληρώθηκε' : item.status === 'stopped' ? 'Διακόπηκε' : 'Σε εξέλιξη';
-                      return <View key={item.id} style={styles.preparationValve}>
-                        <Text style={styles.preparationValveName}>{itemField?.name ?? 'Χωράφι'}</Text>
-                        <Text style={styles.muted}>{status} · {formatDuration(item.duration_seconds)}</Text>
-                        <Text style={styles.muted}>{formatDateTime(item.started_at)}</Text>
-                      </View>;
-                    })}
+                ) : activeDemoSimulation ? (
+                  <View style={styles.statusCard}>
+                    <Text style={styles.statusTitle}>Ο σταθμός χρησιμοποιείται από άλλο χωράφι</Text>
+                    <Text style={styles.bodyText}>{dashboard?.fields?.find(item => item.id === activeDemoSimulation.field_id)?.name ?? 'Άλλο χωράφι'} · δοκιμή σε εξέλιξη.</Text>
+                    <Text style={styles.evidenceNote}>Δεν εμφανίζονται χειριστήρια για λειτουργία που ανήκει σε άλλο χωράφι.</Text>
                   </View>
-                ) : null}
+                ) : !demoLoading ? <Text style={styles.muted}>Δεν υπάρχει ενεργή δοκιμή για αυτό το χωράφι.</Text> : null}
               </Section>
             ) : (
             <Section title="Τρέχουσα κατάσταση">
@@ -898,8 +900,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             </Section>
             )}
 
-            <Section title="Προγράμματα χωραφιού">
-              {allSchedules.length ? allSchedules.map(schedule => (
+            <Section title={`Προγράμματα επόμενων ${scheduleWindowHours} ωρών`}>
+              {visibleSchedules.length ? visibleSchedules.map(schedule => (
                 <View key={schedule.id} style={styles.scheduleCard}>
                   <View style={styles.scheduleHeader}>
                     <Text style={styles.scheduleTitle}>
@@ -960,7 +962,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                     </View>
                   ) : null}
                 </View>
-              )) : <Text style={styles.muted}>Δεν υπάρχουν ενεργά ή επόμενα προγράμματα για αυτό το χωράφι.</Text>}
+              )) : <Text style={styles.muted}>Δεν υπάρχουν ενεργά ή προγραμματισμένα ποτίσματα σε αυτό το χρονικό διάστημα.</Text>}
             </Section>
 
             {demoMode ? (

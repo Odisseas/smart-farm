@@ -177,7 +177,7 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
 }
 
 
-export async function getDemoIrrigationSimulations(farmId, { stationId = null, fieldId = null, limit = 20 } = {}) {
+export async function getDemoIrrigationSimulations(farmId, { stationId = null, fieldId = null, limit = 20, activeOnly = false } = {}) {
   if (!farmId) throw new Error('An active farm is required to load demo simulations.');
   const boundedLimit = Math.min(50, Math.max(1, Number(limit) || 20));
   let query = supabase
@@ -188,6 +188,7 @@ export async function getDemoIrrigationSimulations(farmId, { stationId = null, f
     .limit(boundedLimit);
   if (stationId) query = query.eq('station_id', stationId);
   if (fieldId) query = query.eq('field_id', fieldId);
+  if (activeOnly) query = query.eq('status', 'running');
   const { data, error } = await query;
   if (error) throw new Error(`Unable to load demo irrigation simulations: ${error.message}`);
   return data ?? [];
