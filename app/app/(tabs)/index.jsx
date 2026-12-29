@@ -381,7 +381,7 @@ export default function HomeScreen() {
 
   const noFarmRecords = dashboard.fields.length === 0 && dashboard.stations.length === 0;
   const showDashboardData = !error || Boolean(lastUpdated);
-  const isDemoFarm = activeFarm?.name?.startsWith('DEMO ·') === true;
+  const isDemoFarm = activeFarm?.is_demo === true;
   const activeOperations = dashboard.stations.filter(station =>
     station.operation?.record && ['starting', 'running', 'stop_pending', 'state_uncertain'].includes(station.operation.record.status)
   );
