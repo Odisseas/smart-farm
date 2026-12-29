@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFarmDashboardModel, getStationOperationLabel } from './farmDashboard.mjs';
+import { buildFarmDashboardModel, getStationOperationLabel, isActiveStationOperation } from './farmDashboard.mjs';
 
 const farmId = 'farm-a';
 const now = Date.parse('2026-12-27T12:00:00Z');
@@ -220,3 +220,12 @@ test('expired pending schedule is not presented as ready for valve preparation',
   assert.equal(result.fields[0].irrigation.status, 'overdue');
 });
 
+
+
+test('active operation detection includes normalized running evidence states', () => {
+  for (const status of ['start_confirmed_recent', 'start_evidence_stale', 'uncertain', 'starting', 'stop_pending', 'state_uncertain']) {
+    assert.equal(isActiveStationOperation({ operation: { status, record: { status: status === 'starting' ? 'starting' : status === 'stop_pending' ? 'stop_pending' : status === 'state_uncertain' ? 'state_uncertain' : 'running' } } }), true, status);
+  }
+  assert.equal(isActiveStationOperation({ operation: { status: 'interrupted', record: { status: 'interrupted' } } }), false);
+  assert.equal(isActiveStationOperation({ operation: { status: 'none', record: null } }), false);
+});
