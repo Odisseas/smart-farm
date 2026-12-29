@@ -14,6 +14,7 @@ import { getWeatherIcon } from '../../lib/weather';
 import TabIcon from '../../components/TabIcon';
 import { Icons } from '../../constants/icons';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
+import StatusPill from '../../components/StatusPill';
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -25,7 +26,7 @@ function getGreeting() {
 
 const HOLD_REASON_LABELS = {
   missed_window: 'Παραλείφθηκε το χρονικό παράθυρο',
-  station_busy: 'Το αντλιοστάσιο εξυπηρετεί άλλη λειτουργία',
+  station_busy: 'Η πομόνα εξυπηρετεί άλλη λειτουργία',
   attachment_snapshot_changed: 'Οι συνδέσεις βανών έχουν αλλάξει',
   operator_acknowledgement_missing: 'Δεν υπάρχει επιβεβαίωση προετοιμασίας',
   power_unavailable: 'Η τροφοδοσία δεν είναι διαθέσιμη',
@@ -36,7 +37,7 @@ const HOLD_REASON_LABELS = {
   actuator_unknown: 'Η κατάσταση ενεργοποιητή είναι άγνωστη',
   controller_unavailable: 'Ο ελεγκτής δεν είναι διαθέσιμος',
   schedule_conflict: 'Υπάρχει σύγκρουση προγράμματος',
-  station_schedule_overlap: 'Υπάρχει επικάλυψη προγραμμάτων στο αντλιοστάσιο',
+  station_schedule_overlap: 'Υπάρχει επικάλυψη προγραμμάτων στην πομόνα',
 };
 const holdReasonLabel = value => HOLD_REASON_LABELS[value] ?? 'Απαιτείται έλεγχος προγράμματος';
 
@@ -66,17 +67,6 @@ function Section({ title, count, children }) {
   );
 }
 
-function StatusPill({ label, tone = 'neutral' }) {
-  const color = tone === 'danger' ? Colors.danger : tone === 'warning' ? Colors.warning
-    : tone === 'info' ? Colors.info : tone === 'good' ? Colors.success : Colors.subtle;
-  return (
-    <View style={[styles.statusPill, { backgroundColor: color + '18' }]}>
-      <View style={[styles.statusDot, { backgroundColor: color }]} />
-      <Text style={[styles.statusPillText, { color }]}>{label}</Text>
-    </View>
-  );
-}
-
 function ActiveOperationCard({ station, field, onFieldPress, onIrrigationPress }) {
   const operation = station.operation.record;
   const status = station.operation.status;
@@ -102,8 +92,7 @@ function ActiveOperationCard({ station, field, onFieldPress, onIrrigationPress }
           onPress={onIrrigationPress}
           style={({ pressed }) => [styles.irrigatingTime, { opacity: pressed ? 0.72 : 1 }]}
         >
-          {confirmedRunning ? <ActivityIndicator size={12} color={Colors.accent} /> : null}
-          <Text style={[styles.irrigatingTimeText, { color }]}>{compactStatus}</Text>
+          <StatusPill label={compactStatus} tone={confirmedRunning ? 'good' : uncertain ? 'warning' : 'neutral'} active={confirmedRunning} />
         </Pressable>
       </View>
       <Pressable
@@ -141,7 +130,7 @@ function ActiveManualTestCard({ simulation, field, station, onFieldPress, onIrri
     <View style={[styles.irrigatingCard, styles.irrigatingConfirmed]}>
       <View style={styles.irrigatingHeader}>
         <View style={styles.liveDot} />
-        <Text style={styles.irrigatingStation}>{station?.name ?? 'Σταθμός'}</Text>
+        <Text style={styles.irrigatingStation}>{station?.name ?? 'Πομόνα'}</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Άνοιγμα ενεργής λειτουργίας άρδευσης"
@@ -149,8 +138,7 @@ function ActiveManualTestCard({ simulation, field, station, onFieldPress, onIrri
           onPress={onIrrigationPress}
           style={({ pressed }) => [styles.irrigatingTime, { opacity: pressed ? 0.72 : 1 }]}
         >
-          <ActivityIndicator size={12} color={Colors.accent} />
-          <Text style={[styles.irrigatingTimeText, { color: Colors.accent }]}>Σε εξέλιξη</Text>
+          <StatusPill label="Δοκιμή" tone="info" />
         </Pressable>
       </View>
       <Pressable onPress={onFieldPress} style={({ pressed }) => [styles.irrigatingCardBody, pressed && { opacity: 0.78 }]}>
@@ -172,7 +160,7 @@ function QuickFieldAction({ field, onPress }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.quickFieldCard, pressed && { opacity: 0.78 }]}>
       <Text style={styles.quickFieldName}>{field.name}</Text>
-      <Text style={styles.quickFieldStation}>{field.station?.name ?? 'Αντλιοστάσιο μη διαθέσιμο'}</Text>
+      <Text style={styles.quickFieldStation}>{field.station?.name ?? 'Πομόνα μη διαθέσιμη'}</Text>
       <Text style={styles.quickFieldAction}>Άρδευση / Πρόγραμμα ›</Text>
     </Pressable>
   );
@@ -739,7 +727,7 @@ export default function HomeScreen() {
                   <Pressable style={styles.recentRow} onPress={() => item.field_id ? router.push(`/field/${item.field_id}`) : item.station_id ? router.push(`/station/${item.station_id}`) : null}>
                     <View style={styles.recentLeft}>
                       <Text style={styles.recentStation}>{field?.name ?? 'Χωράφι'}</Text>
-                      <Text style={styles.recentField}>{station?.name ?? 'Αντλιοστάσιο'} · {status}</Text>
+                      <Text style={styles.recentField}>{station?.name ?? 'Πομόνα'} · {status}</Text>
                     </View>
                     <View style={styles.recentRight}>
                       <Text style={styles.recentTime}>Δοκιμή</Text>

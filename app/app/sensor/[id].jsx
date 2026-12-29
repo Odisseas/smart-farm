@@ -134,7 +134,7 @@ export default function SensorDetailScreen() {
               <Text style={styles.body}>Θέση: {sensor.placement || 'Δεν έχει οριστεί'}</Text>
               <Text style={styles.body}>Κωδικός: {sensor.code || 'Δεν έχει οριστεί'}</Text>
               <Text style={styles.body}>Χωράφι: {field?.name || 'Δεν έχει συνδεθεί με χωράφι'}</Text>
-              <Text style={styles.body}>Αντλιοστάσιο: {station?.name || 'Δεν έχει προσδιοριστεί'}</Text>
+              <Text style={styles.body}>Πομόνα: {station?.name || 'Δεν έχει προσδιοριστεί'}</Text>
               <Text style={styles.body}>Κωδικός συσκευής: {sensor.device_id}</Text>
               <Text style={styles.muted}>Οι εγγραφές περιγράφουν τη δηλωμένη εγκατάσταση και δεν αποδεικνύουν ότι ο αισθητήρας είναι φυσικά εγκατεστημένος ή επικοινωνεί αυτή τη στιγμή.</Text>
             </Panel>

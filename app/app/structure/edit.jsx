@@ -121,7 +121,7 @@ export default function EditStructureProfileScreen() {
       if (!activeFarm?.id || !recordId || (!isStation && !isJunction && !isField)) {
         setChecking(false);
         setLoading(false);
-        setLoadError('Το χωράφι, το αντλιοστάσιο ή η βάνα δεν είναι διαθέσιμα.');
+        setLoadError('Το χωράφι, η πομόνα ή η βάνα δεν είναι διαθέσιμα.');
         return;
       }
 
@@ -178,7 +178,7 @@ export default function EditStructureProfileScreen() {
           .maybeSingle();
         if (cancelled) return;
         if (stationError) setLoadError(stationError.message);
-        setStationName(station?.name ?? 'Άγνωστο αντλιοστάσιο');
+        setStationName(station?.name ?? 'Άγνωστη πομόνα');
         setValues(current => ({
           ...current,
           name: junction.name ?? '',
@@ -324,7 +324,7 @@ export default function EditStructureProfileScreen() {
         if (imageError) throw imageError;
         if (initialImagePath && initialImagePath !== nextImagePath) await supabase.storage.from('field-photos').remove([initialImagePath]);
       }
-      Alert.alert(isField ? 'Το χωράφι ενημερώθηκε' : isStation ? 'Το αντλιοστάσιο ενημερώθηκε' : 'Η βάνα ενημερώθηκε', 'Τα στοιχεία αποθηκεύτηκαν.', [
+      Alert.alert(isField ? 'Το χωράφι ενημερώθηκε' : isStation ? 'Η πομόνα ενημερώθηκε' : 'Η βάνα ενημερώθηκε', 'Τα στοιχεία αποθηκεύτηκαν.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (error) {
@@ -349,7 +349,7 @@ export default function EditStructureProfileScreen() {
         <View style={styles.card}>
           <Text style={styles.cardTitle}>{!canManage ? 'Απαιτείται δικαίωμα διαχείρισης δομής' : 'Τα στοιχεία δεν είναι διαθέσιμα'}</Text>
           <Text style={styles.muted}>{!canManage
-            ? 'Η επεξεργασία χωραφιών, αντλιοστασίων και χειροκίνητων βανών απαιτεί δικαίωμα διαχείρισης δομής.'
+            ? 'Η επεξεργασία χωραφιών, πομονών και χειροκίνητων βανών απαιτεί δικαίωμα διαχείρισης δομής.'
             : loadError}</Text>
         </View>
       </View>
@@ -360,10 +360,10 @@ export default function EditStructureProfileScreen() {
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
-        <Text style={styles.title}>{isField ? 'Επεξεργασία χωραφιού' : isStation ? 'Επεξεργασία αντλιοστασίου' : 'Επεξεργασία χειροκίνητης βάνας'}</Text>
+        <Text style={styles.title}>{isField ? 'Επεξεργασία χωραφιού' : isStation ? 'Επεξεργασία πομόνας' : 'Επεξεργασία χειροκίνητης βάνας'}</Text>
         <Text style={styles.subtitle}>{isJunction ? stationName : activeFarm?.name}</Text>
         <View style={styles.card}>
-          <Field label={isField ? 'Ονομασία χωραφιού *' : isStation ? 'Ονομασία αντλιοστασίου *' : 'Ονομασία βάνας *'} value={values.name} onChangeText={v => set('name', v)} />
+          <Field label={isField ? 'Ονομασία χωραφιού *' : isStation ? 'Ονομασία πομόνας *' : 'Ονομασία βάνας *'} value={values.name} onChangeText={v => set('name', v)} />
           {isField ? (
             <>
               <View style={styles.photoField}>
@@ -397,7 +397,7 @@ export default function EditStructureProfileScreen() {
               <Field label="Μοντέλο καρουλιού" value={values.reel} onChangeText={v => set('reel', v)} />
             </>
           ) : (
-            <Text style={styles.muted}>Στοιχείο καταλόγου αντλιοστασίου · χειροκίνητη βάνα · η φυσική θέση δεν παρακολουθείται ούτε ελέγχεται από την εφαρμογή.</Text>
+            <Text style={styles.muted}>Στοιχείο καταλόγου πομόνας · χειροκίνητη βάνα · η φυσική θέση δεν παρακολουθείται ούτε ελέγχεται από την εφαρμογή.</Text>
           )}
           <Field label="Σημειώσεις" value={values.notes} onChangeText={v => set('notes', v)} multiline />
           <Pressable style={[styles.saveButton, saving && styles.disabled]} onPress={save} disabled={saving}>

@@ -40,7 +40,7 @@ function cropPlaceholder(crop) {
 }
 
 const STATUS = {
-  idle: 'Δεν υπάρχει ενεργή άρδευση', unassigned: 'Δεν έχει συνδεθεί πομόνα',
+  idle: 'Δεν υπάρχει ενεργή άρδευση', unassigned: 'Δεν έχει οριστεί πομόνα',
   junction_missing: 'Δεν έχουν συνδεθεί χειροκίνητες βάνες', station_busy: 'Η πομόνα εξυπηρετεί άλλη λειτουργία',
   starting: 'Το αίτημα έναρξης εκκρεμεί', running: 'Υπάρχει καταγεγραμμένη λειτουργία', cancelling: 'Το αίτημα διακοπής εκκρεμεί',
   start_confirmed_recent: 'Η έναρξη επιβεβαιώθηκε πρόσφατα', start_evidence_stale: 'Η επιβεβαίωση έναρξης έχει παλιώσει',
@@ -263,11 +263,11 @@ export default function FieldDetailScreen() {
             <Text style={styles.fieldHeroSubtitle}>{field.crop_type || 'Καλλιέργεια δεν έχει οριστεί'}{field.seed_variety ? ` · ${field.seed_variety}` : ''}</Text>
           </View>
           <View style={styles.heroStationBar}>
-            {station ? <Pressable onPress={() => router.push(`/station/${station.id}`)} style={({ pressed }) => [styles.heroStationLink, pressed && styles.heroStationPressed]} accessibilityRole="button" accessibilityLabel={`Άνοιγμα αντλιοστασίου ${station.name}`}>
+            {station ? <Pressable onPress={() => router.push(`/station/${station.id}`)} style={({ pressed }) => [styles.heroStationLink, pressed && styles.heroStationPressed]} accessibilityRole="button" accessibilityLabel={`Άνοιγμα πομόνας ${station.name}`}>
               <Text style={styles.heroStationEyebrow}>ΠΟΜΟΝΑ</Text>
               <Text style={styles.heroStationName} numberOfLines={1}>{station.name}</Text>
             </Pressable> : <View style={styles.heroStationLink}>
-              <Text style={styles.heroStationEyebrow}>ΑΝΤΛΙΟΣΤΑΣΙΟ</Text>
+              <Text style={styles.heroStationEyebrow}>ΠΟΜΟΝΑ</Text>
               <Text style={styles.heroStationName}>Δεν έχει οριστεί</Text>
             </View>}
             <View style={styles.heroPowerStatus} accessibilityLabel={station ? `Κατάσταση τροφοδοσίας: ${powerLabel}` : 'Δεν έχει οριστεί πομόνα'}>

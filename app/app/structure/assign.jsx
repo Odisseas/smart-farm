@@ -25,7 +25,7 @@ export default function AssignFieldStationScreen() {
     let cancelled = false;
     async function load() {
       if (!activeFarm?.id || (!fieldId && !stationId)) {
-        setError('Δεν έχει επιλεγεί χωράφι ή αντλιοστάσιο.');
+        setError('Δεν έχει επιλεγεί χωράφι ή πομόνα.');
         setLoading(false);
         return;
       }
@@ -40,7 +40,7 @@ export default function AssignFieldStationScreen() {
       if (cancelled) return;
       if (permission.error || !permission.data) {
         setAllowed(false);
-        setError('Η σύνδεση χωραφιών και αντλιοστασίων απαιτεί δικαίωμα διαχείρισης δομής.');
+        setError('Η σύνδεση χωραφιών και πομονών απαιτεί δικαίωμα διαχείρισης δομής.');
       } else if (fieldResult.error || stationResult.error || linksResult.error) {
         setError(fieldResult.error?.message || stationResult.error?.message || linksResult.error?.message || 'Δεν ήταν δυνατή η φόρτωση των συνδέσεων.');
       } else {
@@ -67,7 +67,7 @@ export default function AssignFieldStationScreen() {
         p_reason: 'Updated from field/station detail',
       });
       if (rpcError) throw rpcError;
-      Alert.alert('Η σύνδεση ενημερώθηκε', targetStationId ? 'Το χωράφι συνδέθηκε με το αντλιοστάσιο.' : 'Η σύνδεση του χωραφιού αφαιρέθηκε.', [
+      Alert.alert('Η σύνδεση ενημερώθηκε', targetStationId ? 'Το χωράφι συνδέθηκε με την πομόνα.' : 'Η σύνδεση του χωραφιού αφαιρέθηκε.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (e) {
@@ -87,14 +87,14 @@ export default function AssignFieldStationScreen() {
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
-        <Text style={styles.title}>{fieldId ? 'Σύνδεση χωραφιού' : 'Σύνδεση χωραφιού με αντλιοστάσιο'}</Text>
-        <Text style={styles.subtitle}>{fieldId ? field?.name ?? 'Χωράφι' : station?.name ?? 'Αντλιοστάσιο'}</Text>
+        <Text style={styles.title}>{fieldId ? 'Σύνδεση χωραφιού' : 'Σύνδεση χωραφιού με πομόνα'}</Text>
+        <Text style={styles.subtitle}>{fieldId ? field?.name ?? 'Χωράφι' : station?.name ?? 'Πομόνα'}</Text>
         {error ? <View style={styles.card}><Text style={styles.warning}>{error}</Text></View> : null}
         {allowed && fieldId ? (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Αντλιοστάσιο</Text>
+            <Text style={styles.cardTitle}>Πομόνα</Text>
             <Text style={styles.muted}>Η ανάθεση ορίζει τον φυσικό σταθμό του χωραφιού. Δεν αλλάζει τις συνδέσεις χειροκίνητων βανών.</Text>
-            {activeLinks > 0 ? <Text style={styles.warning}>Υπάρχουν {activeLinks} ενεργές συνδέσεις βανών. Για αλλαγή αντλιοστασίου πρέπει πρώτα να αποσυνδεθούν οι βάνες.</Text> : null}
+            {activeLinks > 0 ? <Text style={styles.warning}>Υπάρχουν {activeLinks} ενεργές συνδέσεις βανών. Για να αλλάξει η πομόνα πρέπει πρώτα να αποσυνδεθούν οι βάνες.</Text> : null}
             {stations.map(item => (
               <Pressable key={item.id} disabled={activeLinks > 0 || Boolean(savingId)} onPress={() => assign(fieldId, item.id)} style={[styles.option, field?.station_id === item.id && styles.optionSelected, (activeLinks > 0 || savingId) && styles.disabled]}>
                 <View style={styles.optionCopy}><Text style={styles.optionTitle}>{item.name}</Text><Text style={styles.muted}>{field?.station_id === item.id ? 'Τρέχουσα σύνδεση' : 'Σύνδεση χωραφιού'}</Text></View>
@@ -117,7 +117,7 @@ export default function AssignFieldStationScreen() {
                 </View>
                 {savingId === item.id ? <ActivityIndicator color={Colors.primary} /> : <Text style={styles.optionAction}>{linked ? 'Μη διαθέσιμο' : 'Σύνδεση εδώ'}</Text>}
               </Pressable>;
-            }) : <Text style={styles.muted}>Όλα τα ενεργά χωράφια είναι ήδη συνδεδεμένα με αυτό το αντλιοστάσιο.</Text>}
+            }) : <Text style={styles.muted}>Όλα τα ενεργά χωράφια είναι ήδη συνδεδεμένα με αυτή την πομόνα.</Text>}
           </View>
         ) : null}
       </ScrollView>
