@@ -336,9 +336,14 @@ export default function HomeScreen() {
     };
   })() : null;
 
+  const openIrrigationSheet = useCallback(fieldId => {
+    if (!fieldId) return;
+    setSelectedFieldId(fieldId);
+  }, []);
+
   useEffect(() => {
-    if (selectedFieldId) irrigationSheetRef.current?.snapToIndex(0);
-  }, [selectedFieldId]);
+    if (selectedField) irrigationSheetRef.current?.snapToIndex(0);
+  }, [selectedFieldId, selectedField?.id]);
 
   const loadAlertAcknowledgements = useCallback(async () => {
     if (!activeFarm?.id || !user?.id) {
@@ -539,7 +544,7 @@ export default function HomeScreen() {
         {showDashboardData && quickFields.length ? (
           <Section title="Γρήγορη άρδευση" count={quickFields.length}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickFieldList}>
-              {quickFields.map(field => <QuickFieldAction key={field.id} field={field} onPress={() => setSelectedFieldId(field.id)} />)}
+              {quickFields.map(field => <QuickFieldAction key={field.id} field={field} onPress={() => openIrrigationSheet(field.id)} />)}
             </ScrollView>
           </Section>
         ) : null}
@@ -590,7 +595,7 @@ export default function HomeScreen() {
                 simulation={simulation}
                 field={dashboard.fields.find(item => item.id === simulation.field_id)}
                 station={dashboard.stations.find(item => item.id === simulation.station_id)}
-                onPress={() => simulation.field_id ? setSelectedFieldId(simulation.field_id) : null}
+                onPress={() => openIrrigationSheet(simulation.field_id)}
               />
             ))}
           </Section>
@@ -599,7 +604,7 @@ export default function HomeScreen() {
         {showDashboardData && dashboard.activeSchedules?.filter(schedule => !activeOperations.some(station => station.operation?.record?.schedule_id === schedule.id)).length ? (
           <Section title="Προγράμματα σε εξέλιξη" count={dashboard.activeSchedules.filter(schedule => !activeOperations.some(station => station.operation?.record?.schedule_id === schedule.id)).length}>
             {dashboard.activeSchedules.filter(schedule => !activeOperations.some(station => station.operation?.record?.schedule_id === schedule.id)).map(schedule => (
-              <Pressable key={schedule.id} style={styles.scheduleCard} onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null}>
+              <Pressable key={schedule.id} style={styles.scheduleCard} onPress={() => openIrrigationSheet(schedule.field_id)}>
                 <View style={styles.scheduleMainRow}>
                   <View style={styles.scheduleCopy}>
                     <Text style={styles.cardTitle}>{schedule.field?.name ?? "Χωρίς χωράφι"}</Text>
@@ -674,7 +679,7 @@ export default function HomeScreen() {
                 const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
                 const status = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
                 return <View key={item.id}>
-                  <Pressable style={styles.recentRow} onPress={() => item.field_id ? setSelectedFieldId(item.field_id) : null}>
+                  <Pressable style={styles.recentRow} onPress={() => openIrrigationSheet(item.field_id)}>
                     <View style={styles.recentLeft}>
                       <Text style={styles.recentStation}>{field?.name ?? 'Χωράφι'}</Text>
                       <Text style={styles.recentField}>{station?.name ?? 'Αντλιοστάσιο'} · {status}</Text>
