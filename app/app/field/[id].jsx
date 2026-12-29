@@ -227,10 +227,6 @@ export default function FieldDetailScreen() {
   const activeOperation = operation && ['starting','running','stop_pending','state_uncertain'].includes(operation.status);
   const activeDemoSimulation = demoMode ? demoHistory.find(item => item.status === 'running' && Date.parse(item.planned_end_at) > clockNow) ?? null : null;
   const nextSchedule = irrigation?.nextSchedule;
-  const powerLabel = station?.power?.freshness === 'fresh'
-    ? station.power.status === 'available' ? 'Διαθέσιμη' : station.power.status === 'unavailable' ? 'Μη διαθέσιμη' : 'Άγνωστη'
-    : station?.power?.freshness === 'stale' ? 'Παλιότερη αναφορά' : 'Άγνωστη';
-
   const onRefresh = useCallback(() => { setRefreshing(true); loadData(); }, [loadData]);
 
   if (farmLoading || loading) return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
