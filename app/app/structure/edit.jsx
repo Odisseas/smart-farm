@@ -59,8 +59,9 @@ function Choice({ label, options, value, onChange }) {
 }
 
 const EMPTY = {
-  name: '', location: '', latitude: '', longitude: '', power: '',
-  pump: '', reel: '', notes: '',
+  name: '', area: '', crop: '', variety: '', irrigation: '', owner: '', rented: 'owned',
+  renter: '', taxRef: '', agrotikoCode: '', location: '', latitude: '', longitude: '',
+  power: '', pump: '', reel: '', notes: '',
 };
 
 export default function EditStructureProfileScreen() {
@@ -90,7 +91,7 @@ export default function EditStructureProfileScreen() {
       if (!activeFarm?.id || !recordId || (!isStation && !isJunction && !isField)) {
         setChecking(false);
         setLoading(false);
-        setLoadError('Το αντλιοστάσιο ή η βάνα δεν είναι διαθέσιμα.');
+        setLoadError('Το χωράφι, το αντλιοστάσιο ή η βάνα δεν είναι διαθέσιμα.');
         return;
       }
 
