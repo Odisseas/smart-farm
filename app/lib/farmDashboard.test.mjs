@@ -223,8 +223,16 @@ test('expired pending schedule is not presented as ready for valve preparation',
 
 
 test('active operation detection includes normalized running evidence states', () => {
-  for (const status of ['start_confirmed_recent', 'start_evidence_stale', 'uncertain', 'starting', 'stop_pending', 'state_uncertain']) {
-    assert.equal(isActiveStationOperation({ operation: { status, record: { status: status === 'starting' ? 'starting' : status === 'stop_pending' ? 'stop_pending' : status === 'state_uncertain' ? 'state_uncertain' : 'running' } } }), true, status);
+  const cases = [
+    ['start_confirmed_recent', 'running'],
+    ['start_evidence_stale', 'running'],
+    ['uncertain', 'running'],
+    ['starting', 'starting'],
+    ['stop_pending', 'stop_pending'],
+    ['state_uncertain', 'state_uncertain'],
+  ];
+  for (const [modelStatus, recordStatus] of cases) {
+    assert.equal(isActiveStationOperation({ operation: { status: modelStatus, record: { status: recordStatus } } }), true, modelStatus);
   }
   assert.equal(isActiveStationOperation({ operation: { status: 'interrupted', record: { status: 'interrupted' } } }), false);
   assert.equal(isActiveStationOperation({ operation: { status: 'none', record: null } }), false);
