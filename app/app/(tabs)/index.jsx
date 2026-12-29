@@ -114,6 +114,28 @@ function ActiveOperationCard({ station, field, onPress }) {
   );
 }
 
+function ActiveManualTestCard({ simulation, field, station, onPress }) {
+  const remaining = Math.max(0, Math.ceil((Date.parse(simulation.planned_end_at) - Date.now()) / 1000));
+  return (
+    <Pressable style={({ pressed }) => [styles.irrigatingCard, pressed && { opacity: 0.82 }]} onPress={onPress}>
+      <View style={styles.irrigatingHeader}>
+        <View style={[styles.liveDot, { backgroundColor: Colors.info }]} />
+        <Text style={styles.irrigatingStation}>{station?.name ?? 'Σταθμός'}</Text>
+        <Text style={[styles.operationStatusPill, { color: Colors.info, backgroundColor: Colors.info + '18' }]}>Δοκιμή</Text>
+      </View>
+      <View style={styles.irrigatingField}>
+        <TabIcon icon={Icons.downRight} size={14} />
+        <Text style={styles.irrigatingFieldName}>{field?.name ?? 'Χωράφι'}</Text>
+        {field?.crop_type ? <Text style={styles.irrigatingCrop}>{field.crop_type}</Text> : null}
+      </View>
+      <View style={styles.irrigatingFooter}>
+        <Text style={styles.irrigatingFooterText}>Έναρξη: {formatDateTime(simulation.started_at)}</Text>
+        <Text style={styles.irrigatingFooterText}>Λήξη: {formatDateTime(simulation.planned_end_at)}</Text>
+      </View>
+      <Text style={styles.operationEvidence}>Απομένουν {formatDuration(remaining)} · δοκιμαστική καταχώριση χωρίς εντολή εξοπλισμού.</Text>
+    </Pressable>
+  );
+}
 function QuickFieldAction({ field, onPress }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.quickFieldCard, pressed && { opacity: 0.78 }]}>
@@ -549,8 +571,8 @@ export default function HomeScreen() {
           </Section>
         ) : null}
 
-        {showDashboardData && activeOperations.length ? (
-          <Section title="Σε εξέλιξη" count={activeOperations.length}>
+        {showDashboardData && (activeOperations.length || activeDemoSimulations.length) ? (
+          <Section title="Σε εξέλιξη" count={activeOperations.length + activeDemoSimulations.length}>
             {activeOperations.map(station => {
               const operationId = station.operation.record.id;
               const field = dashboard.fields.find(item => item.irrigation?.operation?.id === operationId)
@@ -564,12 +586,21 @@ export default function HomeScreen() {
                 />
               );
             })}
+            {activeDemoSimulations.map(simulation => (
+              <ActiveManualTestCard
+                key={simulation.id}
+                simulation={simulation}
+                field={dashboard.fields.find(item => item.id === simulation.field_id)}
+                station={dashboard.stations.find(item => item.id === simulation.station_id)}
+                onPress={() => simulation.field_id ? setSelectedFieldId(simulation.field_id) : null}
+              />
+            ))}
           </Section>
         ) : null}
 
-        {showDashboardData && dashboard.activeSchedules?.length ? (
-          <Section title="Προγράμματα σε εξέλιξη" count={dashboard.activeSchedules.length}>
-            {dashboard.activeSchedules.map(schedule => (
+        {showDashboardData && dashboard.activeSchedules?.filter(schedule => !activeOperations.some(station => station.operation?.record?.schedule_id === schedule.id)).length ? (
+          <Section title="Προγράμματα σε εξέλιξη" count={dashboard.activeSchedules.filter(schedule => !activeOperations.some(station => station.operation?.record?.schedule_id === schedule.id)).length}>
+            {dashboard.activeSchedules.filter(schedule => !activeOperations.some(station => station.operation?.record?.schedule_id === schedule.id)).map(schedule => (
               <Pressable key={schedule.id} style={styles.scheduleCard} onPress={() => schedule.field_id ? setSelectedFieldId(schedule.field_id) : null}>
                 <View style={styles.scheduleMainRow}>
                   <View style={styles.scheduleCopy}>
@@ -637,9 +668,9 @@ export default function HomeScreen() {
         ) : null}
 
         {showDashboardData && isDemoFarm ? (
-          <Section title="Προσομοιώσεις άρδευσης" count={demoSimulations.length}>
-            {demoSimulations.length ? <View style={styles.listCard}>
-              {demoSimulations.map((item, index) => {
+          <Section title="Προσομοιώσεις άρδευσης" count={demoSimulations.filter(item => !activeDemoSimulations.some(active => active.id === item.id)).length}>
+            {demoSimulations.some(item => !activeDemoSimulations.some(active => active.id === item.id)) ? <View style={styles.listCard}>
+              {demoSimulations.filter(item => !activeDemoSimulations.some(active => active.id === item.id)).map((item, index) => {
                 const field = dashboard.fields.find(row => row.id === item.field_id);
                 const station = dashboard.stations.find(row => row.id === item.station_id);
                 const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
@@ -656,7 +687,7 @@ export default function HomeScreen() {
                     </View>
                   </Pressable>
                   <Text style={styles.cardMeta}>Έναρξη: {formatDateTime(item.started_at)} · Προγραμματισμένη λήξη: {formatDateTime(item.planned_end_at)}</Text>
-                  {index < demoSimulations.length - 1 ? <View style={styles.divider} /> : null}
+                  {index < demoSimulations.filter(item => !activeDemoSimulations.some(active => active.id === item.id)).length - 1 ? <View style={styles.divider} /> : null}
                 </View>;
               })}
             </View> : <Text style={styles.emptyText}>Δεν έχουν καταχωριστεί ακόμη προσομοιώσεις χειροκίνητης άρδευσης.</Text>}
