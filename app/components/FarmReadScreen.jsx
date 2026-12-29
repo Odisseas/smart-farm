@@ -455,5 +455,7 @@ const styles = StyleSheet.create({
   good: { color: Colors.success },
   warning: { color: Colors.warning },
   error: { color: Colors.danger, marginBottom: 12 },
-    actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  inlineAction: { alignSelf: 'flex-start', borderWidth: 1, borderColor: Colors.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, marginTop: 8 },
+  inlineActionText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
