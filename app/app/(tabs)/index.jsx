@@ -81,7 +81,7 @@ function ActiveOperationCard({ station, field, onPress }) {
   const operation = station.operation.record;
   const status = station.operation.status;
   const confirmed = status === 'start_confirmed_recent';
-  const uncertain = ['start_evidence_stale', 'state_uncertain', 'uncertain', 'stop_pending', 'interrupted'].includes(status);
+  const uncertain = ['starting', 'start_evidence_stale', 'state_uncertain', 'uncertain', 'stop_pending', 'interrupted'].includes(status);
   const color = uncertain ? Colors.warning : Colors.success;
 
   return (
