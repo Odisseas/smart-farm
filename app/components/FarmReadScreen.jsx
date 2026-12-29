@@ -216,7 +216,7 @@ function StationCard({ station, fields, canManageStructure, canManageSafety, onV
         <View style={styles.fieldMetaItem}><Text style={styles.fieldMetaValue}>{station.sensors.length}</Text><Text style={styles.fieldMetaLabel}>Αισθητήρες</Text></View>
         <View style={styles.fieldMetaItem}><Text style={styles.fieldMetaValue}>{station.devices.length}</Text><Text style={styles.fieldMetaLabel}>Συσκευές</Text></View>
       </View>
-      {fields.length ? <Text style={styles.muted}>Συνδεδεμένα χωράφια: {fields.map(field => field.name).join(' · ')}</Text> : <Text style={styles.warning}>Δεν έχουν συνδεθεί χωράφια με αυτό το αντλιοστάσιο.</Text>}
+      {fields.length ? <Text style={styles.muted}>Συνδεδεμένα χωράφια: {fields.map(field => field.name).join(' · ')}</Text> : <Text style={styles.warning}>Δεν έχουν συνδεθεί χωράφια με αυτή την πομόνα.</Text>}
       <Text style={styles.muted}>Οι χειροκίνητες βάνες δεν διαθέτουν παρακολούθηση φυσικής θέσης.</Text>
 
       {canManageStructure ? (
@@ -380,7 +380,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         </View>
         <Text style={styles.muted}>Τελευταία ενημέρωση: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Τραβήξτε προς τα κάτω για ανανέωση</Text>
         {mode === 'network' ? <View style={styles.notice}>
-          <Text style={styles.noticeText}>Ανοίξτε ένα αντλιοστάσιο για λεπτομέρειες λειτουργίας, τροφοδοσίας, συσκευών, αισθητήρων και χειροκίνητων βανών. Τα στοιχεία ανανεώνονται με κίνηση προς τα κάτω και η επικαιρότητά τους υπολογίζεται τοπικά.</Text>
+          <Text style={styles.noticeText}>Ανοίξτε μια πομόνα για λεπτομέρειες λειτουργίας, τροφοδοσίας, συσκευών, αισθητήρων και χειροκίνητων βανών. Τα στοιχεία ανανεώνονται με κίνηση προς τα κάτω και η επικαιρότητά τους υπολογίζεται τοπικά.</Text>
         </View> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Summary items={summary} compact />
