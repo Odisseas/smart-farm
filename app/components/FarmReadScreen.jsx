@@ -88,7 +88,7 @@ function Summary({ items, compact = false }) {
   );
 }
 
-function FieldCard({ field, onPress, onEdit, canManageStructure, simulation }) {
+function FieldCard({ field, onPress, simulation }) {
   const telemetry = getFieldTelemetry(field);
   const rented = field.is_rented === true;
 
@@ -386,7 +386,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         <Summary items={summary} compact />
         {collection.length
           ? (mode === 'fields'
-            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} simulation={demoSimulations.find(item => item.field_id === field.id && item.status === 'running' && Date.parse(item.planned_end_at) > clockNow)} canManageStructure={canManageStructure} onPress={() => router.push(`/field/${field.id}`)} />)
+            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} simulation={demoSimulations.find(item => item.field_id === field.id && item.status === 'running' && Date.parse(item.planned_end_at) > clockNow)} onPress={() => router.push(`/field/${field.id}`)} />)
             : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onViewStation={() => router.push(`/station/${station.id}`)} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Η εγγραφή δεν βρέθηκε' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'Δεν υπάρχουν αντλιοστάσια ακόμη'}</Text>
