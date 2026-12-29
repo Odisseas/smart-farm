@@ -271,6 +271,15 @@ function RecentOperationCard({ operation, onPress }) {
   );
 }
 
+const SENSOR_FRESHNESS_LABELS = {
+  fresh: 'Πρόσφατη ένδειξη',
+  stale: 'Παλιότερη ένδειξη',
+  suspect: 'Ύποπτη ένδειξη',
+  clock_skew: 'Απόκλιση ώρας',
+  missing: 'Δεν υπάρχουν ενδείξεις',
+  unknown: 'Άγνωστη κατάσταση',
+};
+
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
@@ -403,6 +412,24 @@ export default function HomeScreen() {
   );
   const interruptedOperations = dashboard.stations.filter(station => station.operation?.record?.status === 'interrupted');
   const quickFields = dashboard.fields.filter(field => field.station_id && field.station);
+  const dashboardSensors = (() => {
+    const sensorsById = new Map();
+    dashboard.fields.forEach(field => {
+      (field.sensors ?? []).forEach(sensor => {
+        if (!sensorsById.has(sensor.id)) sensorsById.set(sensor.id, { sensor, location: field.name });
+      });
+    });
+    dashboard.stations.forEach(station => {
+      (station.sensors ?? []).forEach(sensor => {
+        if (!sensorsById.has(sensor.id)) sensorsById.set(sensor.id, { sensor, location: station.name });
+      });
+    });
+    return [...sensorsById.values()].sort((a, b) => {
+      const priority = value => value === 'fresh' ? 1 : value === 'missing' ? 2 : 0;
+      return priority(a.sensor.freshness) - priority(b.sensor.freshness)
+        || String(a.sensor.code || a.sensor.measurement_type).localeCompare(String(b.sensor.code || b.sensor.measurement_type));
+    });
+  })();
   const hasActiveDemoSimulation = isDemoFarm && demoSimulations.some(item =>
     item.status === 'running' && Date.parse(item.planned_end_at) > Date.now()
   );
@@ -455,6 +482,39 @@ export default function HomeScreen() {
         ) : null}
 
         {preferences.weather_enabled ? <WeatherStrip weather={weather} preferences={preferences} /> : null}
+
+        {showDashboardData && dashboardSensors.length ? (
+          <Section title="Αισθητήρες" count={dashboardSensors.length}>
+            {dashboardSensors.map(({ sensor, location }) => {
+              const reading = sensor.latestReading;
+              const freshnessColor = sensor.freshness === 'fresh' ? Colors.success
+                : sensor.freshness === 'missing' ? Colors.subtle : Colors.warning;
+              return (
+                <Pressable
+                  key={sensor.id}
+                  style={styles.sensorCard}
+                  onPress={() => router.push(`/sensor/${sensor.id}`)}
+                >
+                  <View style={styles.sensorCardMain}>
+                    <View style={styles.sensorCardCopy}>
+                      <Text style={styles.cardTitle}>{sensor.code || sensor.measurement_type}</Text>
+                      <Text style={styles.cardMeta}>{sensor.measurement_type} · {location}</Text>
+                      <Text style={styles.cardMeta}>
+                        {reading ? `Καταγραφή: ${formatDateTime(reading.recorded_at)}` : 'Δεν έχει ληφθεί ακόμη ένδειξη'}
+                      </Text>
+                    </View>
+                    <View style={styles.sensorReading}>
+                      <Text style={styles.sensorValue}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
+                      <Text style={[styles.sensorFreshness, { color: freshnessColor }]}>
+                        {SENSOR_FRESHNESS_LABELS[sensor.freshness] ?? SENSOR_FRESHNESS_LABELS.unknown}
+                      </Text>
+                    </View>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </Section>
+        ) : null}
 
         {showDashboardData && quickFields.length ? (
           <Section title="Γρήγορη άρδευση" count={quickFields.length}>
@@ -705,6 +765,12 @@ const styles = StyleSheet.create({
   recentRight: { alignItems: 'flex-end', maxWidth: '45%' },
   recentTime: { color: Colors.subtle, backgroundColor: Colors.subtle + '15', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3, fontSize: 12, fontWeight: '600' },
   recentDuration: { color: Colors.accent, fontSize: 11, marginTop: 3 },
+  sensorCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginBottom: 9, borderWidth: 1, borderColor: '#f0f1f2' },
+  sensorCardMain: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sensorCardCopy: { flex: 1 },
+  sensorReading: { alignItems: 'flex-end', flexShrink: 0 },
+  sensorValue: { color: Colors.primary, fontSize: 17, fontWeight: '800' },
+  sensorFreshness: { fontSize: 10, fontWeight: '800', marginTop: 4, textAlign: 'right' },
   scheduleCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: '#f0f1f2', shadowColor: '#193d30', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.035, shadowRadius: 7, elevation: 1 },
   scheduleMainRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   scheduleCopy: { flex: 1 },
