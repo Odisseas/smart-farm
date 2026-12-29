@@ -75,18 +75,26 @@ function Section({ title, action, onAction, children, collapsible = false, defau
     {(!collapsible || expanded) ? <View style={styles.sectionContent}>{children}</View> : null}
   </View>;
 }
-function ScheduleRow({ schedule }) {
+function ScheduleRow({ schedule, onPress }) {
   const statusLabel = STATUS[schedule.status] ?? schedule.status;
   const tone = ['held', 'paused', 'overdue', 'cancelling'].includes(schedule.status)
     ? 'warning'
     : ['running'].includes(schedule.status) ? 'good' : 'neutral';
-  return <View style={styles.listRow}>
+  const editable = ['pending', 'held'].includes(schedule.status);
+  return <Pressable
+    disabled={!editable}
+    onPress={() => onPress?.(schedule)}
+    style={({ pressed }) => [styles.listRow, pressed && styles.pressed, !editable && { opacity: 0.9 }]}
+    accessibilityRole={editable ? 'button' : undefined}
+    accessibilityLabel={editable ? 'Επεξεργασία προγράμματος άρδευσης' : undefined}
+  >
     <View style={styles.rowMain}>
       <Text style={styles.rowTitle}>{dateTime(schedule.scheduled_at)}</Text>
       <Text style={styles.muted}>{duration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)} · έως {dateTime(schedule.scheduled_end_at)}</Text>
       {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {schedule.hold_reason.replaceAll('_', ' ')}</Text> : null}
     </View><Pill tone={tone}>{statusLabel}</Pill>
-  </View>;
+    {editable ? <Text style={styles.chevron}>›</Text> : null}
+  </Pressable>;
 }
 function HistoryRow({ event }) {
   const confirmed = Boolean(event.start_received_at);
@@ -114,6 +122,7 @@ export default function FieldDetailScreen() {
   const { activeFarm, loading: farmLoading } = useFarm();
   const { preferences } = useUserPreferences();
   const [fieldPhotoUrl, setFieldPhotoUrl] = useState(null);
+  const [scheduleToEdit, setScheduleToEdit] = useState(null);
   const farmId = activeFarm?.id ?? null;
   const sheetRef = useRef(null);
   const requestId = useRef(0);
@@ -260,9 +269,16 @@ export default function FieldDetailScreen() {
       </View>
 
       <Section title={`Προγράμματα άρδευσης · ${schedules.length}`} collapsible>
-        {schedules.length ? schedules.slice(0, 8).map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} />)
+        {schedules.length ? schedules.slice(0, 8).map(schedule => <ScheduleRow
+          key={schedule.id}
+          schedule={schedule}
+          onPress={item => { setScheduleToEdit({ ...item, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }}
+        />)
           : <Text style={styles.muted}>Δεν υπάρχουν ενεργά ή επόμενα προγράμματα για αυτό το χωράφι.</Text>}
-        {nextSchedule && !schedules.some(item => item.id === nextSchedule.id) ? <ScheduleRow schedule={nextSchedule} /> : null}
+        {nextSchedule && !schedules.some(item => item.id === nextSchedule.id) ? <ScheduleRow
+          schedule={nextSchedule}
+          onPress={item => { setScheduleToEdit({ ...item, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }}
+        /> : null}
       </Section>
 
       <Section title={`Χειροκίνητες βάνες · ${field.junctions?.length ?? 0}`} action={canManageStructure ? 'Διαχείριση' : undefined} onAction={() => router.push(`/structure/link?fieldId=${field.id}`)}>
@@ -315,7 +331,7 @@ export default function FieldDetailScreen() {
       ) : null}
     </ScrollView>
 
-    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} onComplete={loadData} onSimulationChange={loadData} />
+    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={scheduleToEdit} onComplete={loadData} onSimulationChange={loadData} />
   </SafeAreaView>;
 }
 
