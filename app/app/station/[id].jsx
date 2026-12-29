@@ -424,7 +424,7 @@ export default function StationDetailScreen() {
 
       <Section title="Άρδευση αντλιοστασίου">
         <Text style={styles.muted}>Επίλεξε ποιο από τα συνδεδεμένα χωράφια θέλεις να ποτίσεις ή για ποιο θέλεις να διαχειριστείς πρόγραμμα.</Text>
-        <ActionButton label="Επιλογή χωραφιού για άρδευση" onPress={openStationIrrigation} disabled={!connectedFields.length} />
+        <ActionButton label="Επιλογή χωραφιού για άρδευση" onPress={openStationIrrigation} />
       </Section>
 
       <Section title={`Συνδεδεμένα χωράφια · ${connectedFields.length}`}>
@@ -578,7 +578,7 @@ const styles = StyleSheet.create({
   fieldPickerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.48)', justifyContent: 'center', padding: 22 },
   fieldPickerCard: { backgroundColor: Colors.white, borderRadius: 18, padding: 18, gap: 12 },
   fieldPickerTitle: { color: Colors.text, fontSize: 19, fontWeight: '800' },
-  fieldPickerRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderTopWidth: 1, borderTopColor: Colors.border, gap: 12 },
+  fieldPickerRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#e8e8e8', gap: 12 },
   fieldPickerArrow: { color: Colors.primary, fontSize: 26, fontWeight: '600' },
   fieldCard: { borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 11, marginTop: 5 }, fieldCardHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   fieldActions: { flexDirection: 'row', gap: 8, marginTop: 10 }, actionButton: { flex: 1, minHeight: 42, borderRadius: 10, paddingHorizontal: 11, paddingVertical: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary },
