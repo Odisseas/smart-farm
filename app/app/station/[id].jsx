@@ -302,7 +302,7 @@ export default function StationDetailScreen() {
       };
     }), [displayModel, station, id]);
   const selectedField = connectedFields.find(field => field.id === selectedFieldId) ?? null;
-  const demoMode = activeFarm?.name?.startsWith('DEMO ·') === true;
+  const demoMode = activeFarm?.is_demo === true;
   const schedules = useMemo(() => {
     if (!displayModel) return [];
     const all = [
