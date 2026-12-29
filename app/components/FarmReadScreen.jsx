@@ -102,7 +102,6 @@ function FieldCard({ field, onPress, onEdit, canManageStructure, simulation }) {
             {field.seed_variety ? ` · ${field.seed_variety}` : ''}
           </Text>
         </View>
-        {canManageStructure ? <Pressable onPress={onEdit} style={styles.inlineAction}><Text style={styles.inlineActionText}>Επεξεργασία</Text></Pressable> : null}
         <View style={[styles.fieldStatusDot, telemetry.tone === 'good' ? styles.fieldStatusGood : telemetry.tone === 'warning' ? styles.fieldStatusWarning : styles.fieldStatusOffline]} />
       </View>
 
@@ -380,16 +379,14 @@ export default function FarmReadScreen({ mode, recordId = null }) {
           ) : null}
         </View>
         <Text style={styles.muted}>Τελευταία ενημέρωση: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Τραβήξτε προς τα κάτω για ανανέωση</Text>
-        <View style={styles.notice}>
-          <Text style={styles.noticeText}>{mode === 'fields'
-            ? 'Επιλέξτε ένα χωράφι για να ανοίξετε τον χώρο εργασίας του, με την άρδευση, τις βάνες, τους αισθητήρες, το ιστορικό και τις πληροφορίες του.'
-            : 'Ανοίξτε ένα αντλιοστάσιο για λεπτομέρειες λειτουργίας, τροφοδοσίας, συσκευών, αισθητήρων και χειροκίνητων βανών. Τα στοιχεία ανανεώνονται με κίνηση προς τα κάτω και η επικαιρότητά τους υπολογίζεται τοπικά.'}</Text>
-        </View>
+        {mode === 'network' ? <View style={styles.notice}>
+          <Text style={styles.noticeText}>Ανοίξτε ένα αντλιοστάσιο για λεπτομέρειες λειτουργίας, τροφοδοσίας, συσκευών, αισθητήρων και χειροκίνητων βανών. Τα στοιχεία ανανεώνονται με κίνηση προς τα κάτω και η επικαιρότητά τους υπολογίζεται τοπικά.</Text>
+        </View> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Summary items={summary} compact />
         {collection.length
           ? (mode === 'fields'
-            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} simulation={demoSimulations.find(item => item.field_id === field.id && item.status === 'running' && Date.parse(item.planned_end_at) > clockNow)} canManageStructure={canManageStructure} onPress={() => router.push(`/field/${field.id}`)} onEdit={() => router.push(`/structure/edit?kind=field&id=${field.id}`)} />)
+            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} simulation={demoSimulations.find(item => item.field_id === field.id && item.status === 'running' && Date.parse(item.planned_end_at) > clockNow)} canManageStructure={canManageStructure} onPress={() => router.push(`/field/${field.id}`)} />)
             : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onViewStation={() => router.push(`/station/${station.id}`)} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Η εγγραφή δεν βρέθηκε' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'Δεν υπάρχουν αντλιοστάσια ακόμη'}</Text>
@@ -437,9 +434,9 @@ const styles = StyleSheet.create({
   fieldIrrigationDetail: { fontSize: 11, color: Colors.subtle, marginTop: 3 },
   offlineText: { color: Colors.offline },
   summaryItem: { width: '50%', alignItems: 'center', paddingVertical: 7 },
-  summaryValue: { fontSize: 23, fontWeight: '700', color: Colors.text },
+  summaryValue: { fontSize: 26, fontWeight: '700', color: Colors.text },
   summaryLabel: { fontSize: 12, color: Colors.subtle, marginTop: 2 },
-  summaryLabelCompact: { fontSize: 10, lineHeight: 13, textAlign: 'center' },
+  summaryLabelCompact: { fontSize: 11, lineHeight: 14, textAlign: 'center' },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2 },
   cardTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
   fieldTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
@@ -458,7 +455,5 @@ const styles = StyleSheet.create({
   good: { color: Colors.success },
   warning: { color: Colors.warning },
   error: { color: Colors.danger, marginBottom: 12 },
-  inlineAction: { alignSelf: 'flex-start', borderWidth: 1, borderColor: Colors.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, marginTop: 8 },
-  inlineActionText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
-  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
