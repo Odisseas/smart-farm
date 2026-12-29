@@ -727,7 +727,7 @@ export default function HomeScreen() {
                   <Pressable style={styles.recentRow} onPress={() => item.field_id ? router.push(`/field/${item.field_id}`) : item.station_id ? router.push(`/station/${item.station_id}`) : null}>
                     <View style={styles.recentLeft}>
                       <Text style={styles.recentStation}>{field?.name ?? 'Χωράφι'}</Text>
-                      <Text style={styles.recentField}>{station?.name ?? 'Αντλιοστάσιο'} · {status}</Text>
+                      <Text style={styles.recentField}>{station?.name ?? 'Πομόνα'} · {status}</Text>
                     </View>
                     <View style={styles.recentRight}>
                       <Text style={styles.recentTime}>Δοκιμή</Text>
