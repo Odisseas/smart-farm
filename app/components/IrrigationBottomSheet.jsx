@@ -152,7 +152,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     const dueNow = ['pending', 'held'].includes(schedule.status)
       && Number.isFinite(scheduledAt) && scheduledAt <= scheduleNow
       && Number.isFinite(scheduledEnd) && scheduledEnd > scheduleNow;
-    return insideUpcomingWindow || dueNow;
+    return insideUpcomingWindow || dueNow || ['held', 'paused'].includes(schedule.status);
   });
 
   const loadDemoSimulations = useCallback(async () => {
