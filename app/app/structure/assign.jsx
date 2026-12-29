@@ -15,6 +15,7 @@ export default function AssignFieldStationScreen() {
   const [fields, setFields] = useState([]);
   const [stations, setStations] = useState([]);
   const [activeLinks, setActiveLinks] = useState(0);
+  const [linkedFieldIds, setLinkedFieldIds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [allowed, setAllowed] = useState(false);
   const [savingId, setSavingId] = useState(null);
@@ -34,7 +35,7 @@ export default function AssignFieldStationScreen() {
         supabase.from('pump_stations').select('id,name').eq('farm_id', activeFarm.id).is('archived_at', null).order('name'),
         fieldId
           ? supabase.from('junction_field_links').select('id', { count: 'exact', head: true }).eq('farm_id', activeFarm.id).eq('field_id', fieldId).is('detached_at', null)
-          : Promise.resolve({ count: 0, error: null }),
+          : supabase.from('junction_field_links').select('field_id').eq('farm_id', activeFarm.id).is('detached_at', null),
       ]);
       if (cancelled) return;
       if (permission.error || !permission.data) {
@@ -47,6 +48,7 @@ export default function AssignFieldStationScreen() {
         setFields(fieldResult.data ?? []);
         setStations(stationResult.data ?? []);
         setActiveLinks(linksResult.count ?? 0);
+        setLinkedFieldIds((linksResult.data ?? []).map(item => item.field_id));
       }
       setLoading(false);
     }
@@ -77,7 +79,7 @@ export default function AssignFieldStationScreen() {
 
   const field = fields.find(item => item.id === fieldId);
   const station = stations.find(item => item.id === stationId);
-  const unassignedFields = fields.filter(item => !item.station_id);
+  const fieldsToConnect = fields.filter(item => item.station_id !== stationId);
 
   if (farmLoading || loading) return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση συνδέσεων…</Text></View></SafeAreaView>;
 
@@ -104,14 +106,18 @@ export default function AssignFieldStationScreen() {
         ) : null}
         {allowed && stationId ? (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Χωράφια χωρίς αντλιοστάσιο</Text>
+            <Text style={styles.cardTitle}>Χωράφια προς σύνδεση</Text>
             <Text style={styles.muted}>Επίλεξε χωράφι για να το συνδέσεις με αυτόν τον σταθμό. Ένα χωράφι μπορεί να έχει έναν στατικό σταθμό, ενώ ένας σταθμός μπορεί να εξυπηρετεί πολλά χωράφια.</Text>
-            {unassignedFields.length ? unassignedFields.map(item => (
-              <Pressable key={item.id} disabled={Boolean(savingId)} onPress={() => assign(item.id, stationId)} style={[styles.option, savingId && styles.disabled]}>
-                <View style={styles.optionCopy}><Text style={styles.optionTitle}>{item.name}</Text><Text style={styles.muted}>Χωρίς ανάθεση σταθμού</Text></View>
-                {savingId === item.id ? <ActivityIndicator color={Colors.primary} /> : <Text style={styles.optionAction}>Σύνδεση</Text>}
-              </Pressable>
-            )) : <Text style={styles.muted}>Όλα τα ενεργά χωράφια έχουν ήδη συνδεθεί με αντλιοστάσιο.</Text>}
+            {fieldsToConnect.length ? fieldsToConnect.map(item => {
+              const linked = linkedFieldIds.includes(item.id);
+              const currentStationName = stations.find(row => row.id === item.station_id)?.name;
+              return <Pressable key={item.id} disabled={Boolean(savingId) || linked} onPress={() => assign(item.id, stationId)} style={[styles.option, (savingId || linked) && styles.disabled]}>
+                <View style={styles.optionCopy}><Text style={styles.optionTitle}>{item.name}</Text><Text style={styles.muted}>{currentStationName ? `Τώρα: ${currentStationName}` : 'Χωρίς ανάθεση σταθμού'}</Text>
+                  {linked ? <Text style={styles.warning}>Υπάρχουν ενεργές βάνες · αποσύνδεσέ τες πρώτα από το χωράφι.</Text> : null}
+                </View>
+                {savingId === item.id ? <ActivityIndicator color={Colors.primary} /> : <Text style={styles.optionAction}>{linked ? 'Μη διαθέσιμο' : 'Σύνδεση εδώ'}</Text>}
+              </Pressable>;
+            }) : <Text style={styles.muted}>Όλα τα ενεργά χωράφια είναι ήδη συνδεδεμένα με αυτό το αντλιοστάσιο.</Text>}
           </View>
         ) : null}
       </ScrollView>
