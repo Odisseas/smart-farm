@@ -140,9 +140,18 @@ function ActiveManualTestCard({ simulation, field, station, onFieldPress, onIrri
   return (
     <View style={[styles.irrigatingCard, styles.irrigatingConfirmed]}>
       <View style={styles.irrigatingHeader}>
-        <View style={[styles.liveDot, { backgroundColor: Colors.info }]} />
+        <View style={styles.liveDot} />
         <Text style={styles.irrigatingStation}>{station?.name ?? 'Σταθμός'}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Άνοιγμα χειροκίνητης άρδευσης" hitSlop={8} onPress={onIrrigationPress} style={({ pressed }) => [styles.manualTestBadge, { opacity: pressed ? 0.72 : 1 }]}><Text style={styles.manualTestBadgeText}>Δοκιμή</Text></Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Άνοιγμα ενεργής λειτουργίας άρδευσης"
+          hitSlop={8}
+          onPress={onIrrigationPress}
+          style={({ pressed }) => [styles.irrigatingTime, { opacity: pressed ? 0.72 : 1 }]}
+        >
+          <ActivityIndicator size={12} color={Colors.accent} />
+          <Text style={[styles.irrigatingTimeText, { color: Colors.accent }]}>Σε εξέλιξη</Text>
+        </Pressable>
       </View>
       <Pressable onPress={onFieldPress} style={({ pressed }) => [styles.irrigatingCardBody, pressed && { opacity: 0.78 }]}>
         <View style={styles.irrigatingField}>
@@ -154,7 +163,7 @@ function ActiveManualTestCard({ simulation, field, station, onFieldPress, onIrri
           <Text style={styles.irrigatingFooterText}>Έναρξη: {formatDateTime(simulation.started_at)}</Text>
           <Text style={styles.irrigatingFooterText}>Λήξη: {formatDateTime(simulation.planned_end_at)}</Text>
         </View>
-        <Text style={styles.operationEvidence}>Απομένουν {formatDuration(remaining)} · δοκιμαστική καταχώριση χωρίς εντολή εξοπλισμού.</Text>
+        <Text style={styles.operationEvidence}>Απομένουν {formatDuration(remaining)}</Text>
       </Pressable>
     </View>
   );
@@ -783,8 +792,6 @@ const styles = StyleSheet.create({
   irrigatingStation: { flex: 1, color: Colors.text, fontSize: 15, fontWeight: '700' },
   irrigatingTime: { backgroundColor: Colors.accent + '20', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '52%' },
   irrigatingTimeText: { fontSize: 12, fontWeight: '800', flexShrink: 1 },
-  manualTestBadge: { backgroundColor: Colors.info + '18', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
-  manualTestBadgeText: { color: Colors.info, fontSize: 10, fontWeight: '800' },
   irrigatingField: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 10, paddingHorizontal: 4 },
   irrigatingFieldName: { color: Colors.subtle, fontSize: 13, fontWeight: '600' },
   irrigatingCrop: { color: Colors.light, fontSize: 10 },
