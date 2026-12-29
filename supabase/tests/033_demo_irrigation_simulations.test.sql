@@ -1,6 +1,6 @@
 begin;
 
-select plan(12);
+select plan(16);
 
 insert into auth.users (id,email,email_confirmed_at) values
  ('14000000-0000-0000-0000-000000000001','demo-sim-owner@example.test',now()),
@@ -64,6 +64,29 @@ select is((select status from public.demo_irrigation_simulations
 select is((select count(*)::integer from public.station_operations
  where farm_id='34000000-0000-0000-0000-000000000001'),
  0, 'demo simulation creates no physical station operation');
+
+select lives_ok(
+ $pause_test$select public.pause_demo_irrigation_simulation(
+  '34000000-0000-0000-0000-000000000001',
+  (select id from public.demo_irrigation_simulations where farm_id='34000000-0000-0000-0000-000000000001')
+ )$pause_test$,
+ 'Operator can pause a demo simulation');
+
+select is((select status from public.demo_irrigation_simulations
+ where farm_id='34000000-0000-0000-0000-000000000001'),
+ 'paused', 'pause preserves the simulation as a resumable state');
+
+select lives_ok(
+ $resume_test$select public.resume_demo_irrigation_simulation(
+  '34000000-0000-0000-0000-000000000001',
+  (select id from public.demo_irrigation_simulations where farm_id='34000000-0000-0000-0000-000000000001'),
+  array['d4000000-0000-0000-0000-000000000001'::uuid]
+ )$resume_test$,
+ 'Operator can resume a paused demo simulation after checking its valve set');
+
+select is((select status from public.demo_irrigation_simulations
+ where farm_id='34000000-0000-0000-0000-000000000001'),
+ 'running', 'resume returns the simulation to running with its remaining time');
 
 reset role;
 

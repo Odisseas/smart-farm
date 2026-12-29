@@ -182,13 +182,13 @@ export async function getDemoIrrigationSimulations(farmId, { stationId = null, f
   const boundedLimit = Math.min(50, Math.max(1, Number(limit) || 20));
   let query = supabase
     .from('demo_irrigation_simulations')
-    .select('id,farm_id,station_id,field_id,duration_seconds,status,started_at,planned_end_at,ended_at,end_reason')
+    .select('id,farm_id,station_id,field_id,duration_seconds,remaining_duration_seconds,status,started_at,planned_end_at,paused_at,ended_at,end_reason')
     .eq('farm_id', farmId)
     .order('started_at', { ascending: false })
     .limit(boundedLimit);
   if (stationId) query = query.eq('station_id', stationId);
   if (fieldId) query = query.eq('field_id', fieldId);
-  if (activeOnly) query = query.eq('status', 'running');
+  if (activeOnly) query = query.in('status', ['running', 'paused']);
   const { data, error } = await query;
   if (error) throw new Error(`Unable to load demo irrigation simulations: ${error.message}`);
   return data ?? [];
