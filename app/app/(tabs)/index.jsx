@@ -82,7 +82,7 @@ function ActiveOperationCard({ station, field, onPress }) {
   const status = station.operation.status;
   const confirmed = status === 'start_confirmed_recent';
   const uncertain = ['start_evidence_stale', 'state_uncertain', 'uncertain', 'stop_pending', 'interrupted'].includes(status);
-  const color = confirmed ? Colors.success : uncertain ? Colors.warning : Colors.info;
+  const color = uncertain ? Colors.warning : Colors.success;
 
   return (
     <Pressable style={({ pressed }) => [styles.irrigatingCard, pressed && { opacity: 0.82 }]} onPress={onPress}>
@@ -541,14 +541,6 @@ export default function HomeScreen() {
           </Section>
         ) : null}
 
-        {showDashboardData && quickFields.length ? (
-          <Section title="Γρήγορη άρδευση" count={quickFields.length}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickFieldList}>
-              {quickFields.map(field => <QuickFieldAction key={field.id} field={field} onPress={() => openIrrigationSheet(field.id)} />)}
-            </ScrollView>
-          </Section>
-        ) : null}
-
         {error ? (
           <View style={styles.errorCard}>
             <Text style={styles.errorTitle}>Δεν ήταν δυνατή η φόρτωση των δεδομένων</Text>
@@ -723,6 +715,7 @@ export default function HomeScreen() {
         farmId={activeFarm?.id}
         field={selectedField}
         dashboard={dashboard}
+        scheduleWindowHours={preferences.schedule_window_hours}
         onComplete={async () => { await loadAll(); irrigationSheetRef.current?.close(); setSelectedFieldId(null); }}
         onSimulationChange={loadDemoSimulations}
         onClose={() => setSelectedFieldId(null)}
