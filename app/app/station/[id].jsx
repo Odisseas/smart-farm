@@ -116,7 +116,7 @@ const SCHEDULE_STATUS_LABELS = {
 };
 const HOLD_REASON_LABELS = {
   missed_window: 'Παραλείφθηκε το χρονικό παράθυρο',
-  station_busy: 'Το αντλιοστάσιο εξυπηρετεί άλλη λειτουργία',
+  station_busy: 'Η πομόνα εξυπηρετεί άλλη λειτουργία',
   attachment_snapshot_changed: 'Οι συνδέσεις βανών έχουν αλλάξει',
   operator_acknowledgement_missing: 'Δεν υπάρχει επιβεβαίωση προετοιμασίας',
   power_unavailable: 'Η τροφοδοσία δεν είναι διαθέσιμη',
@@ -127,7 +127,7 @@ const HOLD_REASON_LABELS = {
   actuator_unknown: 'Η κατάσταση ενεργοποιητή είναι άγνωστη',
   controller_unavailable: 'Ο ελεγκτής δεν είναι διαθέσιμος',
   schedule_conflict: 'Υπάρχει σύγκρουση προγράμματος',
-  station_schedule_overlap: 'Υπάρχει επικάλυψη προγραμμάτων στο αντλιοστάσιο',
+  station_schedule_overlap: 'Υπάρχει επικάλυψη προγραμμάτων στην πομόνα',
 };
 const END_REASON_LABELS = {
   completed: 'Ολοκληρώθηκε',
@@ -260,7 +260,7 @@ export default function StationDetailScreen() {
       ]);
       if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); setCompletedSchedules(nextCompletedSchedules); }
     } catch (loadError) {
-      if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση του αντλιοστασίου.');
+      if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση της πομόνας.');
     } finally {
       if (currentRequest === requestId.current) { setLoading(false); setRefreshing(false); }
     }
@@ -360,13 +360,13 @@ export default function StationDetailScreen() {
   }, [selectedField?.id]);
 
   if (farmLoading || loading) return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
-    <ActivityIndicator size="large" color={Colors.primary} /><Text style={styles.muted}>Φόρτωση αντλιοστασίου…</Text>
+    <ActivityIndicator size="large" color={Colors.primary} /><Text style={styles.muted}>Φόρτωση πομόνας…</Text>
   </View></SafeAreaView>;
 
   if (!station) return <SafeAreaView style={styles.safeArea}><View style={styles.content}>
     <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
-    <View style={styles.card}><Text style={styles.cardTitle}>{error ? 'Δεν ήταν δυνατή η φόρτωση' : 'Δεν βρέθηκε το αντλιοστάσιο'}</Text>
-      <Text style={styles.muted}>{error || 'Το αντλιοστάσιο δεν είναι διαθέσιμο στην ενεργή εκμετάλλευση.'}</Text></View>
+    <View style={styles.card}><Text style={styles.cardTitle}>{error ? 'Δεν ήταν δυνατή η φόρτωση' : 'Δεν βρέθηκε η πομόνα'}</Text>
+      <Text style={styles.muted}>{error || 'Η πομόνα δεν είναι διαθέσιμο στην ενεργή εκμετάλλευση.'}</Text></View>
   </View></SafeAreaView>;
 
   const operationTone = ['start_confirmed_recent', 'running'].includes(station.operation.status) ? 'good'
@@ -439,7 +439,7 @@ export default function StationDetailScreen() {
         {canManageSafety ? <ActionButton label="Ρυθμίσεις ασφαλείας" secondary onPress={() => router.push(`/station-safety/${station.id}`)} /> : null}
       </View>
 
-      <Section title="Άρδευση αντλιοστασίου">
+      <Section title="Άρδευση πομόνας">
         <Text style={styles.muted}>Επίλεξε ποιο από τα συνδεδεμένα χωράφια θέλεις να ποτίσεις ή για ποιο θέλεις να διαχειριστείς πρόγραμμα.</Text>
         <ActionButton label="Επιλογή χωραφιού για άρδευση" onPress={openStationIrrigation} />
       </Section>
@@ -454,14 +454,14 @@ export default function StationDetailScreen() {
             <ActionButton label="Άνοιγμα χωραφιού" secondary onPress={() => router.push(`/field/${field.id}`)} />
             <ActionButton label="Άρδευση / Πρόγραμμα" onPress={() => openIrrigation(field.id)} />
           </View>
-        </View>) : <Text style={styles.muted}>Δεν υπάρχουν χωράφια με στατική σύνδεση σε αυτό το αντλιοστάσιο.</Text>}
+        </View>) : <Text style={styles.muted}>Δεν υπάρχουν χωράφια με στατική σύνδεση σε αυτό την πομόνα.</Text>}
         {canManageStructure ? <ActionButton label="+ Σύνδεση χωραφιού" secondary onPress={() => router.push(`/structure/assign?stationId=${station.id}`)} /> : null}
       </Section>
 
       <Section title={`Προγράμματα σταθμού · ${schedules.length}`}>
         {schedules.length ? schedules.slice(0, 12).map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} onPress={() => schedule.field_id && openIrrigation(schedule.field_id, schedule)} />)
           : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα, σε αναστολή ή ενεργά προγράμματα για τον σταθμό.</Text>}
-        <Text style={styles.muted}>Οι συγκρούσεις προγραμμάτων ελέγχονται σε επίπεδο αντλιοστασίου, όχι μόνο ανά χωράφι.</Text>
+        <Text style={styles.muted}>Οι συγκρούσεις προγραμμάτων ελέγχονται σε επίπεδο πομόνας, όχι μόνο ανά χωράφι.</Text>
       </Section>
 
       {completedSchedules.length ? <Section title={`Ολοκληρωμένα προγράμματα · ${completedSchedules.length}`}>
@@ -479,7 +479,7 @@ export default function StationDetailScreen() {
             {junction.notes ? <Text style={styles.muted}>{junction.notes}</Text> : null}
             <Text style={styles.warningText}>Χειροκίνητη βάνα · η φυσική θέση δεν παρακολουθείται.</Text>
           </View><Text style={styles.chevron}>›</Text>
-        </Pressable>) : <Text style={styles.muted}>Δεν έχουν καταχωριστεί χειροκίνητες βάνες σε αυτό το αντλιοστάσιο.</Text>}
+        </Pressable>) : <Text style={styles.muted}>Δεν έχουν καταχωριστεί χειροκίνητες βάνες σε αυτό την πομόνα.</Text>}
         {canManageStructure ? <View style={styles.actionRow}>
           <ActionButton label="+ Νέα βάνα" secondary onPress={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} />
           <ActionButton label="Διαχείριση συνδέσεων" secondary onPress={() => router.push(`/structure/link?stationId=${station.id}`)} />
@@ -488,12 +488,12 @@ export default function StationDetailScreen() {
 
       <Section title={`Συσκευές · ${deviceCount}`}>
         {station.devices.length ? station.devices.map(device => <DeviceRow key={device.id} device={device} />)
-          : <Text style={styles.muted}>Δεν έχουν καταχωριστεί συσκευές για αυτό το αντλιοστάσιο.</Text>}
+          : <Text style={styles.muted}>Δεν έχουν καταχωριστεί συσκευές για αυτό την πομόνα.</Text>}
       </Section>
 
       <Section title={`Αισθητήρες · ${sensorCount}`}>
         {station.sensors.length ? <TelemetryGrid sensors={station.sensors} onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)} />
-          : <Text style={styles.muted}>Δεν υπάρχουν ενεργοί αισθητήρες συνδεδεμένοι με αυτό το αντλιοστάσιο.</Text>}
+          : <Text style={styles.muted}>Δεν υπάρχουν ενεργοί αισθητήρες συνδεδεμένοι με αυτό την πομόνα.</Text>}
       </Section>
 
       <Section title={`Ενεργοποιητές · ${actuatorCount}`}>
@@ -506,7 +506,7 @@ export default function StationDetailScreen() {
           <View style={styles.rowMain}><Text style={styles.rowTitle}>{alert.title}</Text><Text style={styles.muted}>{alert.summary}</Text>
             <Text style={styles.muted}>{enumLabel(alert.severity, SEVERITY_LABELS)} · {dateTime(alert.last_occurred_at)}</Text></View>
           <Pill tone={alert.severity === 'critical' ? 'danger' : 'warning'}>{alert.severity}</Pill>
-        </View>) : <Text style={styles.muted}>Δεν υπάρχουν ανοικτές ειδοποιήσεις για αυτό το αντλιοστάσιο.</Text>}
+        </View>) : <Text style={styles.muted}>Δεν υπάρχουν ανοικτές ειδοποιήσεις για αυτό την πομόνα.</Text>}
       </Section>
 
       <Section title={`Ιστορικό λειτουργιών · ${history.length}`}>
@@ -531,18 +531,18 @@ export default function StationDetailScreen() {
               <Text style={styles.sectionAction}>Λεπτομέρειες ›</Text>
             </View><Pill tone={item.status === 'running' && !expired ? 'warning' : 'neutral'}>Δοκιμή</Pill>
           </Pressable>;
-        }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό το αντλιοστάσιο.</Text>}
+        }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό την πομόνα.</Text>}
         <Text style={styles.muted}>Δοκιμαστικές καταχωρίσεις μόνο · δεν αποστέλλονται εντολές σε εξοπλισμό.</Text>
       </Section> : null}
 
-      <Section title="Στοιχεία αντλιοστασίου">
+      <Section title="Στοιχεία πομόνας">
         <View style={styles.profileCard}>
           <Text style={styles.muted}>Μοντέλο αντλίας: {station.pump_model || 'Δεν έχει καταχωριστεί'}</Text>
           <Text style={styles.muted}>Μοντέλο καρουλιού: {station.reel_model || 'Δεν έχει καταχωριστεί'}</Text>
           {station.latitude != null && station.longitude != null ? <Text style={styles.muted}>Συντεταγμένες: {station.latitude}, {station.longitude}</Text> : null}
           {station.notes ? <Text style={styles.muted}>Σημειώσεις: {station.notes}</Text> : null}
         </View>
-        {canManageStructure ? <ActionButton label="Επεξεργασία στοιχείων αντλιοστασίου" secondary onPress={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} /> : null}
+        {canManageStructure ? <ActionButton label="Επεξεργασία στοιχείων πομόνας" secondary onPress={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} /> : null}
       </Section>
     </ScrollView>
 
