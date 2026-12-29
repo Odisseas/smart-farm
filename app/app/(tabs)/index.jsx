@@ -267,17 +267,32 @@ function ScheduleCard({ schedule, kind, onPress }) {
 
   if (kind === 'paused') {
     return (
-      <Pressable style={({ pressed }) => [styles.pausedCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
+      <View style={styles.pausedCard}>
         <View style={styles.pausedHeader}>
           <Text style={styles.pausedStation}>{schedule.station?.name ?? 'Άγνωστος σταθμός'}</Text>
-          <View style={styles.pausedBadge}><Text style={styles.pausedBadgeText}>Παύση</Text></View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Άνοιγμα ενεργειών συνέχισης για ${schedule.field?.name ?? 'το χωράφι'}`}
+            hitSlop={8}
+            onPress={onIrrigationPress ?? onPress}
+            style={({ pressed }) => [styles.pausedBadge, { opacity: pressed ? 0.72 : 1 }]}
+          >
+            <Text style={styles.pausedBadgeText}>Παύση</Text>
+          </Pressable>
         </View>
-        <Text style={styles.pausedField}>{schedule.field?.name ?? 'Χωρίς χωράφι'}</Text>
-        <View style={styles.pausedFooter}>
-          <Text style={styles.pausedRemaining}>Απομένουν: {formatDuration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)}</Text>
-          <Text style={styles.pausedTime}>Ενημέρωση: {formatDateTime(schedule.updated_at)}</Text>
-        </View>
-      </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Άνοιγμα χωραφιού: ${schedule.field?.name ?? 'Χωρίς χωράφι'}`}
+          onPress={onPress}
+          style={({ pressed }) => [pressed && { opacity: 0.78 }]}
+        >
+          <Text style={styles.pausedField}>{schedule.field?.name ?? 'Χωρίς χωράφι'}</Text>
+          <View style={styles.pausedFooter}>
+            <Text style={styles.pausedRemaining}>Απομένουν: {formatDuration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)}</Text>
+            <Text style={styles.pausedTime}>Ενημέρωση: {formatDateTime(schedule.updated_at ?? schedule.paused_at)}</Text>
+          </View>
+        </Pressable>
+      </View>
     );
   }
 
@@ -688,18 +703,13 @@ export default function HomeScreen() {
               const field = dashboard.fields.find(item => item.id === simulation.field_id);
               const station = dashboard.stations.find(item => item.id === simulation.station_id);
               return (
-                <Pressable key={simulation.id} style={styles.scheduleCard} onPress={() => router.push(`/field/${simulation.field_id}`)}>
-                  <View style={styles.scheduleMainRow}>
-                    <View style={styles.scheduleCopy}>
-                      <Text style={styles.cardTitle}>{field?.name ?? 'Χωράφι'}</Text>
-                      <Text style={styles.cardMeta}>{station?.name ?? 'Αντλιοστάσιο'}</Text>
-                    </View>
-                    <View style={styles.scheduleTimeColumn}>
-                      <Text style={styles.scheduleTimeText}>Σε παύση</Text>
-                      <Text style={styles.scheduleDuration}>{formatDuration(simulation.remaining_duration_seconds)}</Text>
-                    </View>
-                  </View>
-                </Pressable>
+                <ScheduleCard
+                  key={simulation.id}
+                  schedule={{ ...simulation, field, station, updated_at: simulation.paused_at }}
+                  kind="paused"
+                  onPress={() => simulation.field_id ? router.push(`/field/${simulation.field_id}`) : simulation.station_id ? router.push(`/station/${simulation.station_id}`) : null}
+                  onIrrigationPress={() => openIrrigationSheet(simulation.field_id)}
+                />
               );
             })}
           </Section>
