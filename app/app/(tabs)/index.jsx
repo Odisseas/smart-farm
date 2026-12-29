@@ -455,6 +455,10 @@ export default function HomeScreen() {
   const activeDemoSimulations = isDemoFarm ? demoSimulations.filter(item =>
     item.status === 'running' && Date.parse(item.planned_end_at) > Date.now()
   ) : [];
+  const activeDemoSimulationIds = new Set(activeDemoSimulations.map(item => item.id));
+  const pastDemoSimulations = isDemoFarm
+    ? demoSimulations.filter(item => !activeDemoSimulationIds.has(item.id))
+    : [];
   const hasActiveDemoSimulation = activeDemoSimulations.length > 0;
   const allClear = dashboard.alerts.length === 0
     && !hasActiveDemoSimulation
