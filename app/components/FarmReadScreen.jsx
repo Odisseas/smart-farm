@@ -92,8 +92,11 @@ function FieldCard({ field, onPress, simulation }) {
   const telemetry = getFieldTelemetry(field);
   const rented = field.is_rented === true;
 
+  const currentIrrigation = Boolean(field.irrigation?.operation)
+    && ['starting', 'running', 'start_confirmed_recent', 'start_evidence_stale', 'stop_pending', 'state_uncertain', 'uncertain'].includes(field.irrigation.status);
+
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.fieldOverviewCard, pressed && { opacity: 0.78 }]}>
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.fieldOverviewCard, currentIrrigation && styles.fieldOverviewCardIrrigating, pressed && { opacity: 0.78 }]}>
       <View style={styles.fieldCardHeader}>
         <View style={styles.fieldCardTitleBlock}>
           <Text style={styles.fieldOverviewName}>{field.name}</Text>
@@ -415,6 +418,7 @@ const styles = StyleSheet.create({
   summaryCompact: { flexWrap: 'nowrap', justifyContent: 'space-around', paddingHorizontal: 5, paddingVertical: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   summaryItemCompact: { width: '25%', paddingHorizontal: 1 },
   fieldOverviewCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
+  fieldOverviewCardIrrigating: { backgroundColor: '#e8f5eb', borderColor: '#b9dfc2', borderWidth: 1 },
   fieldCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
   fieldCardTitleBlock: { flex: 1 },
   fieldOverviewName: { fontSize: 16, fontWeight: '700', color: Colors.text },
