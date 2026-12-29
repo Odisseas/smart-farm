@@ -57,8 +57,12 @@ const duration = seconds => {
   return Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}ω ${String(minutes % 60).padStart(2, '0')}λ` : `${minutes}λ`;
 };
 
-function Pill({ children, tone = 'neutral' }) {
-  return <Text style={[styles.pill, tone === 'good' && styles.pillGood, tone === 'warning' && styles.pillWarning]}>{children}</Text>;
+function Pill({ children, tone = 'neutral', onPress, accessibilityLabel }) {
+  const pillStyle = [styles.pill, tone === 'good' && styles.pillGood, tone === 'warning' && styles.pillWarning];
+  if (onPress) return <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} hitSlop={8}>
+    <Text style={pillStyle}>{children}</Text>
+  </Pressable>;
+  return <Text style={pillStyle}>{children}</Text>;
 }
 function Section({ title, action, onAction, children, collapsible = false, defaultExpanded = true }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -93,7 +97,7 @@ function ScheduleRow({ schedule, onPress }) {
       <Text style={styles.muted}>{duration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)} · έως {dateTime(schedule.scheduled_end_at)}</Text>
       {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {schedule.hold_reason.replaceAll('_', ' ')}</Text> : null}
     </View><Pill tone={tone}>{statusLabel}</Pill>
-    {schedule.status === 'paused' ? <Text style={styles.resumeLink}>Συνέχιση ›</Text> : editable ? <Text style={styles.chevron}>›</Text> : null}
+    {editable && schedule.status !== 'paused' ? <Text style={styles.chevron}>›</Text> : null}
   </Pressable>;
 }
 function HistoryRow({ event }) {
@@ -325,18 +329,11 @@ export default function FieldDetailScreen() {
               <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Διάρκεια: {duration(item.duration_seconds)}</Text>
               <Text style={styles.muted}>{item.status === 'paused' ? `Υπόλοιπος χρόνος: ${duration(item.remaining_duration_seconds)}` : `Προγραμματισμένη λήξη: ${dateTime(item.planned_end_at)}`}</Text>
             </View>
-            <Pill tone={item.status === 'paused' || (item.status === 'running' && !expired) ? 'warning' : 'neutral'}>{item.status === 'paused' ? 'Σε παύση' : 'Δοκιμή'}</Pill>
-            {item.status === 'paused' ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Άνοιγμα ενεργειών συνέχισης δοκιμαστικής άρδευσης"
-                onPress={() => { setScheduleToEdit(null); sheetRef.current?.snapToIndex(0); }}
-                hitSlop={8}
-                style={styles.resumeAction}
-              >
-                <Text style={styles.resumeLink}>Συνέχιση</Text>
-              </Pressable>
-            ) : null}
+            <Pill
+              tone={item.status === 'paused' || (item.status === 'running' && !expired) ? 'warning' : 'neutral'}
+              onPress={item.status === 'paused' ? () => { setScheduleToEdit(null); sheetRef.current?.snapToIndex(0); } : undefined}
+              accessibilityLabel={item.status === 'paused' ? 'Συνέχιση δοκιμαστικής άρδευσης' : undefined}
+            >{item.status === 'paused' ? 'Σε παύση' : 'Δοκιμή'}</Pill>
           </View>;
         }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό το χωράφι.</Text>}
         <Text style={styles.muted}>Δοκιμαστικές καταχωρίσεις μόνο · δεν αποστέλλονται εντολές σε εξοπλισμό.</Text>
@@ -391,7 +388,7 @@ const styles = StyleSheet.create({
   infoLabel: { color: Colors.subtle, fontSize: 12, flex: 0.9 }, infoValue: { color: Colors.text, fontSize: 12, fontWeight: '700', flex: 1.1, textAlign: 'right' },
   actionsSection: { marginTop: 2, marginBottom: 18 }, actionsTitle: { color: Colors.text, fontSize: 15, fontWeight: '800', marginBottom: 5 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.background }, rowMain: { flex: 1 }, rowTitle: { color: Colors.text, fontSize: 13, fontWeight: '700' },
-  chevron: { color: Colors.subtle, fontSize: 23 }, resumeAction: { paddingVertical: 6, paddingHorizontal: 2 }, resumeLink: { color: '#B7791F', fontSize: 11, fontWeight: '800' }, sensorValue: { alignItems: 'flex-end', gap: 6, maxWidth: '42%' }, value: { color: Colors.text, fontSize: 15, fontWeight: '800' },
+  chevron: { color: Colors.subtle, fontSize: 23 }, sensorValue: { alignItems: 'flex-end', gap: 6, maxWidth: '42%' }, value: { color: Colors.text, fontSize: 15, fontWeight: '800' },
   pill: { overflow: 'hidden', color: Colors.text, backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '700', textAlign: 'center' },
   pillGood: { backgroundColor: '#e2f2e7', color: Colors.primary }, pillWarning: { backgroundColor: '#fff1d6', color: '#8a5a00' },
 });
