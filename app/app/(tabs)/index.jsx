@@ -80,8 +80,15 @@ function StatusPill({ label, tone = 'neutral' }) {
 function ActiveOperationCard({ station, field, onFieldPress, onIrrigationPress }) {
   const operation = station.operation.record;
   const status = station.operation.status;
+  const confirmedRunning = status === 'start_confirmed_recent';
   const uncertain = ['starting', 'start_evidence_stale', 'state_uncertain', 'uncertain', 'stop_pending', 'interrupted'].includes(status);
-  const color = uncertain ? Colors.warning : Colors.success;
+  const color = confirmedRunning ? Colors.accent : uncertain ? Colors.warning : Colors.subtle;
+  const compactStatus = confirmedRunning ? 'Ποτίζει'
+    : status === 'starting' ? 'Εκκίνηση'
+      : status === 'stop_pending' ? 'Διακοπή'
+        : status === 'start_evidence_stale' || status === 'state_uncertain' || status === 'uncertain' ? 'Αβέβαιο'
+          : status === 'interrupted' ? 'Διακόπηκε'
+            : getStationOperationLabel(status);
 
   return (
     <View style={[styles.irrigatingCard, uncertain ? styles.irrigatingUncertain : styles.irrigatingConfirmed]}>
@@ -93,9 +100,10 @@ function ActiveOperationCard({ station, field, onFieldPress, onIrrigationPress }
           accessibilityLabel={`Άνοιγμα ενεργειών άρδευσης: ${getStationOperationLabel(status)}`}
           hitSlop={8}
           onPress={onIrrigationPress}
-          style={({ pressed }) => [styles.operationStatusPill, { color, backgroundColor: color + '18', opacity: pressed ? 0.72 : 1 }]}
+          style={({ pressed }) => [styles.irrigatingTime, { opacity: pressed ? 0.72 : 1 }]}
         >
-          <Text style={{ color, fontSize: 10, fontWeight: '800' }}>{getStationOperationLabel(status)}</Text>
+          {confirmedRunning ? <ActivityIndicator size={12} color={Colors.accent} /> : null}
+          <Text style={[styles.irrigatingTimeText, { color }]}>{compactStatus}</Text>
         </Pressable>
       </View>
       <Pressable
@@ -134,7 +142,7 @@ function ActiveManualTestCard({ simulation, field, station, onFieldPress, onIrri
       <View style={styles.irrigatingHeader}>
         <View style={[styles.liveDot, { backgroundColor: Colors.info }]} />
         <Text style={styles.irrigatingStation}>{station?.name ?? 'Σταθμός'}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Άνοιγμα χειροκίνητης άρδευσης" hitSlop={8} onPress={onIrrigationPress} style={[styles.operationStatusPill, { backgroundColor: Colors.info + '18' }]}><Text style={{ color: Colors.info, fontSize: 10, fontWeight: '800' }}>Δοκιμή</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Άνοιγμα χειροκίνητης άρδευσης" hitSlop={8} onPress={onIrrigationPress} style={({ pressed }) => [styles.manualTestBadge, { opacity: pressed ? 0.72 : 1 }]}><Text style={styles.manualTestBadgeText}>Δοκιμή</Text></Pressable>
       </View>
       <Pressable onPress={onFieldPress} style={({ pressed }) => [styles.irrigatingCardBody, pressed && { opacity: 0.78 }]}>
         <View style={styles.irrigatingField}>
@@ -773,7 +781,10 @@ const styles = StyleSheet.create({
   irrigatingHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.success },
   irrigatingStation: { flex: 1, color: Colors.text, fontSize: 15, fontWeight: '700' },
-  operationStatusPill: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4, fontSize: 10, fontWeight: '800', overflow: 'hidden', textAlign: 'center', maxWidth: '52%' },
+  irrigatingTime: { backgroundColor: Colors.accent + '20', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '52%' },
+  irrigatingTimeText: { fontSize: 12, fontWeight: '800', flexShrink: 1 },
+  manualTestBadge: { backgroundColor: Colors.info + '18', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  manualTestBadgeText: { color: Colors.info, fontSize: 10, fontWeight: '800' },
   irrigatingField: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 10, paddingHorizontal: 4 },
   irrigatingFieldName: { color: Colors.subtle, fontSize: 13, fontWeight: '600' },
   irrigatingCrop: { color: Colors.light, fontSize: 10 },
