@@ -401,8 +401,8 @@ export default function StationDetailScreen() {
           <Text style={styles.sectionSubTitle}>Όρια ασφαλείας</Text>
           <Text style={styles.muted}>Μέγιστη διάρκεια: {duration(station.safetySettings.maximum_runtime_seconds)}</Text>
           <Text style={styles.muted}>Χρόνος αναμονής: {station.safetySettings.cooldown_seconds} δευτ.</Text>
-          <Text style={styles.muted}>Σταθερότητα τροφοδοσίας: {station.safetySettings.power_stable_seconds}s</Text>
-          <Text style={styles.muted}>Μέγιστη ηλικία τηλεμετρίας: {station.safetySettings.telemetry_max_age_seconds}s</Text>
+          <Text style={styles.muted}>Σταθεροποίηση τροφοδοσίας: {station.safetySettings.power_stable_seconds} δευτ.</Text>
+          <Text style={styles.muted}>Μέγιστη ηλικία τηλεμετρίας: {station.safetySettings.telemetry_max_age_seconds} δευτ.</Text>
         </View> : <Text style={styles.warningText}>Δεν έχει οριστεί προφίλ ασφαλείας. Τα αιτήματα λειτουργίας παραμένουν αποκλεισμένα όταν απαιτούνται αυτές οι ρυθμίσεις.</Text>}
         {canManageSafety ? <ActionButton label="Ρυθμίσεις ασφαλείας" secondary onPress={() => router.push(`/station-safety/${station.id}`)} /> : null}
       </View>
