@@ -13,7 +13,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import { Colors } from '../constants/colors';
 import { useFarm } from '../context/FarmContext';
-import { getFarmReadModel, getFarmDashboardData } from '../lib/farmApi';
+import { getFarmReadModel, getFarmDashboardData, getDemoIrrigationSimulations } from '../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../lib/farmReadModel.mjs';
 
 const POWER_SOURCE_LABELS = { grid: 'Δίκτυο', generator: 'Γεννήτρια', solar: 'Ηλιακή ενέργεια', other: 'Άλλο' };
@@ -88,7 +88,7 @@ function Summary({ items, compact = false }) {
   );
 }
 
-function FieldCard({ field, onPress }) {
+function FieldCard({ field, onPress, onEdit, canManageStructure, simulation }) {
   const telemetry = getFieldTelemetry(field);
   const rented = field.is_rented === true;
 
@@ -102,6 +102,7 @@ function FieldCard({ field, onPress }) {
             {field.seed_variety ? ` · ${field.seed_variety}` : ''}
           </Text>
         </View>
+        {canManageStructure ? <Pressable onPress={onEdit} style={styles.inlineAction}><Text style={styles.inlineActionText}>Επεξεργασία</Text></Pressable> : null}
         <View style={[styles.fieldStatusDot, telemetry.tone === 'good' ? styles.fieldStatusGood : telemetry.tone === 'warning' ? styles.fieldStatusWarning : styles.fieldStatusOffline]} />
       </View>
 
@@ -117,6 +118,15 @@ function FieldCard({ field, onPress }) {
         </Text>
         <Text style={styles.fieldLastSeen}>◷ {telemetry.lastSeen}</Text>
       </View>
+      {simulation ? (
+        <View style={styles.fieldSimulationBlock}>
+          <Text style={styles.fieldSimulationTitle}>Χειροκίνητη άρδευση σε εξέλιξη</Text>
+          <Text style={styles.fieldIrrigationDetail}>
+            Έναρξη: {formatTime(simulation.started_at)} · λήξη: {formatTime(simulation.planned_end_at)}
+          </Text>
+          <Text style={styles.fieldSimulationNote}>Δοκιμαστική καταχώριση · χωρίς εντολή εξοπλισμού</Text>
+        </View>
+      ) : null}
       {field.irrigation?.status && !['idle', 'unassigned', 'junction_missing'].includes(field.irrigation.status) ? (
         <View style={styles.fieldIrrigationBlock}>
           <Text style={styles.fieldIrrigationHint}>
@@ -226,6 +236,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const [canManageSafety, setCanManageSafety] = useState(false);
   const farmId = activeFarm?.id ?? null;
   const [model, setModel] = useState({ fields: [], stations: [] });
+  const [demoSimulations, setDemoSimulations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -264,17 +275,20 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     const version = ++requestVersion.current;
     if (!farmId) {
       setModel({ fields: [], stations: [] });
+      setDemoSimulations([]);
       setLastLoadedAt(null);
       setLoading(false);
       return;
     }
     setError(null);
     try {
-      const result = mode === 'fields'
-        ? await getFarmDashboardData(farmId)
-        : await getFarmReadModel(farmId);
+      const [result, simulations] = await Promise.all([
+        mode === 'fields' ? getFarmDashboardData(farmId) : getFarmReadModel(farmId),
+        activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { limit: 50 }) : Promise.resolve([]),
+      ]);
       if (version === requestVersion.current) {
         setModel(result);
+        setDemoSimulations(simulations);
         setLastLoadedAt(Date.now());
       }
     } catch (loadError) {
@@ -282,7 +296,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [farmId, mode, recordId]);
+  }, [farmId, mode, recordId, activeFarm?.is_demo]);
 
   useFocusEffect(useCallback(() => {
     setLoading(true);
@@ -334,7 +348,6 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   }
 
   const title = mode === 'fields' ? 'Χωράφια' : 'Αντλιοστάσια & Δίκτυο';
-  const isDemoFarm = activeFarm?.name?.startsWith('DEMO ·') === true;
   const allCollection = mode === 'fields' ? displayModel.fields : displayModel.stations;
   const collection = recordId ? allCollection.filter(item => item.id === recordId) : allCollection;
   const orderedCollection = mode === 'fields' ? [...collection].sort((a, b) => getFieldTelemetry(a).rank - getFieldTelemetry(b).rank) : collection;
@@ -367,12 +380,6 @@ export default function FarmReadScreen({ mode, recordId = null }) {
           ) : null}
         </View>
         <Text style={styles.muted}>Τελευταία ενημέρωση: {formatTime(lastLoadedAt ? new Date(lastLoadedAt).toISOString() : null)} · Τραβήξτε προς τα κάτω για ανανέωση</Text>
-        {isDemoFarm ? (
-          <View style={styles.demoNotice}>
-            <Text style={styles.demoNoticeTitle}>ΜΟΝΟ ΕΚΠΑΙΔΕΥΤΙΚΑ ΔΕΔΟΜΕΝΑ</Text>
-            <Text style={styles.demoNoticeText}>Πρόκειται για ενδεικτικές εγγραφές. Δεν αναπαριστούν πραγματική εγκατάσταση, φυσική θέση βανών, τηλεμετρία, τροφοδοσία ή ρυθμίσεις ασφαλείας.</Text>
-          </View>
-        ) : null}
         <View style={styles.notice}>
           <Text style={styles.noticeText}>{mode === 'fields'
             ? 'Επιλέξτε ένα χωράφι για να ανοίξετε τον χώρο εργασίας του, με την άρδευση, τις βάνες, τους αισθητήρες, το ιστορικό και τις πληροφορίες του.'
@@ -382,7 +389,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         <Summary items={summary} compact />
         {collection.length
           ? (mode === 'fields'
-            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} onPress={() => router.push(`/field/${field.id}`)} />)
+            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} simulation={demoSimulations.find(item => item.field_id === field.id && item.status === 'running' && Date.parse(item.planned_end_at) > clockNow)} canManageStructure={canManageStructure} onPress={() => router.push(`/field/${field.id}`)} onEdit={() => router.push(`/structure/edit?kind=field&id=${field.id}`)} />)
             : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onViewStation={() => router.push(`/station/${station.id}`)} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Η εγγραφή δεν βρέθηκε' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'Δεν υπάρχουν αντλιοστάσια ακόμη'}</Text>
@@ -394,9 +401,6 @@ export default function FarmReadScreen({ mode, recordId = null }) {
 }
 
 const styles = StyleSheet.create({
-  demoNotice: { backgroundColor: '#fff7e6', borderColor: '#e7c98b', borderWidth: 1, borderRadius: 10, padding: 11, marginBottom: 12 },
-  demoNoticeTitle: { color: '#76551b', fontSize: 12, fontWeight: '800', marginBottom: 4 },
-  demoNoticeText: { color: '#76551b', fontSize: 11, lineHeight: 16 },
   safeArea: { flex: 1, backgroundColor: Colors.background },
   content: { padding: 16, paddingBottom: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
