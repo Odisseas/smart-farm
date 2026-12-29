@@ -335,7 +335,7 @@ export default function StationDetailScreen() {
 
   const onRefresh = useCallback(() => { setRefreshing(true); loadData(); }, [loadData]);
   const openIrrigation = useCallback((fieldId, schedule = null) => {
-    setSelectedSchedule(schedule);
+    setSelectedSchedule(schedule ? { ...schedule } : null);
     if (selectedFieldId === fieldId) sheetRef.current?.snapToIndex(0);
     else setSelectedFieldId(fieldId);
   }, [selectedFieldId]);
