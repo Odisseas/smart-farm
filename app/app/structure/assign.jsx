@@ -94,7 +94,7 @@ export default function AssignFieldStationScreen() {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Πομόνα</Text>
             <Text style={styles.muted}>Η ανάθεση ορίζει τον φυσικό σταθμό του χωραφιού. Δεν αλλάζει τις συνδέσεις χειροκίνητων βανών.</Text>
-            {activeLinks > 0 ? <Text style={styles.warning}>Υπάρχουν {activeLinks} ενεργές συνδέσεις βανών. Για αλλαγή πομόνας πρέπει πρώτα να αποσυνδεθούν οι βάνες.</Text> : null}
+            {activeLinks > 0 ? <Text style={styles.warning}>Υπάρχουν {activeLinks} ενεργές συνδέσεις βανών. Για να αλλάξει η πομόνα πρέπει πρώτα να αποσυνδεθούν οι βάνες.</Text> : null}
             {stations.map(item => (
               <Pressable key={item.id} disabled={activeLinks > 0 || Boolean(savingId)} onPress={() => assign(fieldId, item.id)} style={[styles.option, field?.station_id === item.id && styles.optionSelected, (activeLinks > 0 || savingId) && styles.disabled]}>
                 <View style={styles.optionCopy}><Text style={styles.optionTitle}>{item.name}</Text><Text style={styles.muted}>{field?.station_id === item.id ? 'Τρέχουσα σύνδεση' : 'Σύνδεση χωραφιού'}</Text></View>
@@ -117,7 +117,7 @@ export default function AssignFieldStationScreen() {
                 </View>
                 {savingId === item.id ? <ActivityIndicator color={Colors.primary} /> : <Text style={styles.optionAction}>{linked ? 'Μη διαθέσιμο' : 'Σύνδεση εδώ'}</Text>}
               </Pressable>;
-            }) : <Text style={styles.muted}>Όλα τα ενεργά χωράφια είναι ήδη συνδεδεμένα με αυτό την πομόνα.</Text>}
+            }) : <Text style={styles.muted}>Όλα τα ενεργά χωράφια είναι ήδη συνδεδεμένα με αυτή την πομόνα.</Text>}
           </View>
         ) : null}
       </ScrollView>
