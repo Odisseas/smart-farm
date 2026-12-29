@@ -73,17 +73,17 @@ function windDirectionSector(degrees) {
   return Math.floor((bearing + 22.5) / 45) % 8;
 }
 function ReadingChart({ title, unit, readings, directionReadings = [] }) {
-  const valid = readings.filter(item => item.quality === 'valid' && item.value != null && Number.isFinite(Number(item.value)));
+  const plotted = readings.filter(item => item.value != null && Number.isFinite(Number(item.value)));
   const [selectedIndex, setSelectedIndex] = useState(0);
-  if (!valid.length) return <View style={styles.chartEmpty}><Text style={styles.muted}>Δεν υπάρχουν έγκυρες μετρήσεις κατά τη διάρκεια αυτής της άρδευσης.</Text></View>;
-  const values = valid.map(item => Number(item.value));
+  if (!plotted.length) return <View style={styles.chartEmpty}><Text style={styles.muted}>Δεν υπάρχουν έγκυρες μετρήσεις κατά τη διάρκεια αυτής της άρδευσης.</Text></View>;
+  const values = plotted.map(item => Number(item.value));
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = max - min || 1;
   const chartHeight = 88;
-  const step = valid.length > 1 ? 12 : 0;
-  const chartWidth = Math.max(280, 24 + (valid.length - 1) * step);
-  const points = valid.map((reading, index) => ({
+  const step = plotted.length > 1 ? 12 : 0;
+  const chartWidth = Math.max(280, 24 + (plotted.length - 1) * step);
+  const points = plotted.map((reading, index) => ({
     x: 12 + index * step,
     y: 8 + ((max - Number(reading.value)) / span) * 66,
     reading,
@@ -94,7 +94,7 @@ function ReadingChart({ title, unit, readings, directionReadings = [] }) {
     let nearest = null;
     let nearestDelta = Infinity;
     for (const candidate of directionReadings) {
-      if (candidate.quality !== 'valid' || candidate.value == null || !Number.isFinite(Number(candidate.value))) continue;
+      if (candidate.quality === 'invalid' || candidate.value == null || !Number.isFinite(Number(candidate.value))) continue;
       const delta = Math.abs(Date.parse(candidate.recorded_at) - timestamp);
       if (delta < nearestDelta) { nearest = candidate; nearestDelta = delta; }
     }
@@ -104,29 +104,48 @@ function ReadingChart({ title, unit, readings, directionReadings = [] }) {
     const direction = nearestDirection(reading);
     return direction ? WIND_SECTORS[windDirectionSector(direction.value)].color : Colors.accent;
   };
-  const selected = valid[Math.min(selectedIndex, valid.length - 1)];
+  const curveSegments = [];
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const p0 = points[Math.max(0, index - 1)];
+    const p1 = points[index];
+    const p2 = points[index + 1];
+    const p3 = points[Math.min(points.length - 1, index + 2)];
+    let previous = p1;
+    for (let stepIndex = 1; stepIndex <= 4; stepIndex += 1) {
+      const t = stepIndex / 4;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const next = {
+        x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2*p0.x - 5*p1.x + 4*p2.x - p3.x) * t2 + (-p0.x + 3*p1.x - 3*p2.x + p3.x) * t3),
+        y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2*p0.y - 5*p1.y + 4*p2.y - p3.y) * t2 + (-p0.y + 3*p1.y - 3*p2.y + p3.y) * t3),
+      };
+      curveSegments.push({ from: previous, to: next, color: colorFor(p2.reading), key: `${p2.reading.id ?? index}-${stepIndex}` });
+      previous = next;
+    }
+  }
+  const selected = plotted[Math.min(selectedIndex, plotted.length - 1)];
   const selectedDirection = nearestDirection(selected);
+  const qualityLabel = selected.quality === 'suspect' ? ' · Ύποπτη μέτρηση' : selected.quality === 'invalid' ? ' · Μη έγκυρη μέτρηση' : '';
   return <View style={styles.chartPanel}>
     <Text style={styles.chartTitle}>{title}</Text>
     <View style={styles.chartValues}><Text style={styles.chartAxis}>{max.toFixed(1)} {unit ?? ''}</Text><Text style={styles.chartAxis}>{min.toFixed(1)} {unit ?? ''}</Text></View>
     <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator contentContainerStyle={styles.chartScrollContent}>
       <View style={[styles.lineChart, { width: chartWidth, height: chartHeight }]}>
-        {points.slice(1).map((point, index) => {
-          const previous = points[index];
-          const dx = point.x - previous.x;
-          const dy = point.y - previous.y;
+        {curveSegments.map(segment => {
+          const dx = segment.to.x - segment.from.x;
+          const dy = segment.to.y - segment.from.y;
           const length = Math.sqrt(dx * dx + dy * dy);
           const angle = Math.atan2(dy, dx);
-          return <View key={`segment-${point.reading.id ?? index}`} style={[styles.chartSegment, { width: length, left: (point.x + previous.x - length) / 2, top: (point.y + previous.y) / 2 - 1, backgroundColor: colorFor(point.reading), transform: [{ rotate: `${angle}rad` }] }]} />;
+          return <View key={segment.key} style={[styles.chartSegment, { width: length, left: (segment.to.x + segment.from.x - length) / 2, top: (segment.to.y + segment.from.y) / 2 - 1, backgroundColor: segment.color, transform: [{ rotate: `${angle}rad` }] }]} />;
         })}
         {points.map((point, index) => <Pressable key={point.reading.id ?? index} onPress={() => setSelectedIndex(index)} hitSlop={3} style={[styles.chartPointHit, { left: point.x - 6, top: point.y - 6 }]} accessibilityRole="button" accessibilityLabel={`${Number(point.reading.value).toFixed(1)} ${unit ?? ''} · ${dateTime(point.reading.recorded_at)}`}>
-          <View style={[styles.chartPoint, { backgroundColor: colorFor(point.reading) }, selectedIndex === index && styles.chartPointSelected]} />
+          <View style={[styles.chartPoint, { backgroundColor: point.reading.quality === 'invalid' ? Colors.white : point.reading.quality === 'suspect' ? '#e3a23d' : colorFor(point.reading), borderColor: point.reading.quality === 'invalid' ? '#9ca3af' : Colors.white }, selectedIndex === index && styles.chartPointSelected]} />
         </Pressable>)}
       </View>
     </ScrollView>
-    <Text style={styles.chartSelected}>{Number(selected.value).toFixed(1)} {unit ?? ''} · {dateTime(selected.recorded_at)}{selectedDirection ? ` · Άνεμος ${WIND_SECTORS[windDirectionSector(selectedDirection.value)].label} (${Math.round(Number(selectedDirection.value))}°)` : ''}</Text>
+    <Text style={styles.chartSelected}>{Number(selected.value).toFixed(1)} {unit ?? ''} · {dateTime(selected.recorded_at)}{qualityLabel}{selectedDirection ? ` · Άνεμος ${WIND_SECTORS[windDirectionSector(selectedDirection.value)].label} (${Math.round(Number(selectedDirection.value))}°)` : ''}</Text>
     {directionReadings.length ? <View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View> : null}
-    <Text style={styles.chartFoot}>Από {dateTime(valid[0].recorded_at)} έως {dateTime(valid[valid.length - 1].recorded_at)} · {valid.length} μετρήσεις · πάτησε σημείο για λεπτομέρειες</Text>
+    <Text style={styles.chartFoot}>Από {dateTime(plotted[0].recorded_at)} έως {dateTime(plotted[plotted.length - 1].recorded_at)} · {plotted.length} μετρήσεις · πάτησε σημείο για λεπτομέρειες</Text>
   </View>;
 }
 
