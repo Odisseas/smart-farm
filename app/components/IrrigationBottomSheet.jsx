@@ -283,7 +283,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       return;
     }
     if (activeDemoSimulation) {
-      Alert.alert('Υπάρχει ενεργή προσομοίωση', 'Ο σταθμός έχει ήδη ενεργή προσομοίωση.');
+      Alert.alert('Υπάρχει ενεργή λειτουργία', 'Ο σταθμός έχει ήδη ενεργή χειροκίνητη δοκιμή.');
       return;
     }
     setSaving(true);
@@ -300,9 +300,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       setMode('overview');
       await loadDemoSimulations();
       await onSimulationChange?.();
-      setNotice('Η προσομοίωση ξεκίνησε. Δεν ενεργοποιήθηκε αντλία και δεν επιβεβαιώνεται φυσική ροή νερού.');
+      setNotice('Η δοκιμή καταγράφηκε · δεν αποστέλλεται εντολή εξοπλισμού.');
     } catch (error) {
-      Alert.alert('Δεν ήταν δυνατή η έναρξη προσομοίωσης', error.message || 'Δοκιμάστε ξανά.');
+      Alert.alert('Δεν ήταν δυνατή η έναρξη', error.message || 'Δοκιμάστε ξανά.');
     } finally {
       setSaving(false);
     }
@@ -310,9 +310,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
   const stopDemoSimulation = () => {
     if (!activeDemoSimulation || !permissions.operate) return;
-    Alert.alert('Διακοπή προσομοίωσης;', 'Θα τερματιστεί μόνο η εγγραφή προσομοίωσης. Δεν αποστέλλεται εντολή σε εξοπλισμό.', [
+    Alert.alert('Διακοπή χειροκίνητης δοκιμής;', 'Θα τερματιστεί μόνο η δοκιμαστική καταχώριση. Δεν αποστέλλεται εντολή εξοπλισμού.', [
       { text: 'Ακύρωση', style: 'cancel' },
-      { text: 'Διακοπή προσομοίωσης', style: 'destructive', onPress: async () => {
+      { text: 'Διακοπή', style: 'destructive', onPress: async () => {
         setSaving(true);
         try {
           const { error } = await supabase.rpc('stop_demo_irrigation_simulation', {
@@ -322,9 +322,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           if (error) throw error;
           await loadDemoSimulations();
           await onSimulationChange?.();
-          setNotice('Η προσομοίωση διακόπηκε. Δεν υπήρξε φυσική λειτουργία εξοπλισμού.');
+          setNotice('Η δοκιμαστική καταχώριση διακόπηκε.');
         } catch (error) {
-          Alert.alert('Δεν ήταν δυνατή η διακοπή προσομοίωσης', error.message || 'Δοκιμάστε ξανά.');
+          Alert.alert('Δεν ήταν δυνατή η διακοπή', error.message || 'Δοκιμάστε ξανά.');
         } finally {
           setSaving(false);
         }
@@ -811,7 +811,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           <>
             {demoMode ? (
               <Section title="Χειροκίνητη άρδευση">
-                {demoLoading ? <View style={styles.loading}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση προσομοιώσεων…</Text></View> : null}
+                {demoLoading ? <View style={styles.loading}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση καταχωρίσεων…</Text></View> : null}
                 {activeDemoSimulation ? (
                   <View style={styles.statusCard}>
                     <Text style={styles.statusTitle}>Σε εξέλιξη</Text>
@@ -822,10 +822,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                     <Text style={styles.evidenceNote}>Δοκιμαστική καταχώριση · δεν αποστέλλεται εντολή εξοπλισμού.</Text>
                     <ActionButton label="Διακοπή" onPress={stopDemoSimulation} danger disabled={saving} loading={saving} />
                   </View>
-                 ) : !demoLoading ? <Text style={styles.muted}>Δεν υπάρχει ενεργή προσομοίωση στον σταθμό.</Text> : null}
+                 ) : !demoLoading ? <Text style={styles.muted}>Δεν υπάρχει ενεργή χειροκίνητη δοκιμή στον σταθμό.</Text> : null}
                 {demoSimulations.length ? (
                   <View style={styles.preparationList}>
-                    <Text style={styles.label}>Πρόσφατες προσομοιώσεις</Text>
+                    <Text style={styles.label}>Πρόσφατες δοκιμές</Text>
                     {demoSimulations.map(item => {
                       const itemField = dashboard?.fields?.find(row => row.id === item.field_id);
                       const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= demoNow;
@@ -1044,7 +1044,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               <Text style={styles.preparationConfirmText}>Έχω ελέγξει τις συνδεδεμένες βάνες για αυτή τη δοκιμή.</Text>
             </Pressable>
             <Text style={styles.muted}>Η επιβεβαίωση είναι δήλωση χειριστή, όχι απόδειξη φυσικής θέσης ή ροής νερού.</Text>
-            <ActionButton label="Έναρξη προσομοίωσης" onPress={startDemoSimulation} disabled={!demoCanSubmitStart || saving} loading={saving} />
+            <ActionButton label="Έναρξη χειροκίνητης άρδευσης" onPress={startDemoSimulation} disabled={!demoCanSubmitStart || saving} loading={saving} />
             <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
           </Section>
         ) : null}
