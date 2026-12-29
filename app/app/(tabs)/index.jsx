@@ -9,6 +9,7 @@ import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { useAppData } from '../../context/AppDataContext';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
+import { getDemoIrrigationSimulations } from '../../lib/farmApi';
 import { getWeatherIcon } from '../../lib/weather';
 import TabIcon from '../../components/TabIcon';
 import { Icons } from '../../constants/icons';
@@ -279,6 +280,7 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [userName, setUserName] = useState('');
   const [selectedFieldId, setSelectedFieldId] = useState(null);
+  const [demoSimulations, setDemoSimulations] = useState([]);
   const [acknowledgedAlertIds, setAcknowledgedAlertIds] = useState(() => new Set());
   const [acknowledgingAlertId, setAcknowledgingAlertId] = useState(null);
   const [canResolveAlerts, setCanResolveAlerts] = useState(false);
@@ -340,10 +342,24 @@ export default function HomeScreen() {
     return () => { cancelled = true; };
   }, [activeFarm?.id, user?.id]);
 
+  const loadDemoSimulations = useCallback(async () => {
+    if (!activeFarm?.id || !activeFarm?.is_demo) {
+      setDemoSimulations([]);
+      return;
+    }
+    try {
+      const rows = await getDemoIrrigationSimulations(activeFarm.id, { limit: 12 });
+      setDemoSimulations(rows);
+    } catch (loadError) {
+      console.warn('Unable to load demo irrigation simulations:', loadError.message);
+    }
+  }, [activeFarm?.id, activeFarm?.is_demo]);
+
   useFocusEffect(useCallback(() => {
     loadAll();
     loadAlertAcknowledgements();
-  }, [loadAll, loadAlertAcknowledgements]));
+    loadDemoSimulations();
+  }, [loadAll, loadAlertAcknowledgements, loadDemoSimulations]));
 
   const acknowledgeAlert = async alert => {
     if (!activeFarm?.id || !alert?.id || acknowledgingAlertId) return;
@@ -375,9 +391,9 @@ export default function HomeScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([loadAll(), loadAlertAcknowledgements()]);
+    await Promise.all([loadAll(), loadAlertAcknowledgements(), loadDemoSimulations()]);
     setRefreshing(false);
-  }, [loadAll, loadAlertAcknowledgements]);
+  }, [loadAll, loadAlertAcknowledgements, loadDemoSimulations]);
 
   const noFarmRecords = dashboard.fields.length === 0 && dashboard.stations.length === 0;
   const showDashboardData = !error || Boolean(lastUpdated);
@@ -387,7 +403,11 @@ export default function HomeScreen() {
   );
   const interruptedOperations = dashboard.stations.filter(station => station.operation?.record?.status === 'interrupted');
   const quickFields = dashboard.fields.filter(field => field.station_id && field.station);
+  const hasActiveDemoSimulation = isDemoFarm && demoSimulations.some(item =>
+    item.status === 'running' && Date.parse(item.planned_end_at) > Date.now()
+  );
   const allClear = dashboard.alerts.length === 0
+    && !hasActiveDemoSimulation
     && activeOperations.length === 0
     && interruptedOperations.length === 0
     && dashboard.heldSchedules.length === 0
@@ -536,6 +556,34 @@ export default function HomeScreen() {
           </Section>
         ) : null}
 
+        {showDashboardData && isDemoFarm ? (
+          <Section title="Προσομοιώσεις άρδευσης" count={demoSimulations.length}>
+            {demoSimulations.length ? <View style={styles.listCard}>
+              {demoSimulations.map((item, index) => {
+                const field = dashboard.fields.find(row => row.id === item.field_id);
+                const station = dashboard.stations.find(row => row.id === item.station_id);
+                const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
+                const status = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
+                return <View key={item.id}>
+                  <Pressable style={styles.recentRow} onPress={() => item.field_id ? setSelectedFieldId(item.field_id) : null}>
+                    <View style={styles.recentLeft}>
+                      <Text style={styles.recentStation}>ΠΡΟΣΟΜΟΙΩΣΗ · {field?.name ?? 'Χωράφι'}</Text>
+                      <Text style={styles.recentField}>{station?.name ?? 'Αντλιοστάσιο'} · {status}</Text>
+                    </View>
+                    <View style={styles.recentRight}>
+                      <Text style={styles.recentTime}>DEMO</Text>
+                      <Text style={styles.recentDuration}>{formatDuration(item.duration_seconds)}</Text>
+                    </View>
+                  </Pressable>
+                  <Text style={styles.cardMeta}>Έναρξη: {formatDateTime(item.started_at)} · Προγραμματισμένη λήξη: {formatDateTime(item.planned_end_at)}</Text>
+                  {index < demoSimulations.length - 1 ? <View style={styles.divider} /> : null}
+                </View>;
+              })}
+            </View> : <Text style={styles.emptyText}>Δεν έχουν καταχωριστεί ακόμη προσομοιώσεις χειροκίνητης άρδευσης.</Text>}
+            <Text style={styles.safetyNote}>Οι προσομοιώσεις είναι εκπαιδευτικές εγγραφές. Δεν αποτελούν πραγματικά ποτίσματα ή επιβεβαίωση λειτουργίας εξοπλισμού.</Text>
+          </Section>
+        ) : null}
+
         {showDashboardData && allClear && !noFarmRecords ? (
           <View style={styles.allClear}>
             <Text style={styles.allClearIcon}>🌱</Text>
@@ -562,6 +610,7 @@ export default function HomeScreen() {
         field={selectedField}
         dashboard={dashboard}
         onComplete={async () => { await loadAll(); setSelectedFieldId(null); }}
+        onSimulationChange={loadDemoSimulations}
         onClose={() => setSelectedFieldId(null)}
       />
     </SafeAreaView>
