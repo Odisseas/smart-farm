@@ -62,28 +62,71 @@ function TimelineItem({ title, time, detail, last }) {
     </View>
   </View>;
 }
-function ReadingChart({ title, unit, readings }) {
-  const valid = readings.filter(item => item.quality === 'valid' && Number.isFinite(Number(item.value)));
-  if (!valid.length) return <View style={styles.chartEmpty}><Text style={styles.muted}>Δεν υπάρχουν μετρήσεις διαθέσιμες κατά τη διάρκεια αυτής της άρδευσης.</Text></View>;
+const WIND_SECTORS = [
+  { label: 'Β', color: '#d65a4a' }, { label: 'ΒΑ', color: '#df873d' },
+  { label: 'Α', color: '#c4a735' }, { label: 'ΝΑ', color: '#4d9b70' },
+  { label: 'Ν', color: '#328b9b' }, { label: 'ΝΔ', color: '#4778b8' },
+  { label: 'Δ', color: '#7866ae' }, { label: 'ΒΔ', color: '#ad6394' },
+];
+function windDirectionSector(degrees) {
+  const bearing = ((Number(degrees) % 360) + 360) % 360;
+  return Math.floor((bearing + 22.5) / 45) % 8;
+}
+function ReadingChart({ title, unit, readings, directionReadings = [] }) {
+  const valid = readings.filter(item => item.quality === 'valid' && item.value != null && Number.isFinite(Number(item.value)));
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  if (!valid.length) return <View style={styles.chartEmpty}><Text style={styles.muted}>Δεν υπάρχουν έγκυρες μετρήσεις κατά τη διάρκεια αυτής της άρδευσης.</Text></View>;
   const values = valid.map(item => Number(item.value));
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = max - min || 1;
+  const chartHeight = 88;
+  const step = valid.length > 1 ? 12 : 0;
+  const chartWidth = Math.max(280, 24 + (valid.length - 1) * step);
+  const points = valid.map((reading, index) => ({
+    x: 12 + index * step,
+    y: 8 + ((max - Number(reading.value)) / span) * 66,
+    reading,
+  }));
+  const nearestDirection = reading => {
+    if (!directionReadings.length) return null;
+    const timestamp = Date.parse(reading.recorded_at);
+    let nearest = null;
+    let nearestDelta = Infinity;
+    for (const candidate of directionReadings) {
+      if (candidate.quality !== 'valid' || candidate.value == null || !Number.isFinite(Number(candidate.value))) continue;
+      const delta = Math.abs(Date.parse(candidate.recorded_at) - timestamp);
+      if (delta < nearestDelta) { nearest = candidate; nearestDelta = delta; }
+    }
+    return nearest && nearestDelta <= 15 * 60 * 1000 ? nearest : null;
+  };
+  const colorFor = reading => {
+    const direction = nearestDirection(reading);
+    return direction ? WIND_SECTORS[windDirectionSector(direction.value)].color : Colors.accent;
+  };
+  const selected = valid[Math.min(selectedIndex, valid.length - 1)];
+  const selectedDirection = nearestDirection(selected);
   return <View style={styles.chartPanel}>
     <Text style={styles.chartTitle}>{title}</Text>
-    <View style={styles.chartValues}>
-      <Text style={styles.chartAxis}>{max.toFixed(1)} {unit ?? ''}</Text>
-      <Text style={styles.chartAxis}>{min.toFixed(1)} {unit ?? ''}</Text>
-    </View>
-    <View style={styles.bars}>
-      {valid.slice(-24).map((reading, index) => {
-        const height = 12 + ((Number(reading.value) - min) / span) * 58;
-        return <View key={reading.id ?? index} style={styles.barColumn}>
-          <View style={[styles.bar, { height }]} />
-        </View>;
-      })}
-    </View>
-    <Text style={styles.chartFoot}>Από {dateTime(valid[0].recorded_at)} έως {dateTime(valid[valid.length - 1].recorded_at)} · {valid.length} έγκυρες μετρήσεις</Text>
+    <View style={styles.chartValues}><Text style={styles.chartAxis}>{max.toFixed(1)} {unit ?? ''}</Text><Text style={styles.chartAxis}>{min.toFixed(1)} {unit ?? ''}</Text></View>
+    <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator contentContainerStyle={styles.chartScrollContent}>
+      <View style={[styles.lineChart, { width: chartWidth, height: chartHeight }]}>
+        {points.slice(1).map((point, index) => {
+          const previous = points[index];
+          const dx = point.x - previous.x;
+          const dy = point.y - previous.y;
+          const length = Math.sqrt(dx * dx + dy * dy);
+          const angle = Math.atan2(dy, dx);
+          return <View key={`segment-${point.reading.id ?? index}`} style={[styles.chartSegment, { width: length, left: (point.x + previous.x - length) / 2, top: (point.y + previous.y) / 2 - 1, backgroundColor: colorFor(point.reading), transform: [{ rotate: `${angle}rad` }] }]} />;
+        })}
+        {points.map((point, index) => <Pressable key={point.reading.id ?? index} onPress={() => setSelectedIndex(index)} hitSlop={3} style={[styles.chartPointHit, { left: point.x - 6, top: point.y - 6 }]} accessibilityRole="button" accessibilityLabel={`${Number(point.reading.value).toFixed(1)} ${unit ?? ''} · ${dateTime(point.reading.recorded_at)}`}>
+          <View style={[styles.chartPoint, { backgroundColor: colorFor(point.reading) }, selectedIndex === index && styles.chartPointSelected]} />
+        </Pressable>)}
+      </View>
+    </ScrollView>
+    <Text style={styles.chartSelected}>{Number(selected.value).toFixed(1)} {unit ?? ''} · {dateTime(selected.recorded_at)}{selectedDirection ? ` · Άνεμος ${WIND_SECTORS[windDirectionSector(selectedDirection.value)].label} (${Math.round(Number(selectedDirection.value))}°)` : ''}</Text>
+    {directionReadings.length ? <View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View> : null}
+    <Text style={styles.chartFoot}>Από {dateTime(valid[0].recorded_at)} έως {dateTime(valid[valid.length - 1].recorded_at)} · {valid.length} μετρήσεις · πάτησε σημείο για λεπτομέρειες</Text>
   </View>;
 }
 
@@ -131,6 +174,8 @@ export default function IrrigationDetailScreen() {
   const operation = detail?.operation;
   const simulation = detail?.simulation;
   const segments = detail?.fields ?? [];
+  const telemetry = detail?.telemetry ?? [];
+  const windDirection = telemetry.find(item => ['wind_direction', 'wind_direction_deg'].includes(item.sensor.measurement_type));
   const timeline = (demo
     ? (detail?.history ?? []).map(item => ({
       id: item.id,
@@ -204,11 +249,11 @@ export default function IrrigationDetailScreen() {
           />) : <Text style={styles.muted}>Δεν έχουν καταγραφεί συμβάντα για αυτή τη δοκιμή.</Text>}
         </Panel>}
         <Panel title={demo ? 'Ενδεικτικές συνθήκες κατά τη δοκιμή' : 'Κλιματικές συνθήκες κατά την άρδευση'}>
-          {(detail.telemetry ?? []).filter(item => item.sensor.measurement_type?.startsWith('temperature') || item.sensor.measurement_type === 'temperature').map(item =>
+          {telemetry.filter(item => item.sensor.measurement_type?.startsWith('temperature') || item.sensor.measurement_type === 'temperature').map(item =>
             <ReadingChart key={item.sensor.id} title="Θερμοκρασία" unit={item.sensor.unit} readings={item.readings} />)}
-          {(detail.telemetry ?? []).filter(item => ['wind', 'wind_speed', 'wind_speed_kmh'].includes(item.sensor.measurement_type)).map(item =>
-            <ReadingChart key={item.sensor.id} title="Ταχύτητα ανέμου" unit={item.sensor.unit} readings={item.readings} />)}
-          {!(detail.telemetry ?? []).some(item => ['temperature','temperature_c','wind','wind_speed','wind_speed_kmh'].includes(item.sensor.measurement_type)) ? <Text style={styles.muted}>Δεν υπάρχουν συνδεδεμένοι αισθητήρες θερμοκρασίας ή ανέμου για αυτό το αντλιοστάσιο.</Text> : null}
+          {telemetry.filter(item => ['wind', 'wind_speed', 'wind_speed_kmh'].includes(item.sensor.measurement_type)).map(item =>
+            <ReadingChart key={item.sensor.id} title="Ταχύτητα ανέμου" unit={item.sensor.unit} readings={item.readings} directionReadings={windDirection?.readings ?? []} />)}
+          {!telemetry.some(item => ['temperature','temperature_c','wind','wind_speed','wind_speed_kmh'].includes(item.sensor.measurement_type)) ? <Text style={styles.muted}>Δεν υπάρχουν συνδεδεμένοι αισθητήρες θερμοκρασίας ή ανέμου για αυτό το αντλιοστάσιο.</Text> : null}
           <Text style={styles.chartFoot}>{demo ? 'Συνθετικές ενδεικτικές τιμές για τη δοκιμή της εφαρμογής — δεν προέρχονται από φυσικούς αισθητήρες.' : 'Εμφανίζονται μόνο πραγματικές εγγραφές αισθητήρων εντός του χρονικού διαστήματος της λειτουργίας. Τα κενά δεν συμπληρώνονται.'}</Text>
         </Panel>
         {!demo ? <Text style={styles.footer}>Τα στοιχεία έναρξης, λήξης και τηλεμετρίας είναι ξεχωριστές εγγραφές. Η καταγραφή λειτουργίας ή η έξοδος ελεγκτή δεν αποτελεί από μόνη της ανεξάρτητη απόδειξη ροής νερού.</Text> : null}
@@ -251,9 +296,17 @@ const styles = StyleSheet.create({
   chartTitle: { color: Colors.text, fontSize: 13, fontWeight: '800', marginBottom: 6 },
   chartValues: { flexDirection: 'row', justifyContent: 'space-between' },
   chartAxis: { color: Colors.subtle, fontSize: 10 },
-  bars: { height: 76, flexDirection: 'row', alignItems: 'flex-end', gap: 3, borderBottomWidth: 1, borderColor: '#dce7df', paddingHorizontal: 2 },
-  barColumn: { flex: 1, height: 72, justifyContent: 'flex-end' },
-  bar: { backgroundColor: Colors.accent, borderTopLeftRadius: 3, borderTopRightRadius: 3, minHeight: 3 },
+  chartScrollContent: { paddingHorizontal: 2 },
+  lineChart: { position: 'relative', borderBottomWidth: 1, borderColor: '#dce7df' },
+  chartSegment: { position: 'absolute', height: 2, borderRadius: 2 },
+  chartPointHit: { position: 'absolute', width: 12, height: 12, alignItems: 'center', justifyContent: 'center' },
+  chartPoint: { width: 6, height: 6, borderRadius: 4, borderWidth: 1, borderColor: Colors.white },
+  chartPointSelected: { width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: Colors.text },
+  chartSelected: { color: Colors.text, fontSize: 11, fontWeight: '700', marginTop: 7 },
+  directionLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8 },
+  directionLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  directionSwatch: { width: 8, height: 8, borderRadius: 4 },
+  directionLegendText: { color: Colors.subtle, fontSize: 10, fontWeight: '700' },
   chartFoot: { color: Colors.subtle, fontSize: 10, lineHeight: 15, marginTop: 6 },
   chartEmpty: { paddingVertical: 8 },
   footer: { color: Colors.subtle, fontSize: 11, lineHeight: 17, paddingHorizontal: 2, marginTop: 2 },
