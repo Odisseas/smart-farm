@@ -11,7 +11,7 @@ export default function StatusPill({ label, tone = 'neutral', active = false, in
   return (
     <View style={[styles.container, { backgroundColor: inverted ? 'rgba(255,255,255,0.18)' : color + '18' }]}>
       {active
-        ? <ActivityIndicator size={11} color={active ? Colors.accent : inverted ? Colors.white : Colors.accent} />
+        ? <ActivityIndicator size={11} color={Colors.accent} />
         : <View style={[styles.dot, { backgroundColor: inverted ? Colors.white : color }]} />}
       <Text style={[styles.label, { color: labelColor }]} numberOfLines={1}>{label}</Text>
     </View>
