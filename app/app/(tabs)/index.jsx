@@ -130,7 +130,7 @@ function ActiveManualTestCard({ simulation, field, station, onFieldPress, onIrri
     <View style={[styles.irrigatingCard, styles.irrigatingConfirmed]}>
       <View style={styles.irrigatingHeader}>
         <View style={styles.liveDot} />
-        <Text style={styles.irrigatingStation}>{station?.name ?? 'Σταθμός'}</Text>
+        <Text style={styles.irrigatingStation}>{station?.name ?? 'Πομόνα'}</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Άνοιγμα ενεργής λειτουργίας άρδευσης"
