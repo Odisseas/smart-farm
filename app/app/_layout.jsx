@@ -110,6 +110,7 @@ function RootLayoutNav() {
       <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
       <Stack.Screen name="reset-password" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="alert-history" options={{ headerShown: false, animation: "slide_from_right" }} />
       <Stack.Screen name="field/[id]" options={{ headerShown: false, animation: "slide_from_right" }} />
       <Stack.Screen name="field/[id]/history" options={{ headerShown: false, animation: "slide_from_right" }} />
       <Stack.Screen name="irrigation/[id]" options={{ headerShown: false, animation: "slide_from_right" }} />
