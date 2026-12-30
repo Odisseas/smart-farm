@@ -67,10 +67,10 @@ function Section({ title, count, children }) {
   );
 }
 
-function ActiveOperationCard({ station, field, onFieldPress, onIrrigationPress }) {
-  const operation = station.operation.record;
-  const status = station.operation.status;
-  const confirmedRunning = status === 'start_confirmed_recent';
+function ActiveOperationCard({ station, field, operation: operationOverride = null, status: statusOverride = null, simulated = false, onFieldPress, onIrrigationPress }) {
+  const operation = operationOverride ?? station.operation.record;
+  const status = statusOverride ?? station.operation.status;
+  const confirmedRunning = status === 'start_confirmed_recent' || simulated;
   const uncertain = ['starting', 'start_evidence_stale', 'state_uncertain', 'uncertain', 'stop_pending', 'interrupted'].includes(status);
   const color = confirmedRunning ? Colors.accent : uncertain ? Colors.warning : Colors.subtle;
   const compactStatus = confirmedRunning ? 'Ποτίζει'
@@ -120,38 +120,6 @@ function ActiveOperationCard({ station, field, onFieldPress, onIrrigationPress }
             : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.'}
           {' '}Η καταχώριση δεν αποτελεί από μόνη της απόδειξη ροής νερού.
         </Text>
-      </Pressable>
-    </View>
-  );
-}
-function ActiveManualTestCard({ simulation, field, station, onFieldPress, onIrrigationPress }) {
-  const remaining = Math.max(0, Math.ceil((Date.parse(simulation.planned_end_at) - Date.now()) / 1000));
-  return (
-    <View style={[styles.irrigatingCard, styles.irrigatingConfirmed]}>
-      <View style={styles.irrigatingHeader}>
-        <View style={styles.liveDot} />
-        <Text style={styles.irrigatingStation}>{station?.name ?? 'Πομόνα'}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Άνοιγμα ενεργής λειτουργίας άρδευσης"
-          hitSlop={8}
-          onPress={onIrrigationPress}
-          style={({ pressed }) => [styles.irrigatingTime, { opacity: pressed ? 0.72 : 1 }]}
-        >
-          <StatusPill label="Δοκιμή" tone="info" />
-        </Pressable>
-      </View>
-      <Pressable onPress={onFieldPress} style={({ pressed }) => [styles.irrigatingCardBody, pressed && { opacity: 0.78 }]}>
-        <View style={styles.irrigatingField}>
-          <TabIcon icon={Icons.downRight} size={14} />
-          <Text style={styles.irrigatingFieldName}>{field?.name ?? 'Χωράφι'}</Text>
-          {field?.crop_type ? <Text style={styles.irrigatingCrop}>{field.crop_type}</Text> : null}
-        </View>
-        <View style={styles.irrigatingFooter}>
-          <Text style={styles.irrigatingFooterText}>Έναρξη: {formatDateTime(simulation.started_at)}</Text>
-          <Text style={styles.irrigatingFooterText}>Λήξη: {formatDateTime(simulation.planned_end_at)}</Text>
-        </View>
-        <Text style={styles.operationEvidence}>Απομένουν {formatDuration(remaining)}</Text>
       </Pressable>
     </View>
   );
@@ -304,25 +272,31 @@ function ScheduleCard({ schedule, kind, onPress, onIrrigationPress }) {
 }
 
 function RecentOperationCard({ operation, onPress }) {
+  const simulated = operation.source_kind === 'simulation';
   const hasEndEvidence = Boolean(operation.end_received_at);
-  const label = operation.status === 'completed'
-    ? hasEndEvidence ? 'Ολοκληρώθηκε · λήφθηκε στοιχείο λήξης' : 'Ολοκληρώθηκε · χωρίς επιβεβαίωση λήξης'
-    : operation.status === 'interrupted'
-      ? hasEndEvidence ? 'Διακόπηκε · λήφθηκε στοιχείο λήξης' : 'Διακόπηκε · χωρίς επιβεβαίωση λήξης'
+  const label = simulated
+    ? operation.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε'
+    : operation.status === 'completed'
+      ? hasEndEvidence ? 'Ολοκληρώθηκε · λήφθηκε στοιχείο λήξης' : 'Ολοκληρώθηκε · χωρίς επιβεβαίωση λήξης'
+      : operation.status === 'interrupted'
+        ? hasEndEvidence ? 'Διακόπηκε · λήφθηκε στοιχείο λήξης' : 'Διακόπηκε · χωρίς επιβεβαίωση λήξης'
         : 'Απέτυχε';
-  const hasRecordedDuration = Boolean(operation.started_at && operation.ended_at);
-  const elapsed = hasRecordedDuration
-    ? Math.max(0, (Date.parse(operation.ended_at) - Date.parse(operation.started_at)) / 1000)
-    : operation.requested_duration_seconds;
+  const hasRecordedDuration = simulated || Boolean(operation.started_at && operation.ended_at);
+  const elapsed = simulated
+    ? operation.duration_seconds
+    : hasRecordedDuration
+      ? Math.max(0, (Date.parse(operation.ended_at) - Date.parse(operation.started_at)) / 1000)
+      : operation.requested_duration_seconds;
+  const endedAt = operation.ended_at ?? operation.planned_end_at;
   return (
     <Pressable style={({ pressed }) => [styles.recentRow, pressed && { opacity: 0.72 }]} onPress={onPress}>
       <View style={styles.recentLeft}>
-        <Text style={styles.recentStation}>{operation.station?.name ?? 'Σταθμός'}</Text>
+        <Text style={styles.recentStation}>{operation.station?.name ?? 'Πομόνα'}</Text>
         <Text style={styles.recentField}>{label}</Text>
       </View>
       <View style={styles.recentRight}>
-        <Text style={styles.recentTime}>{formatDateTime(operation.ended_at)}</Text>
-        <Text style={styles.recentDuration}>{hasRecordedDuration ? 'Καταγεγραμμένη διάρκεια' : 'Διάρκεια αιτήματος'}: {formatDuration(elapsed)}</Text>
+        <Text style={styles.recentTime}>{formatDateTime(endedAt)}</Text>
+        <Text style={styles.recentDuration}>{hasRecordedDuration ? 'Διάρκεια' : 'Διάρκεια αιτήματος'}: {formatDuration(elapsed)}</Text>
       </View>
     </Pressable>
   );
@@ -498,6 +472,15 @@ export default function HomeScreen() {
   const pastDemoSimulations = isDemoFarm
     ? demoSimulations.filter(item => !activeDemoSimulationIds.has(item.id))
     : [];
+  const recentIrrigationItems = [
+    ...dashboard.recentOperations.map(operation => ({ ...operation, source_kind: 'operation' })),
+    ...pastDemoSimulations.map(simulation => ({
+      ...simulation,
+      source_kind: 'simulation',
+      status: simulation.status === 'running' && Date.parse(simulation.planned_end_at) <= Date.now() ? 'completed' : simulation.status,
+      station: dashboard.stations.find(item => item.id === simulation.station_id) ?? null,
+    })),
+  ].sort((a, b) => Date.parse(b.ended_at ?? b.planned_end_at ?? b.started_at) - Date.parse(a.ended_at ?? a.planned_end_at ?? a.started_at));
   const hasActiveDemoSimulation = activeDemoSimulations.length > 0;
   const hasPausedDemoSimulation = pausedDemoSimulations.length > 0;
   const activeOperationCount = activeOperations.length + activeDemoSimulations.length;
@@ -619,16 +602,20 @@ export default function HomeScreen() {
                 />
               );
             })}
-            {activeDemoSimulations.map(simulation => (
-              <ActiveManualTestCard
+            {activeDemoSimulations.map(simulation => {
+              const field = dashboard.fields.find(item => item.id === simulation.field_id);
+              const station = dashboard.stations.find(item => item.id === simulation.station_id);
+              return <ActiveOperationCard
                 key={simulation.id}
-                simulation={simulation}
-                field={dashboard.fields.find(item => item.id === simulation.field_id)}
-                station={dashboard.stations.find(item => item.id === simulation.station_id)}
+                station={station}
+                field={field}
+                operation={{ started_at: simulation.started_at, created_at: simulation.started_at, stop_deadline_at: simulation.planned_end_at, requested_duration_seconds: simulation.duration_seconds, start_received_at: null }}
+                status="start_confirmed_recent"
+                simulated
                 onFieldPress={() => simulation.field_id ? router.push(`/field/${simulation.field_id}`) : router.push(`/station/${simulation.station_id}`)}
                 onIrrigationPress={() => openIrrigationSheet(simulation.field_id)}
-              />
-            ))}
+              />;
+            })}
           </Section>
         ) : null}
 
@@ -709,37 +696,17 @@ export default function HomeScreen() {
           </Section>
         ) : null}
 
-        {showDashboardData && dashboard.recentOperations.length ? (
-          <Section title="Πρόσφατα ποτίσματα" count={dashboard.recentOperations.length}>
-            <View style={styles.listCard}>{dashboard.recentOperations.map((operation, index) => <View key={operation.id}><RecentOperationCard operation={operation} onPress={() => operation.field_id ? openIrrigationSheet(operation.field_id) : router.push('/station/' + operation.station_id)} />{index < dashboard.recentOperations.length - 1 ? <View style={styles.divider} /> : null}</View>)}</View>
-          </Section>
-        ) : null}
-
-        {showDashboardData && isDemoFarm ? (
-          <Section title="Χειροκίνητες δοκιμές" count={pastDemoSimulations.length}>
-            {pastDemoSimulations.length ? <View style={styles.listCard}>
-              {pastDemoSimulations.map((item, index) => {
-                const field = dashboard.fields.find(row => row.id === item.field_id);
-                const station = dashboard.stations.find(row => row.id === item.station_id);
-                const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
-                const status = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
-                return <View key={item.id}>
-                  <Pressable style={styles.recentRow} onPress={() => item.field_id ? router.push(`/field/${item.field_id}`) : item.station_id ? router.push(`/station/${item.station_id}`) : null}>
-                    <View style={styles.recentLeft}>
-                      <Text style={styles.recentStation}>{field?.name ?? 'Χωράφι'}</Text>
-                      <Text style={styles.recentField}>{station?.name ?? 'Πομόνα'} · {status}</Text>
-                    </View>
-                    <View style={styles.recentRight}>
-                      <Text style={styles.recentTime}>Δοκιμή</Text>
-                      <Text style={styles.recentDuration}>{formatDuration(item.duration_seconds)}</Text>
-                    </View>
-                  </Pressable>
-                  <Text style={styles.cardMeta}>Έναρξη: {formatDateTime(item.started_at)} · Προγραμματισμένη λήξη: {formatDateTime(item.planned_end_at)}</Text>
-                  {index < pastDemoSimulations.length - 1 ? <View style={styles.divider} /> : null}
-                </View>;
-              })}
-            </View> : <Text style={styles.emptyText}>Δεν υπάρχουν πρόσφατες χειροκίνητες δοκιμές.</Text>}
-            <Text style={styles.safetyNote}>Δοκιμαστικές καταχωρίσεις μόνο · δεν αποστέλλονται εντολές σε εξοπλισμό.</Text>
+        {showDashboardData && recentIrrigationItems.length ? (
+          <Section title="Πρόσφατα ποτίσματα" count={recentIrrigationItems.length}>
+            <View style={styles.listCard}>{recentIrrigationItems.map((operation, index) => <View key={`${operation.source_kind}-${operation.id}`}>
+              <RecentOperationCard
+                operation={{ ...operation, station: operation.station ?? dashboard.stations.find(item => item.id === operation.station_id) ?? null }}
+                onPress={() => operation.source_kind === 'simulation'
+                  ? router.push({ pathname: '/irrigation/[id]', params: { id: operation.id, kind: 'demo' } })
+                  : operation.field_id ? openIrrigationSheet(operation.field_id) : router.push('/station/' + operation.station_id)}
+              />
+              {index < recentIrrigationItems.length - 1 ? <View style={styles.divider} /> : null}
+            </View>)}</View>
           </Section>
         ) : null}
 
