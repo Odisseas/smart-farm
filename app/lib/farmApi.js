@@ -217,12 +217,22 @@ export async function getDemoIrrigationSimulations(farmId, { stationId = null, f
     .from('demo_irrigation_simulations')
     .select('id,farm_id,station_id,field_id,duration_seconds,remaining_duration_seconds,status,started_at,planned_end_at,paused_at,ended_at,end_reason')
     .eq('farm_id', farmId)
-    .order('started_at', { ascending: false })
-    .limit(boundedLimit);
+    .order('started_at', { ascending: false });
   if (stationId) query = query.eq('station_id', stationId);
   if (fieldId) query = query.eq('field_id', fieldId);
-  if (activeOnly) query = query.in('status', ['running', 'paused']);
-  const { data, error } = await query;
+  if (activeOnly) {
+    const allActive = [];
+    query = query.in('status', ['running', 'paused']);
+    const pageSize = 500;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await query.range(offset, offset + pageSize - 1);
+      if (error) throw new Error(`Unable to load demo irrigation simulations: ${error.message}`);
+      allActive.push(...(data ?? []));
+      if (!data || data.length < pageSize) break;
+    }
+    return allActive;
+  }
+  const { data, error } = await query.limit(boundedLimit);
   if (error) throw new Error(`Unable to load demo irrigation simulations: ${error.message}`);
   return data ?? [];
 }
