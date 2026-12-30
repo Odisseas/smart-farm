@@ -314,8 +314,8 @@ export default function FieldDetailScreen() {
         />
       ) : null}
 
-      <View style={styles.card}>
-        <View style={styles.cardHeading}><Text style={styles.cardTitle}>Έλεγχος ποτίσματος</Text><Pill tone={activeOperation || activeDemoSimulation ? 'good' : 'neutral'}>{activeOperation || activeDemoSimulation ? 'Υπάρχει λειτουργία' : 'Κατάσταση'}</Pill></View>
+      {!activeOperation && !activeDemoSimulation ? <View style={styles.card}>
+        <View style={styles.cardHeading}><Text style={styles.cardTitle}>Έλεγχος ποτίσματος</Text><Pill tone="neutral">Κατάσταση</Pill></View>
         <Text style={styles.operationText}>{STATUS[controlStatus] ?? 'Η κατάσταση δεν είναι διαθέσιμη.'}</Text>
         {operation ? <View style={styles.operationDetails}>
           <Text style={styles.muted}>Καταχώριση λειτουργίας: {operation.status}</Text>
@@ -327,7 +327,7 @@ export default function FieldDetailScreen() {
         {irrigation?.busyOperation ? <Text style={styles.warningText}>Η πομόνα έχει άλλη ενεργή ή αβέβαιη λειτουργία. Δεν μπορεί να ξεκινήσει ανεξάρτητη λειτουργία για αυτό το χωράφι.</Text> : null}
         <View style={styles.buttonRow}><ActionButton label="Άρδευση / Πρόγραμμα" onPress={() => sheetRef.current?.snapToIndex(0)} />
           {station ? <ActionButton label="Πομόνα" secondary onPress={() => router.push(`/station/${station.id}`)} /> : null}</View>
-      </View>
+      </View> : null}
 
       <Section title={`Σε παύση · ${pausedSchedules.length + pausedDemoSimulations.length}`}>
         {pausedSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule}
@@ -349,7 +349,7 @@ export default function FieldDetailScreen() {
       </Section>
 
       <Section title={`Live Ενδείξεις · ${field.sensors?.length ?? 0}`}>
-        {field.sensors?.length ? <TelemetryGrid sensors={field.sensors} onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)} />
+        {field.sensors?.length ? <TelemetryGrid sensors={field.sensors} compact onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)} />
           : <Text style={styles.muted}>Δεν υπάρχουν ακόμη ενδείξεις συνδεδεμένες με αυτό το χωράφι.</Text>}
       </Section>
 
