@@ -31,7 +31,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $function$
 declare
   v_user_id uuid := auth.uid();
   v_device_id uuid;
@@ -60,7 +60,7 @@ begin
 
   return v_device_id;
 end;
-$;
+$function$;
 
 revoke all on function private.register_user_push_device(text, text, text)
   from public, anon, authenticated, service_role;
@@ -76,9 +76,9 @@ returns uuid
 language sql
 security invoker
 set search_path = ''
-as $
+as $function$
   select private.register_user_push_device(p_expo_push_token, p_platform, p_device_name);
-$;
+$function$;
 
 revoke all on function public.register_user_push_device(text, text, text)
   from public, anon, service_role;
