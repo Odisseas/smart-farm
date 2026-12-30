@@ -69,8 +69,8 @@ function Section({ title, count, children }) {
 }
 
 function ActiveOperationCard({ station, field, operation: operationOverride = null, status: statusOverride = null, simulated = false, onFieldPress, onIrrigationPress }) {
-  const operation = operationOverride ?? station.operation.record;
-  const status = statusOverride ?? station.operation.status;
+  const operation = operationOverride ?? station?.operation?.record;
+  const status = statusOverride ?? station?.operation?.status;
   const confirmedRunning = status === 'start_confirmed_recent' || simulated;
   const uncertain = ['starting', 'start_evidence_stale', 'state_uncertain', 'uncertain', 'stop_pending', 'interrupted'].includes(status);
   const color = confirmedRunning ? Colors.accent : uncertain ? Colors.warning : Colors.subtle;
@@ -85,7 +85,7 @@ function ActiveOperationCard({ station, field, operation: operationOverride = nu
     <View style={[styles.irrigatingCard, uncertain ? styles.irrigatingUncertain : styles.irrigatingConfirmed]}>
       <View style={styles.irrigatingHeader}>
         <View style={[styles.liveDot, { backgroundColor: color }]} />
-        <Text style={styles.irrigatingStation}>{station.name}</Text>
+        <Text style={styles.irrigatingStation}>{station?.name ?? 'Πομόνα μη διαθέσιμη'}</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Άνοιγμα ενεργειών άρδευσης: ${getStationOperationLabel(status)}`}
@@ -98,7 +98,7 @@ function ActiveOperationCard({ station, field, operation: operationOverride = nu
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Άνοιγμα χωραφιού: ${field?.name ?? station.name}`}
+        accessibilityLabel={`Άνοιγμα χωραφιού: ${field?.name ?? station?.name ?? 'Χωρίς πομόνα'}`}
         onPress={onFieldPress}
         style={({ pressed }) => [styles.irrigatingCardBody, pressed && { opacity: 0.78 }]}
       >
