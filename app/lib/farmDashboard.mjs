@@ -180,10 +180,30 @@ export function buildFarmDashboardModel(input, nowMs = Date.now(), scheduleWindo
       return start !== null && start >= nowMs && start <= windowEnd;
     })
     .sort((a, b) => newestFirst(a, b, 'scheduled_at') * -1);
+  const resolvedOverdueAlerts = (input.resolvedScheduleAlerts ?? [])
+    .filter(row => row.farm_id === farm.farmId
+      && row.status === 'resolved'
+      && row.context?.alert_kind === 'overdue_schedule')
+    .sort((a, b) => newestFirst(a, b, 'resolved_at'));
+  const resolvedOverdueAlertBySchedule = new Map();
+  for (const alert of resolvedOverdueAlerts) {
+    if (!resolvedOverdueAlertBySchedule.has(alert.schedule_id)) {
+      resolvedOverdueAlertBySchedule.set(alert.schedule_id, alert);
+    }
+  }
+
   const overdueSchedules = pendingSchedules
     .filter(row => {
       const start = validTime(row.scheduled_at);
       return start !== null && start < nowMs;
+    })
+    .map(schedule => {
+      const resolvedAlert = resolvedOverdueAlertBySchedule.get(schedule.id);
+      const matchesCurrentVersion = resolvedAlert
+        && Number(resolvedAlert.context?.schedule_version) === Number(schedule.version);
+      return matchesCurrentVersion
+        ? { ...schedule, resolvedAlert }
+        : schedule;
     })
     .sort((a, b) => newestFirst(a, b, 'scheduled_at'))
     .slice(0, 20);
