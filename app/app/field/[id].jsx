@@ -169,12 +169,12 @@ export default function FieldDetailScreen() {
       // Publish live irrigation state as soon as its own request completes.
       // History and paused-list queries must not hold back the active-state UI.
       const dashboardPromise = loadAll({ force: forceDashboard });
-      const demoPromise = activeFarm?.is_demo
-        ? getDemoIrrigationSimulations(farmId, { fieldId: id, limit: 100 }).then(data => {
-            if (currentRequest === requestId.current) setDemoHistory(data);
-            return data;
-          })
-        : Promise.resolve([]);
+      const demoPromise = (activeFarm?.is_demo
+        ? getDemoIrrigationSimulations(farmId, { fieldId: id, limit: 100 })
+        : Promise.resolve([])).then(data => {
+          if (currentRequest === requestId.current) setDemoHistory(data);
+          return data;
+        });
       const historyPromise = getFieldIrrigationHistory(farmId, id, 50).then(data => {
         if (currentRequest === requestId.current) setHistory(data);
         return data;
