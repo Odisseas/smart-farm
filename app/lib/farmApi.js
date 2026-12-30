@@ -244,7 +244,16 @@ export async function getStationOperationHistory(farmId, stationId, limit = 12) 
     .order('end_received_at', { ascending: false })
     .limit(boundedLimit);
   if (error) throw new Error(`Unable to load station operation history: ${error.message}`);
-  return data ?? [];
+  const operations = data ?? [];
+  if (!operations.length) return operations;
+  const { data: segments, error: segmentError } = await supabase
+    .from('field_irrigation_segments')
+    .select('operation_id,field_id')
+    .eq('farm_id', farmId)
+    .in('operation_id', operations.map(operation => operation.id));
+  if (segmentError) throw new Error(`Unable to load station operation field context: ${segmentError.message}`);
+  const fieldByOperation = new Map((segments ?? []).map(segment => [segment.operation_id, segment.field_id]));
+  return operations.map(operation => ({ ...operation, field_id: fieldByOperation.get(operation.id) ?? null }));
 }
 
 

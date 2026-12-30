@@ -14,6 +14,8 @@ import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
 import TelemetryGrid from '../../components/TelemetryGrid';
+import IrrigationHistory from '../../components/IrrigationHistory';
+import ActionsPanel from '../../components/ActionsPanel';
 
 const CROP_PLACEHOLDERS = {
   olive: require('../../assets/images/util/trees1.jpg'), cotton: require('../../assets/images/util/cotton1.jpg'),
@@ -374,15 +376,13 @@ export default function FieldDetailScreen() {
       </Section>
 
       <Section title={`Ιστορικό άρδευσης · ${irrigationHistory.length}`} collapsible defaultExpanded={false}>
-        {irrigationHistory.length ? irrigationHistory.map(event => <HistoryRow
-          key={`${event.source_kind}-${event.id}`}
-          event={event}
-          now={clockNow}
-          onPress={() => router.push({
+        <IrrigationHistory context="field" items={irrigationHistory} now={clockNow}
+          emptyMessage="Δεν υπάρχουν καταγεγραμμένα ποτίσματα για αυτό το χωράφι."
+          onItemPress={event => router.push({
             pathname: '/irrigation/[id]',
             params: { id: event.source_kind === 'simulation' ? event.id : event.operation_id, kind: event.source_kind === 'simulation' ? 'demo' : 'operation' },
           })}
-        />) : <Text style={styles.muted}>Δεν υπάρχουν καταγεγραμμένα ποτίσματα για αυτό το χωράφι.</Text>}
+        />
         <Text style={styles.muted}>Το ιστορικό συγκεντρώνει τις καταγεγραμμένες λειτουργίες άρδευσης και τα διαθέσιμα στοιχεία τους· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
 
@@ -394,17 +394,10 @@ export default function FieldDetailScreen() {
         <InfoRow label="Αναφορά δήλωσης" value={field.tax_declaration_ref} /><InfoRow label="Αγροτικός κωδικός" value={field.agrotiko_code} />
         <InfoRow label="Σημειώσεις" value={field.notes} last />
       </View></Section>
-      <View style={styles.actionsSection}>
-          <Text style={styles.actionsTitle}>Ενέργειες</Text>
-          <Pressable onPress={() => router.push(`/structure/edit?kind=field&id=${field.id}`)} style={({ pressed }) => [styles.actionButton, { backgroundColor: Colors.light }, pressed && styles.pressed]}>
-            <TabIcon icon={Icons.config} size={20} />
-            <Text style={styles.actionButtonText}>Επεξεργασία Πληροφοριών</Text>
-          </Pressable>
-          <Pressable style={[styles.actionButton, { backgroundColor: Colors.accent }]}>
-            <TabIcon icon={Icons.calendar} size={20} />
-            <Text style={styles.actionButtonText}>Ημερολόγιο Λίπανσης</Text>
-          </Pressable>
-      </View>
+      <ActionsPanel actions={[
+        { key: 'edit-field', label: 'Επεξεργασία Πληροφοριών', icon: Icons.config, backgroundColor: Colors.light, onPress: () => router.push(`/structure/edit?kind=field&id=${field.id}`) },
+        { key: 'fertilization-calendar', label: 'Ημερολόγιο Λίπανσης', icon: Icons.calendar, backgroundColor: Colors.accent },
+      ]} />
     </ScrollView>
 
     <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={scheduleToEdit} onComplete={loadData} onSimulationChange={loadData} />

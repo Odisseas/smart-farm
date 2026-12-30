@@ -12,6 +12,7 @@ import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
 import TelemetryGrid from '../../components/TelemetryGrid';
+import IrrigationHistory from '../../components/IrrigationHistory';
 
 const POWER_SOURCE_LABELS = { grid: 'Δίκτυο', generator: 'Γεννήτρια', solar: 'Ηλιακή ενέργεια', other: 'Άλλο' };
 const POWER_LABELS = {
@@ -313,6 +314,10 @@ export default function StationDetailScreen() {
     }), [displayModel, station, id]);
   const selectedField = connectedFields.find(field => field.id === selectedFieldId) ?? null;
   const demoMode = activeFarm?.is_demo === true;
+  const irrigationHistory = [
+    ...history.map(item => ({ ...item, source_kind: 'operation', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
+    ...demoHistory.map(item => ({ ...item, source_kind: 'simulation', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
+  ].sort((a, b) => Date.parse(b.ended_at ?? b.planned_end_at ?? b.started_at) - Date.parse(a.ended_at ?? a.planned_end_at ?? a.started_at));
   const schedules = useMemo(() => {
     if (!displayModel) return [];
     const all = [
@@ -509,31 +514,13 @@ export default function StationDetailScreen() {
         </View>) : <Text style={styles.muted}>Δεν υπάρχουν ανοικτές ειδοποιήσεις για αυτή την πομόνα.</Text>}
       </Section>
 
-      <Section title={`Ιστορικό λειτουργιών · ${history.length}`}>
-        {history.length ? history.map(item => <Pressable key={item.id} onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: item.id, kind: 'operation' } })} accessibilityRole="button" style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
-          <View style={styles.rowMain}><Text style={styles.rowTitle}>{dateTime(item.started_at)} · {enumLabel(item.status, OPERATION_STATUS_LABELS)}</Text>
-            <Text style={styles.muted}>Λήξη: {dateTime(item.ended_at)} · {item.end_reason ? enumLabel(item.end_reason, END_REASON_LABELS) : 'Αιτία μη καταχωρισμένη'}</Text>
-            <Text style={styles.muted}>{item.end_received_at ? `Λήψη στοιχείου λήξης: ${dateTime(item.end_received_at)}` : 'Δεν υπάρχει στοιχείο επιβεβαίωσης λήξης.'}</Text>
-          </View><Pill tone={item.end_received_at ? 'good' : 'warning'}>{item.end_received_at ? 'Με στοιχείο λήξης' : 'Χωρίς επιβεβαίωση'}</Pill>
-          <Text style={styles.chevron}>›</Text>
-        </Pressable>) : <Text style={styles.muted}>Δεν υπάρχουν ολοκληρωμένες λειτουργίες με καταγεγραμμένη λήξη.</Text>}
+      <Section title={`Ιστορικό άρδευσης · ${irrigationHistory.length}`}>
+        <IrrigationHistory context="station" items={irrigationHistory} now={clockNow}
+          emptyMessage="Δεν υπάρχουν καταγεγραμμένες λειτουργίες άρδευσης για αυτή την πομόνα."
+          onItemPress={item => router.push({ pathname: '/irrigation/[id]', params: { id: item.source_kind === 'simulation' ? item.id : item.id, kind: item.source_kind === 'simulation' ? 'demo' : 'operation' } })}
+        />
         <Text style={styles.muted}>Το ιστορικό αποτυπώνει καταγεγραμμένες λειτουργίες και διαθέσιμα στοιχεία λήξης· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
-      {demoMode ? <Section title={`Χειροκίνητες δοκιμές · ${demoHistory.length}`}>
-        {demoHistory.length ? demoHistory.map(item => {
-          const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
-          const statusLabel = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
-          const fieldName = connectedFields.find(field => field.id === item.field_id)?.name ?? 'Χωράφι';
-          return <Pressable key={item.id} onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: item.id, kind: 'demo' } })} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
-            <View style={styles.rowMain}><Text style={styles.rowTitle}>{fieldName}</Text>
-              <Text style={styles.muted}>{statusLabel} · {duration(item.duration_seconds)}</Text>
-              <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Λήξη: {dateTime(item.ended_at ?? item.planned_end_at)}</Text>
-              <Text style={styles.sectionAction}>Λεπτομέρειες ›</Text>
-            </View><Pill tone={item.status === 'running' && !expired ? 'warning' : 'neutral'}>Δοκιμή</Pill>
-          </Pressable>;
-        }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτή την πομόνα.</Text>}
-        <Text style={styles.muted}>Δοκιμαστικές καταχωρίσεις μόνο · δεν αποστέλλονται εντολές σε εξοπλισμό.</Text>
-      </Section> : null}
 
       <Section title="Στοιχεία πομόνας">
         <View style={styles.profileCard}>
