@@ -4,8 +4,10 @@ import { Colors } from '../constants/colors';
 const MEASUREMENT_LABELS = {
   temperature: 'Θερμοκρασία',
   temperature_c: 'Θερμοκρασία',
+  air_temperature_c: 'Θερμοκρασία',
   humidity: 'Υγρασία αέρα',
   humidity_pct: 'Υγρασία αέρα',
+  relative_humidity_pct: 'Υγρασία αέρα',
   wind: 'Ταχύτητα ανέμου',
   wind_speed: 'Ταχύτητα ανέμου',
   wind_speed_kmh: 'Ταχύτητα ανέμου',

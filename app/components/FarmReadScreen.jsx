@@ -90,7 +90,8 @@ function Summary({ items, compact = false }) {
 }
 
 function getFieldStatusPill(field, simulation) {
-  if (simulation) return { label: 'Δοκιμή', tone: 'info', active: false };
+  if (simulation?.status === 'paused') return { label: 'Σε παύση', tone: 'warning', active: false };
+  if (simulation) return { label: 'Ποτίζει', tone: 'good', active: true };
   const status = field.irrigation?.status ?? 'unknown';
   const labels = {
     idle: 'Χωρίς ενεργό πότισμα',
@@ -128,8 +129,10 @@ function FieldCard({ field, onPress, simulation }) {
   const statusPill = getFieldStatusPill(field, simulation);
   const activeOperation = Boolean(field.irrigation?.operation)
     && ['starting', 'running', 'start_confirmed_recent', 'start_evidence_stale', 'stop_pending', 'cancelling', 'state_uncertain', 'uncertain'].includes(field.irrigation.status);
-  const currentIrrigation = activeOperation && field.irrigation.status === 'start_confirmed_recent';
-  const uncertainOperation = activeOperation && !currentIrrigation;
+  const simulatedRunning = simulation?.status === 'running';
+  const simulatedPaused = simulation?.status === 'paused';
+  const currentIrrigation = (activeOperation && field.irrigation.status === 'start_confirmed_recent') || simulatedRunning;
+  const uncertainOperation = (activeOperation && !currentIrrigation) || simulatedPaused;
   const titleColor = currentIrrigation ? Colors.white : Colors.text;
   const secondaryColor = currentIrrigation ? '#e5f2e9' : uncertainOperation ? '#805500' : Colors.subtle;
   const infoPillStyle = currentIrrigation
@@ -163,11 +166,10 @@ function FieldCard({ field, onPress, simulation }) {
       </View>
       {simulation ? (
         <View style={styles.fieldSimulationBlock}>
-          <Text style={[styles.fieldSimulationTitle, currentIrrigation && { color: Colors.white }]}>Χειροκίνητη άρδευση σε εξέλιξη</Text>
-          <Text style={[styles.fieldIrrigationDetail, currentIrrigation && { color: '#e5f2e9' }]}>
+          <Text style={[styles.fieldSimulationTitle, currentIrrigation && { color: Colors.white }, simulatedPaused && { color: '#805500' }]}>{simulatedPaused ? 'Άρδευση σε παύση' : 'Άρδευση σε εξέλιξη'}</Text>
+          <Text style={[styles.fieldIrrigationDetail, currentIrrigation && { color: '#e5f2e9' }, simulatedPaused && { color: '#805500' }]}>
             Έναρξη: {formatTime(simulation.started_at)} · λήξη: {formatTime(simulation.planned_end_at)}
           </Text>
-          <Text style={[styles.fieldSimulationNote, currentIrrigation && { color: '#e5f2e9' }]}>Δοκιμαστική καταχώριση · χωρίς εντολή εξοπλισμού</Text>
         </View>
       ) : null}
       {field.irrigation?.status && !['idle', 'unassigned', 'junction_missing'].includes(field.irrigation.status) ? (
@@ -427,7 +429,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         <Summary items={summary} compact />
         {collection.length
           ? (mode === 'fields'
-            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} simulation={demoSimulations.find(item => item.field_id === field.id && item.status === 'running' && Date.parse(item.planned_end_at) > clockNow)} onPress={() => router.push(`/field/${field.id}`)} />)
+            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} simulation={demoSimulations.find(item => item.field_id === field.id && (item.status === 'paused' || (item.status === 'running' && Date.parse(item.planned_end_at) > clockNow)))} onPress={() => router.push(`/field/${field.id}`)} />)
             : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onViewStation={() => router.push(`/station/${station.id}`)} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Η εγγραφή δεν βρέθηκε' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'Δεν υπάρχουν πομόνες ακόμη'}</Text>

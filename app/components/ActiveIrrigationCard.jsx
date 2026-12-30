@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Colors } from '../constants/colors';
 
 function formatDateTime(value) {
@@ -22,9 +22,11 @@ export default function ActiveIrrigationCard({ operation, status, demoSimulation
   if (!operation) return null;
 
   const confirmed = status === 'start_confirmed_recent';
+  const simulatedRunning = demoSimulation && status === 'demo_running';
+  const running = confirmed || simulatedRunning;
   const starting = status === 'starting';
   const stopping = status === 'stop_pending';
-  const uncertain = !confirmed && !starting && !stopping;
+  const uncertain = !running && !starting && !stopping;
   const startedAt = operation.started_at ?? operation.created_at;
   const startedMs = Date.parse(startedAt);
   const deadlineMs = Date.parse(operation.stop_deadline_at);
@@ -38,19 +40,19 @@ export default function ActiveIrrigationCard({ operation, status, demoSimulation
   const progress = plannedSeconds && elapsedSeconds !== null
     ? Math.max(0, Math.min(100, (elapsedSeconds / plannedSeconds) * 100))
     : null;
-  const statusLabel = demoSimulation ? 'Δοκιμή σε εξέλιξη' : confirmed ? 'Ποτίζει' : starting ? 'Εκκίνηση' : stopping ? 'Διακοπή σε εξέλιξη' : 'Έλεγχος κατάστασης';
-  const statusColor = demoSimulation ? Colors.accent : confirmed ? Colors.primary : Colors.warning;
+  const statusLabel = running ? 'Ποτίζει' : starting ? 'Εκκίνηση' : stopping ? 'Διακοπή σε εξέλιξη' : 'Έλεγχος κατάστασης';
+  const statusColor = running ? Colors.accent : Colors.warning;
 
   return (
     <View style={[styles.card, uncertain && styles.uncertainCard]}>
       <View style={styles.header}>
         <View style={[styles.liveDot, { backgroundColor: statusColor }]} />
         <View style={styles.headerCopy}>
-          <Text style={styles.title}>{demoSimulation ? 'Τρέχουσα δοκιμαστική άρδευση' : 'Τρέχουσα άρδευση'}</Text>
+          <Text style={styles.title}>Τρέχουσα άρδευση</Text>
           <Text style={styles.subtitle}>{fieldName || 'Χωράφι'} · {stationName || 'Σταθμός'}</Text>
         </View>
         <View style={styles.status}>
-          {confirmed ? <View style={styles.confirmedDot} /> : null}
+          {running ? <ActivityIndicator size={12} color={Colors.accent} /> : null}
           <Text style={[styles.statusText, { color: statusColor }]}>{statusLabel}</Text>
         </View>
       </View>
@@ -84,7 +86,7 @@ export default function ActiveIrrigationCard({ operation, status, demoSimulation
 
       <Text style={styles.note}>
         {demoSimulation
-          ? 'Προσομοίωση για τη δοκιμή της εφαρμογής. Δεν ενεργοποιεί φυσικό εξοπλισμό.'
+          ? 'Η λειτουργία εμφανίζεται στην προσομοιωμένη εκμετάλλευση· δεν αποτελεί ανεξάρτητη επιβεβαίωση φυσικής ροής νερού.'
           : confirmed
             ? 'Υπάρχει πρόσφατο στοιχείο επιβεβαίωσης έναρξης. Δεν αποτελεί συνεχή μέτρηση ροής νερού.'
             : 'Η φυσική λειτουργία δεν εμφανίζεται ως επιβεβαιωμένη. Ελέγξτε την κατάσταση πριν από οποιαδήποτε ενέργεια.'}

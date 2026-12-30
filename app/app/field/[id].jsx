@@ -3,6 +3,8 @@ import { ActivityIndicator, ImageBackground, Pressable, RefreshControl, ScrollVi
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
+import { Icons } from '../../constants/icons';
+import TabIcon from '../../components/TabIcon';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
@@ -103,13 +105,24 @@ function ScheduleRow({ schedule, onPress }) {
     {(editable && schedule.status !== 'paused') || canOpenDetail ? <Text style={styles.chevron}>›</Text> : null}
   </Pressable>;
 }
-function HistoryRow({ event, onPress }) {
+function HistoryRow({ event, onPress, now = Date.now() }) {
+  const simulated = event.source_kind === 'simulation';
+  const expired = simulated && event.status === 'running' && Date.parse(event.planned_end_at) <= now;
+  const simulatedStatus = expired || event.status === 'completed' ? 'Ολοκληρώθηκε'
+    : event.status === 'paused' ? 'Σε παύση'
+      : event.status === 'running' ? 'Ποτίζει' : 'Διακόπηκε';
   const confirmed = Boolean(event.start_received_at);
+  const label = simulated ? simulatedStatus : confirmed ? 'Με στοιχείο' : 'Μη επιβεβαιωμένο';
+  const tone = simulated
+    ? ['completed'].includes(expired ? 'completed' : event.status) ? 'good' : ['running', 'paused'].includes(event.status) ? 'warning' : 'neutral'
+    : confirmed ? 'good' : 'warning';
+  const endTime = event.ended_at ?? (simulated && (event.status === 'completed' || expired) ? event.planned_end_at : null);
+  const durationText = simulated ? `Διάρκεια: ${duration(event.duration_seconds)}` : null;
   return <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
     <View style={styles.rowMain}><Text style={styles.rowTitle}>{dateTime(event.started_at)}</Text>
-      <Text style={styles.muted}>{event.ended_at ? `Έως ${dateTime(event.ended_at)}` : 'Δεν έχει καταγραφεί λήξη'}</Text>
-      <Text style={styles.muted}>{confirmed ? 'Υπάρχει λήψη στοιχείου έναρξης' : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης'}{event.end_received_at ? ' · Υπάρχει λήψη στοιχείου λήξης' : ''}</Text>
-    </View><Pill tone={confirmed ? 'good' : 'warning'}>{confirmed ? 'Με στοιχείο' : 'Μη επιβεβαιωμένο'}</Pill>
+      <Text style={styles.muted}>{endTime ? `Έως ${dateTime(endTime)}` : simulated ? 'Σε εξέλιξη' : 'Δεν έχει καταγραφεί λήξη'}</Text>
+      <Text style={styles.muted}>{simulated ? durationText : `${confirmed ? 'Υπάρχει λήψη στοιχείου έναρξης' : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης'}${event.end_received_at ? ' · Υπάρχει λήψη στοιχείου λήξης' : ''}`}</Text>
+    </View><Pill tone={tone}>{label}</Pill>
     <Text style={styles.chevron}>›</Text>
   </Pressable>;
 }
@@ -233,6 +246,10 @@ export default function FieldDetailScreen() {
     ...(irrigation?.schedules ?? []),
   ].sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
   const status = irrigation?.status ?? 'unknown';
+  const irrigationHistory = [
+    ...history.map(event => ({ ...event, source_kind: 'operation' })),
+    ...demoHistory.map(item => ({ ...item, source_kind: 'simulation' })),
+  ].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
   const demoMode = activeFarm?.is_demo === true;
   const operation = irrigation?.operation ?? null;
   const activeOperation = operation && ['starting','running','stop_pending','state_uncertain'].includes(operation.status);
@@ -351,35 +368,23 @@ export default function FieldDetailScreen() {
         </Pressable>) : <Text style={styles.muted}>Δεν έχουν συνδεθεί χειροκίνητες βάνες με αυτό το χωράφι.</Text>}
       </Section>
 
-      <Section title={`Αισθητήρες · ${field.sensors?.length ?? 0}`}>
+      <Section title={`Live Ενδείξεις · ${field.sensors?.length ?? 0}`}>
         {field.sensors?.length ? <TelemetryGrid sensors={field.sensors} onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)} />
-          : <Text style={styles.muted}>Δεν υπάρχουν ενεργοί αισθητήρες συνδεδεμένοι με αυτό το χωράφι.</Text>}
+          : <Text style={styles.muted}>Δεν υπάρχουν ακόμη ενδείξεις συνδεδεμένες με αυτό το χωράφι.</Text>}
       </Section>
 
-      <Section title={`Ιστορικό άρδευσης · ${history.length}`} collapsible defaultExpanded={false}>
-        {history.length ? history.map(event => <HistoryRow key={event.id} event={event} onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: event.operation_id, kind: 'operation' } })} />)
-          : <Text style={styles.muted}>Δεν υπάρχουν καταγεγραμμένα τμήματα άρδευσης για αυτό το χωράφι.</Text>}
-        <Text style={styles.muted}>Το ιστορικό αποτυπώνει καταγεγραμμένα τμήματα δρομολόγησης και τα διαθέσιμα στοιχεία τους· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
+      <Section title={`Ιστορικό άρδευσης · ${irrigationHistory.length}`} collapsible defaultExpanded={false}>
+        {irrigationHistory.length ? irrigationHistory.map(event => <HistoryRow
+          key={`${event.source_kind}-${event.id}`}
+          event={event}
+          now={clockNow}
+          onPress={() => router.push({
+            pathname: '/irrigation/[id]',
+            params: { id: event.source_kind === 'simulation' ? event.id : event.operation_id, kind: event.source_kind === 'simulation' ? 'demo' : 'operation' },
+          })}
+        />) : <Text style={styles.muted}>Δεν υπάρχουν καταγεγραμμένα ποτίσματα για αυτό το χωράφι.</Text>}
+        <Text style={styles.muted}>Το ιστορικό συγκεντρώνει τις καταγεγραμμένες λειτουργίες άρδευσης και τα διαθέσιμα στοιχεία τους· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
-      {demoMode ? <Section title={`Χειροκίνητες δοκιμές · ${demoHistory.length}`} collapsible defaultExpanded={false}>
-        {demoHistory.length ? demoHistory.map(item => {
-          const expired = item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now();
-          const statusLabel = expired ? 'Ο χρόνος ολοκληρώθηκε' : item.status === 'running' ? 'Σε εξέλιξη' : item.status === 'paused' ? 'Σε παύση' : item.status === 'completed' ? 'Ολοκληρώθηκε' : 'Διακόπηκε';
-          return <Pressable key={item.id} onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: item.id, kind: 'demo' } })} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
-            <View style={styles.rowMain}><Text style={styles.rowTitle}>{statusLabel}</Text>
-              <Text style={styles.muted}>Έναρξη: {dateTime(item.started_at)} · Διάρκεια: {duration(item.duration_seconds)}</Text>
-              <Text style={styles.muted}>{item.status === 'paused' ? `Υπόλοιπος χρόνος: ${duration(item.remaining_duration_seconds)}` : `Προγραμματισμένη λήξη: ${dateTime(item.planned_end_at)}`}</Text>
-              <Text style={styles.sectionAction}>Λεπτομέρειες ›</Text>
-            </View>
-            <Pill
-              tone={item.status === 'paused' || (item.status === 'running' && !expired) ? 'warning' : 'neutral'}
-              onPress={item.status === 'paused' ? () => { setScheduleToEdit(null); sheetRef.current?.snapToIndex(0); } : undefined}
-              accessibilityLabel={item.status === 'paused' ? 'Συνέχιση δοκιμαστικής άρδευσης' : undefined}
-            >{item.status === 'paused' ? 'Σε παύση' : 'Δοκιμή'}</Pill>
-          </Pressable>;
-        }) : <Text style={styles.muted}>Δεν υπάρχουν ακόμη προσομοιωμένες λειτουργίες για αυτό το χωράφι.</Text>}
-        <Text style={styles.muted}>Δοκιμαστικές καταχωρίσεις μόνο · δεν αποστέλλονται εντολές σε εξοπλισμό.</Text>
-      </Section> : null}
 
       <Section title="Πληροφορίες χωραφιού"><View style={styles.infoCard}>
         <InfoRow label="Έκταση" value={field.area_stremma != null ? `${field.area_stremma} στρέμματα` : null} />
@@ -389,13 +394,17 @@ export default function FieldDetailScreen() {
         <InfoRow label="Αναφορά δήλωσης" value={field.tax_declaration_ref} /><InfoRow label="Αγροτικός κωδικός" value={field.agrotiko_code} />
         <InfoRow label="Σημειώσεις" value={field.notes} last />
       </View></Section>
-      {canManageStructure ? (
-        <View style={styles.actionsSection}>
-          <Text style={styles.actionsTitle}>Ενέργειες χωραφιού</Text>
-          <ActionButton label={station ? 'Αλλαγή πομόνας' : 'Σύνδεση με πομόνα'} secondary onPress={() => router.push(`/structure/assign?fieldId=${field.id}`)} />
-          <ActionButton label="Επεξεργασία στοιχείων χωραφιού" secondary onPress={() => router.push(`/structure/edit?kind=field&id=${field.id}`)} />
-        </View>
-      ) : null}
+      <View style={styles.actionsSection}>
+          <Text style={styles.actionsTitle}>Ενέργειες</Text>
+          <Pressable onPress={() => router.push(`/structure/edit?kind=field&id=${field.id}`)} style={({ pressed }) => [styles.actionButton, { backgroundColor: Colors.light }, pressed && styles.pressed]}>
+            <TabIcon icon={Icons.config} size={20} />
+            <Text style={styles.actionButtonText}>Επεξεργασία Πληροφοριών</Text>
+          </Pressable>
+          <Pressable style={[styles.actionButton, { backgroundColor: Colors.accent }]}>
+            <TabIcon icon={Icons.calendar} size={20} />
+            <Text style={styles.actionButtonText}>Ημερολόγιο Λίπανσης</Text>
+          </Pressable>
+      </View>
     </ScrollView>
 
     <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={scheduleToEdit} onComplete={loadData} onSimulationChange={loadData} />
@@ -433,7 +442,9 @@ const styles = StyleSheet.create({
   sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 10 }, sectionToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 30 }, sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '800' }, sectionChevron: { color: Colors.subtle, fontSize: 22, lineHeight: 24, paddingHorizontal: 5 }, sectionContent: { paddingTop: 1 }, sectionAction: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
   infoCard: { backgroundColor: Colors.white, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 4, shadowColor: Colors.text, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 5, elevation: 1 }, infoRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingVertical: 9 }, infoDivider: { borderBottomWidth: 1, borderBottomColor: Colors.background },
   infoLabel: { color: Colors.subtle, fontSize: 12, flex: 0.9 }, infoValue: { color: Colors.text, fontSize: 12, fontWeight: '700', flex: 1.1, textAlign: 'right' },
-  actionsSection: { marginTop: 2, marginBottom: 18 }, actionsTitle: { color: Colors.text, fontSize: 15, fontWeight: '800', marginBottom: 5 },
+  actionsSection: { marginTop: 2, marginBottom: 18 }, actionsTitle: { color: Colors.text, fontSize: 16, fontWeight: '700', marginBottom: 12 },
+  actionButton: { flexDirection: 'row', gap: 10, justifyContent: 'center', backgroundColor: Colors.primary, borderRadius: 12, padding: 16, alignItems: 'center', marginBottom: 12 },
+  actionButtonText: { color: Colors.white, fontWeight: '700', fontSize: 15 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.background }, rowMain: { flex: 1 }, rowTitle: { color: Colors.text, fontSize: 13, fontWeight: '700' },
   chevron: { color: Colors.subtle, fontSize: 23 }, sensorValue: { alignItems: 'flex-end', gap: 6, maxWidth: '42%' }, value: { color: Colors.text, fontSize: 15, fontWeight: '800' },
   pill: { overflow: 'hidden', color: Colors.text, backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '700', textAlign: 'center' },
