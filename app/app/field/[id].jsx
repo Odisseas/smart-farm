@@ -378,9 +378,7 @@ export default function FieldDetailScreen() {
           : <Text style={styles.muted}>Δεν υπάρχουν ακόμη ενδείξεις συνδεδεμένες με αυτό το χωράφι.</Text>}
       </Section>
 
-      <Section title={`Ιστορικό άρδευσης · ${irrigationHistory.length}`} collapsible defaultExpanded={false}
-        action={irrigationHistory.length > 10 ? 'Εμφάνιση όλων' : undefined}
-        onAction={() => router.push(`/field/${field.id}/history`)}>
+      <Section title={`Ιστορικό άρδευσης · ${irrigationHistory.length}`} collapsible defaultExpanded={false}>
         <IrrigationHistory context="field" items={irrigationHistory.slice(0, 10)} now={clockNow}
           emptyMessage="Δεν υπάρχουν καταγεγραμμένα ποτίσματα για αυτό το χωράφι."
           onItemPress={event => router.push({
@@ -388,6 +386,14 @@ export default function FieldDetailScreen() {
             params: { id: event.source_kind === 'simulation' ? event.id : event.operation_id, kind: event.source_kind === 'simulation' ? 'demo' : 'operation' },
           })}
         />
+        {irrigationHistory.length > 10 ? <Pressable
+          onPress={() => router.push(`/field/${field.id}/history`)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.historyShowAll, pressed && styles.pressed]}
+        >
+          <Text style={styles.historyShowAllText}>Εμφάνιση όλων των ποτισμάτων</Text>
+          <Text style={styles.historyShowAllChevron}>›</Text>
+        </Pressable> : null}
         <Text style={styles.muted}>Το ιστορικό συγκεντρώνει τις καταγεγραμμένες λειτουργίες άρδευσης και τα διαθέσιμα στοιχεία τους· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
 
@@ -437,7 +443,9 @@ const styles = StyleSheet.create({
   actionButton: { flex: 1, minHeight: 43, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary },
   actionText: { color: Colors.white, fontSize: 12, fontWeight: '800', textAlign: 'center' }, secondaryAction: { backgroundColor: Colors.background }, secondaryActionText: { color: Colors.primary },
   pressed: { opacity: 0.76 }, section: { marginBottom: 17 },
-  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 10 }, sectionToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 30 }, sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '800' }, sectionChevron: { color: Colors.subtle, fontSize: 22, lineHeight: 24, paddingHorizontal: 5 }, sectionContent: { paddingTop: 1 }, sectionAction: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 10 },
+  historyShowAll: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: '#edf4fb' },
+  historyShowAllText: { color: '#245b9e', fontSize: 12, fontWeight: '800' }, historyShowAllChevron: { color: '#245b9e', fontSize: 19, lineHeight: 20 }, sectionToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 30 }, sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '800' }, sectionChevron: { color: Colors.subtle, fontSize: 22, lineHeight: 24, paddingHorizontal: 5 }, sectionContent: { paddingTop: 1 }, sectionAction: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
   infoCard: { backgroundColor: Colors.white, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 4, shadowColor: Colors.text, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 5, elevation: 1 }, infoRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingVertical: 9 }, infoDivider: { borderBottomWidth: 1, borderBottomColor: Colors.background },
   infoLabel: { color: Colors.subtle, fontSize: 12, flex: 0.9 }, infoValue: { color: Colors.text, fontSize: 12, fontWeight: '700', flex: 1.1, textAlign: 'right' },
   actionsSection: { marginTop: 2, marginBottom: 18 }, actionsTitle: { color: Colors.text, fontSize: 16, fontWeight: '700', marginBottom: 12 },

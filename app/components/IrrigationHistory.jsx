@@ -14,13 +14,13 @@ function getStatus(item, now) {
   const simulated = item.source_kind === 'simulation';
   const expired = simulated && item.status === 'running' && Date.parse(item.planned_end_at) <= now;
   if (simulated) {
-    if (expired || item.status === 'completed') return { label: 'Ολοκληρώθηκε', tone: 'good' };
+    if (expired || item.status === 'completed') return { label: 'Ολοκληρώθηκε', tone: 'info' };
     if (item.status === 'running') return { label: 'Ποτίζει', tone: 'good' };
     if (item.status === 'paused') return { label: 'Σε παύση', tone: 'warning' };
     return { label: 'Διακόπηκε', tone: 'neutral' };
   }
   if (item.status === 'completed') return item.end_received_at
-    ? { label: 'Ολοκληρώθηκε', tone: 'good' }
+    ? { label: 'Ολοκληρώθηκε', tone: 'info' }
     : { label: 'Χωρίς επιβεβαίωση λήξης', tone: 'warning' };
   if (item.status === 'interrupted') return item.end_received_at
     ? { label: 'Διακόπηκε', tone: 'warning' }
@@ -29,8 +29,8 @@ function getStatus(item, now) {
   return item.start_received_at ? { label: 'Με στοιχείο έναρξης', tone: 'good' } : { label: 'Μη επιβεβαιωμένο', tone: 'warning' };
 }
 function StatusPill({ label, tone }) {
-  return <View style={[styles.pill, tone === 'good' && styles.good, tone === 'warning' && styles.warning, tone === 'danger' && styles.danger]}>
-    <Text style={[styles.pillText, tone === 'good' && styles.goodText, tone === 'warning' && styles.warningText, tone === 'danger' && styles.dangerText]}>{label}</Text>
+  return <View style={[styles.pill, tone === 'good' && styles.good, tone === 'warning' && styles.warning, tone === 'danger' && styles.danger, tone === 'info' && styles.info]}>
+    <Text style={[styles.pillText, tone === 'good' && styles.goodText, tone === 'warning' && styles.warningText, tone === 'danger' && styles.dangerText, tone === 'info' && styles.infoText]}>{label}</Text>
   </View>;
 }
 export default function IrrigationHistory({ items = [], context = 'field', onItemPress, now = Date.now(), emptyMessage = 'Δεν υπάρχουν καταγεγραμμένες λειτουργίες άρδευσης.' }) {
@@ -79,6 +79,7 @@ const styles = StyleSheet.create({
   good: { backgroundColor: '#e2f2e7' }, goodText: { color: Colors.primary },
   warning: { backgroundColor: '#fff1d6' }, warningText: { color: '#8a5a00' },
   danger: { backgroundColor: '#fbe5e7' }, dangerText: { color: Colors.danger },
+  info: { backgroundColor: '#e5effb' }, infoText: { color: '#245b9e' },
   chevron: { color: Colors.subtle, fontSize: 18, lineHeight: 18 },
   empty: { color: Colors.subtle, fontSize: 12, lineHeight: 17 },
   pressed: { opacity: 0.72 },
