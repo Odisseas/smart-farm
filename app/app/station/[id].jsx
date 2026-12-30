@@ -5,9 +5,8 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
-import { useUserPreferences } from '../../context/UserPreferencesContext';
-import { getFarmDashboardData, getStationOperationHistory, getDemoIrrigationSimulations, getPausedStationSchedules, getPausedStationDemoSimulations } from '../../lib/farmApi';
-import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
+import { useAppData } from '../../context/AppDataContext';
+import { getStationOperationHistory, getDemoIrrigationSimulations, getPausedStationSchedules, getPausedStationDemoSimulations } from '../../lib/farmApi';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
@@ -230,11 +229,11 @@ export default function StationDetailScreen() {
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const router = useRouter();
   const { activeFarm, loading: farmLoading } = useFarm();
-  const { preferences } = useUserPreferences();
+  const { dashboard: sharedDashboard, loading: dashboardLoading, error: dashboardError, loadAll } = useAppData();
   const farmId = activeFarm?.id ?? null;
+  const dashboard = sharedDashboard?.farmId === farmId ? sharedDashboard : null;
   const sheetRef = useRef(null);
   const requestId = useRef(0);
-  const [dashboard, setDashboard] = useState(null);
   const [history, setHistory] = useState([]);
   const [demoHistory, setDemoHistory] = useState([]);
   const [pausedSchedules, setPausedSchedules] = useState([]);
@@ -250,31 +249,38 @@ export default function StationDetailScreen() {
   const [canManageSafety, setCanManageSafety] = useState(false);
   const [clockNow, setClockNow] = useState(Date.now());
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (forceDashboard = false) => {
     const currentRequest = ++requestId.current;
     if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setPausedSchedules([]); setPausedDemoHistory([]); setLoading(false); return; }
     setError(null);
     try {
-      const [nextDashboard, nextHistory, nextDemoHistory, nextPausedSchedules, nextPausedDemoHistory] = await Promise.all([
-        getFarmDashboardData(farmId, preferences.schedule_window_hours),
-        getStationOperationHistory(farmId, id, 50),
-        activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 100 }) : Promise.resolve([]),
-        getPausedStationSchedules(farmId, id),
-        activeFarm?.is_demo ? getPausedStationDemoSimulations(farmId, id) : Promise.resolve([]),
-      ]);
-      if (currentRequest === requestId.current) {
-        setDashboard(nextDashboard);
-        setHistory(nextHistory);
-        setDemoHistory(nextDemoHistory);
-        setPausedSchedules(nextPausedSchedules);
-        setPausedDemoHistory(nextPausedDemoHistory);
-      }
+      const historyPromise = getStationOperationHistory(farmId, id, 50).then(data => {
+        if (currentRequest === requestId.current) setHistory(data);
+        return data;
+      });
+      const demoPromise = activeFarm?.is_demo
+        ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 100 }).then(data => {
+            if (currentRequest === requestId.current) setDemoHistory(data);
+            return data;
+          })
+        : Promise.resolve([]);
+      const pausedSchedulesPromise = getPausedStationSchedules(farmId, id).then(data => {
+        if (currentRequest === requestId.current) setPausedSchedules(data);
+        return data;
+      });
+      const pausedDemoPromise = activeFarm?.is_demo
+        ? getPausedStationDemoSimulations(farmId, id).then(data => {
+            if (currentRequest === requestId.current) setPausedDemoHistory(data);
+            return data;
+          })
+        : Promise.resolve([]);
+      await Promise.all([loadAll({ force: forceDashboard }), historyPromise, demoPromise, pausedSchedulesPromise, pausedDemoPromise]);
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση της πομόνας.');
     } finally {
       if (currentRequest === requestId.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [farmId, id, activeFarm?.is_demo, preferences.schedule_window_hours]);
+  }, [farmId, id, activeFarm?.is_demo, loadAll]);
 
   useFocusEffect(useCallback(() => {
     // Refresh on focus without replacing the mounted ScrollView or resetting its position.
@@ -306,7 +312,7 @@ export default function StationDetailScreen() {
     return () => { cancelled = true; };
   }, [farmId]);
 
-  const displayModel = useMemo(() => dashboard ? refreshFarmReadModelFreshness(dashboard, clockNow) : null, [dashboard, clockNow]);
+  const displayModel = dashboard;
   const station = displayModel?.stations?.find(item => item.id === id) ?? null;
   const connectedFields = useMemo(() => (displayModel?.fields ?? [])
     .filter(field => field.station_id === id)
@@ -366,7 +372,7 @@ export default function StationDetailScreen() {
   const junctionCount = station?.junctions?.length ?? 0;
   const actuatorCount = station?.actuators?.length ?? 0;
 
-  const onRefresh = useCallback(() => { setRefreshing(true); loadData(); }, [loadData]);
+  const onRefresh = useCallback(() => { setRefreshing(true); loadData(true); }, [loadData]);
   const openIrrigation = useCallback((fieldId, schedule = null, simulation = null) => {
     setSelectedSchedule(schedule ? { ...schedule } : null);
     setSelectedSimulation(simulation ? { ...simulation } : null);
@@ -385,7 +391,7 @@ export default function StationDetailScreen() {
     if (selectedField) sheetRef.current?.snapToIndex(0);
   }, [selectedField?.id]);
 
-  if (farmLoading || loading) return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
+  if (farmLoading || (loading && dashboardLoading && !dashboard)) return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
     <ActivityIndicator size="large" color={Colors.primary} /><Text style={styles.muted}>Φόρτωση πομόνας…</Text>
   </View></SafeAreaView>;
 
@@ -597,7 +603,7 @@ export default function StationDetailScreen() {
         </View>
       </View>
     </Modal>
-        {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={selectedSchedule} initialSimulation={selectedSimulation} onComplete={loadData} onSimulationChange={loadData} onClose={() => { setSelectedSchedule(null); setSelectedSimulation(null); }} /> : null}
+        {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} initialSchedule={selectedSchedule} initialSimulation={selectedSimulation} onComplete={() => loadData(true)} onSimulationChange={() => loadData(true)} onClose={() => { setSelectedSchedule(null); setSelectedSimulation(null); }} /> : null}
   </SafeAreaView>;
 }
 
