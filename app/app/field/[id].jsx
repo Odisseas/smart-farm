@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, ImageBackground, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, ImageBackground, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
@@ -16,6 +16,7 @@ import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
 import TelemetryGrid from '../../components/TelemetryGrid';
 import IrrigationHistory from '../../components/IrrigationHistory';
 import ActionsPanel from '../../components/ActionsPanel';
+import PressAndHoldAction from '../../components/PressAndHoldAction';
 
 const CROP_PLACEHOLDERS = {
   olive: require('../../assets/images/util/trees1.jpg'), cotton: require('../../assets/images/util/cotton1.jpg'),
@@ -148,6 +149,7 @@ export default function FieldDetailScreen() {
   const { dashboard: cachedDashboard, loadAll } = useAppData();
   const farmId = activeFarm?.id ?? null;
   const [fieldPhotoUrl, setFieldPhotoUrl] = useState(null);
+  const [canManageStructure, setCanManageStructure] = useState(false);
   const [scheduleToEdit, setScheduleToEdit] = useState(null);
   const [simulationToResume, setSimulationToResume] = useState(null);
   const sheetRef = useRef(null);
@@ -245,6 +247,20 @@ export default function FieldDetailScreen() {
       } : null,
     };
   }, [rawField, displayModel, freshStation]);
+  useEffect(() => {
+    let cancelled = false;
+    if (!farmId) { setCanManageStructure(false); return undefined; }
+    supabase.rpc('has_farm_permission', {
+      p_farm_id: farmId,
+      p_permission: 'farm.structure.manage',
+    }).then(({ data, error: permissionError }) => {
+      if (!cancelled) setCanManageStructure(!permissionError && data === true);
+    }).catch(() => {
+      if (!cancelled) setCanManageStructure(false);
+    });
+    return () => { cancelled = true; };
+  }, [farmId]);
+
   useEffect(() => {
     let cancelled = false;
     if (!field?.image_path) { setFieldPhotoUrl(null); return undefined; }
@@ -414,10 +430,50 @@ export default function FieldDetailScreen() {
         <InfoRow label="Αναφορά δήλωσης" value={field.tax_declaration_ref} /><InfoRow label="Αγροτικός κωδικός" value={field.agrotiko_code} />
         <InfoRow label="Σημειώσεις" value={field.notes} last />
       </View></Section>
-      <ActionsPanel actions={[
-        { key: 'edit-field', label: 'Επεξεργασία Πληροφοριών', icon: Icons.config, backgroundColor: Colors.light, onPress: () => router.push(`/structure/edit?kind=field&id=${field.id}`) },
-        { key: 'fertilization-calendar', label: 'Ημερολόγιο Λίπανσης', icon: Icons.calendar, backgroundColor: Colors.accent },
-      ]} />
+      <Section title="AUTOMATIONS">
+        <View style={styles.infoCard}>
+          <Text style={styles.infoValue}>Αυτοματισμοί άρδευσης και παρακολούθησης</Text>
+          <Text style={styles.muted}>Εδώ θα ρυθμίζετε την προστασία από βροχόπτωση και ισχυρούς ανέμους, τις ειδοποιήσεις και μελλοντικά τη δορυφορική παρακολούθηση του χωραφιού.</Text>
+          <Text style={styles.muted}>Οι αυτοματισμοί δεν έχουν ενεργοποιηθεί ακόμη.</Text>
+        </View>
+      </Section>
+
+      <Section title="Διαχείριση χωραφιού">
+        <ActionsPanel title="Στοιχεία και εργαλεία" actions={[
+          { key: 'edit-field', label: 'Επεξεργασία Πληροφοριών', icon: Icons.config, backgroundColor: Colors.light, onPress: () => router.push(`/structure/edit?kind=field&id=${field.id}`) },
+          { key: 'fertilization-calendar', label: 'Ημερολόγιο Λίπανσης', icon: Icons.calendar, backgroundColor: Colors.accent },
+        ]} />
+        {canManageStructure ? (
+          <PressAndHoldAction
+            label="ΚΡΑΤΗΣΤΕ ΠΑΤΗΜΕΝΟ ΓΙΑ ΔΙΑΓΡΑΦΗ"
+            description="Η διαγραφή αρχειοθετεί το χωράφι και διατηρεί το ιστορικό του."
+            onComplete={() => Alert.alert(
+              'Διαγραφή χωραφιού;',
+              `Το «${field.name}» θα αρχειοθετηθεί. Το ιστορικό άρδευσης και τα καταγεγραμμένα δεδομένα θα διατηρηθούν. Δεν θα μπορείτε πλέον να το χρησιμοποιείτε.`,
+              [
+                { text: 'Ακύρωση', style: 'cancel' },
+                { text: 'Αρχειοθέτηση', style: 'destructive', onPress: async () => {
+                  const { error: archiveError } = await supabase.rpc('archive_farm_field', {
+                    p_farm_id: farmId,
+                    p_field_id: field.id,
+                  });
+                  if (archiveError) {
+                    const message = archiveError.message?.includes('field_has_unresolved_irrigation')
+                      ? 'Ολοκληρώστε ή ακυρώστε πρώτα τα ενεργά, σε παύση ή προγραμματισμένα ποτίσματα του χωραφιού.'
+                      : archiveError.message;
+                    Alert.alert('Δεν ήταν δυνατή η αρχειοθέτηση', message);
+                    return;
+                  }
+                  await loadAll({ force: true });
+                  Alert.alert('Το χωράφι αρχειοθετήθηκε', 'Το ιστορικό του έχει διατηρηθεί.');
+                  router.replace('/(tabs)/fields');
+                } },
+              ],
+            )}
+          />
+  
+        ) : null}
+      </Section>
     </ScrollView>
 
     <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={scheduleToEdit} initialSimulation={simulationToResume} onComplete={() => loadData(true)} onSimulationChange={() => loadData(true)} onClose={() => { setScheduleToEdit(null); setSimulationToResume(null); }} />
