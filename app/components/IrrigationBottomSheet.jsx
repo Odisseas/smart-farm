@@ -949,7 +949,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           {activeTab === 'instant' ? <>
             {demoMode ? (
               <>
-              <Section title="Χειροκίνητη άρδευση">
+              <View>
                 {demoLoading ? <View style={styles.loading}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση καταχωρίσεων…</Text></View> : null}
                 {activeDemoSimulation && field?.id && activeDemoSimulation.field_id === field.id ? (
                   <View style={styles.statusCard}>
@@ -994,10 +994,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                     <Text style={styles.bodyText}>{dashboard?.fields?.find(item => item.id === activeDemoSimulation.field_id)?.name ?? 'Άλλο χωράφι'} · δοκιμή σε εξέλιξη.</Text>
                     <Text style={styles.evidenceNote}>Δεν εμφανίζονται χειριστήρια για λειτουργία που ανήκει σε άλλο χωράφι.</Text>
                   </View>
-                ) : !demoLoading ? <Text style={styles.muted}>Δεν υπάρχει ενεργή δοκιμή για αυτό το χωράφι.</Text> : null}
-              </Section>
+                ) : null}
+              </View>
               {!activeDemoSimulation && !pausedDemoSimulation ? (
-                <Section title="Νέα χειροκίνητη άρδευση">
+                <Section title="Νέα άρδευση">
                   <Text style={styles.muted}>Η δοκιμή καταγράφει τη διάρκεια και τις συνδεδεμένες βάνες, χωρίς εντολή σε εξοπλισμό.</Text>
                   <Text style={styles.label}>Διάρκεια ποτίσματος</Text>
                   <View style={styles.durationPickers}>
@@ -1034,8 +1034,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 </Section>
               ) : null}
               </>
-            ) : (
-            <Section title="Τρέχουσα κατάσταση">
+            ) : (currentOperation || irrigation.status === 'station_busy') ? (
+            <Section title="Άρδευση σε εξέλιξη">
               {currentOperation ? (
                 <View style={styles.statusCard}>
                   <Text style={styles.statusTitle}>{operationLabel(currentOperation, currentOperationStation?.operation?.status)}</Text>
@@ -1080,31 +1080,11 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                   <Text style={styles.statusTitle}>Ο σταθμός χρησιμοποιείται από άλλο χωράφι</Text>
                   <Text style={styles.bodyText}>Δεν είναι ασφαλές να ξεκινήσει δεύτερη λειτουργία στον ίδιο σταθμό.</Text>
                 </View>
-              ) : (
-                <View style={styles.statusCard}>
-                  <Text style={styles.statusTitle}>
-                    {irrigation.status === 'unassigned' ? 'Δεν έχει οριστεί η φυσική σύνδεση του χωραφιού με σταθμό'
-                      : irrigation.status === 'junction_missing' ? 'Δεν υπάρχουν συνδεδεμένες βάνες στο χωράφι'
-                          : irrigation.status === 'scheduled' ? 'Υπάρχει προγραμματισμένο πότισμα'
-                            : irrigation.status === 'starting' ? 'Το πρόγραμμα έχει ζητήσει έναρξη — αναμονή στοιχείων επιβεβαίωσης'
-                              : irrigation.status === 'running' ? 'Το πρόγραμμα εμφανίζεται σε εξέλιξη, αλλά δεν υπάρχει διαθέσιμη εγγραφή λειτουργίας για επιβεβαίωση'
-                                : irrigation.status === 'cancelling' ? 'Η ακύρωση του προγράμματος βρίσκεται σε εξέλιξη'
-                                  : irrigation.status === 'held' ? 'Το πρόγραμμα βρίσκεται σε αναστολή'
-                                    : irrigation.status === 'paused' ? 'Το πρόγραμμα βρίσκεται σε παύση'
-                                      : 'Δεν υπάρχει ενεργή λειτουργία'}
-                  </Text>
-                  {assignedStation ? <Text style={styles.bodyText}>Σταθμός: {assignedStation.name}</Text> : null}
-                  {irrigation.status === 'unassigned' && field?.junctions?.length ? (
-                    <Text style={styles.muted}>Η σύνδεση του χωραφιού με σταθμό ορίζεται όταν συνδεθεί η πρώτη βάνα του χωραφιού.</Text>
-                  ) : null}
-                  {irrigation.nextSchedule ? <Text style={styles.bodyText}>Επόμενο πρόγραμμα: {formatDateTime(irrigation.nextSchedule.scheduled_at)}</Text> : null}
-                  {irrigation.nextSchedule?.hold_reason ? <Text style={styles.muted}>Αιτία αναστολής: {irrigation.nextSchedule.hold_reason}</Text> : null}
-                </View>
-              )}
+              ) : null}
             </Section>
-            )}
+            ) : null}
             {!demoMode && !currentOperation && irrigation.status !== 'station_busy' ? (
-              <Section title="Νέα χειροκίνητη άρδευση">
+              <Section title="Νέα άρδευση">
                 {startBlockers.length ? (
                   <View style={styles.blockers}>
                     <Text style={styles.blockerTitle}>Δεν είναι διαθέσιμη η εκκίνηση</Text>
@@ -1545,15 +1525,15 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
 const styles = StyleSheet.create({
   sheetBackground: { backgroundColor: Colors.white },
-  sheetLayout: { flex: 1, minHeight: 0 },
+  sheetLayout: { flex: 1, minHeight: 0, position: 'relative' },
   scrollArea: { flex: 1 },
 
-  tabs: { flexDirection: 'row', gap: 6, backgroundColor: Colors.background, padding: 4, borderRadius: 12, marginBottom: 14 },
+  tabs: { flexDirection: 'row', gap: 6, backgroundColor: Colors.background, padding: 4, borderRadius: 12, marginHorizontal: 18, marginBottom: 14 },
   tab: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 9, paddingHorizontal: 8 },
   activeTab: { backgroundColor: Colors.white, shadowColor: Colors.text, shadowOpacity: 0.08, shadowRadius: 3, elevation: 1 },
   tabText: { color: Colors.subtle, fontSize: 12, fontWeight: '700' },
   activeTabText: { color: Colors.primary, fontWeight: '800' },
-  footer: { paddingHorizontal: 18, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.background, backgroundColor: Colors.white },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 20, elevation: 20, paddingHorizontal: 18, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.background, backgroundColor: Colors.white },
   footerActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   splitAction: { flex: 1, flexDirection: 'row', gap: 2 },
   primaryAction: { flex: 1, minHeight: 48, borderTopLeftRadius: 11, borderBottomLeftRadius: 11, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
@@ -1564,8 +1544,8 @@ const styles = StyleSheet.create({
   moreMenu: { padding: 12, backgroundColor: Colors.background, borderRadius: 11, marginTop: 7 },
   moreMenuItem: { minHeight: 36, justifyContent: 'center' },
   handle: { backgroundColor: Colors.subtle },
-  content: { paddingHorizontal: 18, paddingBottom: 16 },
-  header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 14 },
+  content: { paddingHorizontal: 18, paddingBottom: 132 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginHorizontal: 18, marginBottom: 14 },
   headerText: { flex: 1 },
   title: { color: Colors.text, fontSize: 20, fontWeight: '800' },
   subtitle: { color: Colors.subtle, fontSize: 12, marginTop: 4 },
