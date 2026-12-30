@@ -921,7 +921,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 <Pressable onPress={mode === 'schedule' ? saveSchedule : mode === 'overview' && activeTab === 'schedule' ? () => openScheduleEditor(null) : mode === 'start' ? startNow : mode === 'demo-start' ? startDemoSimulation : demoMode ? startDemoSimulation : startNow} disabled={saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'overview' && activeTab === 'schedule' ? !permissions.schedules || !permissions.operate : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !demoCanSubmitStart : !canSubmitStart)} style={[styles.primaryAction, mode !== 'schedule' && styles.primaryActionSolo, (saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'overview' && activeTab === 'schedule' ? !permissions.schedules || !permissions.operate : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !demoCanSubmitStart : !canSubmitStart)) && styles.disabledButton]}>
                   {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : mode === 'overview' && activeTab === 'schedule' ? 'Νέο πρόγραμμα' : 'Έναρξη'}</Text>}
                 </Pressable>
-                {mode === 'schedule' ? <Pressable onPress={() => setShowMoreActions(value => !value)} style={styles.moreAction} accessibilityRole="button" accessibilityLabel="Περισσότερες ενέργειες"><Text style={styles.moreActionText}>⌄</Text></Pressable> : null}
+                {mode === 'schedule' ? <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}><Text style={styles.moreActionText}>{showMoreActions ? '⌄' : '⌃'}</Text></Pressable> : null}
               </View>
             ) : null}
           </View>
@@ -1432,8 +1432,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
         {mode === 'schedule' && editingSchedule?.status !== 'paused' ? (
           <Section title={editingSchedule ? 'Επεξεργασία προγράμματος' : 'Νέο πρόγραμμα'}>
-            <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
-            <Text style={styles.bodyText}>Σταθμός: {scheduleStation?.name ?? 'Δεν υπάρχει στατική σύνδεση'}</Text>
             <Text style={styles.label}>Αποθηκευμένα πρότυπα</Text>
             {templatesLoading ? <Text style={styles.muted}>Φόρτωση προτύπων…</Text> : scheduleTemplates.length ? (
               <View style={styles.scheduleActions}>
@@ -1535,18 +1533,19 @@ const styles = StyleSheet.create({
   activeTab: { backgroundColor: Colors.white, shadowColor: Colors.text, shadowOpacity: 0.08, shadowRadius: 3, elevation: 1 },
   tabText: { color: Colors.subtle, fontSize: 12, fontWeight: '700' },
   activeTabText: { color: Colors.primary, fontWeight: '800' },
-  footer: { paddingHorizontal: 18, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.background, backgroundColor: Colors.white },
+  footer: { position: 'relative', paddingHorizontal: 18, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.background, backgroundColor: Colors.white },
   footerActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  splitAction: { flex: 1, flexDirection: 'row', gap: 2 },
-  primaryAction: { flex: 1, minHeight: 48, borderTopLeftRadius: 11, borderBottomLeftRadius: 11, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  splitAction: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  primaryAction: { flex: 1, minHeight: 48, borderRadius: 11, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   primaryActionSolo: { borderRadius: 11 },
   primaryActionText: { color: Colors.white, fontSize: 14, fontWeight: '800' },
-  moreAction: { width: 52, minHeight: 48, borderTopRightRadius: 11, borderBottomRightRadius: 11, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
-  moreActionText: { color: Colors.white, fontSize: 22, fontWeight: '800' },
-  moreMenu: { padding: 12, backgroundColor: Colors.background, borderRadius: 11, marginTop: 7 },
+  moreAction: { width: 46, minHeight: 48, borderRadius: 11, borderWidth: 1, borderColor: Colors.offline, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
+  moreActionOpen: { borderColor: Colors.primary, backgroundColor: Colors.primary + '12' },
+  moreActionText: { color: Colors.primary, fontSize: 21, lineHeight: 24, fontWeight: '800' },
+  moreMenu: { position: 'absolute', right: 18, bottom: 64, minWidth: 210, padding: 12, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 12, shadowColor: Colors.text, shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 12, zIndex: 30 },
   moreMenuItem: { minHeight: 36, justifyContent: 'center' },
   handle: { backgroundColor: Colors.subtle },
-  content: { paddingHorizontal: 18, paddingBottom: 132 },
+  content: { paddingHorizontal: 18, paddingBottom: 176 },
   header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginHorizontal: 18, marginBottom: 14 },
   headerText: { flex: 1 },
   title: { color: Colors.text, fontSize: 20, fontWeight: '800' },
