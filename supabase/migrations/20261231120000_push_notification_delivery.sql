@@ -22,6 +22,68 @@ create table public.user_push_devices (
   constraint user_push_devices_token_unique unique (expo_push_token)
 );
 
+create or replace function private.register_user_push_device(
+  p_expo_push_token text,
+  p_platform text,
+  p_device_name text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_user_id uuid := auth.uid();
+  v_device_id uuid;
+begin
+  if v_user_id is null then
+    raise exception 'authentication_required' using errcode = '28000';
+  end if;
+  if p_expo_push_token is null or length(btrim(p_expo_push_token)) not between 10 and 512
+     or p_platform not in ('ios', 'android')
+     or (p_device_name is not null and length(p_device_name) > 120) then
+    raise exception 'invalid_push_device' using errcode = '22023';
+  end if;
+
+  insert into public.user_push_devices (
+    user_id, expo_push_token, platform, device_name, enabled, last_seen_at
+  ) values (
+    v_user_id, p_expo_push_token, p_platform, p_device_name, true, pg_catalog.clock_timestamp()
+  )
+  on conflict (expo_push_token) do update
+    set user_id = excluded.user_id,
+        platform = excluded.platform,
+        device_name = excluded.device_name,
+        enabled = true,
+        last_seen_at = pg_catalog.clock_timestamp()
+  returning id into v_device_id;
+
+  return v_device_id;
+end;
+$;
+
+revoke all on function private.register_user_push_device(text, text, text)
+  from public, anon, authenticated, service_role;
+grant usage on schema private to authenticated;
+grant execute on function private.register_user_push_device(text, text, text) to authenticated;
+
+create or replace function public.register_user_push_device(
+  p_expo_push_token text,
+  p_platform text,
+  p_device_name text default null
+)
+returns uuid
+language sql
+security invoker
+set search_path = ''
+as $
+  select private.register_user_push_device(p_expo_push_token, p_platform, p_device_name);
+$;
+
+revoke all on function public.register_user_push_device(text, text, text)
+  from public, anon, service_role;
+grant execute on function public.register_user_push_device(text, text, text) to authenticated;
+
 create index user_push_devices_user_enabled_idx
   on public.user_push_devices (user_id, enabled, last_seen_at desc);
 
