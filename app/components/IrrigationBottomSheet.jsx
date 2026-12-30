@@ -1122,41 +1122,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               )) : <Text style={styles.muted}>Δεν υπάρχουν ενεργά ή προγραμματισμένα ποτίσματα σε αυτό το χρονικό διάστημα.</Text>}
             </Section>
 
-            {activeTab === 'instant' && demoMode ? (
-              <Section title="Χειροκίνητη άρδευση">
-                <Text style={styles.muted}>Η δοκιμή καταγράφει τη διάρκεια και τις συνδεδεμένες βάνες, χωρίς εντολή σε εξοπλισμό.</Text>
-                {!permissions.operate ? <Text style={styles.muted}>Απαιτείται δικαίωμα Operator ή Manager.</Text> : null}
-                {!assignedJunctions.length ? <Text style={styles.warningText}>Δεν υπάρχουν ενεργές βάνες συνδεδεμένες με αυτό το χωράφι.</Text> : null}
-              </Section>
-            ) : activeTab === 'instant' && permissions.operate ? (
-              <Section title="Χειροκίνητη λειτουργία">
-                <Text style={styles.muted}>Η εκκίνηση ελέγχεται ξανά από τον διακομιστή με βάση το προφίλ ασφαλείας, την τροφοδοσία, τον ελεγκτή και την ανεξάρτητη ανάδραση αντλίας. Οι χειροκίνητες βάνες δεν παρακολουθούνται από την εφαρμογή.</Text>
-                {startBlockers.length ? (
-                  <View style={styles.blockers}>
-                    <Text style={styles.blockerTitle}>Δεν είναι διαθέσιμη η εκκίνηση</Text>
-                    {startBlockers.map((blocker, index) => <Text key={index} style={styles.blockerText}>• {blocker}</Text>)}
-                  </View>
-                ) : null}
-              </Section>
-            ) : activeTab === 'instant' && !demoMode ? (
-              <Text style={styles.muted}>Προβολή μόνο. Η λειτουργία άρδευσης απαιτεί ρόλο Operator ή Manager.</Text>
-            ) : null}
-
-            {activeTab === 'instant' && !demoMode && currentOperation?.status === 'interrupted' && permissions.operate ? (
-              <Section title="Διακοπείσα λειτουργία">
-                <Text style={styles.muted}>Απομένουν {formatDuration(currentOperation.remaining_duration_seconds)}. Η συνέχιση δημιουργεί νέα λειτουργία και απαιτεί νέα φυσική προετοιμασία όλων των συνδεδεμένων βανών.</Text>
-                {resumeBlockers.length ? (
-                  <View style={styles.blockers}>
-                    <Text style={styles.blockerTitle}>Δεν είναι διαθέσιμη η συνέχιση</Text>
-                    {resumeBlockers.map((blocker, index) => <Text key={index} style={styles.blockerText}>• {blocker}</Text>)}
-                  </View>
-                ) : null}
-                <ActionButton label="Συνέχιση με νέα προετοιμασία" onPress={() => { setPreparationConfirmed(false); setMode('resume'); }} disabled={!canResume || saving} />
-              </Section>
-            ) : null}
-
-            {activeTab === 'instant' && !permissions.schedules ? <Text style={styles.muted}>Η διαχείριση προγραμμάτων απαιτεί δικαίωμα διαχείρισης άρδευσης.</Text> : null}
-            {activeTab === 'schedule' ? <ActionButton label="Νέο πρόγραμμα" onPress={() => openScheduleEditor(null)} disabled={!permissions.schedules || !permissions.operate || saving} /> : null}
+            {permissions.schedules ? <ActionButton label="Νέο πρόγραμμα" onPress={() => openScheduleEditor(null)} disabled={!permissions.operate || saving} /> : <Text style={styles.muted}>Η διαχείριση προγραμμάτων απαιτεί δικαίωμα διαχείρισης άρδευσης.</Text>}
+          </> : null}
           </>
         ) : null}
 
