@@ -303,15 +303,6 @@ function RecentOperationCard({ operation, onPress }) {
   );
 }
 
-const SENSOR_FRESHNESS_LABELS = {
-  fresh: 'Πρόσφατη ένδειξη',
-  stale: 'Παλιότερη ένδειξη',
-  suspect: 'Ύποπτη ένδειξη',
-  clock_skew: 'Απόκλιση ώρας',
-  missing: 'Δεν υπάρχουν ενδείξεις',
-  unknown: 'Άγνωστη κατάσταση',
-};
-
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
