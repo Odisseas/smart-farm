@@ -48,7 +48,7 @@ export default function ActiveIrrigationCard({ operation, status, demoSimulation
       <View style={styles.header}>
         <View style={[styles.liveDot, { backgroundColor: statusColor }]} />
         <View style={styles.headerCopy}>
-          <Text style={styles.title}>Τρέχουσα άρδευση</Text>
+          <Text style={styles.title}>Ενεργό Πότισμα</Text>
           <Text style={styles.subtitle}>{fieldName || 'Χωράφι'} · {stationName || 'Σταθμός'}</Text>
         </View>
         <View style={styles.status}>
@@ -63,11 +63,11 @@ export default function ActiveIrrigationCard({ operation, status, demoSimulation
           <Text style={styles.metricValue}>{formatDateTime(startedAt)}</Text>
         </View>
         <View style={styles.metric}>
-          <Text style={styles.metricLabel}>Διάρκεια μέχρι τώρα</Text>
+          <Text style={styles.metricLabel}>Μέχρι τώρα</Text>
           <Text style={styles.metricValue}>{elapsedSeconds === null ? '—' : formatDuration(elapsedSeconds)}</Text>
         </View>
         <View style={styles.metric}>
-          <Text style={styles.metricLabel}>Προγραμματισμένη λήξη</Text>
+          <Text style={styles.metricLabel}>Λήξη</Text>
           <Text style={styles.metricValue}>{formatDateTime(operation.stop_deadline_at)}</Text>
         </View>
       </View>
@@ -78,19 +78,19 @@ export default function ActiveIrrigationCard({ operation, status, demoSimulation
             <View style={[styles.progressFill, { width: `${progress}%` }]} />
           </View>
           <View style={styles.progressFooter}>
-            <Text style={styles.progressLabel}>{Math.round(progress)}% του προγραμματισμένου χρόνου</Text>
+            <Text style={styles.progressLabel}>{Math.round(progress)}% της συνολικής διάρκειας</Text>
             <Text style={styles.progressLabel}>{remainingSeconds === null ? '' : `Απομένουν ${formatDuration(remainingSeconds)}`}</Text>
           </View>
         </View>
       ) : <Text style={styles.note}>Δεν υπάρχει διαθέσιμο χρονικό όριο για υπολογισμό προόδου.</Text>}
 
-      <Text style={styles.note}>
+      {/* <Text style={styles.note}>
         {demoSimulation
           ? 'Η λειτουργία εμφανίζεται στην προσομοιωμένη εκμετάλλευση· δεν αποτελεί ανεξάρτητη επιβεβαίωση φυσικής ροής νερού.'
           : confirmed
             ? 'Υπάρχει πρόσφατο στοιχείο επιβεβαίωσης έναρξης. Δεν αποτελεί συνεχή μέτρηση ροής νερού.'
             : 'Η φυσική λειτουργία δεν εμφανίζεται ως επιβεβαιωμένη. Ελέγξτε την κατάσταση πριν από οποιαδήποτε ενέργεια.'}
-      </Text>
+      </Text> */}
 
       <Pressable onPress={onManage} accessibilityRole="button" style={({ pressed }) => [styles.manageButton, pressed && styles.pressed]}>
         <Text style={styles.manageText}>Διαχείριση άρδευσης ›</Text>
