@@ -918,7 +918,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         onClose?.();
       }}
     >
-      <BottomSheetScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <View style={styles.sheetLayout}>
         <View style={styles.header}>
           <View style={styles.headerText}>
             <Text style={styles.title}>Άρδευση · {field?.name ?? ''}</Text>
@@ -930,13 +930,11 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             <Text style={styles.closeText}>×</Text>
           </Pressable>
         </View>
-
-        {mode === 'overview' ? (
-          <View style={styles.tabs}>
-            <Pressable onPress={() => { setActiveTab('instant'); setMode('overview'); setShowMoreActions(false); }} style={[styles.tab, activeTab === 'instant' && styles.activeTab]}><Text style={[styles.tabText, activeTab === 'instant' && styles.activeTabText]}>Άμεσο πότισμα</Text></Pressable>
-            <Pressable onPress={() => openScheduleEditor(null)} style={[styles.tab, activeTab === 'schedule' && styles.activeTab]}><Text style={[styles.tabText, activeTab === 'schedule' && styles.activeTabText]}>Προγραμματισμός</Text></Pressable>
-          </View>
-        ) : null}
+        <View style={styles.tabs}>
+          <Pressable onPress={() => { setActiveTab('instant'); setMode('overview'); setEditingSchedule(null); setShowMoreActions(false); setTemplatePromptVisible(false); }} style={[styles.tab, activeTab === 'instant' && styles.activeTab]}><Text style={[styles.tabText, activeTab === 'instant' && styles.activeTabText]}>Άμεσο πότισμα</Text></Pressable>
+          <Pressable onPress={() => openScheduleEditor(null)} style={[styles.tab, activeTab === 'schedule' && styles.activeTab]}><Text style={[styles.tabText, activeTab === 'schedule' && styles.activeTabText]}>Προγραμματισμός</Text></Pressable>
+        </View>
+        <BottomSheetScrollView style={styles.scrollArea} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
 
         {notice ? <View style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
         {checkingPermissions ? (
@@ -1341,7 +1339,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             <Text style={styles.bodyText}>Έναρξη: {formatDateTime(editingSchedule.scheduled_at)}</Text>
             <Text style={styles.bodyText}>Υπόλοιπος χρόνος: {formatDuration(editingSchedule.remaining_duration_seconds ?? editingSchedule.planned_duration_seconds)}</Text>
             <Text style={styles.muted}>Το πρόγραμμα διατηρείται σε παύση. Μπορείτε να το διακόψετε και να το αρχειοθετήσετε, αλλά όχι να διαγράψετε το ιστορικό του.</Text>
-            <ActionButton label="Πίσω" secondary onPress={() => { setMode('overview'); setActiveTab('schedule'); setEditingSchedule(null); }} />
           </Section>
         ) : null}
 
@@ -1444,7 +1441,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 <Pressable onPress={mode === 'schedule' ? saveSchedule : mode === 'start' ? startNow : mode === 'demo-start' ? startDemoSimulation : () => setMode(demoMode ? 'demo-start' : 'start')} disabled={saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)} style={[styles.primaryAction, (saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)) && styles.disabledButton]}>
                   {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : 'Έναρξη'}</Text>}
                 </Pressable>
-                {(mode === 'schedule' || (mode === 'overview' && activeTab === 'instant')) ? <Pressable onPress={() => setShowMoreActions(value => !value)} style={styles.moreAction} accessibilityRole="button" accessibilityLabel="Περισσότερες ενέργειες"><Text style={styles.moreActionText}>⌄</Text></Pressable> : null}
+                {mode === 'schedule' ? <Pressable onPress={() => setShowMoreActions(value => !value)} style={styles.moreAction} accessibilityRole="button" accessibilityLabel="Περισσότερες ενέργειες"><Text style={styles.moreActionText}>⌄</Text></Pressable> : null}
               </View>
             ) : null}
           </View>
@@ -1469,6 +1466,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
 const styles = StyleSheet.create({
   sheetBackground: { backgroundColor: Colors.white },
+  sheetLayout: { flex: 1, minHeight: 0 },
+  scrollArea: { flex: 1 },
+
   tabs: { flexDirection: 'row', gap: 6, backgroundColor: Colors.background, padding: 4, borderRadius: 12, marginBottom: 14 },
   tab: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 9, paddingHorizontal: 8 },
   activeTab: { backgroundColor: Colors.white, shadowColor: Colors.text, shadowOpacity: 0.08, shadowRadius: 3, elevation: 1 },
@@ -1484,7 +1484,7 @@ const styles = StyleSheet.create({
   moreMenu: { padding: 12, backgroundColor: Colors.background, borderRadius: 11, marginTop: 7 },
   moreMenuItem: { minHeight: 36, justifyContent: 'center' },
   handle: { backgroundColor: Colors.subtle },
-  content: { paddingHorizontal: 18, paddingBottom: 36 },
+  content: { paddingHorizontal: 18, paddingBottom: 16 },
   header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 14 },
   headerText: { flex: 1 },
   title: { color: Colors.text, fontSize: 20, fontWeight: '800' },
