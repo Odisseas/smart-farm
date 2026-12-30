@@ -105,7 +105,7 @@ function SensorCard({ sensor, onPress, compact = false }) {
 
 export default function TelemetryGrid({ sensors = [], onSensorPress, compact = false }) {
   return (
-    <View style={styles.sensorGrid}>
+    <View style={compact ? styles.compactSensorGrid : styles.sensorGrid}>
       {sensors.map(sensor => (
         <SensorCard key={sensor.id} sensor={sensor} compact={compact} onPress={() => onSensorPress?.(sensor)} />
       ))}
@@ -114,7 +114,8 @@ export default function TelemetryGrid({ sensors = [], onSensorPress, compact = f
 }
 
 const styles = StyleSheet.create({
-  sensorGrid: { flexDirection: 'column', rowGap: 7, marginBottom: 4 },
+  sensorGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, marginBottom: 4 },
+  compactSensorGrid: { flexDirection: 'column', rowGap: 7, marginBottom: 4 },
   compactSensorCard: {
     minHeight: 58,
     flexDirection: 'row',
