@@ -17,6 +17,7 @@ import TelemetryGrid from '../../components/TelemetryGrid';
 import IrrigationHistory from '../../components/IrrigationHistory';
 import ActionsPanel from '../../components/ActionsPanel';
 import PressAndHoldAction from '../../components/PressAndHoldAction';
+import FieldWeatherProtection from '../../components/FieldWeatherProtection';
 
 const CROP_PLACEHOLDERS = {
   olive: require('../../assets/images/util/trees1.jpg'), cotton: require('../../assets/images/util/cotton1.jpg'),
@@ -431,11 +432,7 @@ export default function FieldDetailScreen() {
         <InfoRow label="Σημειώσεις" value={field.notes} last />
       </View></Section>
       <Section title="AUTOMATIONS">
-        <View style={styles.infoCard}>
-          <Text style={styles.infoValue}>Αυτοματισμοί άρδευσης και παρακολούθησης</Text>
-          <Text style={styles.muted}>Εδώ θα ρυθμίζετε την προστασία από βροχόπτωση και ισχυρούς ανέμους, τις ειδοποιήσεις και μελλοντικά τη δορυφορική παρακολούθηση του χωραφιού.</Text>
-          <Text style={styles.muted}>Οι αυτοματισμοί δεν έχουν ενεργοποιηθεί ακόμη.</Text>
-        </View>
+        <FieldWeatherProtection farmId={farmId} fieldId={field.id} sensors={field.sensors ?? []} />
       </Section>
 
       <Section title="Διαχείριση χωραφιού">
