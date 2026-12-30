@@ -294,7 +294,6 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [clockNow, setClockNow] = useState(Date.now());
   const [lastLoadedAt, setLastLoadedAt] = useState(null);
   const requestVersion = useRef(0);
 
@@ -328,7 +327,6 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const loadData = useCallback(async () => {
     const version = ++requestVersion.current;
     if (!farmId) {
-      setModel({ fields: [], stations: [] });
       setDemoSimulations([]);
       setLastLoadedAt(null);
       setLoading(false);
@@ -356,11 +354,6 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     loadData();
     return undefined;
   }, [loadData]));
-
-  useEffect(() => {
-    const interval = setInterval(() => setClockNow(Date.now()), 10_000);
-    return () => clearInterval(interval);
-  }, []);
 
   const displayModel = dashboard?.farmId === farmId ? dashboard : { fields: [], stations: [] };
 
@@ -399,7 +392,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const allCollection = mode === 'fields' ? displayModel.fields : displayModel.stations;
   const collection = recordId ? allCollection.filter(item => item.id === recordId) : allCollection;
   const simulationForField = fieldId => demoSimulations
-    .filter(item => item.field_id === fieldId && ['running', 'paused'].includes(item.status))
+    .filter(item => item.field_id === fieldId && (item.status === 'paused' || (item.status === 'running' && Date.parse(item.planned_end_at) > Date.now())))
     .sort((a, b) => {
       const priority = item => item.status === 'running' ? 0 : 1;
       return priority(a) - priority(b) || Date.parse(b.started_at ?? '') - Date.parse(a.started_at ?? '');
