@@ -260,12 +260,12 @@ export default function StationDetailScreen() {
         if (currentRequest === requestId.current) setHistory(data);
         return data;
       });
-      const demoPromise = activeFarm?.is_demo
-        ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 100 }).then(data => {
-            if (currentRequest === requestId.current) setDemoHistory(data);
-            return data;
-          })
-        : Promise.resolve([]);
+      const demoPromise = (activeFarm?.is_demo
+        ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 100 })
+        : Promise.resolve([])).then(data => {
+          if (currentRequest === requestId.current) setDemoHistory(data);
+          return data;
+        });
       const pausedSchedulesPromise = getPausedStationSchedules(farmId, id).then(data => {
         if (currentRequest === requestId.current) setPausedSchedules(data);
         return data;
