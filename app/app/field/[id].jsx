@@ -9,7 +9,7 @@ import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { useAppData } from '../../context/AppDataContext';
-import { getFarmDashboardData, getFieldIrrigationHistory, getDemoIrrigationSimulations, getCompletedIrrigationSchedules } from '../../lib/farmApi';
+import { getFarmDashboardData, getFieldIrrigationHistory, getDemoIrrigationSimulations } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
@@ -153,25 +153,22 @@ export default function FieldDetailScreen() {
   const [dashboard, setDashboard] = useState(() => cachedDashboard?.farmId === farmId ? cachedDashboard : null);
   const [history, setHistory] = useState([]);
   const [demoHistory, setDemoHistory] = useState([]);
-  const [completedSchedules, setCompletedSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [canManageStructure, setCanManageStructure] = useState(false);
   const [clockNow, setClockNow] = useState(Date.now());
 
   const loadData = useCallback(async () => {
     const currentRequest = ++requestId.current;
-    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setCompletedSchedules([]); setLoading(false); return; }
+    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setLoading(false); return; }
     setError(null);
     try {
-      const [nextDashboard, nextHistory, nextDemoHistory, nextCompletedSchedules] = await Promise.all([
+      const [nextDashboard, nextHistory, nextDemoHistory] = await Promise.all([
         getFarmDashboardData(farmId),
-        getFieldIrrigationHistory(farmId, id),
+        getFieldIrrigationHistory(farmId, id, 50),
         activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { fieldId: id, limit: 100 }) : Promise.resolve([]),
-        getCompletedIrrigationSchedules(farmId, { fieldId: id, limit: 20 }),
       ]);
-      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); setCompletedSchedules(nextCompletedSchedules); }
+      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); }
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων.');
     } finally {
@@ -197,17 +194,6 @@ export default function FieldDetailScreen() {
     const interval = setInterval(() => setClockNow(Date.now()), 10000);
     return () => clearInterval(interval);
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!farmId) { setCanManageStructure(false); return undefined; }
-    supabase.rpc('has_farm_permission', { p_farm_id: farmId, p_permission: 'farm.structure.manage' })
-      .then(({ data, error: permissionError }) => {
-        if (!cancelled) setCanManageStructure(!permissionError && Boolean(data));
-      })
-      .catch(() => { if (!cancelled) setCanManageStructure(false); });
-    return () => { cancelled = true; };
-  }, [farmId]);
 
   const displayModel = useMemo(() => dashboard ? refreshFarmReadModelFreshness(dashboard, clockNow) : null, [dashboard, clockNow]);
   const rawField = displayModel?.fields?.find(item => item.id === id) ?? null;
@@ -248,10 +234,26 @@ export default function FieldDetailScreen() {
     ...(irrigation?.schedules ?? []),
   ].sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
   const status = irrigation?.status ?? 'unknown';
+  const scheduleWindowHours = Math.max(1, Number(preferences.schedule_window_hours) || 12);
+  const upcomingWindowEnd = clockNow + scheduleWindowHours * 60 * 60 * 1000;
+  const pausedSchedules = schedules
+    .filter(item => item.status === 'paused')
+    .sort((a, b) => Date.parse(b.scheduled_at ?? '') - Date.parse(a.scheduled_at ?? ''));
+  const pausedDemoSimulations = demoHistory
+    .filter(item => item.status === 'paused')
+    .sort((a, b) => Date.parse(b.paused_at ?? b.started_at ?? '') - Date.parse(a.paused_at ?? a.started_at ?? ''));
+  const upcomingSchedules = schedules
+    .filter(item => ['pending', 'held'].includes(item.status))
+    .filter(item => {
+      const startsAt = Date.parse(item.scheduled_at ?? '');
+      return Number.isFinite(startsAt) && startsAt >= clockNow && startsAt <= upcomingWindowEnd;
+    })
+    .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
   const irrigationHistory = [
-    ...history.map(event => ({ ...event, source_kind: 'operation' })),
-    ...demoHistory.map(item => ({ ...item, source_kind: 'simulation' })),
-  ].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+    ...history.filter(event => Boolean(event.ended_at)).map(event => ({ ...event, source_kind: 'operation' })),
+    ...demoHistory.filter(item => Boolean(item.ended_at) || ['completed', 'stopped', 'cancelled', 'failed', 'interrupted'].includes(item.status))
+      .map(item => ({ ...item, source_kind: 'simulation' })),
+  ].sort((a, b) => Date.parse(b.started_at ?? '') - Date.parse(a.started_at ?? ''));
   const demoMode = activeFarm?.is_demo === true;
   const operation = irrigation?.operation ?? null;
   const activeOperation = operation && ['starting','running','stop_pending','state_uncertain'].includes(operation.status);
@@ -323,54 +325,27 @@ export default function FieldDetailScreen() {
           <Text style={styles.muted}>{operation.start_received_at ? `Λήψη στοιχείου επιβεβαίωσης έναρξης: ${dateTime(operation.start_received_at)}` : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.'}</Text>
         </View> : null}
         {irrigation?.busyOperation ? <Text style={styles.warningText}>Η πομόνα έχει άλλη ενεργή ή αβέβαιη λειτουργία. Δεν μπορεί να ξεκινήσει ανεξάρτητη λειτουργία για αυτό το χωράφι.</Text> : null}
-        <Text style={styles.muted}>Η αποστολή ή αποδοχή αιτήματος δεν αποτελεί απόδειξη φυσικής ροής νερού. Η πραγματική κατάσταση εμφανίζεται μόνο όταν υπάρχουν κατάλληλα και πρόσφατα στοιχεία.</Text>
         <View style={styles.buttonRow}><ActionButton label="Άρδευση / Πρόγραμμα" onPress={() => sheetRef.current?.snapToIndex(0)} />
           {station ? <ActionButton label="Πομόνα" secondary onPress={() => router.push(`/station/${station.id}`)} /> : null}</View>
       </View>
 
-      <Section title={`Προγράμματα άρδευσης · ${schedules.length}`} collapsible>
-        {schedules.length ? schedules.slice(0, 8).map(schedule => <ScheduleRow
-          key={schedule.id}
-          schedule={schedule}
-          onPress={item => {
-            if (item.status === 'paused') {
-              setScheduleToEdit(null);
-              sheetRef.current?.snapToIndex(0);
-              return;
-            }
-            setScheduleToEdit({ ...item, _openRequest: Date.now() });
-            sheetRef.current?.snapToIndex(0);
-          }}
-        />)
-          : <Text style={styles.muted}>Δεν υπάρχουν ενεργά ή επόμενα προγράμματα για αυτό το χωράφι.</Text>}
-        {nextSchedule && !schedules.some(item => item.id === nextSchedule.id) ? <ScheduleRow
-          schedule={nextSchedule}
-          onPress={item => {
-            if (item.status === 'paused') {
-              setScheduleToEdit(null);
-              sheetRef.current?.snapToIndex(0);
-              return;
-            }
-            setScheduleToEdit({ ...item, _openRequest: Date.now() });
-            sheetRef.current?.snapToIndex(0);
-          }}
-        /> : null}
+      <Section title={`Σε παύση · ${pausedSchedules.length + pausedDemoSimulations.length}`}>
+        {pausedSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule}
+          onPress={() => { setScheduleToEdit(null); sheetRef.current?.snapToIndex(0); }} />)}
+        {pausedDemoSimulations.map(simulation => <ScheduleRow key={`simulation-${simulation.id}`} schedule={{
+          id: simulation.id, status: 'paused', scheduled_at: simulation.started_at,
+          scheduled_end_at: simulation.planned_end_at,
+          remaining_duration_seconds: simulation.remaining_duration_seconds,
+          planned_duration_seconds: simulation.duration_seconds,
+        }} onPress={() => { setScheduleToEdit(null); sheetRef.current?.snapToIndex(0); }} />)}
+        {!pausedSchedules.length && !pausedDemoSimulations.length
+          ? <Text style={styles.muted}>Δεν υπάρχουν ποτίσματα σε παύση.</Text> : null}
       </Section>
-      {completedSchedules.length ? <Section title={`Ολοκληρωμένα προγράμματα · ${completedSchedules.length}`} collapsible defaultExpanded={false}>
-        {completedSchedules.map(schedule => <ScheduleRow
-          key={schedule.id}
-          schedule={schedule}
-          onPress={item => router.push({ pathname: '/irrigation/[id]', params: { id: item.operation_id, kind: 'operation' } })}
-        />)}
-      </Section> : null}
 
-      <Section title={`Χειροκίνητες βάνες · ${field.junctions?.length ?? 0}`} action={canManageStructure ? 'Διαχείριση' : undefined} onAction={() => router.push(`/structure/link?fieldId=${field.id}`)}>
-        {field.junctions?.length ? field.junctions.map(junction => <Pressable key={junction.id} onPress={() => router.push(`/junction/${junction.id}`)} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
-          <View style={styles.rowMain}><Text style={styles.rowTitle}>{junction.name}</Text>
-            <Text style={styles.muted}>Χειροκίνητη βάνα · η φυσική θέση δεν παρακολουθείται</Text>
-            {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή σύνδεση με: {junction.sharedWithFields.map(item => item.name).join(', ')}</Text> : null}
-          </View><Text style={styles.chevron}>›</Text>
-        </Pressable>) : <Text style={styles.muted}>Δεν έχουν συνδεθεί χειροκίνητες βάνες με αυτό το χωράφι.</Text>}
+      <Section title={`Προσεχή · ${upcomingSchedules.length}`}>
+        {upcomingSchedules.length ? upcomingSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule}
+          onPress={item => { setScheduleToEdit({ ...item, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }} />)
+          : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα ποτίσματα στο επόμενο διάστημα των {scheduleWindowHours} ωρών.</Text>}
       </Section>
 
       <Section title={`Live Ενδείξεις · ${field.sensors?.length ?? 0}`}>
@@ -394,7 +369,6 @@ export default function FieldDetailScreen() {
           <Text style={styles.historyShowAllText}>Εμφάνιση όλων των ποτισμάτων</Text>
           <Text style={styles.historyShowAllChevron}>›</Text>
         </Pressable> : null}
-        <Text style={styles.muted}>Το ιστορικό συγκεντρώνει τις καταγεγραμμένες λειτουργίες άρδευσης και τα διαθέσιμα στοιχεία τους· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
 
       <Section title="Πληροφορίες χωραφιού"><View style={styles.infoCard}>
