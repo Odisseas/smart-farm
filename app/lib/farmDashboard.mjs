@@ -183,12 +183,17 @@ export function buildFarmDashboardModel(input, nowMs = Date.now(), scheduleWindo
   const resolvedOverdueAlerts = (input.resolvedScheduleAlerts ?? [])
     .filter(row => row.farm_id === farm.farmId
       && row.status === 'resolved'
-      && row.context?.alert_kind === 'overdue_schedule')
-    .sort((a, b) => newestFirst(a, b, 'resolved_at'));
+      && row.source_type === 'schedule')
+    .map(alert => {
+      const versionMatch = String(alert.deduplication_key ?? '').match(/:version:(\\d+)$/);
+      return versionMatch ? { alert, scheduleVersion: Number(versionMatch[1]) } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => newestFirst(a.alert, b.alert, 'resolved_at'));
   const resolvedOverdueAlertBySchedule = new Map();
-  for (const alert of resolvedOverdueAlerts) {
-    if (!resolvedOverdueAlertBySchedule.has(alert.schedule_id)) {
-      resolvedOverdueAlertBySchedule.set(alert.schedule_id, alert);
+  for (const entry of resolvedOverdueAlerts) {
+    if (!resolvedOverdueAlertBySchedule.has(entry.alert.schedule_id)) {
+      resolvedOverdueAlertBySchedule.set(entry.alert.schedule_id, entry);
     }
   }
 
@@ -198,11 +203,11 @@ export function buildFarmDashboardModel(input, nowMs = Date.now(), scheduleWindo
       return start !== null && start < nowMs;
     })
     .map(schedule => {
-      const resolvedAlert = resolvedOverdueAlertBySchedule.get(schedule.id);
-      const matchesCurrentVersion = resolvedAlert
-        && Number(resolvedAlert.context?.schedule_version) === Number(schedule.version);
+      const resolvedEntry = resolvedOverdueAlertBySchedule.get(schedule.id);
+      const matchesCurrentVersion = resolvedEntry
+        && resolvedEntry.scheduleVersion === Number(schedule.version);
       return matchesCurrentVersion
-        ? { ...schedule, resolvedAlert }
+        ? { ...schedule, resolvedAlert: resolvedEntry.alert }
         : schedule;
     })
     .sort((a, b) => newestFirst(a, b, 'scheduled_at'))
