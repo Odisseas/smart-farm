@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useRootNavigationState } from 'expo-router';
 import { Colors } from '../constants/colors';
 import { useFarm } from '../context/FarmContext';
 
@@ -21,7 +21,9 @@ function getDeviceTimezone() {
 
 export default function FarmsScreen() {
   const router = useRouter();
+  const rootNavigationState = useRootNavigationState();
   const { farms, activeFarm, loading, error, refreshFarms, selectFarm, createFarm } = useFarm();
+  const [pendingFarmId, setPendingFarmId] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [timezone, setTimezone] = useState(getDeviceTimezone());
@@ -33,13 +35,19 @@ export default function FarmsScreen() {
     if (!loading && !error && farms.length === 0) setShowCreate(true);
   }, [loading, error, farms.length]);
 
+  useEffect(() => {
+    if (!pendingFarmId || activeFarm?.id !== pendingFarmId || !rootNavigationState?.key) return;
+    router.replace('/');
+    setPendingFarmId(null);
+  }, [pendingFarmId, activeFarm?.id, rootNavigationState?.key, router]);
+
   async function handleSelect(farmId) {
     const result = await selectFarm(farmId);
     if (result.error) {
       setFormError(result.error);
       return;
     }
-    router.replace('/');
+    setPendingFarmId(result.data.id);
   }
 
   async function handleCreate() {
@@ -53,7 +61,7 @@ export default function FarmsScreen() {
       return;
     }
 
-    router.replace('/');
+    setPendingFarmId(result.data.id);
   }
 
   return (
