@@ -372,7 +372,7 @@ export default function FieldDetailScreen() {
           : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα ποτίσματα στο επόμενο διάστημα των {scheduleWindowHours} ωρών.</Text>}
       </Section>
       {attentionSchedules.length ? <Section title={`Χρειάζονται ενέργεια · ${attentionSchedules.length}`}>
-        <Text style={styles.muted}>Ανοίξτε ένα πρόγραμμα για να το επεξεργαστείτε ή να το ακυρώσετε.</Text>
+        <Text style={styles.muted}>Ανοίξτε ένα πρόγραμμα για να αλλάξετε την προγραμματισμένη ώρα ή τη διάρκειά του.</Text>
         {attentionSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule}
           onPress={item => {
             setSimulationToResume(null);
