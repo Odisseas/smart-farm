@@ -912,8 +912,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       enablePanDownToClose
       backdropComponent={renderBackdrop}
       footerComponent={footerProps => ((mode === 'overview' && ['instant', 'schedule'].includes(activeTab)) || ['start', 'demo-start', 'schedule'].includes(mode) ? (
-        <BottomSheetFooter {...footerProps} bottomInset={insets.bottom}>
-          <View style={[styles.footer, { paddingBottom: 12 }]}>
+        <BottomSheetFooter {...footerProps} bottomInset={0}>
+          <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <View style={styles.footerActions}>
             {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} /> : null}
             {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
@@ -921,7 +921,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 <Pressable onPress={mode === 'schedule' ? saveSchedule : mode === 'overview' && activeTab === 'schedule' ? () => openScheduleEditor(null) : mode === 'start' ? startNow : mode === 'demo-start' ? startDemoSimulation : demoMode ? startDemoSimulation : startNow} disabled={saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'overview' && activeTab === 'schedule' ? !permissions.schedules || !permissions.operate : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !demoCanSubmitStart : !canSubmitStart)} style={[styles.primaryAction, mode !== 'schedule' && styles.primaryActionSolo, (saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'overview' && activeTab === 'schedule' ? !permissions.schedules || !permissions.operate : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !demoCanSubmitStart : !canSubmitStart)) && styles.disabledButton]}>
                   {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : mode === 'overview' && activeTab === 'schedule' ? 'Νέο πρόγραμμα' : 'Έναρξη'}</Text>}
                 </Pressable>
-                {mode === 'schedule' ? <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}><Text style={styles.moreActionText}>{showMoreActions ? '⌄' : '⌃'}</Text></Pressable> : null}
+                {mode === 'schedule' ? <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}><Text style={styles.moreActionText}>'⋮'</Text></Pressable> : null}
               </View>
             ) : null}
           </View>
@@ -1539,13 +1539,13 @@ const styles = StyleSheet.create({
   primaryAction: { flex: 1, minHeight: 48, borderRadius: 11, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   primaryActionSolo: { borderRadius: 11 },
   primaryActionText: { color: Colors.white, fontSize: 14, fontWeight: '800' },
-  moreAction: { width: 46, minHeight: 48, borderRadius: 11, borderWidth: 1, borderColor: Colors.offline, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
-  moreActionOpen: { borderColor: Colors.primary, backgroundColor: Colors.primary + '12' },
-  moreActionText: { color: Colors.primary, fontSize: 21, lineHeight: 24, fontWeight: '800' },
+  moreAction: { width: 46, height: 48, borderRadius: 14, borderWidth: 1, borderColor: Colors.offline, backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center' },
+  moreActionOpen: { borderColor: Colors.primary, backgroundColor: Colors.background },
+  moreActionText: { color: Colors.subtle, fontSize: 25, lineHeight: 28, fontWeight: '700' },
   moreMenu: { position: 'absolute', right: 18, bottom: 64, minWidth: 210, padding: 12, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 12, shadowColor: Colors.text, shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 12, zIndex: 30 },
   moreMenuItem: { minHeight: 36, justifyContent: 'center' },
   handle: { backgroundColor: Colors.subtle },
-  content: { paddingHorizontal: 18, paddingBottom: 176 },
+  content: { paddingHorizontal: 18, paddingBottom: 220 },
   header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginHorizontal: 18, marginBottom: 14 },
   headerText: { flex: 1 },
   title: { color: Colors.text, fontSize: 20, fontWeight: '800' },
