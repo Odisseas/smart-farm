@@ -324,7 +324,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     return () => { cancelled = true; };
   }, [farmId]);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (force = false) => {
     const version = ++requestVersion.current;
     if (!farmId) {
       setDemoSimulations([]);
@@ -335,7 +335,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     setError(null);
     try {
       const [, simulations] = await Promise.all([
-        loadAll(),
+        loadAll({ force }),
         activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { limit: 50 }) : Promise.resolve([]),
       ]);
       if (version === requestVersion.current) {
@@ -359,7 +359,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await loadData();
+    await loadData(true);
     setRefreshing(false);
   }, [loadData]);
 
