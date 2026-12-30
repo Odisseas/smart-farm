@@ -493,7 +493,7 @@ export default function HomeScreen() {
     && dashboard.overdueSchedules.length === 0
     && dashboard.pausedSchedules.length === 0
     && dashboard.upcomingSchedules.length === 0
-    && dashboard.recentOperations.length === 0
+    && recentIrrigationItems.length === 0
     && !(preferences.weather_enabled && weather?.warnings?.length);
 
   if (loading) {
