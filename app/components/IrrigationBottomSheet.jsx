@@ -849,7 +849,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         : 'Το πρόγραμμα και τα σχετικά μη επιχειρησιακά στοιχεία του θα διαγραφούν οριστικά. Αν υπάρχουν συνδεδεμένες ειδοποιήσεις ή λειτουργίες, η διαγραφή θα απορριφθεί.';
     Alert.alert(title, message, [
       { text: 'Άκυρο', style: 'cancel' },
-      { text: isPaused || keepRecord ? 'Διακοπή και διατήρηση' : 'Διαγραφή οριστικά', style: 'destructive', onPress: async () => {
+      { text: isPaused ? 'Διακοπή και διατήρηση' : keepRecord ? 'Ακύρωση και διατήρηση' : 'Διαγραφή οριστικά', style: 'destructive', onPress: async () => {
         setSaving(true);
         try {
           const { error } = await supabase.rpc('delete_irrigation_schedule', {
