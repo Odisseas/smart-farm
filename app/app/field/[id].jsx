@@ -16,7 +16,6 @@ import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
 import TelemetryGrid from '../../components/TelemetryGrid';
 import IrrigationHistory from '../../components/IrrigationHistory';
 import ActionsPanel from '../../components/ActionsPanel';
-import ScheduleStopAction from '../../components/ScheduleStopAction';
 
 const CROP_PLACEHOLDERS = {
   olive: require('../../assets/images/util/trees1.jpg'), cotton: require('../../assets/images/util/cotton1.jpg'),
@@ -86,7 +85,7 @@ function Section({ title, action, onAction, children, collapsible = false, defau
     {(!collapsible || expanded) ? <View style={styles.sectionContent}>{children}</View> : null}
   </View>;
 }
-function ScheduleRow({ schedule, onPress, farmId, onStopComplete }) {
+function ScheduleRow({ schedule, onPress }) {
   const statusLabel = STATUS[schedule.status] ?? schedule.status;
   const tone = ['held', 'paused', 'overdue', 'cancelling'].includes(schedule.status)
     ? 'warning'
@@ -106,12 +105,7 @@ function ScheduleRow({ schedule, onPress, farmId, onStopComplete }) {
       {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {schedule.hold_reason.replaceAll('_', ' ')}</Text> : null}
     </Pressable>
     <Pill tone={tone}>{statusLabel}</Pill>
-    <ScheduleStopAction
-      farmId={farmId}
-      schedule={schedule}
-      onComplete={onStopComplete}
-      compact
-    />
+    <Text style={styles.chevron}>›</Text>
   </View>;
 }
 function HistoryRow({ event, onPress, now = Date.now() }) {
@@ -361,8 +355,7 @@ export default function FieldDetailScreen() {
       </View> : null}
 
       <Section title={`Σε παύση · ${pausedSchedules.length + pausedDemoSimulations.length}`}>
-        {pausedSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} farmId={farmId} onStopComplete={() => loadData(true)}
-          onPress={() => { setScheduleToEdit(null); setSimulationToResume(null); sheetRef.current?.snapToIndex(0); }} />)}
+        {pausedSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} onPress={() => { setScheduleToEdit({ ...schedule, _openRequest: Date.now() }); setSimulationToResume(null); sheetRef.current?.snapToIndex(0); }} />)}
         {pausedDemoSimulations.map(simulation => <ScheduleRow key={`simulation-${simulation.id}`} schedule={{
           id: simulation.id, source_kind: 'simulation', status: 'paused', scheduled_at: simulation.started_at,
           scheduled_end_at: simulation.planned_end_at,
@@ -378,14 +371,12 @@ export default function FieldDetailScreen() {
       </Section>
 
       <Section title={`Προσεχή · ${upcomingSchedules.length}`}>
-        {upcomingSchedules.length ? upcomingSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} farmId={farmId} onStopComplete={() => loadData(true)}
-          onPress={item => { setSimulationToResume(null); setScheduleToEdit({ ...item, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }} />)
+        {upcomingSchedules.length ? upcomingSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} onPress={item => { setSimulationToResume(null); setScheduleToEdit({ ...item, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }} />)
           : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα ποτίσματα στο επόμενο διάστημα των {scheduleWindowHours} ωρών.</Text>}
       </Section>
       {attentionSchedules.length ? <Section title={`Χρειάζονται ενέργεια · ${attentionSchedules.length}`}>
         <Text style={styles.muted}>Ανοίξτε ένα πρόγραμμα για να αλλάξετε την προγραμματισμένη ώρα ή τη διάρκειά του.</Text>
-        {attentionSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} farmId={farmId} onStopComplete={() => loadData(true)}
-          onPress={item => {
+        {attentionSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} onPress={item => {
             setSimulationToResume(null);
             setScheduleToEdit({ ...item, _openRequest: Date.now() });
             sheetRef.current?.snapToIndex(0);
