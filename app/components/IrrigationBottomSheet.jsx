@@ -106,6 +106,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [scheduleDurationHours, setScheduleDurationHours] = useState(1);
   const [scheduleDurationMins, setScheduleDurationMins] = useState(0);
   const [scheduleHourLimit, setScheduleHourLimit] = useState(23);
+  const [scheduleTemplates, setScheduleTemplates] = useState([]);
+  const [templateName, setTemplateName] = useState('');
+  const [templatesLoading, setTemplatesLoading] = useState(false);
   const [preparationConfirmed, setPreparationConfirmed] = useState(false);
   const [schedulePreparationConfirmed, setSchedulePreparationConfirmed] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState(null);
@@ -527,6 +530,24 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const requestStop = () => requestOperationStop('stop');
   const requestPause = () => requestOperationStop('pause');
 
+  const loadScheduleTemplates = useCallback(async () => {
+    if (!farmId) return;
+    setTemplatesLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('irrigation_schedule_templates')
+        .select('id,name,start_time,end_time,duration_seconds')
+        .eq('farm_id', farmId)
+        .order('name', { ascending: true });
+      if (error) throw error;
+      setScheduleTemplates(data ?? []);
+    } catch (error) {
+      Alert.alert('Δεν ήταν δυνατή η φόρτωση προτύπων', error.message || 'Δοκιμάστε ξανά.');
+    } finally {
+      setTemplatesLoading(false);
+    }
+  }, [farmId]);
+
   const openScheduleEditor = schedule => {
     setEditingSchedule(schedule ?? null);
     setScheduleAt(schedule ? new Date(schedule.scheduled_at) : new Date(Date.now() + 15 * 60 * 1000));
@@ -538,7 +559,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setSchedulePreparationConfirmed(false);
     setPreparingScheduleId(null);
     setOperationResolution('none');
+    setTemplateName('');
     setMode('schedule');
+    loadScheduleTemplates();
   };
 
   useEffect(() => {
@@ -816,31 +839,91 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     }
   };
 
-  const cancelSchedule = schedule => {
-    Alert.alert(
-      'Ακύρωση προγράμματος;',
-      `Θέλετε να ακυρώσετε το πρόγραμμα για ${field?.name};`,
-      [
-        { text: 'Όχι', style: 'cancel' },
-        { text: 'Ακύρωση προγράμματος', style: 'destructive', onPress: async () => {
-          setSaving(true);
-          try {
-            const { error } = await supabase.rpc('cancel_irrigation_schedule', {
-              p_farm_id: farmId,
-              p_schedule_id: schedule.id,
-              p_reason: 'Schedule cancelled from Home field sheet',
-              p_idempotency_key: makeIdempotencyKey(),
-            });
-            if (error) throw error;
-            await complete('Το πρόγραμμα ακυρώθηκε.');
-          } catch (error) {
-            Alert.alert('Δεν ήταν δυνατή η ακύρωση', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
-          } finally {
-            setSaving(false);
-          }
-        } },
-      ],
-    );
+  const deleteSchedule = (schedule, keepRecord) => {
+    const isPaused = schedule.status === 'paused';
+    const title = isPaused ? 'Διακοπή προγράμματος;' : 'Διαγραφή προγράμματος;';
+    const message = isPaused
+      ? 'Το πρόγραμμα θα σταματήσει και θα διατηρηθεί στο ιστορικό.'
+      : keepRecord
+        ? 'Το πρόγραμμα θα αφαιρεθεί από τα ενεργά προγράμματα, αλλά θα παραμείνει στο ιστορικό ως ακυρωμένο.'
+        : 'Το πρόγραμμα και τα σχετικά μη επιχειρησιακά στοιχεία του θα διαγραφούν οριστικά. Αν υπάρχουν συνδεδεμένες ειδοποιήσεις ή λειτουργίες, η διαγραφή θα απορριφθεί.';
+    Alert.alert(title, message, [
+      { text: 'Άκυρο', style: 'cancel' },
+      { text: isPaused || keepRecord ? 'Διακοπή και διατήρηση' : 'Διαγραφή οριστικά', style: 'destructive', onPress: async () => {
+        setSaving(true);
+        try {
+          const { error } = await supabase.rpc('delete_irrigation_schedule', {
+            p_farm_id: farmId,
+            p_schedule_id: schedule.id,
+            p_keep_record: isPaused || keepRecord,
+            p_reason: isPaused ? 'Paused schedule stopped by user' : 'Schedule deleted by user',
+            p_idempotency_key: makeIdempotencyKey(),
+          });
+          if (error) throw error;
+          await complete(isPaused
+            ? 'Το πρόγραμμα σε παύση σταμάτησε και διατηρήθηκε στο ιστορικό.'
+            : keepRecord
+              ? 'Το πρόγραμμα ακυρώθηκε και διατηρήθηκε στο ιστορικό.'
+              : 'Το πρόγραμμα διαγράφηκε οριστικά.');
+        } catch (error) {
+          Alert.alert('Δεν ήταν δυνατή η ενέργεια', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+        } finally {
+          setSaving(false);
+        }
+      } },
+    ]);
+  };
+
+  const saveScheduleTemplate = async () => {
+    const name = templateName.trim();
+    if (!name || !scheduleValid || saving) {
+      Alert.alert('Απαιτείται όνομα', 'Δώστε ένα όνομα για το πρότυπο.');
+      return;
+    }
+    const start = scheduleAt.getHours() * 60 + scheduleAt.getMinutes();
+    const end = new Date(scheduleEnd);
+    const endMinutes = end.getHours() * 60 + end.getMinutes();
+    setSaving(true);
+    try {
+      const { data: userResult, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      const userId = userResult?.user?.id;
+      if (!userId) throw new Error('Δεν βρέθηκε ενεργός χρήστης.');
+      const { data, error } = await supabase
+        .from('irrigation_schedule_templates')
+        .insert({
+          farm_id: farmId,
+          name,
+          start_time: `${String(scheduleAt.getHours()).padStart(2, '0')}:${String(scheduleAt.getMinutes()).padStart(2, '0')}:00`,
+          end_time: `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}:00`,
+          duration_seconds: scheduleMinutes * 60,
+          created_by: userId,
+          updated_by: userId,
+        })
+        .select('id,name,start_time,end_time,duration_seconds')
+        .single();
+      if (error) throw error;
+      setScheduleTemplates(current => [...current.filter(item => item.id !== data.id && item.name.toLowerCase() !== name.toLowerCase()), data].sort((a, b) => a.name.localeCompare(b.name)));
+      setTemplateName('');
+      Alert.alert('Πρότυπο αποθηκεύτηκε', `Το «${name}» είναι διαθέσιμο σε αυτή τη φάρμα.`);
+    } catch (error) {
+      Alert.alert('Δεν ήταν δυνατή η αποθήκευση προτύπου', error.message || 'Δοκιμάστε ξανά.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const applyScheduleTemplate = template => {
+    const [hours, minutes] = String(template.start_time).slice(0, 5).split(':').map(Number);
+    const next = new Date(scheduleAt);
+    next.setHours(hours, minutes, 0, 0);
+    if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
+    const totalMinutes = Math.round(Number(template.duration_seconds) / 60);
+    setScheduleAt(next);
+    setScheduleDurationHours(Math.floor(totalMinutes / 60));
+    setScheduleDurationMins(totalMinutes % 60);
+    setScheduleHourLimit(Math.max(23, Math.floor(totalMinutes / 60) + 12));
+    setOperationResolution('none');
   };
 
   return (
@@ -1054,8 +1137,17 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                       <Pressable onPress={() => openScheduleEditor(schedule)} disabled={saving}>
                         <Text style={styles.linkAction}>Επεξεργασία</Text>
                       </Pressable>
-                      <Pressable onPress={() => cancelSchedule(schedule)} disabled={saving}>
+                      <Pressable onPress={() => deleteSchedule(schedule, true)} disabled={saving}>
                         <Text style={styles.cancelAction}>Ακύρωση</Text>
+                      </Pressable>
+                      <Pressable onPress={() => deleteSchedule(schedule, false)} disabled={saving}>
+                        <Text style={styles.cancelAction}>Οριστική διαγραφή</Text>
+                      </Pressable>
+                    </View>
+                  ) : schedule.status === 'paused' && permissions.schedules ? (
+                    <View style={styles.scheduleActions}>
+                      <Pressable onPress={() => deleteSchedule(schedule, true)} disabled={saving}>
+                        <Text style={styles.cancelAction}>Διακοπή και διατήρηση ιστορικού</Text>
                       </Pressable>
                     </View>
                   ) : null}
@@ -1321,6 +1413,16 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           <Section title={editingSchedule ? 'Επεξεργασία προγράμματος' : 'Νέο πρόγραμμα'}>
             <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
             <Text style={styles.bodyText}>Σταθμός: {scheduleStation?.name ?? 'Δεν υπάρχει στατική σύνδεση'}</Text>
+            <Text style={styles.label}>Αποθηκευμένα πρότυπα</Text>
+            {templatesLoading ? <Text style={styles.muted}>Φόρτωση προτύπων…</Text> : scheduleTemplates.length ? (
+              <View style={styles.scheduleActions}>
+                {scheduleTemplates.map(template => (
+                  <Pressable key={template.id} onPress={() => applyScheduleTemplate(template)} disabled={saving}>
+                    <Text style={styles.linkAction}>{template.name} · {String(template.start_time).slice(0, 5)}–{String(template.end_time).slice(0, 5)}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : <Text style={styles.muted}>Δεν υπάρχουν αποθηκευμένα πρότυπα για αυτή τη φάρμα.</Text>}
             <Text style={styles.label}>Ημερομηνία και ώρα έναρξης</Text>
             <View style={styles.dateActions}>
               <ActionButton label={scheduleAt.toLocaleDateString('el-GR')} secondary onPress={openScheduleDatePicker} />
@@ -1366,6 +1468,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             </View>
             <Text style={styles.durationSummary}>Συνολική διάρκεια: {scheduleMinutes} λεπτά</Text>
             <Text style={styles.scheduleEndSummary}>Λήξη: {new Date(scheduleEnd).toLocaleString('el-GR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}</Text>
+            <Text style={styles.label}>Αποθήκευση ως πρότυπο</Text>
+            <TextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
+            <ActionButton label="Αποθήκευση προτύπου" secondary onPress={saveScheduleTemplate} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
             {!scheduleStation ? <Text style={styles.warningText}>Το χωράφι δεν έχει στατική σύνδεση με πομόνα.</Text> : null}
             {!scheduleJunctions.length ? <Text style={styles.warningText}>Δεν υπάρχουν ενεργές χειροκίνητες βάνες συνδεδεμένες με αυτό το χωράφι.</Text> : null}
             <Text style={styles.label}>Βάνες που θα χρειαστεί να ελέγξετε όταν έρθει η ώρα</Text>
