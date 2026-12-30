@@ -66,8 +66,26 @@ begin
     raise exception 'field_has_unresolved_irrigation' using errcode = '55000';
   end if;
 
+  -- Close live physical relationships while preserving their audit history.
+  update public.junction_field_links
+  set detached_at = pg_catalog.clock_timestamp(),
+      detached_by = auth.uid(),
+      reason = coalesce(reason, 'field_archived')
+  where farm_id = p_farm_id
+    and field_id = v_field_id
+    and detached_at is null;
+
+  update public.field_station_assignments
+  set ends_at = greatest(pg_catalog.clock_timestamp(), starts_at + interval '1 microsecond'),
+      ended_by = auth.uid(),
+      reason = coalesce(reason, 'field_archived')
+  where farm_id = p_farm_id
+    and field_id = v_field_id
+    and ends_at is null;
+
   update public.fields
-  set archived_at = pg_catalog.now()
+  set station_id = null,
+      archived_at = pg_catalog.now()
   where id = v_field_id
     and farm_id = p_farm_id;
 
