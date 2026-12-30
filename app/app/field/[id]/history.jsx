@@ -35,8 +35,10 @@ export default function FieldIrrigationHistoryScreen() {
         cachedDashboard?.farmId === farmId ? Promise.resolve(cachedDashboard) : getFarmDashboardData(farmId),
       ]);
       setItems([
-        ...history.map(item => ({ ...item, source_kind: 'operation' })),
-        ...simulations.map(item => ({ ...item, source_kind: 'simulation' })),
+        ...history.filter(item => Boolean(item.ended_at)).map(item => ({ ...item, source_kind: 'operation' })),
+        ...simulations
+          .filter(item => Boolean(item.ended_at) || ['completed', 'stopped', 'cancelled', 'failed', 'interrupted'].includes(item.status))
+          .map(item => ({ ...item, source_kind: 'simulation' })),
       ].sort((a, b) => Date.parse(b.started_at ?? '') - Date.parse(a.started_at ?? '')));
       setFieldName(farmDashboard?.fields?.find(field => field.id === id)?.name ?? 'Χωράφι');
     } catch (loadError) {
