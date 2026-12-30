@@ -357,7 +357,11 @@ export default function FieldDetailScreen() {
           scheduled_end_at: simulation.planned_end_at,
           remaining_duration_seconds: simulation.remaining_duration_seconds,
           planned_duration_seconds: simulation.duration_seconds,
-        }} onPress={() => { setScheduleToEdit(null); sheetRef.current?.snapToIndex(0); }} />)}
+        }} onPress={() => {
+          setScheduleToEdit(null);
+          setSimulationToResume({ ...simulation });
+          sheetRef.current?.snapToIndex(0);
+        }} />)}
         {!pausedSchedules.length && !pausedDemoSimulations.length
           ? <Text style={styles.muted}>Δεν υπάρχουν ποτίσματα σε παύση.</Text> : null}
       </Section>
