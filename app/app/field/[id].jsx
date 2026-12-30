@@ -394,8 +394,7 @@ export default function FieldDetailScreen() {
         <InfoRow label="Αναφορά δήλωσης" value={field.tax_declaration_ref} /><InfoRow label="Αγροτικός κωδικός" value={field.agrotiko_code} />
         <InfoRow label="Σημειώσεις" value={field.notes} last />
       </View></Section>
-      {canManageStructure ? (
-        <View style={styles.actionsSection}>
+      <View style={styles.actionsSection}>
           <Text style={styles.actionsTitle}>Ενέργειες</Text>
           <Pressable onPress={() => router.push(`/structure/edit?kind=field&id=${field.id}`)} style={({ pressed }) => [styles.actionButton, { backgroundColor: Colors.light }, pressed && styles.pressed]}>
             <TabIcon icon={Icons.config} size={20} />
@@ -405,8 +404,7 @@ export default function FieldDetailScreen() {
             <TabIcon icon={Icons.calendar} size={20} />
             <Text style={styles.actionButtonText}>Ημερολόγιο Λίπανσης</Text>
           </Pressable>
-        </View>
-      ) : null}
+      </View>
     </ScrollView>
 
     <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={scheduleToEdit} onComplete={loadData} onSimulationChange={loadData} />
