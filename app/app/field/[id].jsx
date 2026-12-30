@@ -149,6 +149,7 @@ export default function FieldDetailScreen() {
   const { dashboard: cachedDashboard, loadAll } = useAppData();
   const farmId = activeFarm?.id ?? null;
   const [fieldPhotoUrl, setFieldPhotoUrl] = useState(null);
+  const [canManageStructure, setCanManageStructure] = useState(false);
   const [scheduleToEdit, setScheduleToEdit] = useState(null);
   const [simulationToResume, setSimulationToResume] = useState(null);
   const sheetRef = useRef(null);
@@ -246,6 +247,20 @@ export default function FieldDetailScreen() {
       } : null,
     };
   }, [rawField, displayModel, freshStation]);
+  useEffect(() => {
+    let cancelled = false;
+    if (!farmId) { setCanManageStructure(false); return undefined; }
+    supabase.rpc('has_farm_permission', {
+      p_farm_id: farmId,
+      p_permission: 'farm.structure.manage',
+    }).then(({ data, error: permissionError }) => {
+      if (!cancelled) setCanManageStructure(!permissionError && data === true);
+    }).catch(() => {
+      if (!cancelled) setCanManageStructure(false);
+    });
+    return () => { cancelled = true; };
+  }, [farmId]);
+
   useEffect(() => {
     let cancelled = false;
     if (!field?.image_path) { setFieldPhotoUrl(null); return undefined; }
@@ -428,30 +443,33 @@ export default function FieldDetailScreen() {
           { key: 'edit-field', label: 'Επεξεργασία Πληροφοριών', icon: Icons.config, backgroundColor: Colors.light, onPress: () => router.push(`/structure/edit?kind=field&id=${field.id}`) },
           { key: 'fertilization-calendar', label: 'Ημερολόγιο Λίπανσης', icon: Icons.calendar, backgroundColor: Colors.accent },
         ]} />
-        <PressAndHoldAction
-          label="ΚΡΑΤΗΣΤΕ ΠΑΤΗΜΕΝΟ ΓΙΑ ΔΙΑΓΡΑΦΗ"
-          description="Η διαγραφή αρχειοθετεί το χωράφι και διατηρεί το ιστορικό του."
-          onComplete={() => Alert.alert(
-            'Διαγραφή χωραφιού;',
-            `Το «${field.name}» θα αρχειοθετηθεί. Το ιστορικό άρδευσης και τα καταγεγραμμένα δεδομένα θα διατηρηθούν. Δεν θα μπορείτε πλέον να το χρησιμοποιείτε.`,
-            [
-              { text: 'Ακύρωση', style: 'cancel' },
-              { text: 'Αρχειοθέτηση', style: 'destructive', onPress: async () => {
-                const { error: archiveError } = await supabase.rpc('archive_farm_field', {
-                  p_farm_id: farmId,
-                  p_field_id: field.id,
-                });
-                if (archiveError) {
-                  Alert.alert('Δεν ήταν δυνατή η αρχειοθέτηση', archiveError.message);
-                  return;
-                }
-                await loadAll({ force: true });
-                Alert.alert('Το χωράφι αρχειοθετήθηκε', 'Το ιστορικό του έχει διατηρηθεί.');
-                router.replace('/(tabs)/fields');
-              } },
-            ],
-          )}
-        />
+        {canManageStructure ? (
+          <PressAndHoldAction
+            label="ΚΡΑΤΗΣΤΕ ΠΑΤΗΜΕΝΟ ΓΙΑ ΔΙΑΓΡΑΦΗ"
+            description="Η διαγραφή αρχειοθετεί το χωράφι και διατηρεί το ιστορικό του."
+            onComplete={() => Alert.alert(
+              'Διαγραφή χωραφιού;',
+              `Το «${field.name}» θα αρχειοθετηθεί. Το ιστορικό άρδευσης και τα καταγεγραμμένα δεδομένα θα διατηρηθούν. Δεν θα μπορείτε πλέον να το χρησιμοποιείτε.`,
+              [
+                { text: 'Ακύρωση', style: 'cancel' },
+                { text: 'Αρχειοθέτηση', style: 'destructive', onPress: async () => {
+                  const { error: archiveError } = await supabase.rpc('archive_farm_field', {
+                    p_farm_id: farmId,
+                    p_field_id: field.id,
+                  });
+                  if (archiveError) {
+                    Alert.alert('Δεν ήταν δυνατή η αρχειοθέτηση', archiveError.message);
+                    return;
+                  }
+                  await loadAll({ force: true });
+                  Alert.alert('Το χωράφι αρχειοθετήθηκε', 'Το ιστορικό του έχει διατηρηθεί.');
+                  router.replace('/(tabs)/fields');
+                } },
+              ],
+            )}
+          />
+  
+        ) : null}
       </Section>
     </ScrollView>
 
