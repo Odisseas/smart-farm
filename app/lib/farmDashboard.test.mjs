@@ -70,20 +70,20 @@ test('shows resolved overdue alert context only while the matching schedule vers
   input.resolvedScheduleAlerts = [
     {
       id: 'resolved-current', farm_id: farmId, schedule_id: 'schedule-a',
-      status: 'resolved', resolved_at: '2026-12-27T11:30:00Z',
+      status: 'resolved', source_type: 'schedule', resolved_at: '2026-12-27T11:30:00Z',
       resolved_reason: 'Δεν χρειάστηκε',
-      context: { alert_kind: 'overdue_schedule', schedule_version: 4 },
+      deduplication_key: 'schedule:schedule-a:version:4',
     },
     {
       id: 'resolved-old-version', farm_id: farmId, schedule_id: 'schedule-b',
-      status: 'resolved', resolved_at: '2026-12-27T11:45:00Z',
+      status: 'resolved', source_type: 'schedule', resolved_at: '2026-12-27T11:45:00Z',
       resolved_reason: 'Παλιό συμβάν',
-      context: { alert_kind: 'overdue_schedule', schedule_version: 4 },
+      deduplication_key: 'schedule:schedule-b:version:4',
     },
     {
       id: 'foreign', farm_id: 'farm-b', schedule_id: 'schedule-b',
-      status: 'resolved', resolved_at: '2026-12-27T11:50:00Z',
-      context: { alert_kind: 'overdue_schedule', schedule_version: 5 },
+      status: 'resolved', source_type: 'schedule', resolved_at: '2026-12-27T11:50:00Z',
+      deduplication_key: 'schedule:schedule-b:version:5',
     },
   ];
 
