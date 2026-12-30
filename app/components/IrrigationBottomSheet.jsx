@@ -93,7 +93,7 @@ function ChoiceRow({ label, selected, onPress, disabled }) {
   );
 }
 
-export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, scheduleWindowHours = 12, initialSchedule = null, onComplete, onSimulationChange, onClose }) {
+export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, scheduleWindowHours = 12, initialSchedule = null, initialSimulation = null, onComplete, onSimulationChange, onClose }) {
   const snapPoints = useMemo(() => ['72%', '92%'], []);
   const [permissions, setPermissions] = useState({ operate: false, schedules: false });
   const [checkingPermissions, setCheckingPermissions] = useState(true);
@@ -182,7 +182,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     item.status === 'running' && Date.parse(item.planned_end_at) > demoNow
   ) ?? null;
   const pausedDemoSimulation = demoSimulations.find(item =>
-    item.status === 'paused' && item.field_id === field?.id
+    item.status === 'paused'
+    && item.field_id === field?.id
+    && (!initialSimulation?.id || item.id === initialSimulation.id)
   ) ?? null;
   const demoRemainingSeconds = activeDemoSimulation && field && activeDemoSimulation.field_id === field.id
     ? Math.max(0, Math.ceil((Date.parse(activeDemoSimulation.planned_end_at) - demoNow) / 1000))
