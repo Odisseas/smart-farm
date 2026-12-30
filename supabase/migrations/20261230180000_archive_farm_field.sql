@@ -84,8 +84,7 @@ begin
     and ends_at is null;
 
   update public.fields
-  set station_id = null,
-      archived_at = pg_catalog.now()
+  set archived_at = pg_catalog.now()
   where id = v_field_id
     and farm_id = p_farm_id;
 
