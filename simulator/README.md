@@ -25,6 +25,8 @@ Apply mode requires all of the following:
 
 The secret key is privileged (equivalent to the legacy service-role key). Set it as `SUPABASE_SECRET_KEY` and keep it only in the ignored local `.env` file; never place it in the Expo app, commit it, or paste it into source control. The simulator scopes inventory lookup to `SIMULATOR_FARM_ID` through the restricted `get_simulator_targets` RPC. It does not need direct SELECT grants on device inventory tables.
 
+The development demo farm's field sensor inventory is provisioned by `supabase/migrations/20261230150000_seed_demo_field_sensor_inventory.sql`: each field gets a simulated sensor node with soil moisture, air temperature, humidity, wind speed, atmospheric pressure, water pressure, and rainfall sensors. These are registered as simulator-only inventory, not physical hardware. Apply mode supplies their readings through `ingest_sensor_reading` with `metadata.simulator = true`; the app then displays them in the field's **Live Ενδείξεις** section. Set `SIMULATOR_FARM_ID` to the ID of `DEMO · Smart Farm Playground` when generating the demo farm's readings.
+
 A single apply tick is the default. Continuous simulation requires the explicit `--watch` argument:
 
 ```sh
@@ -59,4 +61,4 @@ The following apply-mode scenarios can change operational state and are blocked 
 
 These scenarios can complete an operation or queue a safety stop if the selected farm has an active operation. Keep them in isolated development/test data. The simulator does not control physical hardware, but its trusted evidence can affect the development database's operation lifecycle and alerts.
 
-The simulator does not create farms, stations, devices, sensors, actuators, schedules, or operations. Those must be registered through the app/backend first. For the current test-farm setup, local phone configuration and development workflow, see [`docs/development-guide.md`](../docs/development-guide.md) and [`docs/roadmap.md`](../docs/roadmap.md).
+The simulator does not create farms, stations, devices, sensors, actuators, schedules, or operations. The development demo farm's synthetic field-sensor inventory is registered by the dedicated migration above; other inventory must be registered through the app/backend first. For the current test-farm setup, local phone configuration and development workflow, see [`docs/development-guide.md`](../docs/development-guide.md) and [`docs/roadmap.md`](../docs/roadmap.md).
