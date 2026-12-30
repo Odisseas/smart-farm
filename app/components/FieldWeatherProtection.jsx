@@ -230,7 +230,7 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
           description="Άθροισμα βροχής μέσα σε χρονικό παράθυρο"
           enabled={rules.rain_enabled}
           onToggle={value => update('rain_enabled', value)}
-          disabled={!canManage || !rainSensor}
+          disabled={!canManage || (!rainSensor && !rules.rain_enabled)}
         />
         {rules.rain_enabled ? (
           <View style={styles.settings}>
@@ -246,7 +246,7 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
           description="Ειδοποίηση όταν η ταχύτητα ξεπεράσει το όριο"
           enabled={rules.wind_enabled}
           onToggle={value => update('wind_enabled', value)}
-          disabled={!canManage || !windSensor}
+          disabled={!canManage || (!windSensor && !rules.wind_enabled)}
         />
         {rules.wind_enabled ? (
           <View style={styles.settings}>
