@@ -139,8 +139,8 @@ function FieldCard({ field, onPress, simulation }) {
   const statusPill = getFieldStatusPill(field, simulation);
   const activeOperation = Boolean(field.irrigation?.operation)
     && ['starting', 'running', 'start_confirmed_recent', 'start_evidence_stale', 'stop_pending', 'cancelling', 'state_uncertain', 'uncertain', 'interrupted'].includes(field.irrigation.status);
-  const simulatedRunning = simulation?.status === 'running';
-  const simulatedPaused = simulation?.status === 'paused';
+  const simulatedRunning = !activeOperation && simulation?.status === 'running';
+  const simulatedPaused = !activeOperation && simulation?.status === 'paused';
   const currentIrrigation = (activeOperation && field.irrigation.status === 'start_confirmed_recent') || simulatedRunning;
   const uncertainOperation = (activeOperation && !currentIrrigation) || simulatedPaused;
   const titleColor = currentIrrigation ? Colors.white : Colors.text;
