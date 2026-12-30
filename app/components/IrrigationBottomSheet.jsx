@@ -931,7 +931,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </Pressable>
         </View>
 
-        {(mode === 'overview' || mode === 'schedule') ? (
+        {mode === 'overview' ? (
           <View style={styles.tabs}>
             <Pressable onPress={() => { setActiveTab('instant'); setMode('overview'); setShowMoreActions(false); }} style={[styles.tab, activeTab === 'instant' && styles.activeTab]}><Text style={[styles.tabText, activeTab === 'instant' && styles.activeTabText]}>Άμεσο πότισμα</Text></Pressable>
             <Pressable onPress={() => { setActiveTab('schedule'); setMode('overview'); setShowMoreActions(false); }} style={[styles.tab, activeTab === 'schedule' && styles.activeTab]}><Text style={[styles.tabText, activeTab === 'schedule' && styles.activeTabText]}>Προγραμματισμός</Text></Pressable>
@@ -1142,7 +1142,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               <Text style={styles.muted}>Προβολή μόνο. Η λειτουργία άρδευσης απαιτεί ρόλο Operator ή Manager.</Text>
             ) : null}
 
-            {!demoMode && currentOperation?.status === 'interrupted' && permissions.operate ? (
+            {activeTab === 'instant' && !demoMode && currentOperation?.status === 'interrupted' && permissions.operate ? (
               <Section title="Διακοπείσα λειτουργία">
                 <Text style={styles.muted}>Απομένουν {formatDuration(currentOperation.remaining_duration_seconds)}. Η συνέχιση δημιουργεί νέα λειτουργία και απαιτεί νέα φυσική προετοιμασία όλων των συνδεδεμένων βανών.</Text>
                 {resumeBlockers.length ? (
@@ -1477,7 +1477,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 <Pressable onPress={mode === 'schedule' ? saveSchedule : mode === 'start' ? startNow : mode === 'demo-start' ? startDemoSimulation : () => setMode(demoMode ? 'demo-start' : 'start')} disabled={saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)} style={[styles.primaryAction, (saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)) && styles.disabledButton]}>
                   {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : 'Έναρξη'}</Text>}
                 </Pressable>
-                <Pressable onPress={() => setShowMoreActions(value => !value)} style={styles.moreAction} accessibilityRole="button" accessibilityLabel="Περισσότερες ενέργειες"><Text style={styles.moreActionText}>⌄</Text></Pressable>
+                {(mode === 'schedule' || (mode === 'overview' && activeTab === 'instant')) ? <Pressable onPress={() => setShowMoreActions(value => !value)} style={styles.moreAction} accessibilityRole="button" accessibilityLabel="Περισσότερες ενέργειες"><Text style={styles.moreActionText}>⌄</Text></Pressable> : null}
               </View>
             ) : null}
           </View>
