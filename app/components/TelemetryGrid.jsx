@@ -52,11 +52,31 @@ function getStatusColor(sensor) {
   return Colors.subtle;
 }
 
-function SensorCard({ sensor, onPress }) {
+function SensorCard({ sensor, onPress, compact = false }) {
   const reading = sensor.latestReading;
   const hasValue = reading?.value !== null && reading?.value !== undefined;
   const statusColor = getStatusColor(sensor);
   const title = getMeasurementLabel(sensor.measurement_type);
+
+  if (compact) return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.compactSensorCard, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, ${hasValue ? `${reading.value} ${sensor.unit ?? ''}` : 'χωρίς ένδειξη'}`}>
+      <View style={styles.compactSensorInfo}>
+        <View style={styles.compactSensorTitleRow}>
+          <Text style={styles.sensorCardTitle} numberOfLines={1}>{title}</Text>
+          <View style={[styles.sensorDot, { backgroundColor: statusColor }]} />
+        </View>
+        <Text style={styles.compactSensorMeta} numberOfLines={1}>
+          {FRESHNESS_LABELS[sensor.freshness] ?? 'Άγνωστη επικαιρότητα'} · {reading ? formatTime(reading.recorded_at) : 'Χωρίς μέτρηση'}
+        </Text>
+      </View>
+      <View style={styles.sensorValueRow}>
+        <Text style={styles.compactSensorValue} numberOfLines={1}>{hasValue ? String(reading.value) : '—'}</Text>
+        {hasValue && sensor.unit ? <Text style={styles.sensorUnit}>{sensor.unit}</Text> : null}
+      </View>
+    </Pressable>
+  );
 
   return (
     <Pressable
@@ -83,11 +103,11 @@ function SensorCard({ sensor, onPress }) {
   );
 }
 
-export default function TelemetryGrid({ sensors = [], onSensorPress }) {
+export default function TelemetryGrid({ sensors = [], onSensorPress, compact = false }) {
   return (
-    <View style={styles.sensorGrid}>
+    <View style={compact ? styles.compactSensorGrid : styles.sensorGrid}>
       {sensors.map(sensor => (
-        <SensorCard key={sensor.id} sensor={sensor} onPress={() => onSensorPress?.(sensor)} />
+        <SensorCard key={sensor.id} sensor={sensor} compact={compact} onPress={() => onSensorPress?.(sensor)} />
       ))}
     </View>
   );
@@ -95,6 +115,27 @@ export default function TelemetryGrid({ sensors = [], onSensorPress }) {
 
 const styles = StyleSheet.create({
   sensorGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, marginBottom: 4 },
+  compactSensorGrid: { flexDirection: 'column', rowGap: 7, marginBottom: 4 },
+  compactSensorCard: {
+    minHeight: 58,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    backgroundColor: Colors.white,
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    shadowColor: Colors.text,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 5,
+    elevation: 1,
+  },
+  compactSensorInfo: { flex: 1, minWidth: 0, gap: 4 },
+  compactSensorTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  compactSensorMeta: { color: Colors.subtle, fontSize: 9 },
+  compactSensorValue: { flexShrink: 1, fontSize: 19, fontWeight: '800', color: Colors.text },
   sensorCard: {
     backgroundColor: Colors.white,
     borderRadius: 12,

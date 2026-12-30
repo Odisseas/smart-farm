@@ -400,6 +400,9 @@ export default function EditStructureProfileScreen() {
             <Text style={styles.muted}>Στοιχείο καταλόγου πομόνας · χειροκίνητη βάνα · η φυσική θέση δεν παρακολουθείται ούτε ελέγχεται από την εφαρμογή.</Text>
           )}
           <Field label="Σημειώσεις" value={values.notes} onChangeText={v => set('notes', v)} multiline />
+          {isField ? <Pressable style={styles.structureButton} onPress={() => router.push(`/structure/link?fieldId=${recordId}`)}>
+            <Text style={styles.structureButtonText}>Διαχείριση βανών χωραφιού</Text>
+          </Pressable> : null}
           <Pressable style={[styles.saveButton, saving && styles.disabled]} onPress={save} disabled={saving}>
             {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.saveText}>Αποθήκευση στοιχείων</Text>}
           </Pressable>
@@ -437,6 +440,8 @@ const styles = StyleSheet.create({
   choiceActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   choiceText: { color: Colors.text, fontSize: 12, fontWeight: '600' },
   choiceTextActive: { color: Colors.white },
+  structureButton: { backgroundColor: Colors.background, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 4, marginBottom: 8 },
+  structureButtonText: { color: Colors.primary, fontSize: 13, fontWeight: '800' },
   saveButton: { backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 13, alignItems: 'center', marginTop: 8 },
   saveText: { color: Colors.white, fontSize: 14, fontWeight: '800' },
   disabled: { opacity: 0.6 },
