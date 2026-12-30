@@ -185,8 +185,10 @@ export function buildFarmDashboardModel(input, nowMs = Date.now(), scheduleWindo
       && row.status === 'resolved'
       && row.source_type === 'schedule')
     .map(alert => {
-      const versionMatch = String(alert.deduplication_key ?? '').match(/:version:(\\d+)$/);
-      return versionMatch ? { alert, scheduleVersion: Number(versionMatch[1]) } : null;
+      const key = String(alert.deduplication_key ?? '');
+      if (!key.includes(':version:')) return null;
+      const scheduleVersion = Number(key.split(':version:').pop());
+      return Number.isInteger(scheduleVersion) ? { alert, scheduleVersion } : null;
     })
     .filter(Boolean)
     .sort((a, b) => newestFirst(a.alert, b.alert, 'resolved_at'));
