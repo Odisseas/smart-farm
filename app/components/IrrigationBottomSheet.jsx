@@ -200,7 +200,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     : Math.max(0, Number(pausedDemoSimulation?.remaining_duration_seconds) || 0);
   const demoCanSubmitStart = permissions.operate && Boolean(assignedStation) && assignedJunctions.length > 0
     && preparationConfirmed && Number.isInteger(manualDurationMinutes)
-    && manualDurationMinutes > 0 && manualDurationMinutes <= 1440 && !activeDemoSimulation;
+    && manualDurationMinutes > 0 && manualDurationMinutes <= 1440 && !activeDemoSimulation && !pausedDemoSimulation;
 
   const controller = assignedStation?.devices?.find(device =>
     device.device_role === 'station_controller' && device.enabled && !device.retired_at
@@ -314,8 +314,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       Alert.alert('Μη έγκυρη διάρκεια', 'Η διάρκεια πρέπει να είναι ακέραιος αριθμός από 1 έως 1.440 λεπτά.');
       return;
     }
-    if (activeDemoSimulation) {
-      Alert.alert('Υπάρχει ενεργή λειτουργία', 'Ο σταθμός έχει ήδη ενεργή χειροκίνητη δοκιμή.');
+    if (activeDemoSimulation || pausedDemoSimulation) {
+      Alert.alert('Υπάρχει ήδη λειτουργία', 'Ο σταθμός έχει ήδη ενεργή ή σε παύση χειροκίνητη δοκιμή.');
       return;
     }
     setSaving(true);
