@@ -16,7 +16,6 @@ import { Icons } from '../../constants/icons';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import StatusPill from '../../components/StatusPill';
 import IrrigationHistory from '../../components/IrrigationHistory';
-import TelemetryGrid from '../../components/TelemetryGrid';
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -529,15 +528,6 @@ export default function HomeScreen() {
         </View>
 
         {preferences.weather_enabled ? <WeatherStrip weather={weather} preferences={preferences} /> : null}
-
-        {showDashboardData && dashboardSensors.length ? (
-          <Section title="Αισθητήρες" count={dashboardSensors.length}>
-            <TelemetryGrid
-              sensors={dashboardSensors.map(({ sensor, location }) => ({ ...sensor, placement: sensor.placement ?? location }))}
-              onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)}
-            />
-          </Section>
-        ) : null}
 
         {error ? (
           <View style={styles.errorCard}>
