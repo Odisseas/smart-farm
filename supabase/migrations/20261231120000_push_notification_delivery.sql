@@ -186,7 +186,6 @@ begin
   where name = 'push_worker_secret';
 
   if v_project_url is null or v_worker_secret is null then
-    raise warning 'Push dispatch is not configured: Vault secrets project_url and push_worker_secret are required.';
     return;
   end if;
 
