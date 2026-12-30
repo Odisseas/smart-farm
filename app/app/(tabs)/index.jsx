@@ -92,7 +92,7 @@ function ActiveOperationCard({ station, field, operation: operationOverride = nu
           onPress={onIrrigationPress}
           style={({ pressed }) => [styles.irrigatingTime, { opacity: pressed ? 0.72 : 1 }]}
         >
-          <StatusPill label={compactStatus} tone={confirmedRunning ? 'good' : uncertain ? 'warning' : 'neutral'} active={confirmedRunning} />
+          <StatusPill label={compactStatus} tone={confirmedRunning ? 'good' : uncertain ? 'warning' : 'neutral'} active={confirmedRunning} inverted={confirmedRunning} />
         </Pressable>
       </View>
       <Pressable
