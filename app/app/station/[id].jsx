@@ -6,7 +6,7 @@ import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
-import { getFarmDashboardData, getStationOperationHistory, getDemoIrrigationSimulations, getCompletedIrrigationSchedules } from '../../lib/farmApi';
+import { getFarmDashboardData, getStationOperationHistory, getDemoIrrigationSimulations, getPausedStationSchedules, getPausedStationDemoSimulations } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
@@ -237,7 +237,8 @@ export default function StationDetailScreen() {
   const [dashboard, setDashboard] = useState(null);
   const [history, setHistory] = useState([]);
   const [demoHistory, setDemoHistory] = useState([]);
-  const [completedSchedules, setCompletedSchedules] = useState([]);
+  const [pausedSchedules, setPausedSchedules] = useState([]);
+  const [pausedDemoHistory, setPausedDemoHistory] = useState([]);
   const [selectedFieldId, setSelectedFieldId] = useState(null);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
   const [fieldPickerVisible, setFieldPickerVisible] = useState(false);
@@ -250,22 +251,29 @@ export default function StationDetailScreen() {
 
   const loadData = useCallback(async () => {
     const currentRequest = ++requestId.current;
-    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setCompletedSchedules([]); setLoading(false); return; }
+    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setPausedSchedules([]); setPausedDemoHistory([]); setLoading(false); return; }
     setError(null);
     try {
-      const [nextDashboard, nextHistory, nextDemoHistory, nextCompletedSchedules] = await Promise.all([
-        getFarmDashboardData(farmId),
-        getStationOperationHistory(farmId, id),
+      const [nextDashboard, nextHistory, nextDemoHistory, nextPausedSchedules, nextPausedDemoHistory] = await Promise.all([
+        getFarmDashboardData(farmId, preferences.schedule_window_hours),
+        getStationOperationHistory(farmId, id, 50),
         activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 100 }) : Promise.resolve([]),
-        getCompletedIrrigationSchedules(farmId, { stationId: id, limit: 30 }),
+        getPausedStationSchedules(farmId, id),
+        activeFarm?.is_demo ? getPausedStationDemoSimulations(farmId, id) : Promise.resolve([]),
       ]);
-      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); setCompletedSchedules(nextCompletedSchedules); }
+      if (currentRequest === requestId.current) {
+        setDashboard(nextDashboard);
+        setHistory(nextHistory);
+        setDemoHistory(nextDemoHistory);
+        setPausedSchedules(nextPausedSchedules);
+        setPausedDemoHistory(nextPausedDemoHistory);
+      }
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση της πομόνας.');
     } finally {
       if (currentRequest === requestId.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [farmId, id, activeFarm?.is_demo]);
+  }, [farmId, id, activeFarm?.is_demo, preferences.schedule_window_hours]);
 
   useFocusEffect(useCallback(() => {
     // Refresh on focus without replacing the mounted ScrollView or resetting its position.
@@ -315,9 +323,10 @@ export default function StationDetailScreen() {
   const selectedField = connectedFields.find(field => field.id === selectedFieldId) ?? null;
   const demoMode = activeFarm?.is_demo === true;
   const irrigationHistory = [
-    ...history.map(item => ({ ...item, source_kind: 'operation', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
-    ...demoHistory.map(item => ({ ...item, source_kind: 'simulation', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
-  ].sort((a, b) => Date.parse(b.ended_at ?? b.planned_end_at ?? b.started_at) - Date.parse(a.ended_at ?? a.planned_end_at ?? a.started_at));
+    ...history.filter(item => Boolean(item.ended_at)).map(item => ({ ...item, source_kind: 'operation', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
+    ...demoHistory.filter(item => Boolean(item.ended_at) || ['completed', 'stopped', 'cancelled', 'failed', 'interrupted'].includes(item.status))
+      .map(item => ({ ...item, source_kind: 'simulation', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
+  ].sort((a, b) => Date.parse(b.ended_at ?? b.started_at ?? '') - Date.parse(a.ended_at ?? a.started_at ?? ''));
   const schedules = useMemo(() => {
     if (!displayModel) return [];
     const all = [
@@ -325,11 +334,21 @@ export default function StationDetailScreen() {
       ...(displayModel.upcomingSchedules ?? []),
       ...(displayModel.overdueSchedules ?? []),
       ...(displayModel.heldSchedules ?? []),
-      ...(displayModel.pausedSchedules ?? []),
     ];
     return all.filter((row, index) => row.station_id === id && all.findIndex(item => item.id === row.id) === index)
       .sort((a, b) => (Date.parse(a.scheduled_at) || 0) - (Date.parse(b.scheduled_at) || 0));
   }, [displayModel, id]);
+  const scheduleWindowHours = Math.max(1, Number(preferences.schedule_window_hours) || 12);
+  const upcomingWindowEnd = clockNow + scheduleWindowHours * 60 * 60 * 1000;
+  const upcomingSchedules = schedules.filter(item => item.status === 'pending')
+    .filter(item => { const start = Date.parse(item.scheduled_at ?? ''); return Number.isFinite(start) && start >= clockNow && start <= upcomingWindowEnd; })
+    .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
+  const attentionSchedules = schedules.filter(item => ['held', 'overdue', 'preparation_due'].includes(item.status))
+    .sort((a, b) => Date.parse(a.scheduled_at ?? '') - Date.parse(b.scheduled_at ?? ''));
+  const pausedItems = [
+    ...pausedSchedules.map(item => ({ ...item, source_kind: 'schedule', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
+    ...pausedDemoHistory.map(item => ({ ...item, source_kind: 'simulation', scheduled_at: item.started_at, scheduled_end_at: item.planned_end_at, planned_duration_seconds: item.duration_seconds, field: connectedFields.find(field => field.id === item.field_id) ?? null })),
+  ].sort((a, b) => Date.parse(b.updated_at ?? b.paused_at ?? b.started_at ?? '') - Date.parse(a.updated_at ?? a.paused_at ?? a.started_at ?? ''));
   const alerts = (displayModel?.alerts ?? []).filter(alert => alert.station_id === id);
   const currentOperation = station?.operation?.record ?? null;
   const activeDemoSimulation = demoMode ? demoHistory.find(item => item.status === 'running' && Date.parse(item.planned_end_at) > clockNow) ?? null : null;
@@ -423,7 +442,6 @@ export default function StationDetailScreen() {
           </Pressable>)}
         </View> : null}
         {currentOperation && !activeSegments.length && !activeField ? <Text style={styles.warningText}>Υπάρχει λειτουργία στον σταθμό, αλλά δεν έχει προσδιοριστεί με βεβαιότητα το αντίστοιχο χωράφι.</Text> : null}
-        <Text style={styles.muted}>Η καταχώριση λειτουργίας ή η λήψη στοιχείου από τον ελεγκτή δεν αποτελούν από μόνες τους ανεξάρτητη απόδειξη ροής νερού.</Text>
         {activeField ? <Text style={styles.muted}>Χωράφι λειτουργίας: {activeField.name}</Text> : null}
         {activeField ? <ActionButton label="Διαχείριση τρέχουσας άρδευσης" onPress={() => openIrrigation(activeField.id)} /> : null}
       </View>
@@ -463,17 +481,27 @@ export default function StationDetailScreen() {
         {canManageStructure ? <ActionButton label="+ Σύνδεση χωραφιού" secondary onPress={() => router.push(`/structure/assign?stationId=${station.id}`)} /> : null}
       </Section>
 
-      <Section title={`Προγράμματα σταθμού · ${schedules.length}`}>
-        {schedules.length ? schedules.slice(0, 12).map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} onPress={() => schedule.field_id && openIrrigation(schedule.field_id, schedule)} />)
-          : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα, σε αναστολή ή ενεργά προγράμματα για τον σταθμό.</Text>}
-        <Text style={styles.muted}>Οι συγκρούσεις προγραμμάτων ελέγχονται σε επίπεδο πομόνας, όχι μόνο ανά χωράφι.</Text>
+      <Section title={`Σε παύση · ${pausedItems.length}`}>
+        {pausedItems.length ? pausedItems.map(item => <ScheduleRow
+          key={`${item.source_kind}-${item.id}`}
+          schedule={item}
+          onPress={() => item.field_id && openIrrigation(item.field_id, item.source_kind === 'schedule' ? item : null)}
+        />) : <Text style={styles.muted}>Δεν υπάρχουν ποτίσματα σε παύση.</Text>}
       </Section>
 
-      {completedSchedules.length ? <Section title={`Ολοκληρωμένα προγράμματα · ${completedSchedules.length}`}>
-        {completedSchedules.map(schedule => <ScheduleRow
+      <Section title={`Προσεχή · ${upcomingSchedules.length}`}>
+        {upcomingSchedules.length ? upcomingSchedules.map(schedule => <ScheduleRow
           key={schedule.id}
           schedule={schedule}
-          onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: schedule.operation_id, kind: 'operation' } })}
+          onPress={() => schedule.field_id && openIrrigation(schedule.field_id, schedule)}
+        />) : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα ποτίσματα στο επόμενο διάστημα των {scheduleWindowHours} ωρών.</Text>}
+      </Section>
+
+      {attentionSchedules.length ? <Section title={`Χρειάζονται ενέργεια · ${attentionSchedules.length}`}>
+        {attentionSchedules.map(schedule => <ScheduleRow
+          key={schedule.id}
+          schedule={schedule}
+          onPress={() => schedule.field_id && openIrrigation(schedule.field_id, schedule)}
         />)}
       </Section> : null}
 
@@ -497,7 +525,7 @@ export default function StationDetailScreen() {
       </Section>
 
       <Section title={`Αισθητήρες · ${sensorCount}`}>
-        {station.sensors.length ? <TelemetryGrid sensors={station.sensors} onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)} />
+        {station.sensors.length ? <TelemetryGrid sensors={station.sensors} compact onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)} />
           : <Text style={styles.muted}>Δεν υπάρχουν ενεργοί αισθητήρες συνδεδεμένοι με αυτό την πομόνα.</Text>}
       </Section>
 
@@ -519,7 +547,6 @@ export default function StationDetailScreen() {
           emptyMessage="Δεν υπάρχουν καταγεγραμμένες λειτουργίες άρδευσης για αυτή την πομόνα."
           onItemPress={item => router.push({ pathname: '/irrigation/[id]', params: { id: item.source_kind === 'simulation' ? item.id : item.id, kind: item.source_kind === 'simulation' ? 'demo' : 'operation' } })}
         />
-        <Text style={styles.muted}>Το ιστορικό αποτυπώνει καταγεγραμμένες λειτουργίες και διαθέσιμα στοιχεία λήξης· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
 
       <Section title="Στοιχεία πομόνας">
