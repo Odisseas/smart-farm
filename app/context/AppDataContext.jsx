@@ -46,12 +46,18 @@ export function AppDataProvider({ children }) {
   const requestVersion = useRef(0);
   const loadedRef = useRef(false);
   const loadedFarmId = useRef(null);
+  const inFlightRef = useRef(null);
+  const lastUpdatedAtRef = useRef(0);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async ({ force = false } = {}) => {
+    if (inFlightRef.current?.farmId === farmId) return inFlightRef.current.promise;
+    if (!force && loadedRef.current && loadedFarmId.current === farmId && Date.now() - lastUpdatedAtRef.current < 5000) return;
     const version = ++requestVersion.current;
     if (!farmId) {
       loadedRef.current = false;
       loadedFarmId.current = null;
+      inFlightRef.current = null;
+      lastUpdatedAtRef.current = 0;
       setDashboard(emptyDashboard);
       setError(null);
       setLastUpdated(null);
@@ -75,6 +81,7 @@ export function AppDataProvider({ children }) {
       if (version === requestVersion.current) {
         setDashboard(result);
         setLastUpdated(new Date());
+        lastUpdatedAtRef.current = Date.now();
         loadedRef.current = true;
       }
     } catch (loadError) {
