@@ -182,6 +182,11 @@ export default function NotificationsScreen() {
           {unreadCount > 0 ? <View style={styles.unreadBadge}><Text style={styles.unreadBadgeText}>{unreadCount} νέες</Text></View> : null}
         </View>
 
+        <Pressable style={styles.historyLink} onPress={() => router.push('/alert-history')}>
+          <Text style={styles.historyLinkText}>Ιστορικό επιλύσεων</Text>
+          <Text style={styles.historyLinkArrow}>›</Text>
+        </Pressable>
+
         {error ? (
           <View style={styles.errorCard}>
             <Text style={styles.errorText}>{error}</Text>
@@ -271,6 +276,9 @@ const styles = StyleSheet.create({
   subtitle: { color: Colors.subtle, fontSize: 12, marginTop: 4 },
   unreadBadge: { backgroundColor: Colors.primary + '14', borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 },
   unreadBadgeText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
+  historyLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: Colors.white, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 12 },
+  historyLinkText: { color: Colors.primary, fontSize: 12, fontWeight: '800' },
+  historyLinkArrow: { color: Colors.primary, fontSize: 20, lineHeight: 20 },
   sectionHeading: { marginTop: 6, marginBottom: 10 },
   inboxHeading: { marginTop: 24 },
   inboxTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
