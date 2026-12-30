@@ -49,10 +49,11 @@ export function AppDataProvider({ children }) {
   const inFlightRef = useRef(null);
   const lastUpdatedAtRef = useRef(0);
 
-  const loadAll = useCallback(async ({ force = false } = {}) => {
+  const loadAll = useCallback(({ force = false } = {}) => {
     if (inFlightRef.current?.farmId === farmId) return inFlightRef.current.promise;
-    if (!force && loadedRef.current && loadedFarmId.current === farmId && Date.now() - lastUpdatedAtRef.current < 5000) return;
-    const version = ++requestVersion.current;
+    if (!force && loadedRef.current && loadedFarmId.current === farmId && Date.now() - lastUpdatedAtRef.current < 5000) {
+      return Promise.resolve();
+    }
     if (!farmId) {
       loadedRef.current = false;
       loadedFarmId.current = null;
@@ -62,9 +63,10 @@ export function AppDataProvider({ children }) {
       setError(null);
       setLastUpdated(null);
       setLoading(false);
-      return;
+      return Promise.resolve();
     }
 
+    const version = ++requestVersion.current;
     if (loadedFarmId.current !== farmId) {
       loadedFarmId.current = farmId;
       loadedRef.current = false;
@@ -73,24 +75,33 @@ export function AppDataProvider({ children }) {
     }
     if (!loadedRef.current) setLoading(true);
     setError(null);
-    try {
-      const result = await getFarmDashboardData(
-        farmId,
-        preferences?.schedule_window_hours ?? 12,
-      );
-      if (version === requestVersion.current) {
-        setDashboard(result);
-        setLastUpdated(new Date());
-        lastUpdatedAtRef.current = Date.now();
-        loadedRef.current = true;
+
+    const request = (async () => {
+      try {
+        const result = await getFarmDashboardData(
+          farmId,
+          preferences?.schedule_window_hours ?? 12,
+        );
+        if (version === requestVersion.current) {
+          setDashboard(result);
+          setLastUpdated(new Date());
+          lastUpdatedAtRef.current = Date.now();
+          loadedRef.current = true;
+        }
+      } catch (loadError) {
+        if (version === requestVersion.current) {
+          setError(loadError?.message || 'Unable to load farm dashboard.');
+        }
+      } finally {
+        if (version === requestVersion.current) setLoading(false);
       }
-    } catch (loadError) {
-      if (version === requestVersion.current) {
-        setError(loadError?.message || 'Unable to load farm dashboard.');
-      }
-    } finally {
-      if (version === requestVersion.current) setLoading(false);
-    }
+    })();
+
+    inFlightRef.current = { farmId, promise: request };
+    request.finally(() => {
+      if (inFlightRef.current?.promise === request) inFlightRef.current = null;
+    });
+    return request;
   }, [farmId, preferences?.schedule_window_hours]);
 
   const reloadWeather = useCallback(async () => {
