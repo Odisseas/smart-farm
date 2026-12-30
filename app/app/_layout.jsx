@@ -4,6 +4,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
+import * as Notifications from 'expo-notifications';
 import { AuthProvider, useAuth } from '../context/auth';
 import { UserPreferencesProvider } from '../context/UserPreferencesContext';
 import { AppDataProvider } from '../context/AppDataContext';
@@ -20,6 +21,7 @@ function RootLayoutNav() {
   const router = useRouter();
   const segments = useSegments();
   const handledAuthUrls = useRef(new Set());
+  const handledNotificationResponses = useRef(new Set());
 
   useEffect(() => {
     let mounted = true;
@@ -78,6 +80,25 @@ function RootLayoutNav() {
         }
       });
 
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, [router]);
+
+  useEffect(() => {
+    let mounted = true;
+    const openInbox = async response => {
+      const identifier = response?.notification?.request?.identifier;
+      if (!mounted || !identifier || handledNotificationResponses.current.has(identifier)) return;
+      handledNotificationResponses.current.add(identifier);
+      router.push('/notifications');
+      await Notifications.clearLastNotificationResponseAsync().catch(() => {});
+    };
+    const subscription = Notifications.addNotificationResponseReceivedListener(openInbox);
+    Notifications.getLastNotificationResponseAsync()
+      .then(response => { if (response) return openInbox(response); return null; })
+      .catch(() => {});
     return () => {
       mounted = false;
       subscription.remove();
