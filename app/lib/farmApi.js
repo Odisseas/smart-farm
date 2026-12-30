@@ -174,10 +174,10 @@ export async function getFarmDashboardData(farmId, scheduleWindowHours = 12) {
       .limit(25),
     supabase
       .from('alerts')
-      .select('id,farm_id,schedule_id,status,resolved_at,resolved_reason,context')
+      .select('id,farm_id,schedule_id,status,source_type,deduplication_key,resolved_at,resolved_reason')
       .eq('farm_id', farmId)
       .eq('status', 'resolved')
-      .eq('context->>alert_kind', 'overdue_schedule')
+      .eq('source_type', 'schedule')
       .not('schedule_id', 'is', null)
       .order('resolved_at', { ascending: false })
       .limit(100),
