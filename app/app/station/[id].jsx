@@ -6,7 +6,7 @@ import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
-import { getFarmDashboardData, getStationOperationHistory, getDemoIrrigationSimulations, getCompletedIrrigationSchedules } from '../../lib/farmApi';
+import { getFarmDashboardData, getStationOperationHistory, getDemoIrrigationSimulations, getPausedStationSchedules, getPausedStationDemoSimulations } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
@@ -237,7 +237,8 @@ export default function StationDetailScreen() {
   const [dashboard, setDashboard] = useState(null);
   const [history, setHistory] = useState([]);
   const [demoHistory, setDemoHistory] = useState([]);
-  const [completedSchedules, setCompletedSchedules] = useState([]);
+  const [pausedSchedules, setPausedSchedules] = useState([]);
+  const [pausedDemoHistory, setPausedDemoHistory] = useState([]);
   const [selectedFieldId, setSelectedFieldId] = useState(null);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
   const [fieldPickerVisible, setFieldPickerVisible] = useState(false);
@@ -250,22 +251,29 @@ export default function StationDetailScreen() {
 
   const loadData = useCallback(async () => {
     const currentRequest = ++requestId.current;
-    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setCompletedSchedules([]); setLoading(false); return; }
+    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setPausedSchedules([]); setPausedDemoHistory([]); setLoading(false); return; }
     setError(null);
     try {
-      const [nextDashboard, nextHistory, nextDemoHistory, nextCompletedSchedules] = await Promise.all([
-        getFarmDashboardData(farmId),
-        getStationOperationHistory(farmId, id),
+      const [nextDashboard, nextHistory, nextDemoHistory, nextPausedSchedules, nextPausedDemoHistory] = await Promise.all([
+        getFarmDashboardData(farmId, preferences.schedule_window_hours),
+        getStationOperationHistory(farmId, id, 50),
         activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 100 }) : Promise.resolve([]),
-        getCompletedIrrigationSchedules(farmId, { stationId: id, limit: 30 }),
+        getPausedStationSchedules(farmId, id),
+        activeFarm?.is_demo ? getPausedStationDemoSimulations(farmId, id) : Promise.resolve([]),
       ]);
-      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); setCompletedSchedules(nextCompletedSchedules); }
+      if (currentRequest === requestId.current) {
+        setDashboard(nextDashboard);
+        setHistory(nextHistory);
+        setDemoHistory(nextDemoHistory);
+        setPausedSchedules(nextPausedSchedules);
+        setPausedDemoHistory(nextPausedDemoHistory);
+      }
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση της πομόνας.');
     } finally {
       if (currentRequest === requestId.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [farmId, id, activeFarm?.is_demo]);
+  }, [farmId, id, activeFarm?.is_demo, preferences.schedule_window_hours]);
 
   useFocusEffect(useCallback(() => {
     // Refresh on focus without replacing the mounted ScrollView or resetting its position.
@@ -315,9 +323,10 @@ export default function StationDetailScreen() {
   const selectedField = connectedFields.find(field => field.id === selectedFieldId) ?? null;
   const demoMode = activeFarm?.is_demo === true;
   const irrigationHistory = [
-    ...history.map(item => ({ ...item, source_kind: 'operation', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
-    ...demoHistory.map(item => ({ ...item, source_kind: 'simulation', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
-  ].sort((a, b) => Date.parse(b.ended_at ?? b.planned_end_at ?? b.started_at) - Date.parse(a.ended_at ?? a.planned_end_at ?? a.started_at));
+    ...history.filter(item => Boolean(item.ended_at)).map(item => ({ ...item, source_kind: 'operation', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
+    ...demoHistory.filter(item => Boolean(item.ended_at) || ['completed', 'stopped', 'cancelled', 'failed', 'interrupted'].includes(item.status))
+      .map(item => ({ ...item, source_kind: 'simulation', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
+  ].sort((a, b) => Date.parse(b.ended_at ?? b.started_at ?? '') - Date.parse(a.ended_at ?? a.started_at ?? ''));
   const schedules = useMemo(() => {
     if (!displayModel) return [];
     const all = [
@@ -325,11 +334,21 @@ export default function StationDetailScreen() {
       ...(displayModel.upcomingSchedules ?? []),
       ...(displayModel.overdueSchedules ?? []),
       ...(displayModel.heldSchedules ?? []),
-      ...(displayModel.pausedSchedules ?? []),
     ];
     return all.filter((row, index) => row.station_id === id && all.findIndex(item => item.id === row.id) === index)
       .sort((a, b) => (Date.parse(a.scheduled_at) || 0) - (Date.parse(b.scheduled_at) || 0));
   }, [displayModel, id]);
+  const scheduleWindowHours = Math.max(1, Number(preferences.schedule_window_hours) || 12);
+  const upcomingWindowEnd = clockNow + scheduleWindowHours * 60 * 60 * 1000;
+  const upcomingSchedules = schedules.filter(item => item.status === 'pending')
+    .filter(item => { const start = Date.parse(item.scheduled_at ?? ''); return Number.isFinite(start) && start >= clockNow && start <= upcomingWindowEnd; })
+    .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
+  const attentionSchedules = schedules.filter(item => ['held', 'overdue', 'preparation_due'].includes(item.status))
+    .sort((a, b) => Date.parse(a.scheduled_at ?? '') - Date.parse(b.scheduled_at ?? ''));
+  const pausedItems = [
+    ...pausedSchedules.map(item => ({ ...item, source_kind: 'schedule' })),
+    ...pausedDemoHistory.map(item => ({ ...item, source_kind: 'simulation', scheduled_at: item.started_at, scheduled_end_at: item.planned_end_at, planned_duration_seconds: item.duration_seconds })),
+  ].sort((a, b) => Date.parse(b.updated_at ?? b.paused_at ?? b.started_at ?? '') - Date.parse(a.updated_at ?? a.paused_at ?? a.started_at ?? ''));
   const alerts = (displayModel?.alerts ?? []).filter(alert => alert.station_id === id);
   const currentOperation = station?.operation?.record ?? null;
   const activeDemoSimulation = demoMode ? demoHistory.find(item => item.status === 'running' && Date.parse(item.planned_end_at) > clockNow) ?? null : null;
