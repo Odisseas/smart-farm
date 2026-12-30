@@ -180,8 +180,13 @@ select is((select count(*)::integer from public.alert_events
 select is((select count(*)::integer from public.notifications
   where farm_id = '39000000-0000-0000-0000-000000000001'), 3,
   'eligible Operators and Managers receive separate inbox items, respecting opt-out');
-select is((select count(*)::integer from public.notification_deliveries), 0,
-  'no push or email delivery is claimed before a provider-backed worker exists');
+select is((select count(*)::integer from public.notification_deliveries
+  where channel = 'push' and status = 'suppressed'),
+  (select count(*)::integer from public.notifications),
+  'push delivery rows are suppressed when recipients have not opted in');
+select is((select count(*)::integer from public.notification_deliveries
+  where status in ('pending', 'attempted', 'accepted', 'failed')), 0,
+  'no external delivery is attempted before recipients opt in');
 select is((select count(*)::integer from public.notifications
   where recipient_user_id = '19000000-0000-0000-0000-000000000002'), 1,
   'Operator receives irrigation notification but opted out of power category');
@@ -528,8 +533,13 @@ select is((select status from public.alerts
 select is((select count(*)::integer from public.alert_events
   where event_type in ('mains_power_lost', 'mains_power_restored')), 2,
   'power loss and restoration are preserved as separate alert events');
-select is((select count(*)::integer from public.notification_deliveries), 0,
-  'power and schedule alerts still do not imply external delivery');
+select is((select count(*)::integer from public.notification_deliveries
+  where channel = 'push' and status = 'suppressed'),
+  (select count(*)::integer from public.notifications),
+  'power and schedule notifications remain queued as suppressed without push opt-in');
+select is((select count(*)::integer from public.notification_deliveries
+  where status in ('pending', 'attempted', 'accepted', 'failed')), 0,
+  'power and schedule alerts do not trigger external delivery without push opt-in');
 
 
 -- A safety stop that cannot be queued is a critical alert, not a claim that

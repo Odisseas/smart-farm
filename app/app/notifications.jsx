@@ -16,6 +16,7 @@ import { Colors } from '../constants/colors';
 import { useAuth } from '../context/auth';
 import { useFarm } from '../context/FarmContext';
 import { supabase } from '../lib/supabase';
+import PushNotificationSettings from '../components/PushNotificationSettings';
 
 const CATEGORIES = [
   { key: 'power', label: 'Τροφοδοσία', description: 'Διακοπές και αποκατάσταση τροφοδοσίας.' },
@@ -187,6 +188,11 @@ export default function NotificationsScreen() {
           <Text style={styles.historyLinkArrow}>›</Text>
         </Pressable>
 
+        <View style={styles.sectionHeading}>
+          <Text style={styles.sectionTitle}>Ειδοποιήσεις push</Text>
+        </View>
+        <PushNotificationSettings />
+
         {error ? (
           <View style={styles.errorCard}>
             <Text style={styles.errorText}>{error}</Text>
@@ -218,7 +224,7 @@ export default function NotificationsScreen() {
             );
           })}
         </View>
-        <Text style={styles.footnote}>Οι ειδοποιήσεις push και email δεν είναι ενεργοποιημένες σε αυτό το περιβάλλον. Οι κρίσιμες ειδοποιήσεις ακολουθούν τις προσωπικές επιλογές κατηγορίας σου.</Text>
+        <Text style={styles.footnote}>Οι ειδοποιήσεις email δεν είναι ακόμη διαθέσιμες. Οι ειδοποιήσεις εντός εφαρμογής και push ακολουθούν ξεχωριστές προσωπικές επιλογές ανά κατηγορία.</Text>
 
         <View style={[styles.sectionHeading, styles.inboxHeading]}>
           <View style={styles.inboxTitleRow}>
