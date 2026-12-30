@@ -948,6 +948,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           <>
           {activeTab === 'instant' ? <>
             {demoMode ? (
+              <>
               <Section title="Χειροκίνητη άρδευση">
                 {demoLoading ? <View style={styles.loading}><ActivityIndicator color={Colors.primary} /><Text style={styles.muted}>Φόρτωση καταχωρίσεων…</Text></View> : null}
                 {activeDemoSimulation && field?.id && activeDemoSimulation.field_id === field.id ? (
@@ -1032,6 +1033,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                   <Text style={styles.muted}>Η επιβεβαίωση είναι δήλωση χειριστή, όχι απόδειξη φυσικής θέσης ή ροής νερού.</Text>
                 </Section>
               ) : null}
+              </>
             ) : (
             <Section title="Τρέχουσα κατάσταση">
               {currentOperation ? (
