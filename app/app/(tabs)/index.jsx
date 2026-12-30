@@ -15,6 +15,8 @@ import TabIcon from '../../components/TabIcon';
 import { Icons } from '../../constants/icons';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import StatusPill from '../../components/StatusPill';
+import IrrigationHistory from '../../components/IrrigationHistory';
+import TelemetryGrid from '../../components/TelemetryGrid';
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -530,34 +532,10 @@ export default function HomeScreen() {
 
         {showDashboardData && dashboardSensors.length ? (
           <Section title="Αισθητήρες" count={dashboardSensors.length}>
-            {dashboardSensors.map(({ sensor, location }) => {
-              const reading = sensor.latestReading;
-              const freshnessColor = sensor.freshness === 'fresh' ? Colors.success
-                : sensor.freshness === 'missing' ? Colors.subtle : Colors.warning;
-              return (
-                <Pressable
-                  key={sensor.id}
-                  style={styles.sensorCard}
-                  onPress={() => router.push(`/sensor/${sensor.id}`)}
-                >
-                  <View style={styles.sensorCardMain}>
-                    <View style={styles.sensorCardCopy}>
-                      <Text style={styles.cardTitle}>{sensor.code || sensor.measurement_type}</Text>
-                      <Text style={styles.cardMeta}>{sensor.measurement_type} · {location}</Text>
-                      <Text style={styles.cardMeta}>
-                        {reading ? `Καταγραφή: ${formatDateTime(reading.recorded_at)}` : 'Δεν έχει ληφθεί ακόμη ένδειξη'}
-                      </Text>
-                    </View>
-                    <View style={styles.sensorReading}>
-                      <Text style={styles.sensorValue}>{reading ? `${reading.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
-                      <Text style={[styles.sensorFreshness, { color: freshnessColor }]}>
-                        {SENSOR_FRESHNESS_LABELS[sensor.freshness] ?? SENSOR_FRESHNESS_LABELS.unknown}
-                      </Text>
-                    </View>
-                  </View>
-                </Pressable>
-              );
-            })}
+            <TelemetryGrid
+              sensors={dashboardSensors.map(({ sensor, location }) => ({ ...sensor, placement: sensor.placement ?? location }))}
+              onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)}
+            />
           </Section>
         ) : null}
 
@@ -698,15 +676,17 @@ export default function HomeScreen() {
 
         {showDashboardData && recentIrrigationItems.length ? (
           <Section title="Πρόσφατα ποτίσματα" count={recentIrrigationItems.length}>
-            <View style={styles.listCard}>{recentIrrigationItems.map((operation, index) => <View key={`${operation.source_kind}-${operation.id}`}>
-              <RecentOperationCard
-                operation={{ ...operation, station: operation.station ?? dashboard.stations.find(item => item.id === operation.station_id) ?? null }}
-                onPress={() => operation.source_kind === 'simulation'
-                  ? router.push({ pathname: '/irrigation/[id]', params: { id: operation.id, kind: 'demo' } })
-                  : operation.field_id ? openIrrigationSheet(operation.field_id) : router.push('/station/' + operation.station_id)}
-              />
-              {index < recentIrrigationItems.length - 1 ? <View style={styles.divider} /> : null}
-            </View>)}</View>
+            <IrrigationHistory
+              context="dashboard"
+              items={recentIrrigationItems.map(operation => ({
+                ...operation,
+                station: operation.station ?? dashboard.stations.find(item => item.id === operation.station_id) ?? null,
+                field: dashboard.fields.find(item => item.id === operation.field_id) ?? null,
+              }))}
+              onItemPress={operation => operation.source_kind === 'simulation'
+                ? router.push({ pathname: '/irrigation/[id]', params: { id: operation.id, kind: 'demo' } })
+                : operation.field_id ? openIrrigationSheet(operation.field_id) : router.push('/station/' + operation.station_id)}
+            />
           </Section>
         ) : null}
 
