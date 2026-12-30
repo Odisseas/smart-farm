@@ -263,6 +263,26 @@ export async function getPausedFieldIrrigationSchedules(farmId, fieldId) {
   return schedules;
 }
 
+export async function getPausedDemoIrrigationSimulations(farmId, fieldId) {
+  if (!farmId || !fieldId) throw new Error('An active farm and field are required.');
+  const pageSize = 500;
+  const simulations = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from('demo_irrigation_simulations')
+      .select('id,farm_id,station_id,field_id,duration_seconds,remaining_duration_seconds,status,started_at,planned_end_at,paused_at,ended_at,end_reason')
+      .eq('farm_id', farmId)
+      .eq('field_id', fieldId)
+      .eq('status', 'paused')
+      .order('started_at', { ascending: false })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw new Error(`Unable to load paused demo irrigations: ${error.message}`);
+    simulations.push(...(data ?? []));
+    if (!data || data.length < pageSize) break;
+  }
+  return simulations;
+}
+
 export async function getStationOperationHistory(farmId, stationId, limit = 12) {
   if (!farmId || !stationId) throw new Error('An active farm and station are required.');
   const boundedLimit = Math.min(50, Math.max(1, Number(limit) || 12));
