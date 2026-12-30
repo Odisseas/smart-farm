@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import * as SecureStore from 'expo-secure-store';
+import { getStoredItem, setStoredItem, removeStoredItem } from '../lib/storage';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './auth';
 
@@ -53,7 +53,7 @@ export function FarmProvider({ children }) {
 
     if (!savedFarmId) {
       try {
-        savedFarmId = await SecureStore.getItemAsync(storageKey(user.id));
+        savedFarmId = await getStoredItem(storageKey(user.id));
       } catch {
         savedFarmId = null;
       }
@@ -69,9 +69,9 @@ export function FarmProvider({ children }) {
 
     try {
       if (selectedFarm) {
-        await SecureStore.setItemAsync(storageKey(user.id), selectedFarm.id);
+        await setStoredItem(storageKey(user.id), selectedFarm.id);
       } else {
-        await SecureStore.deleteItemAsync(storageKey(user.id));
+        await removeStoredItem(storageKey(user.id));
       }
     } catch {
       // Selection remains valid in memory if secure storage is unavailable.
@@ -96,7 +96,7 @@ export function FarmProvider({ children }) {
 
     try {
       if (user?.id) {
-        await SecureStore.setItemAsync(storageKey(user.id), farm.id);
+        await setStoredItem(storageKey(user.id), farm.id);
       }
     } catch {
       // Keep the selection for the current session.
