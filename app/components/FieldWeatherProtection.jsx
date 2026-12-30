@@ -48,7 +48,7 @@ function SensorStatus({ sensor, label, unit }) {
   );
 }
 
-function NumberSetting({ label, value, onChangeText, unit, accessibilityLabel }) {
+function NumberSetting({ label, value, onChangeText, unit, accessibilityLabel, disabled = false }) {
   return (
     <View style={styles.settingRow}>
       <Text style={styles.settingLabel}>{label}</Text>
@@ -60,6 +60,7 @@ function NumberSetting({ label, value, onChangeText, unit, accessibilityLabel })
           keyboardType="decimal-pad"
           style={styles.input}
           selectTextOnFocus
+          editable={!disabled}
           maxLength={7}
         />
         {unit ? <Text style={styles.inputUnit}>{unit}</Text> : null}
@@ -144,7 +145,18 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
     let active = true;
     const run = async () => { if (active) await load(); };
     run();
-    const interval = setInterval(run, 60000);
+    const interval = setInterval(async () => {
+      if (!active) return;
+      const { data, error: alertError } = await supabase.from('alerts')
+        .select('id,severity,title,summary,last_occurred_at')
+        .eq('farm_id', farmId)
+        .eq('source_type', 'field')
+        .eq('status', 'open')
+        .eq('context->>field_id', fieldId)
+        .order('last_occurred_at', { ascending: false })
+        .limit(5);
+      if (active && !alertError) setAlerts(data ?? []);
+    }, 60000);
     return () => { active = false; clearInterval(interval); };
   }, [load]);
 
@@ -222,8 +234,8 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
         />
         {rules.rain_enabled ? (
           <View style={styles.settings}>
-            <NumberSetting label="Όριο βροχής" value={rules.rain_threshold_mm} onChangeText={value => update('rain_threshold_mm', value)} unit="mm" />
-            <NumberSetting label="Χρονικό παράθυρο" value={rules.rain_window_minutes} onChangeText={value => update('rain_window_minutes', value)} unit="λεπτά" />
+            <NumberSetting label="Όριο βροχής" value={rules.rain_threshold_mm} onChangeText={value => update('rain_threshold_mm', value)} unit="mm" disabled={!canManage} />
+            <NumberSetting label="Χρονικό παράθυρο" value={rules.rain_window_minutes} onChangeText={value => update('rain_window_minutes', value)} unit="λεπτά" disabled={!canManage} />
           </View>
         ) : null}
       </View>
@@ -238,9 +250,9 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
         />
         {rules.wind_enabled ? (
           <View style={styles.settings}>
-            <NumberSetting label="Όριο ανέμου" value={rules.wind_threshold_kmh} onChangeText={value => update('wind_threshold_kmh', value)} unit="km/h" />
-            <NumberSetting label="Όριο επαναφοράς" value={rules.wind_recovery_kmh} onChangeText={value => update('wind_recovery_kmh', value)} unit="km/h" />
-            <NumberSetting label="Χρόνος επαναφοράς" value={rules.wind_recovery_minutes} onChangeText={value => update('wind_recovery_minutes', value)} unit="λεπτά" />
+            <NumberSetting label="Όριο ανέμου" value={rules.wind_threshold_kmh} onChangeText={value => update('wind_threshold_kmh', value)} unit="km/h" disabled={!canManage} />
+            <NumberSetting label="Όριο επαναφοράς" value={rules.wind_recovery_kmh} onChangeText={value => update('wind_recovery_kmh', value)} unit="km/h" disabled={!canManage} />
+            <NumberSetting label="Χρόνος επαναφοράς" value={rules.wind_recovery_minutes} onChangeText={value => update('wind_recovery_minutes', value)} unit="λεπτά" disabled={!canManage} />
             <Text style={styles.helper}>Η ειδοποίηση κλείνει αφού καταγραφούν τουλάχιστον δύο έγκυρες μετρήσεις κάτω από το όριο επαναφοράς σε αυτό το διάστημα.</Text>
           </View>
         ) : null}
