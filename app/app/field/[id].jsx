@@ -351,7 +351,7 @@ export default function FieldDetailScreen() {
 
       <Section title={`Σε παύση · ${pausedSchedules.length + pausedDemoSimulations.length}`}>
         {pausedSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule}
-          onPress={() => { setScheduleToEdit(null); sheetRef.current?.snapToIndex(0); }} />)}
+          onPress={() => { setScheduleToEdit(null); setSimulationToResume(null); sheetRef.current?.snapToIndex(0); }} />)}
         {pausedDemoSimulations.map(simulation => <ScheduleRow key={`simulation-${simulation.id}`} schedule={{
           id: simulation.id, status: 'paused', scheduled_at: simulation.started_at,
           scheduled_end_at: simulation.planned_end_at,
@@ -368,7 +368,7 @@ export default function FieldDetailScreen() {
 
       <Section title={`Προσεχή · ${upcomingSchedules.length}`}>
         {upcomingSchedules.length ? upcomingSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule}
-          onPress={item => { setScheduleToEdit({ ...item, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }} />)
+          onPress={item => { setSimulationToResume(null); setScheduleToEdit({ ...item, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }} />)
           : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα ποτίσματα στο επόμενο διάστημα των {scheduleWindowHours} ωρών.</Text>}
       </Section>
       {attentionSchedules.length ? <Section title={`Χρειάζονται ενέργεια · ${attentionSchedules.length}`}>
