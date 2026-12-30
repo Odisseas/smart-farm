@@ -269,6 +269,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
   useEffect(() => {
     setMode('overview');
+    setActiveTab('instant');
+    setShowMoreActions(false);
+    setTemplatePromptVisible(false);
     setNotice(null);
     setPreparationConfirmed(false);
     setSchedulePreparationConfirmed(false);
@@ -1437,7 +1440,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} /> : null}
             {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
               <View style={styles.splitAction}>
-                <Pressable onPress={mode === 'schedule' ? saveSchedule : mode === 'start' ? startNow : mode === 'demo-start' ? startDemoSimulation : () => setMode(demoMode ? 'demo-start' : 'start')} disabled={saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)} style={[styles.primaryAction, (saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)) && styles.disabledButton]}>
+                <Pressable onPress={mode === 'schedule' ? saveSchedule : mode === 'start' ? startNow : mode === 'demo-start' ? startDemoSimulation : () => setMode(demoMode ? 'demo-start' : 'start')} disabled={saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)} style={[styles.primaryAction, mode !== 'schedule' && styles.primaryActionSolo, (saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)) && styles.disabledButton]}>
                   {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : 'Έναρξη'}</Text>}
                 </Pressable>
                 {mode === 'schedule' ? <Pressable onPress={() => setShowMoreActions(value => !value)} style={styles.moreAction} accessibilityRole="button" accessibilityLabel="Περισσότερες ενέργειες"><Text style={styles.moreActionText}>⌄</Text></Pressable> : null}
@@ -1474,6 +1477,7 @@ const styles = StyleSheet.create({
   footerActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   splitAction: { flex: 1, flexDirection: 'row', gap: 2 },
   primaryAction: { flex: 1, minHeight: 48, borderTopLeftRadius: 11, borderBottomLeftRadius: 11, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  primaryActionSolo: { borderRadius: 11 },
   primaryActionText: { color: Colors.white, fontSize: 14, fontWeight: '800' },
   moreAction: { width: 52, minHeight: 48, borderTopRightRadius: 11, borderBottomRightRadius: 11, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   moreActionText: { color: Colors.white, fontSize: 22, fontWeight: '800' },
