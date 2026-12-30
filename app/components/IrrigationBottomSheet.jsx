@@ -1374,14 +1374,12 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             <Text style={styles.bodyText}>Έναρξη: {formatDateTime(editingSchedule.scheduled_at)}</Text>
             <Text style={styles.bodyText}>Υπόλοιπος χρόνος: {formatDuration(editingSchedule.remaining_duration_seconds ?? editingSchedule.planned_duration_seconds)}</Text>
             <Text style={styles.muted}>Το πρόγραμμα διατηρείται σε παύση. Μπορείτε να το διακόψετε και να το αρχειοθετήσετε, αλλά όχι να διαγράψετε το ιστορικό του.</Text>
-            {permissions.schedules ? <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} disabled={saving} /> : <Text style={styles.muted}>Χρειάζεται δικαίωμα διαχείρισης προγραμμάτων.</Text>}
             <ActionButton label="Πίσω" secondary onPress={() => { setMode('overview'); setActiveTab('schedule'); setEditingSchedule(null); }} />
           </Section>
         ) : null}
 
         {mode === 'schedule' && editingSchedule?.status !== 'paused' ? (
           <Section title={editingSchedule ? 'Επεξεργασία προγράμματος' : 'Νέο πρόγραμμα'}>
-            {editingSchedule && permissions.schedules && ['pending', 'held'].includes(editingSchedule.status) ? <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} disabled={saving} /> : null}
             <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
             <Text style={styles.bodyText}>Σταθμός: {scheduleStation?.name ?? 'Δεν υπάρχει στατική σύνδεση'}</Text>
             <Text style={styles.label}>Αποθηκευμένα πρότυπα</Text>
@@ -1472,11 +1470,16 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       </BottomSheetScrollView>
       {(mode === 'overview' && activeTab === 'instant') || ['start', 'demo-start', 'schedule'].includes(mode) ? (
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          <View style={styles.splitAction}>
-            <Pressable onPress={mode === 'schedule' ? saveSchedule : mode === 'start' ? startNow : mode === 'demo-start' ? startDemoSimulation : () => setMode(demoMode ? 'demo-start' : 'start')} disabled={saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)} style={[styles.primaryAction, (saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)) && styles.disabledButton]}>
-              {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : 'Έναρξη'}</Text>}
-            </Pressable>
-            <Pressable onPress={() => setShowMoreActions(value => !value)} style={styles.moreAction} accessibilityRole="button" accessibilityLabel="Περισσότερες ενέργειες"><Text style={styles.moreActionText}>⌄</Text></Pressable>
+          <View style={styles.footerActions}>
+            {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} /> : null}
+            {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
+              <View style={styles.splitAction}>
+                <Pressable onPress={mode === 'schedule' ? saveSchedule : mode === 'start' ? startNow : mode === 'demo-start' ? startDemoSimulation : () => setMode(demoMode ? 'demo-start' : 'start')} disabled={saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)} style={[styles.primaryAction, (saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)) && styles.disabledButton]}>
+                  {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : 'Έναρξη'}</Text>}
+                </Pressable>
+                <Pressable onPress={() => setShowMoreActions(value => !value)} style={styles.moreAction} accessibilityRole="button" accessibilityLabel="Περισσότερες ενέργειες"><Text style={styles.moreActionText}>⌄</Text></Pressable>
+              </View>
+            ) : null}
           </View>
           {showMoreActions && mode === 'schedule' ? (
             <View style={styles.moreMenu}>
@@ -1505,7 +1508,8 @@ const styles = StyleSheet.create({
   tabText: { color: Colors.subtle, fontSize: 12, fontWeight: '700' },
   activeTabText: { color: Colors.primary, fontWeight: '800' },
   footer: { paddingHorizontal: 18, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.background, backgroundColor: Colors.white },
-  splitAction: { flexDirection: 'row', gap: 2 },
+  footerActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  splitAction: { flex: 1, flexDirection: 'row', gap: 2 },
   primaryAction: { flex: 1, minHeight: 48, borderTopLeftRadius: 11, borderBottomLeftRadius: 11, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   primaryActionText: { color: Colors.white, fontSize: 14, fontWeight: '800' },
   moreAction: { width: 52, minHeight: 48, borderTopRightRadius: 11, borderBottomRightRadius: 11, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
