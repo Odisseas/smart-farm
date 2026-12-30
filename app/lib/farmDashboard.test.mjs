@@ -55,6 +55,48 @@ test('shows open alerts only and orders them by latest occurrence', () => {
   assert.equal(result.summary.criticalAlertCount, 1);
 });
 
+test('shows resolved overdue alert context only while the matching schedule version remains overdue', () => {
+  const input = base();
+  input.schedules = [
+    {
+      id: 'schedule-a', farm_id: farmId, station_id: 'station-a', field_id: 'field-a',
+      status: 'pending', version: 4, scheduled_at: '2026-12-27T11:00:00Z',
+    },
+    {
+      id: 'schedule-b', farm_id: farmId, station_id: 'station-a', field_id: 'field-a',
+      status: 'pending', version: 5, scheduled_at: '2026-12-27T10:00:00Z',
+    },
+  ];
+  input.resolvedScheduleAlerts = [
+    {
+      id: 'resolved-current', farm_id: farmId, schedule_id: 'schedule-a',
+      status: 'resolved', resolved_at: '2026-12-27T11:30:00Z',
+      resolved_reason: 'Δεν χρειάστηκε',
+      context: { alert_kind: 'overdue_schedule', schedule_version: 4 },
+    },
+    {
+      id: 'resolved-old-version', farm_id: farmId, schedule_id: 'schedule-b',
+      status: 'resolved', resolved_at: '2026-12-27T11:45:00Z',
+      resolved_reason: 'Παλιό συμβάν',
+      context: { alert_kind: 'overdue_schedule', schedule_version: 4 },
+    },
+    {
+      id: 'foreign', farm_id: 'farm-b', schedule_id: 'schedule-b',
+      status: 'resolved', resolved_at: '2026-12-27T11:50:00Z',
+      context: { alert_kind: 'overdue_schedule', schedule_version: 5 },
+    },
+  ];
+
+  const result = buildFarmDashboardModel(input, now);
+  const current = result.overdueSchedules.find(row => row.id === 'schedule-a');
+  const oldVersion = result.overdueSchedules.find(row => row.id === 'schedule-b');
+
+  assert.equal(current.resolvedAlert.id, 'resolved-current');
+  assert.equal(current.resolvedAlert.resolved_reason, 'Δεν χρειάστηκε');
+  assert.equal(oldVersion.resolvedAlert, undefined);
+  assert.equal(result.summary.overdueScheduleCount, 2);
+});
+
 test('recent operations require terminal state and received end evidence', () => {
   const input = base();
   input.recentOperations = [
