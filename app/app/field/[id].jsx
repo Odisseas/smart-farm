@@ -9,7 +9,7 @@ import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { useAppData } from '../../context/AppDataContext';
-import { getFarmDashboardData, getFieldIrrigationHistory, getDemoIrrigationSimulations } from '../../lib/farmApi';
+import { getFarmDashboardData, getFieldIrrigationHistory, getDemoIrrigationSimulations, getPausedFieldIrrigationSchedules } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
@@ -153,6 +153,7 @@ export default function FieldDetailScreen() {
   const [dashboard, setDashboard] = useState(() => cachedDashboard?.farmId === farmId ? cachedDashboard : null);
   const [history, setHistory] = useState([]);
   const [demoHistory, setDemoHistory] = useState([]);
+  const [pausedSchedules, setPausedSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -160,21 +161,27 @@ export default function FieldDetailScreen() {
 
   const loadData = useCallback(async () => {
     const currentRequest = ++requestId.current;
-    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setLoading(false); return; }
+    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setPausedSchedules([]); setLoading(false); return; }
     setError(null);
     try {
-      const [nextDashboard, nextHistory, nextDemoHistory] = await Promise.all([
-        getFarmDashboardData(farmId),
+      const [nextDashboard, nextHistory, nextDemoHistory, nextPausedSchedules] = await Promise.all([
+        getFarmDashboardData(farmId, preferences.schedule_window_hours),
         getFieldIrrigationHistory(farmId, id, 50),
         activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { fieldId: id, limit: 100 }) : Promise.resolve([]),
+        getPausedFieldIrrigationSchedules(farmId, id),
       ]);
-      if (currentRequest === requestId.current) { setDashboard(nextDashboard); setHistory(nextHistory); setDemoHistory(nextDemoHistory); }
+      if (currentRequest === requestId.current) {
+        setDashboard(nextDashboard);
+        setHistory(nextHistory);
+        setDemoHistory(nextDemoHistory);
+        setPausedSchedules(nextPausedSchedules);
+      }
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων.');
     } finally {
       if (currentRequest === requestId.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [farmId, id, activeFarm?.is_demo]);
+  }, [farmId, id, activeFarm?.is_demo, preferences.schedule_window_hours]);
 
   useEffect(() => {
     if (cachedDashboard?.farmId === farmId && dashboard?.farmId !== farmId) {
@@ -236,9 +243,6 @@ export default function FieldDetailScreen() {
   const status = irrigation?.status ?? 'unknown';
   const scheduleWindowHours = Math.max(1, Number(preferences.schedule_window_hours) || 12);
   const upcomingWindowEnd = clockNow + scheduleWindowHours * 60 * 60 * 1000;
-  const pausedSchedules = schedules
-    .filter(item => item.status === 'paused')
-    .sort((a, b) => Date.parse(b.scheduled_at ?? '') - Date.parse(a.scheduled_at ?? ''));
   const pausedDemoSimulations = demoHistory
     .filter(item => item.status === 'paused')
     .sort((a, b) => Date.parse(b.paused_at ?? b.started_at ?? '') - Date.parse(a.paused_at ?? a.started_at ?? ''));
