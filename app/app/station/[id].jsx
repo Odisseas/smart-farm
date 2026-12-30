@@ -346,8 +346,8 @@ export default function StationDetailScreen() {
   const attentionSchedules = schedules.filter(item => ['held', 'overdue', 'preparation_due'].includes(item.status))
     .sort((a, b) => Date.parse(a.scheduled_at ?? '') - Date.parse(b.scheduled_at ?? ''));
   const pausedItems = [
-    ...pausedSchedules.map(item => ({ ...item, source_kind: 'schedule' })),
-    ...pausedDemoHistory.map(item => ({ ...item, source_kind: 'simulation', scheduled_at: item.started_at, scheduled_end_at: item.planned_end_at, planned_duration_seconds: item.duration_seconds })),
+    ...pausedSchedules.map(item => ({ ...item, source_kind: 'schedule', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
+    ...pausedDemoHistory.map(item => ({ ...item, source_kind: 'simulation', scheduled_at: item.started_at, scheduled_end_at: item.planned_end_at, planned_duration_seconds: item.duration_seconds, field: connectedFields.find(field => field.id === item.field_id) ?? null })),
   ].sort((a, b) => Date.parse(b.updated_at ?? b.paused_at ?? b.started_at ?? '') - Date.parse(a.updated_at ?? a.paused_at ?? a.started_at ?? ''));
   const alerts = (displayModel?.alerts ?? []).filter(alert => alert.station_id === id);
   const currentOperation = station?.operation?.record ?? null;
@@ -442,7 +442,6 @@ export default function StationDetailScreen() {
           </Pressable>)}
         </View> : null}
         {currentOperation && !activeSegments.length && !activeField ? <Text style={styles.warningText}>Υπάρχει λειτουργία στον σταθμό, αλλά δεν έχει προσδιοριστεί με βεβαιότητα το αντίστοιχο χωράφι.</Text> : null}
-        <Text style={styles.muted}>Η καταχώριση λειτουργίας ή η λήψη στοιχείου από τον ελεγκτή δεν αποτελούν από μόνες τους ανεξάρτητη απόδειξη ροής νερού.</Text>
         {activeField ? <Text style={styles.muted}>Χωράφι λειτουργίας: {activeField.name}</Text> : null}
         {activeField ? <ActionButton label="Διαχείριση τρέχουσας άρδευσης" onPress={() => openIrrigation(activeField.id)} /> : null}
       </View>
@@ -482,17 +481,27 @@ export default function StationDetailScreen() {
         {canManageStructure ? <ActionButton label="+ Σύνδεση χωραφιού" secondary onPress={() => router.push(`/structure/assign?stationId=${station.id}`)} /> : null}
       </Section>
 
-      <Section title={`Προγράμματα σταθμού · ${schedules.length}`}>
-        {schedules.length ? schedules.slice(0, 12).map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} onPress={() => schedule.field_id && openIrrigation(schedule.field_id, schedule)} />)
-          : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα, σε αναστολή ή ενεργά προγράμματα για τον σταθμό.</Text>}
-        <Text style={styles.muted}>Οι συγκρούσεις προγραμμάτων ελέγχονται σε επίπεδο πομόνας, όχι μόνο ανά χωράφι.</Text>
+      <Section title={`Σε παύση · ${pausedItems.length}`}>
+        {pausedItems.length ? pausedItems.map(item => <ScheduleRow
+          key={`${item.source_kind}-${item.id}`}
+          schedule={item}
+          onPress={() => item.field_id && openIrrigation(item.field_id, item.source_kind === 'schedule' ? item : null)}
+        />) : <Text style={styles.muted}>Δεν υπάρχουν ποτίσματα σε παύση.</Text>}
       </Section>
 
-      {completedSchedules.length ? <Section title={`Ολοκληρωμένα προγράμματα · ${completedSchedules.length}`}>
-        {completedSchedules.map(schedule => <ScheduleRow
+      <Section title={`Προσεχή · ${upcomingSchedules.length}`}>
+        {upcomingSchedules.length ? upcomingSchedules.map(schedule => <ScheduleRow
           key={schedule.id}
           schedule={schedule}
-          onPress={() => router.push({ pathname: '/irrigation/[id]', params: { id: schedule.operation_id, kind: 'operation' } })}
+          onPress={() => schedule.field_id && openIrrigation(schedule.field_id, schedule)}
+        />) : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα ποτίσματα στο επόμενο διάστημα των {scheduleWindowHours} ωρών.</Text>}
+      </Section>
+
+      {attentionSchedules.length ? <Section title={`Χρειάζονται ενέργεια · ${attentionSchedules.length}`}>
+        {attentionSchedules.map(schedule => <ScheduleRow
+          key={schedule.id}
+          schedule={schedule}
+          onPress={() => schedule.field_id && openIrrigation(schedule.field_id, schedule)}
         />)}
       </Section> : null}
 
@@ -516,7 +525,7 @@ export default function StationDetailScreen() {
       </Section>
 
       <Section title={`Αισθητήρες · ${sensorCount}`}>
-        {station.sensors.length ? <TelemetryGrid sensors={station.sensors} onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)} />
+        {station.sensors.length ? <TelemetryGrid sensors={station.sensors} compact onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)} />
           : <Text style={styles.muted}>Δεν υπάρχουν ενεργοί αισθητήρες συνδεδεμένοι με αυτό την πομόνα.</Text>}
       </Section>
 
@@ -538,7 +547,6 @@ export default function StationDetailScreen() {
           emptyMessage="Δεν υπάρχουν καταγεγραμμένες λειτουργίες άρδευσης για αυτή την πομόνα."
           onItemPress={item => router.push({ pathname: '/irrigation/[id]', params: { id: item.source_kind === 'simulation' ? item.id : item.id, kind: item.source_kind === 'simulation' ? 'demo' : 'operation' } })}
         />
-        <Text style={styles.muted}>Το ιστορικό αποτυπώνει καταγεγραμμένες λειτουργίες και διαθέσιμα στοιχεία λήξης· δεν αποτελεί από μόνο του ανεξάρτητη απόδειξη ροής νερού.</Text>
       </Section>
 
       <Section title="Στοιχεία πομόνας">
