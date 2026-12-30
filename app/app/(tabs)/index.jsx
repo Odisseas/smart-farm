@@ -447,24 +447,6 @@ export default function HomeScreen() {
   const activeOperations = dashboard.stations.filter(isActiveStationOperation);
   const interruptedOperations = dashboard.stations.filter(station => station.operation?.record?.status === 'interrupted');
   const quickFields = dashboard.fields.filter(field => field.station_id && field.station);
-  const dashboardSensors = (() => {
-    const sensorsById = new Map();
-    dashboard.fields.forEach(field => {
-      (field.sensors ?? []).forEach(sensor => {
-        if (!sensorsById.has(sensor.id)) sensorsById.set(sensor.id, { sensor, location: field.name });
-      });
-    });
-    dashboard.stations.forEach(station => {
-      (station.sensors ?? []).forEach(sensor => {
-        if (!sensorsById.has(sensor.id)) sensorsById.set(sensor.id, { sensor, location: station.name });
-      });
-    });
-    return [...sensorsById.values()].sort((a, b) => {
-      const priority = value => value === 'fresh' ? 1 : value === 'missing' ? 2 : 0;
-      return priority(a.sensor.freshness) - priority(b.sensor.freshness)
-        || String(a.sensor.code || a.sensor.measurement_type).localeCompare(String(b.sensor.code || b.sensor.measurement_type));
-    });
-  })();
   const activeDemoSimulations = isDemoFarm ? demoSimulations.filter(item =>
     item.status === 'running' && Date.parse(item.planned_end_at) > Date.now()
   ) : [];
