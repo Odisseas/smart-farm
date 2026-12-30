@@ -48,10 +48,19 @@ export function AppDataProvider({ children }) {
   const loadedFarmId = useRef(null);
   const inFlightRef = useRef(null);
   const lastUpdatedAtRef = useRef(0);
+  const loadedWindowHoursRef = useRef(null);
 
   const loadAll = useCallback(({ force = false } = {}) => {
-    if (inFlightRef.current?.farmId === farmId) return inFlightRef.current.promise;
-    if (!force && loadedRef.current && loadedFarmId.current === farmId && Date.now() - lastUpdatedAtRef.current < 5000) {
+    const scheduleWindowHours = preferences?.schedule_window_hours ?? 12;
+    const inFlight = inFlightRef.current;
+    if (inFlight?.farmId === farmId && inFlight.scheduleWindowHours === scheduleWindowHours) {
+      if (force && !inFlight.forceAfter) {
+        inFlight.forceAfter = true;
+        return inFlight.promise.then(() => loadAll({ force: true }));
+      }
+      return inFlight.promise;
+    }
+    if (!force && loadedRef.current && loadedFarmId.current === farmId && loadedWindowHoursRef.current === scheduleWindowHours && Date.now() - lastUpdatedAtRef.current < 5000) {
       return Promise.resolve();
     }
     if (!farmId) {
@@ -59,6 +68,7 @@ export function AppDataProvider({ children }) {
       loadedFarmId.current = null;
       inFlightRef.current = null;
       lastUpdatedAtRef.current = 0;
+      loadedWindowHoursRef.current = null;
       setDashboard(emptyDashboard);
       setError(null);
       setLastUpdated(null);
@@ -80,12 +90,13 @@ export function AppDataProvider({ children }) {
       try {
         const result = await getFarmDashboardData(
           farmId,
-          preferences?.schedule_window_hours ?? 12,
+          scheduleWindowHours,
         );
         if (version === requestVersion.current) {
           setDashboard(result);
           setLastUpdated(new Date());
           lastUpdatedAtRef.current = Date.now();
+          loadedWindowHoursRef.current = scheduleWindowHours;
           loadedRef.current = true;
         }
       } catch (loadError) {
@@ -97,7 +108,7 @@ export function AppDataProvider({ children }) {
       }
     })();
 
-    inFlightRef.current = { farmId, promise: request };
+    inFlightRef.current = { farmId, scheduleWindowHours, promise: request, forceAfter: false };
     request.finally(() => {
       if (inFlightRef.current?.promise === request) inFlightRef.current = null;
     });
