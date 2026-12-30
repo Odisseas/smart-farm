@@ -756,7 +756,7 @@ const styles = StyleSheet.create({
   irrigatingHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.success },
   irrigatingStation: { flex: 1, color: Colors.text, fontSize: 15, fontWeight: '700' },
-  irrigatingTime: { backgroundColor: Colors.accent + '20', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '52%' },
+  irrigatingTime: { alignSelf: 'flex-start', maxWidth: '52%' },
   irrigatingTimeText: { fontSize: 12, fontWeight: '800', flexShrink: 1 },
   irrigatingField: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 10, paddingHorizontal: 4 },
   irrigatingFieldName: { color: Colors.subtle, fontSize: 13, fontWeight: '600' },
