@@ -1428,7 +1428,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 {scheduleConflictBlocked ? <Text style={styles.warningText}>Η τρέχουσα κατάσταση δεν υποστηρίζει ασφαλή αυτόματη επίλυση αυτής της σύγκρουσης. Ελέγξτε πρώτα τον σταθμό.</Text> : null}
               </View>
             ) : null}
-            <ActionButton label="Πίσω" secondary onPress={() => { setMode('overview'); setActiveTab('schedule'); setEditingSchedule(null); }} />
           </Section>
         ) : null}
       </BottomSheetScrollView>
@@ -1453,13 +1452,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
               </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
             </View>
-          ) : showMoreActions && mode === 'overview' && activeTab === 'instant' ? (
-            <View style={styles.moreMenu}>
-              <Pressable onPress={() => { setShowMoreActions(false); openScheduleEditor(null); }} style={styles.moreMenuItem}><Text style={styles.linkAction}>Μετάβαση στον προγραμματισμό</Text></Pressable>
-            </View>
           ) : null}
         </View>
       ) : null}
+      </View>
     </BottomSheet>
   );
 }
