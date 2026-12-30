@@ -13,8 +13,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import { Colors } from '../constants/colors';
 import { useFarm } from '../context/FarmContext';
-import { getFarmReadModel, getFarmDashboardData, getDemoIrrigationSimulations } from '../lib/farmApi';
-import { refreshFarmReadModelFreshness } from '../lib/farmReadModel.mjs';
+import { useAppData } from '../context/AppDataContext';
+import { getDemoIrrigationSimulations } from '../lib/farmApi';
 import StatusPill from './StatusPill';
 
 const POWER_SOURCE_LABELS = { grid: 'Δίκτυο', generator: 'Γεννήτρια', solar: 'Ηλιακή ενέργεια', other: 'Άλλο' };
@@ -90,9 +90,19 @@ function Summary({ items, compact = false }) {
 }
 
 function getFieldStatusPill(field, simulation) {
-  if (simulation?.status === 'paused') return { label: 'Σε παύση', tone: 'warning', active: false };
-  if (simulation) return { label: 'Ποτίζει', tone: 'good', active: true };
   const status = field.irrigation?.status ?? 'unknown';
+  const operationStatuses = new Set(['starting', 'running', 'start_confirmed_recent', 'start_evidence_stale', 'stop_pending', 'cancelling', 'state_uncertain', 'uncertain', 'interrupted']);
+  if (operationStatuses.has(status)) {
+    const operationLabels = {
+      starting: 'Εκκίνηση', running: 'Καταγεγραμμένη λειτουργία',
+      start_confirmed_recent: 'Ποτίζει', start_evidence_stale: 'Αβέβαιο',
+      stop_pending: 'Διακοπή', cancelling: 'Διακοπή',
+      state_uncertain: 'Αβέβαιο', uncertain: 'Αβέβαιο', interrupted: 'Διακόπηκε',
+    };
+    return { label: operationLabels[status], tone: status === 'start_confirmed_recent' ? 'good' : 'warning', active: status === 'start_confirmed_recent' };
+  }
+  if (simulation?.status === 'paused') return { label: 'Σε παύση', tone: 'warning', active: false };
+  if (simulation?.status === 'running') return { label: 'Ποτίζει', tone: 'good', active: true };
   const labels = {
     idle: 'Χωρίς ενεργό πότισμα',
     unassigned: 'Χωρίς Πομόνα',
@@ -128,7 +138,7 @@ function FieldCard({ field, onPress, simulation }) {
   const rented = field.is_rented === true;
   const statusPill = getFieldStatusPill(field, simulation);
   const activeOperation = Boolean(field.irrigation?.operation)
-    && ['starting', 'running', 'start_confirmed_recent', 'start_evidence_stale', 'stop_pending', 'cancelling', 'state_uncertain', 'uncertain'].includes(field.irrigation.status);
+    && ['starting', 'running', 'start_confirmed_recent', 'start_evidence_stale', 'stop_pending', 'cancelling', 'state_uncertain', 'uncertain', 'interrupted'].includes(field.irrigation.status);
   const simulatedRunning = simulation?.status === 'running';
   const simulatedPaused = simulation?.status === 'paused';
   const currentIrrigation = (activeOperation && field.irrigation.status === 'start_confirmed_recent') || simulatedRunning;
@@ -275,11 +285,11 @@ function StationCard({ station, fields, canManageStructure, canManageSafety, onV
 
 export default function FarmReadScreen({ mode, recordId = null }) {
   const { activeFarm, loading: farmLoading } = useFarm();
+  const { dashboard, loading: dashboardLoading, error: dashboardError, loadAll } = useAppData();
   const router = useRouter();
   const [canManageStructure, setCanManageStructure] = useState(false);
   const [canManageSafety, setCanManageSafety] = useState(false);
   const farmId = activeFarm?.id ?? null;
-  const [model, setModel] = useState({ fields: [], stations: [] });
   const [demoSimulations, setDemoSimulations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -326,12 +336,11 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     }
     setError(null);
     try {
-      const [result, simulations] = await Promise.all([
-        mode === 'fields' ? getFarmDashboardData(farmId) : getFarmReadModel(farmId),
+      const [, simulations] = await Promise.all([
+        loadAll(),
         activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { limit: 50 }) : Promise.resolve([]),
       ]);
       if (version === requestVersion.current) {
-        setModel(result);
         setDemoSimulations(simulations);
         setLastLoadedAt(Date.now());
       }
@@ -340,7 +349,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [farmId, mode, recordId, activeFarm?.is_demo]);
+  }, [farmId, recordId, activeFarm?.is_demo, loadAll]);
 
   useFocusEffect(useCallback(() => {
     // Keep the current list visible while refreshing in the background on tab focus.
@@ -353,10 +362,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     return () => clearInterval(interval);
   }, []);
 
-  const displayModel = useMemo(
-    () => refreshFarmReadModelFreshness(model, clockNow),
-    [model, clockNow],
-  );
+  const displayModel = dashboard?.farmId === farmId ? dashboard : { fields: [], stations: [] };
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -382,7 +388,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     ];
   }, [displayModel, mode]);
 
-  if (farmLoading || loading) {
+  if (farmLoading || (loading && dashboardLoading && displayModel.fields.length === 0 && displayModel.stations.length === 0)) {
     return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
       <ActivityIndicator size="large" color={Colors.primary} />
       <Text style={styles.muted}>Φόρτωση {mode === 'fields' ? 'χωραφιών' : 'πομονών'}…</Text>
@@ -392,7 +398,36 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const title = mode === 'fields' ? 'Χωράφια' : 'Πομόνες & Δίκτυο';
   const allCollection = mode === 'fields' ? displayModel.fields : displayModel.stations;
   const collection = recordId ? allCollection.filter(item => item.id === recordId) : allCollection;
-  const orderedCollection = mode === 'fields' ? [...collection].sort((a, b) => getFieldTelemetry(a).rank - getFieldTelemetry(b).rank) : collection;
+  const simulationForField = fieldId => demoSimulations
+    .filter(item => item.field_id === fieldId && ['running', 'paused'].includes(item.status))
+    .sort((a, b) => {
+      const priority = item => item.status === 'running' ? 0 : 1;
+      return priority(a) - priority(b) || Date.parse(b.started_at ?? '') - Date.parse(a.started_at ?? '');
+    })[0] ?? null;
+  const fieldPriority = field => {
+    const status = field.irrigation?.status;
+    const simulation = simulationForField(field.id);
+    if (simulation?.status === 'running' || ['starting', 'running', 'start_confirmed_recent', 'start_evidence_stale', 'stop_pending', 'cancelling', 'state_uncertain', 'uncertain'].includes(status)) return 0;
+    if (simulation?.status === 'paused' || status === 'paused') return 1;
+    if (status === 'interrupted') return 2;
+    if (['held', 'overdue', 'preparation_due'].includes(status)) return 3;
+    if (status === 'scheduled' || status === 'pending') return 4;
+    return 5;
+  };
+  const stationPriority = station => {
+    const status = station.operation?.record?.status ?? station.operation?.status;
+    if (['starting', 'running', 'stop_pending', 'state_uncertain', 'start_confirmed_recent', 'start_evidence_stale', 'uncertain'].includes(status)) return 0;
+    if (dashboard.pausedSchedules?.some(item => item.station_id === station.id)
+      || demoSimulations.some(item => item.station_id === station.id && item.status === 'paused')) return 1;
+    if (status === 'interrupted') return 2;
+    if (dashboard.heldSchedules?.some(item => item.station_id === station.id)
+      || dashboard.overdueSchedules?.some(item => item.station_id === station.id)) return 3;
+    return 5;
+  };
+  const orderedCollection = [...collection].sort((a, b) => {
+    const priority = mode === 'fields' ? fieldPriority(a) - fieldPriority(b) : stationPriority(a) - stationPriority(b);
+    return priority || String(a.name ?? '').localeCompare(String(b.name ?? ''), 'el');
+  });
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -425,11 +460,11 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         {mode === 'network' ? <View style={styles.notice}>
           <Text style={styles.noticeText}>Ανοίξτε μια πομόνα για λεπτομέρειες λειτουργίας, τροφοδοσίας, συσκευών, αισθητήρων και χειροκίνητων βανών. Τα στοιχεία ανανεώνονται με κίνηση προς τα κάτω και η επικαιρότητά τους υπολογίζεται τοπικά.</Text>
         </View> : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error || dashboardError ? <Text style={styles.error}>{error || dashboardError}</Text> : null}
         <Summary items={summary} compact />
         {collection.length
           ? (mode === 'fields'
-            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} simulation={demoSimulations.find(item => item.field_id === field.id && (item.status === 'paused' || (item.status === 'running' && Date.parse(item.planned_end_at) > clockNow)))} onPress={() => router.push(`/field/${field.id}`)} />)
+            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} simulation={simulationForField(field.id)} onPress={() => router.push(`/field/${field.id}`)} />)
             : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onViewStation={() => router.push(`/station/${station.id}`)} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Η εγγραφή δεν βρέθηκε' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'Δεν υπάρχουν πομόνες ακόμη'}</Text>
