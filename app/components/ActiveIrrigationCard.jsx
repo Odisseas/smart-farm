@@ -24,7 +24,7 @@ export default function ActiveIrrigationCard({ operation, status, demoSimulation
   const confirmed = status === 'start_confirmed_recent';
   const starting = status === 'starting';
   const stopping = status === 'stop_pending';
-  const uncertain = !confirmed && !starting && !stopping;
+  const uncertain = !running && !starting && !stopping;
   const startedAt = operation.started_at ?? operation.created_at;
   const startedMs = Date.parse(startedAt);
   const deadlineMs = Date.parse(operation.stop_deadline_at);
