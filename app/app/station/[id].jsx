@@ -270,12 +270,12 @@ export default function StationDetailScreen() {
         if (currentRequest === requestId.current) setPausedSchedules(data);
         return data;
       });
-      const pausedDemoPromise = activeFarm?.is_demo
-        ? getPausedStationDemoSimulations(farmId, id).then(data => {
-            if (currentRequest === requestId.current) setPausedDemoHistory(data);
-            return data;
-          })
-        : Promise.resolve([]);
+      const pausedDemoPromise = (activeFarm?.is_demo
+        ? getPausedStationDemoSimulations(farmId, id)
+        : Promise.resolve([])).then(data => {
+          if (currentRequest === requestId.current) setPausedDemoHistory(data);
+          return data;
+        });
       await Promise.all([loadAll({ force: forceDashboard }), historyPromise, demoPromise, pausedSchedulesPromise, pausedDemoPromise]);
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση της πομόνας.');
