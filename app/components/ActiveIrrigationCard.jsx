@@ -22,6 +22,8 @@ export default function ActiveIrrigationCard({ operation, status, demoSimulation
   if (!operation) return null;
 
   const confirmed = status === 'start_confirmed_recent';
+  const simulatedRunning = demoSimulation && status === 'demo_running';
+  const running = confirmed || simulatedRunning;
   const starting = status === 'starting';
   const stopping = status === 'stop_pending';
   const uncertain = !running && !starting && !stopping;
@@ -38,8 +40,6 @@ export default function ActiveIrrigationCard({ operation, status, demoSimulation
   const progress = plannedSeconds && elapsedSeconds !== null
     ? Math.max(0, Math.min(100, (elapsedSeconds / plannedSeconds) * 100))
     : null;
-  const simulatedRunning = demoSimulation && status === 'demo_running';
-  const running = confirmed || simulatedRunning;
   const statusLabel = running ? 'Ποτίζει' : starting ? 'Εκκίνηση' : stopping ? 'Διακοπή σε εξέλιξη' : 'Έλεγχος κατάστασης';
   const statusColor = running ? Colors.accent : Colors.warning;
 
