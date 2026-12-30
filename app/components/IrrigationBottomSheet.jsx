@@ -1196,7 +1196,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               <Text style={styles.preparationConfirmText}>Έχω ελέγξει τις συνδεδεμένες βάνες για αυτή τη δοκιμή.</Text>
             </Pressable>
             <Text style={styles.muted}>Η επιβεβαίωση είναι δήλωση χειριστή, όχι απόδειξη φυσικής θέσης ή ροής νερού.</Text>
-            <ActionButton label="Έναρξη χειροκίνητης άρδευσης" onPress={startDemoSimulation} disabled={!demoCanSubmitStart || saving} loading={saving} />
             <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
           </Section>
         ) : null}
@@ -1486,6 +1485,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 <TextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
                 <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { await saveScheduleTemplate(); setTemplatePromptVisible(false); setShowMoreActions(false); }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
               </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
+            </View>
+          ) : showMoreActions && mode === 'overview' && activeTab === 'instant' ? (
+            <View style={styles.moreMenu}>
+              <Pressable onPress={() => { setActiveTab('schedule'); setShowMoreActions(false); }} style={styles.moreMenuItem}><Text style={styles.linkAction}>Μετάβαση στον προγραμματισμό</Text></Pressable>
             </View>
           ) : null}
         </View>
