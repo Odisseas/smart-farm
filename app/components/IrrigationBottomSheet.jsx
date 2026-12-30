@@ -1125,7 +1125,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             {activeTab === 'instant' && demoMode ? (
               <Section title="Χειροκίνητη άρδευση">
                 <Text style={styles.muted}>Η δοκιμή καταγράφει τη διάρκεια και τις συνδεδεμένες βάνες, χωρίς εντολή σε εξοπλισμό.</Text>
-                <ActionButton label="Έναρξη χειροκίνητης άρδευσης" onPress={() => { setPreparationConfirmed(false); setMode('demo-start'); }} disabled={!permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) || saving} />
                 {!permissions.operate ? <Text style={styles.muted}>Απαιτείται δικαίωμα Operator ή Manager.</Text> : null}
                 {!assignedJunctions.length ? <Text style={styles.warningText}>Δεν υπάρχουν ενεργές βάνες συνδεδεμένες με αυτό το χωράφι.</Text> : null}
               </Section>
@@ -1138,7 +1137,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                     {startBlockers.map((blocker, index) => <Text key={index} style={styles.blockerText}>• {blocker}</Text>)}
                   </View>
                 ) : null}
-                <ActionButton label="Έναρξη τώρα" onPress={() => { setPreparationConfirmed(false); setMode('start'); }} disabled={!canStart || saving} />
               </Section>
             ) : activeTab === 'instant' && !demoMode ? (
               <Text style={styles.muted}>Προβολή μόνο. Η λειτουργία άρδευσης απαιτεί ρόλο Operator ή Manager.</Text>
