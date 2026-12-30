@@ -159,10 +159,17 @@ $$;
 revoke all on function private.resolve_overdue_schedule_alert_when_updated()
   from public, anon, authenticated, service_role;
 
+drop trigger if exists irrigation_schedule_overdue_alert_resolution
+  on public.irrigation_schedule_history;
+
 create trigger irrigation_schedule_overdue_alert_resolution
 after insert on public.irrigation_schedule_history
 for each row
 execute function private.resolve_overdue_schedule_alert_when_updated();
+
+select cron.unschedule(jobid)
+from cron.job
+where jobname = 'smart-farm-overdue-irrigation-alerts';
 
 select cron.schedule(
   'smart-farm-overdue-irrigation-alerts',
