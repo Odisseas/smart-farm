@@ -201,11 +201,11 @@ export default function IrrigationDetailScreen() {
       id: item.id,
       time: item.occurred_at,
       title: ({
-        started: 'Έναρξη δοκιμής',
-        paused: 'Παύση δοκιμής',
-        resumed: 'Συνέχιση δοκιμής',
-        completed: 'Ολοκλήρωση δοκιμής',
-        stopped: 'Διακοπή δοκιμής',
+        started: 'Έναρξη άρδευσης',
+        paused: 'Παύση άρδευσης',
+        resumed: 'Συνέχιση άρδευσης',
+        completed: 'Ολοκλήρωση άρδευσης',
+        stopped: 'Διακοπή άρδευσης',
       })[item.event_type] ?? String(item.event_type ?? 'Ενημέρωση').replaceAll('_', ' '),
       detail: item.detail,
     }))
@@ -226,21 +226,20 @@ export default function IrrigationDetailScreen() {
   const startAt = demo ? simulation?.started_at : operation?.started_at;
   const endAt = demo ? simulation?.ended_at ?? (simulation?.status === 'completed' ? simulation?.planned_end_at : null) : operation?.ended_at;
   const actualSeconds = startAt && endAt ? Math.max(0, Math.round((Date.parse(endAt) - Date.parse(startAt)) / 1000)) : null;
-  const title = demo ? 'Δοκιμαστική άρδευση' : 'Λεπτομέρειες άρδευσης';
+  const title = 'Λεπτομέρειες άρδευσης';
   const status = demo
-    ? simulation?.status === 'running' && Date.parse(simulation?.planned_end_at) <= Date.now() ? 'Ο χρόνος ολοκληρώθηκε'
-      : ({ running: 'Σε εξέλιξη', paused: 'Σε παύση', completed: 'Ολοκληρώθηκε', stopped: 'Διακόπηκε' }[simulation?.status] ?? 'Άγνωστη κατάσταση')
+    ? simulation?.status === 'running' && Date.parse(simulation?.planned_end_at) <= Date.now() ? 'Ολοκληρώθηκε'
+      : ({ running: 'Ποτίζει', paused: 'Σε παύση', completed: 'Ολοκληρώθηκε', stopped: 'Διακόπηκε' }[simulation?.status] ?? 'Άγνωστη κατάσταση')
     : STATUS[operation?.status] ?? operation?.status ?? '—';
 
   return <SafeAreaView style={styles.safeArea}>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={Colors.primary} />}>
       <Pressable onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>‹ Πίσω</Text></Pressable>
-      <Text style={styles.eyebrow}>{demo ? 'ΔΟΚΙΜΑΣΤΙΚΗ ΛΕΙΤΟΥΡΓΙΑ' : 'ΙΣΤΟΡΙΚΟ ΛΕΙΤΟΥΡΓΙΑΣ'}</Text>
+      <Text style={styles.eyebrow}>ΙΣΤΟΡΙΚΟ ΛΕΙΤΟΥΡΓΙΑΣ</Text>
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.subtitle}>{[detail?.fields?.[0]?.field?.name ?? detail?.field?.name, detail?.station?.name].filter(Boolean).join(' · ') || activeFarm?.name}</Text>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {!detail ? <Panel title="Δεν βρέθηκαν στοιχεία"><Text style={styles.body}>Η συγκεκριμένη εγγραφή δεν είναι διαθέσιμη ή δεν ανήκει στην ενεργή εκμετάλλευση.</Text></Panel> : <>
-        {demo ? <View style={styles.demoNotice}><Text style={styles.demoTitle}>Προσομοίωση</Text><Text style={styles.demoText}>Η εγγραφή αφορά δοκιμή της εφαρμογής και δεν ενεργοποιεί φυσικό εξοπλισμό ή αποδεικνύει ροή νερού.</Text></View> : null}
         <Panel title="Σύνοψη">
           <View style={styles.statusRow}><Text style={styles.statusLabel}>Κατάσταση</Text><Text style={[styles.statusValue, demo ? styles.demoStatus : null]}>{status}</Text></View>
           <Info label="Χωράφι" value={demo ? detail.field?.name : segments.map(item => item.field?.name).filter(Boolean).join(', ')} />
@@ -248,7 +247,7 @@ export default function IrrigationDetailScreen() {
           <Info label="Έναρξη" value={dateTime(startAt)} />
           <Info label="Λήξη" value={dateTime(endAt)} />
           <Info label="Διάρκεια" value={actualSeconds !== null ? duration(actualSeconds) : duration(demo ? simulation?.remaining_duration_seconds ?? simulation?.duration_seconds : operation?.requested_duration_seconds)} />
-          <Info label="Προέλευση" value={demo ? 'Χειροκίνητη δοκιμή' : (operation?.source === 'manual' ? 'Χειροκίνητη' : operation?.source === 'scheduled' ? 'Προγραμματισμένη' : operation?.source)} />
+          <Info label="Προέλευση" value={demo ? 'Χειροκίνητη' : (operation?.source === 'manual' ? 'Χειροκίνητη' : operation?.source === 'scheduled' ? 'Προγραμματισμένη' : operation?.source)} />
           {!demo && detail.schedule ? <Info label="Πρόγραμμα" value={`${dateTime(detail.schedule.scheduled_at)} · ${STATUS[detail.schedule.status] ?? detail.schedule.status}`} /> : null}
           {!demo && operation?.end_reason ? <Info label="Αιτία λήξης" value={END[operation.end_reason] ?? operation.end_reason} /> : null}
           {!demo ? <Info label="Λήψη στοιχείου έναρξης" value={dateTime(operation?.start_received_at)} /> : null}
@@ -256,27 +255,24 @@ export default function IrrigationDetailScreen() {
           {demo && simulation?.paused_at ? <Info label="Τελευταία παύση" value={dateTime(simulation.paused_at)} /> : null}
           {demo && simulation?.end_reason ? <Info label="Αιτία λήξης / παύσης" value={END[simulation.end_reason] ?? simulation.end_reason} /> : null}
         </Panel>
-        {!demo ? <Panel title="Χρονολόγιο">
-          {timeline.length ? timeline.map((item, index) => <TimelineItem key={item.id} title={item.title} time={item.time} detail={item.detail} last={index === timeline.length - 1} />)
-            : <Text style={styles.muted}>Δεν υπάρχουν επιπλέον συμβάντα χρονολογίου για αυτή τη λειτουργία.</Text>}
-        </Panel> : <Panel title="Καταγεγραμμένα συμβάντα">
+        <Panel title="Καταγεγραμμένα συμβάντα">
           {timeline.length ? timeline.map((item, index) => <TimelineItem
             key={item.id}
             title={item.title}
             time={item.time}
             detail={item.detail}
             last={index === timeline.length - 1}
-          />) : <Text style={styles.muted}>Δεν έχουν καταγραφεί συμβάντα για αυτή τη δοκιμή.</Text>}
-        </Panel>}
-        <Panel title={demo ? 'Ενδεικτικές συνθήκες κατά τη δοκιμή' : 'Κλιματικές συνθήκες κατά την άρδευση'}>
+          />) : <Text style={styles.muted}>Δεν έχουν καταγραφεί επιπλέον συμβάντα.</Text>}
+        </Panel>
+        <Panel title="Κλιματικές συνθήκες κατά την άρδευση">
           {telemetry.filter(item => item.sensor.measurement_type?.startsWith('temperature') || item.sensor.measurement_type === 'temperature').map(item =>
             <ReadingChart key={item.sensor.id} title="Θερμοκρασία" unit={item.sensor.unit} readings={item.readings} />)}
           {telemetry.filter(item => ['wind', 'wind_speed', 'wind_speed_kmh'].includes(item.sensor.measurement_type)).map(item =>
             <ReadingChart key={item.sensor.id} title="Ταχύτητα ανέμου" unit={item.sensor.unit} readings={item.readings} directionReadings={windDirection?.readings ?? []} />)}
           {!telemetry.some(item => ['temperature','temperature_c','wind','wind_speed','wind_speed_kmh'].includes(item.sensor.measurement_type)) ? <Text style={styles.muted}>Δεν υπάρχουν συνδεδεμένοι αισθητήρες θερμοκρασίας ή ανέμου για αυτή την πομόνα.</Text> : null}
-          <Text style={styles.chartFoot}>{demo ? 'Συνθετικές ενδεικτικές τιμές για τη δοκιμή της εφαρμογής — δεν προέρχονται από φυσικούς αισθητήρες.' : 'Εμφανίζονται μόνο πραγματικές εγγραφές αισθητήρων εντός του χρονικού διαστήματος της λειτουργίας. Τα κενά δεν συμπληρώνονται.'}</Text>
+          <Text style={styles.chartFoot}>{demo ? 'Οι ενδεικτικές τιμές προέρχονται από τον προσομοιωτή της εκμετάλλευσης.' : 'Εμφανίζονται μόνο πραγματικές εγγραφές αισθητήρων εντός του χρονικού διαστήματος της λειτουργίας. Τα κενά δεν συμπληρώνονται.'}</Text>
         </Panel>
-        {!demo ? <Text style={styles.footer}>Τα στοιχεία έναρξης, λήξης και τηλεμετρίας είναι ξεχωριστές εγγραφές. Η καταγραφή λειτουργίας ή η έξοδος ελεγκτή δεν αποτελεί από μόνη της ανεξάρτητη απόδειξη ροής νερού.</Text> : null}
+        <Text style={styles.footer}>{demo ? 'Η προσομοιωμένη λειτουργία δεν αποτελεί ανεξάρτητη απόδειξη φυσικής ροής νερού.' : 'Τα στοιχεία έναρξης, λήξης και τηλεμετρίας είναι ξεχωριστές εγγραφές. Η καταγραφή λειτουργίας ή η έξοδος ελεγκτή δεν αποτελεί από μόνη της ανεξάρτητη απόδειξη ροής νερού.'}</Text>
       </>}
     </ScrollView>
   </SafeAreaView>;
