@@ -437,7 +437,7 @@ export default function HomeScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([loadAll(), loadAlertAcknowledgements(), loadDemoSimulations()]);
+    await Promise.all([loadAll({ force: true }), loadAlertAcknowledgements(), loadDemoSimulations()]);
     setRefreshing(false);
   }, [loadAll, loadAlertAcknowledgements, loadDemoSimulations]);
 
@@ -688,7 +688,7 @@ export default function HomeScreen() {
         field={selectedField}
         dashboard={dashboard}
         scheduleWindowHours={preferences.schedule_window_hours}
-        onComplete={async () => { await loadAll(); irrigationSheetRef.current?.close(); setSelectedFieldId(null); }}
+        onComplete={async () => { await loadAll({ force: true }); irrigationSheetRef.current?.close(); setSelectedFieldId(null); }}
         onSimulationChange={loadDemoSimulations}
         onClose={() => setSelectedFieldId(null)}
       />

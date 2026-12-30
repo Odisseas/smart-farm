@@ -32,38 +32,27 @@ export async function getFarmReadModel(farmId) {
   const relevantOperationIds = (collections.operations ?? [])
     .filter(operation => ['starting', 'running', 'stop_pending', 'state_uncertain', 'interrupted'].includes(operation.status))
     .map(operation => operation.id);
-  if (relevantOperationIds.length) {
-    const { data, error } = await supabase
-      .from('routing_acknowledgements')
-      .select('id,farm_id,schedule_id,operation_id,station_id,target_field_id,acknowledgement_type,acknowledged_at')
-      .eq('farm_id', farmId)
-      .in('operation_id', relevantOperationIds);
-    if (error) throw new Error(`Unable to load active routing acknowledgements: ${error.message}`);
-    collections.routingAcknowledgements = data ?? [];
-  } else {
-    collections.routingAcknowledgements = [];
-  }
 
-  if (relevantOperationIds.length) {
-    const { data, error } = await supabase
-      .from('field_preparation_acknowledgements')
-      .select('id,farm_id,station_id,field_id,schedule_id,schedule_version_id,operation_id,acknowledgement_type,junction_ids,junction_snapshot,acknowledged_by,acknowledged_at,note')
-      .eq('farm_id', farmId)
-      .in('operation_id', relevantOperationIds);
-    if (error) throw new Error(`Unable to load operation preparation acknowledgements: ${error.message}`);
-    collections.preparationAcknowledgements = data ?? [];
-  } else {
-    collections.preparationAcknowledgements = [];
-  }
-
-  // Fetch one latest reading per enabled sensor. A global row limit could hide
-  // slow-reporting sensors behind high-frequency sensors and falsely imply
-  // that they have never reported.
-  const readings = [];
+  // These reads do not depend on one another once the base collections arrive.
+  // Run them together rather than serially waiting for acknowledgements and then
+  // fetching sensor readings in successive batches.
   const sensors = collections.sensors ?? [];
-  for (let index = 0; index < sensors.length; index += 8) {
-    const batch = sensors.slice(index, index + 8);
-    const latest = await Promise.all(batch.map(async sensor => {
+  const [routingResult, preparationResult, readings] = await Promise.all([
+    relevantOperationIds.length
+      ? supabase
+        .from('routing_acknowledgements')
+        .select('id,farm_id,schedule_id,operation_id,station_id,target_field_id,acknowledgement_type,acknowledged_at')
+        .eq('farm_id', farmId)
+        .in('operation_id', relevantOperationIds)
+      : Promise.resolve({ data: [], error: null }),
+    relevantOperationIds.length
+      ? supabase
+        .from('field_preparation_acknowledgements')
+        .select('id,farm_id,station_id,field_id,schedule_id,schedule_version_id,operation_id,acknowledgement_type,junction_ids,junction_snapshot,acknowledged_by,acknowledged_at,note')
+        .eq('farm_id', farmId)
+        .in('operation_id', relevantOperationIds)
+      : Promise.resolve({ data: [], error: null }),
+    Promise.all(sensors.map(async sensor => {
       const { data, error } = await supabase
         .from('sensor_readings')
         .select('id,farm_id,sensor_id,recorded_at,received_at,value,quality,metadata')
@@ -74,11 +63,14 @@ export async function getFarmReadModel(farmId) {
         .maybeSingle();
       if (error) throw new Error(`Unable to load latest reading for sensor ${sensor.id}: ${error.message}`);
       return data;
-    }));
-    readings.push(...latest.filter(Boolean));
-  }
+    })),
+  ]);
 
-  collections.readings = readings;
+  if (routingResult.error) throw new Error(`Unable to load active routing acknowledgements: ${routingResult.error.message}`);
+  if (preparationResult.error) throw new Error(`Unable to load operation preparation acknowledgements: ${preparationResult.error.message}`);
+  collections.routingAcknowledgements = routingResult.data ?? [];
+  collections.preparationAcknowledgements = preparationResult.data ?? [];
+  collections.readings = readings.filter(Boolean);
   return buildFarmReadModel(collections, farmId);
 }
 
