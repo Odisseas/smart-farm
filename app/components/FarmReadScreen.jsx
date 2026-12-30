@@ -410,11 +410,11 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const stationPriority = station => {
     const status = station.operation?.record?.status ?? station.operation?.status;
     if (['starting', 'running', 'stop_pending', 'state_uncertain', 'start_confirmed_recent', 'start_evidence_stale', 'uncertain'].includes(status)) return 0;
-    if (dashboard.pausedSchedules?.some(item => item.station_id === station.id)
+    if (displayModel.pausedSchedules?.some(item => item.station_id === station.id)
       || demoSimulations.some(item => item.station_id === station.id && item.status === 'paused')) return 1;
     if (status === 'interrupted') return 2;
-    if (dashboard.heldSchedules?.some(item => item.station_id === station.id)
-      || dashboard.overdueSchedules?.some(item => item.station_id === station.id)) return 3;
+    if (displayModel.heldSchedules?.some(item => item.station_id === station.id)
+      || displayModel.overdueSchedules?.some(item => item.station_id === station.id)) return 3;
     return 5;
   };
   const orderedCollection = [...collection].sort((a, b) => {
