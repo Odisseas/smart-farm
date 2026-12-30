@@ -16,6 +16,7 @@ import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
 import { getDemoIrrigationSimulations } from '../lib/farmApi';
 import WheelPicker from './WheelPicker';
+import ScheduleStopAction from './ScheduleStopAction';
 
 const ACTIVE_OPERATION_STATUSES = new Set(['starting', 'running', 'stop_pending', 'state_uncertain']);
 
@@ -839,41 +840,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     }
   };
 
-  const deleteSchedule = (schedule, keepRecord) => {
-    const isPaused = schedule.status === 'paused';
-    const title = isPaused ? 'Διακοπή προγράμματος;' : 'Διαγραφή προγράμματος;';
-    const message = isPaused
-      ? 'Το πρόγραμμα θα σταματήσει και θα διατηρηθεί στο ιστορικό.'
-      : keepRecord
-        ? 'Το πρόγραμμα θα αφαιρεθεί από τα ενεργά προγράμματα, αλλά θα παραμείνει στο ιστορικό ως ακυρωμένο.'
-        : 'Το πρόγραμμα και τα σχετικά μη επιχειρησιακά στοιχεία του θα διαγραφούν οριστικά. Αν υπάρχουν συνδεδεμένες ειδοποιήσεις ή λειτουργίες, η διαγραφή θα απορριφθεί.';
-    Alert.alert(title, message, [
-      { text: 'Άκυρο', style: 'cancel' },
-      { text: isPaused ? 'Διακοπή και διατήρηση' : keepRecord ? 'Ακύρωση και διατήρηση' : 'Διαγραφή οριστικά', style: 'destructive', onPress: async () => {
-        setSaving(true);
-        try {
-          const { error } = await supabase.rpc('delete_irrigation_schedule', {
-            p_farm_id: farmId,
-            p_schedule_id: schedule.id,
-            p_keep_record: isPaused || keepRecord,
-            p_reason: isPaused ? 'Paused schedule stopped by user' : 'Schedule deleted by user',
-            p_idempotency_key: makeIdempotencyKey(),
-          });
-          if (error) throw error;
-          await complete(isPaused
-            ? 'Το πρόγραμμα σε παύση σταμάτησε και διατηρήθηκε στο ιστορικό.'
-            : keepRecord
-              ? 'Το πρόγραμμα ακυρώθηκε και διατηρήθηκε στο ιστορικό.'
-              : 'Το πρόγραμμα διαγράφηκε οριστικά.');
-        } catch (error) {
-          Alert.alert('Δεν ήταν δυνατή η ενέργεια', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
-        } finally {
-          setSaving(false);
-        }
-      } },
-    ]);
-  };
-
   const saveScheduleTemplate = async () => {
     const name = templateName.trim();
     if (!name || !scheduleValid || saving) {
@@ -1135,18 +1101,11 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                       <Pressable onPress={() => openScheduleEditor(schedule)} disabled={saving}>
                         <Text style={styles.linkAction}>Επεξεργασία</Text>
                       </Pressable>
-                      <Pressable onPress={() => deleteSchedule(schedule, true)} disabled={saving}>
-                        <Text style={styles.cancelAction}>Ακύρωση</Text>
-                      </Pressable>
-                      <Pressable onPress={() => deleteSchedule(schedule, false)} disabled={saving}>
-                        <Text style={styles.cancelAction}>Οριστική διαγραφή</Text>
-                      </Pressable>
+                      <ScheduleStopAction farmId={farmId} schedule={schedule} onComplete={complete} disabled={saving} />
                     </View>
                   ) : schedule.status === 'paused' && permissions.schedules ? (
                     <View style={styles.scheduleActions}>
-                      <Pressable onPress={() => deleteSchedule(schedule, true)} disabled={saving}>
-                        <Text style={styles.cancelAction}>Διακοπή και διατήρηση ιστορικού</Text>
-                      </Pressable>
+                      <ScheduleStopAction farmId={farmId} schedule={schedule} onComplete={complete} disabled={saving} />
                     </View>
                   ) : null}
                 </View>
