@@ -934,7 +934,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         {mode === 'overview' ? (
           <View style={styles.tabs}>
             <Pressable onPress={() => { setActiveTab('instant'); setMode('overview'); setShowMoreActions(false); }} style={[styles.tab, activeTab === 'instant' && styles.activeTab]}><Text style={[styles.tabText, activeTab === 'instant' && styles.activeTabText]}>Άμεσο πότισμα</Text></Pressable>
-            <Pressable onPress={() => { setActiveTab('schedule'); setMode('overview'); setShowMoreActions(false); }} style={[styles.tab, activeTab === 'schedule' && styles.activeTab]}><Text style={[styles.tabText, activeTab === 'schedule' && styles.activeTabText]}>Προγραμματισμός</Text></Pressable>
+            <Pressable onPress={() => openScheduleEditor(null)} style={[styles.tab, activeTab === 'schedule' && styles.activeTab]}><Text style={[styles.tabText, activeTab === 'schedule' && styles.activeTabText]}>Προγραμματισμός</Text></Pressable>
           </View>
         ) : null}
 
@@ -1458,7 +1458,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             </View>
           ) : showMoreActions && mode === 'overview' && activeTab === 'instant' ? (
             <View style={styles.moreMenu}>
-              <Pressable onPress={() => { setActiveTab('schedule'); setShowMoreActions(false); }} style={styles.moreMenuItem}><Text style={styles.linkAction}>Μετάβαση στον προγραμματισμό</Text></Pressable>
+              <Pressable onPress={() => { setShowMoreActions(false); openScheduleEditor(null); }} style={styles.moreMenuItem}><Text style={styles.linkAction}>Μετάβαση στον προγραμματισμό</Text></Pressable>
             </View>
           ) : null}
         </View>
