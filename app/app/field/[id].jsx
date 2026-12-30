@@ -148,6 +148,7 @@ export default function FieldDetailScreen() {
   const farmId = activeFarm?.id ?? null;
   const [fieldPhotoUrl, setFieldPhotoUrl] = useState(null);
   const [scheduleToEdit, setScheduleToEdit] = useState(null);
+  const [simulationToResume, setSimulationToResume] = useState(null);
   const sheetRef = useRef(null);
   const requestId = useRef(0);
   const [dashboard, setDashboard] = useState(() => cachedDashboard?.farmId === farmId ? cachedDashboard : null);
@@ -165,10 +166,22 @@ export default function FieldDetailScreen() {
     if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setPausedDemoHistory([]); setPausedSchedules([]); setLoading(false); return; }
     setError(null);
     try {
+      // Publish live irrigation state as soon as its own request completes.
+      // History and paused-list queries must not hold back the active-state UI.
+      const dashboardPromise = getFarmDashboardData(farmId, preferences.schedule_window_hours).then(data => {
+        if (currentRequest === requestId.current) setDashboard(data);
+        return data;
+      });
+      const demoPromise = activeFarm?.is_demo
+        ? getDemoIrrigationSimulations(farmId, { fieldId: id, limit: 100 }).then(data => {
+            if (currentRequest === requestId.current) setDemoHistory(data);
+            return data;
+          })
+        : Promise.resolve([]);
       const [nextDashboard, nextHistory, nextDemoHistory, nextPausedSchedules, nextPausedDemoHistory] = await Promise.all([
-        getFarmDashboardData(farmId, preferences.schedule_window_hours),
+        dashboardPromise,
         getFieldIrrigationHistory(farmId, id, 50),
-        activeFarm?.is_demo ? getDemoIrrigationSimulations(farmId, { fieldId: id, limit: 100 }) : Promise.resolve([]),
+        demoPromise,
         getPausedFieldIrrigationSchedules(farmId, id),
         activeFarm?.is_demo ? getPausedDemoIrrigationSimulations(farmId, id) : Promise.resolve([]),
       ]);
@@ -187,12 +200,12 @@ export default function FieldDetailScreen() {
   }, [farmId, id, activeFarm?.is_demo, preferences.schedule_window_hours]);
 
   useEffect(() => {
-    if (cachedDashboard?.farmId === farmId && dashboard?.farmId !== farmId) {
-      setDashboard(cachedDashboard);
+    if (cachedDashboard?.farmId === farmId) {
+      setDashboard(current => current === cachedDashboard ? current : cachedDashboard);
     } else if (dashboard?.farmId && dashboard.farmId !== farmId) {
       setDashboard(null);
     }
-  }, [cachedDashboard?.farmId, farmId, dashboard?.farmId]);
+  }, [cachedDashboard, farmId, dashboard?.farmId]);
 
   useFocusEffect(useCallback(() => {
     // Refresh on focus without replacing the mounted ScrollView or resetting its position.
@@ -248,12 +261,15 @@ export default function FieldDetailScreen() {
   const upcomingWindowEnd = clockNow + scheduleWindowHours * 60 * 60 * 1000;
   const pausedDemoSimulations = pausedDemoHistory;
   const upcomingSchedules = schedules
-    .filter(item => ['pending', 'held'].includes(item.status))
+    .filter(item => item.status === 'pending')
     .filter(item => {
       const startsAt = Date.parse(item.scheduled_at ?? '');
       return Number.isFinite(startsAt) && startsAt >= clockNow && startsAt <= upcomingWindowEnd;
     })
     .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
+  const attentionSchedules = schedules
+    .filter(item => item.status === 'held' || (item.status === 'pending' && Number.isFinite(Date.parse(item.scheduled_at ?? '')) && Date.parse(item.scheduled_at) < clockNow))
+    .sort((a, b) => Date.parse(a.scheduled_at ?? '') - Date.parse(b.scheduled_at ?? ''));
   const irrigationHistory = [
     ...history.filter(event => Boolean(event.ended_at)).map(event => ({ ...event, source_kind: 'operation' })),
     ...demoHistory.filter(item => Boolean(item.ended_at) || ['completed', 'stopped', 'cancelled', 'failed', 'interrupted'].includes(item.status))
@@ -335,22 +351,35 @@ export default function FieldDetailScreen() {
 
       <Section title={`Σε παύση · ${pausedSchedules.length + pausedDemoSimulations.length}`}>
         {pausedSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule}
-          onPress={() => { setScheduleToEdit(null); sheetRef.current?.snapToIndex(0); }} />)}
+          onPress={() => { setScheduleToEdit(null); setSimulationToResume(null); sheetRef.current?.snapToIndex(0); }} />)}
         {pausedDemoSimulations.map(simulation => <ScheduleRow key={`simulation-${simulation.id}`} schedule={{
           id: simulation.id, status: 'paused', scheduled_at: simulation.started_at,
           scheduled_end_at: simulation.planned_end_at,
           remaining_duration_seconds: simulation.remaining_duration_seconds,
           planned_duration_seconds: simulation.duration_seconds,
-        }} onPress={() => { setScheduleToEdit(null); sheetRef.current?.snapToIndex(0); }} />)}
+        }} onPress={() => {
+          setScheduleToEdit(null);
+          setSimulationToResume({ ...simulation });
+          sheetRef.current?.snapToIndex(0);
+        }} />)}
         {!pausedSchedules.length && !pausedDemoSimulations.length
           ? <Text style={styles.muted}>Δεν υπάρχουν ποτίσματα σε παύση.</Text> : null}
       </Section>
 
       <Section title={`Προσεχή · ${upcomingSchedules.length}`}>
         {upcomingSchedules.length ? upcomingSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule}
-          onPress={item => { setScheduleToEdit({ ...item, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }} />)
+          onPress={item => { setSimulationToResume(null); setScheduleToEdit({ ...item, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }} />)
           : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα ποτίσματα στο επόμενο διάστημα των {scheduleWindowHours} ωρών.</Text>}
       </Section>
+      {attentionSchedules.length ? <Section title={`Χρειάζονται ενέργεια · ${attentionSchedules.length}`}>
+        <Text style={styles.muted}>Ανοίξτε ένα πρόγραμμα για να αλλάξετε την προγραμματισμένη ώρα ή τη διάρκειά του.</Text>
+        {attentionSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule}
+          onPress={item => {
+            setSimulationToResume(null);
+            setScheduleToEdit({ ...item, _openRequest: Date.now() });
+            sheetRef.current?.snapToIndex(0);
+          }} />)}
+      </Section> : null}
 
       <Section title={`Live Ενδείξεις · ${field.sensors?.length ?? 0}`}>
         {field.sensors?.length ? <TelemetryGrid sensors={field.sensors} compact onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)} />
@@ -389,7 +418,7 @@ export default function FieldDetailScreen() {
       ]} />
     </ScrollView>
 
-    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={scheduleToEdit} onComplete={loadData} onSimulationChange={loadData} />
+    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={scheduleToEdit} initialSimulation={simulationToResume} onComplete={loadData} onSimulationChange={loadData} onClose={() => { setScheduleToEdit(null); setSimulationToResume(null); }} />
   </SafeAreaView>;
 }
 
