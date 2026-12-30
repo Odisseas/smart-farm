@@ -28,7 +28,7 @@ export default function ScheduleStopAction({ farmId, schedule, onComplete, compa
 
   const paused = schedule?.status === 'paused';
   const deletable = ['pending', 'held'].includes(schedule?.status);
-  if (!canManage || (!paused && !deletable)) return null;
+  if (!canManage || schedule?.source_kind === 'simulation' || (!paused && !deletable)) return null;
 
   const runAction = async keepRecord => {
     setBusy(true);
