@@ -16,7 +16,6 @@ import { Icons } from '../../constants/icons';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import StatusPill from '../../components/StatusPill';
 import IrrigationHistory from '../../components/IrrigationHistory';
-import TelemetryGrid from '../../components/TelemetryGrid';
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -304,15 +303,6 @@ function RecentOperationCard({ operation, onPress }) {
   );
 }
 
-const SENSOR_FRESHNESS_LABELS = {
-  fresh: 'Πρόσφατη ένδειξη',
-  stale: 'Παλιότερη ένδειξη',
-  suspect: 'Ύποπτη ένδειξη',
-  clock_skew: 'Απόκλιση ώρας',
-  missing: 'Δεν υπάρχουν ενδείξεις',
-  unknown: 'Άγνωστη κατάσταση',
-};
-
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
@@ -448,24 +438,6 @@ export default function HomeScreen() {
   const activeOperations = dashboard.stations.filter(isActiveStationOperation);
   const interruptedOperations = dashboard.stations.filter(station => station.operation?.record?.status === 'interrupted');
   const quickFields = dashboard.fields.filter(field => field.station_id && field.station);
-  const dashboardSensors = (() => {
-    const sensorsById = new Map();
-    dashboard.fields.forEach(field => {
-      (field.sensors ?? []).forEach(sensor => {
-        if (!sensorsById.has(sensor.id)) sensorsById.set(sensor.id, { sensor, location: field.name });
-      });
-    });
-    dashboard.stations.forEach(station => {
-      (station.sensors ?? []).forEach(sensor => {
-        if (!sensorsById.has(sensor.id)) sensorsById.set(sensor.id, { sensor, location: station.name });
-      });
-    });
-    return [...sensorsById.values()].sort((a, b) => {
-      const priority = value => value === 'fresh' ? 1 : value === 'missing' ? 2 : 0;
-      return priority(a.sensor.freshness) - priority(b.sensor.freshness)
-        || String(a.sensor.code || a.sensor.measurement_type).localeCompare(String(b.sensor.code || b.sensor.measurement_type));
-    });
-  })();
   const activeDemoSimulations = isDemoFarm ? demoSimulations.filter(item =>
     item.status === 'running' && Date.parse(item.planned_end_at) > Date.now()
   ) : [];
@@ -529,15 +501,6 @@ export default function HomeScreen() {
         </View>
 
         {preferences.weather_enabled ? <WeatherStrip weather={weather} preferences={preferences} /> : null}
-
-        {showDashboardData && dashboardSensors.length ? (
-          <Section title="Αισθητήρες" count={dashboardSensors.length}>
-            <TelemetryGrid
-              sensors={dashboardSensors.map(({ sensor, location }) => ({ ...sensor, placement: sensor.placement ?? location }))}
-              onSensorPress={sensor => router.push(`/sensor/${sensor.id}`)}
-            />
-          </Section>
-        ) : null}
 
         {error ? (
           <View style={styles.errorCard}>

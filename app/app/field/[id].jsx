@@ -256,6 +256,9 @@ export default function FieldDetailScreen() {
   const operation = irrigation?.operation ?? null;
   const activeOperation = operation && ['starting','running','stop_pending','state_uncertain'].includes(operation.status);
   const activeDemoSimulation = demoMode ? demoHistory.find(item => item.status === 'running' && Date.parse(item.planned_end_at) > clockNow) ?? null : null;
+  const controlStatus = activeDemoSimulation ? 'running'
+    : activeOperation && status === 'idle' ? operation.status
+      : status;
   const nextSchedule = irrigation?.nextSchedule;
   const onRefresh = useCallback(() => { setRefreshing(true); loadData(); }, [loadData]);
 
@@ -310,8 +313,8 @@ export default function FieldDetailScreen() {
       ) : null}
 
       <View style={styles.card}>
-        <View style={styles.cardHeading}><Text style={styles.cardTitle}>Έλεγχος ποτίσματος</Text><Pill tone={activeOperation ? 'warning' : 'neutral'}>{activeOperation ? 'Υπάρχει λειτουργία' : 'Κατάσταση'}</Pill></View>
-        <Text style={styles.operationText}>{STATUS[status] ?? 'Η κατάσταση δεν είναι διαθέσιμη.'}</Text>
+        <View style={styles.cardHeading}><Text style={styles.cardTitle}>Έλεγχος ποτίσματος</Text><Pill tone={activeOperation || activeDemoSimulation ? 'good' : 'neutral'}>{activeOperation || activeDemoSimulation ? 'Υπάρχει λειτουργία' : 'Κατάσταση'}</Pill></View>
+        <Text style={styles.operationText}>{STATUS[controlStatus] ?? 'Η κατάσταση δεν είναι διαθέσιμη.'}</Text>
         {operation ? <View style={styles.operationDetails}>
           <Text style={styles.muted}>Καταχώριση λειτουργίας: {operation.status}</Text>
           {operation.requested_duration_seconds != null ? <Text style={styles.muted}>Ζητηθείσα διάρκεια: {duration(operation.requested_duration_seconds)}</Text> : null}
@@ -375,8 +378,10 @@ export default function FieldDetailScreen() {
           : <Text style={styles.muted}>Δεν υπάρχουν ακόμη ενδείξεις συνδεδεμένες με αυτό το χωράφι.</Text>}
       </Section>
 
-      <Section title={`Ιστορικό άρδευσης · ${irrigationHistory.length}`} collapsible defaultExpanded={false}>
-        <IrrigationHistory context="field" items={irrigationHistory} now={clockNow}
+      <Section title={`Ιστορικό άρδευσης · ${irrigationHistory.length}`} collapsible defaultExpanded={false}
+        action={irrigationHistory.length > 10 ? 'Εμφάνιση όλων' : undefined}
+        onAction={() => router.push(`/field/${field.id}/history`)}>
+        <IrrigationHistory context="field" items={irrigationHistory.slice(0, 10)} now={clockNow}
           emptyMessage="Δεν υπάρχουν καταγεγραμμένα ποτίσματα για αυτό το χωράφι."
           onItemPress={event => router.push({
             pathname: '/irrigation/[id]',
