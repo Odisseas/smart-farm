@@ -880,9 +880,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       Alert.alert('Απαιτείται όνομα', 'Δώστε ένα όνομα για το πρότυπο.');
       return;
     }
-    const start = scheduleAt.getHours() * 60 + scheduleAt.getMinutes();
     const end = new Date(scheduleEnd);
-    const endMinutes = end.getHours() * 60 + end.getMinutes();
     setSaving(true);
     try {
       const { data: userResult, error: userError } = await supabase.auth.getUser();
