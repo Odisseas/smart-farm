@@ -878,8 +878,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       setScheduleTemplates(current => [...current.filter(item => item.id !== data.id && item.name.toLowerCase() !== name.toLowerCase()), data].sort((a, b) => a.name.localeCompare(b.name)));
       setTemplateName('');
       Alert.alert('Πρότυπο αποθηκεύτηκε', `Το «${name}» είναι διαθέσιμο σε αυτή τη φάρμα.`);
+      return true;
     } catch (error) {
       Alert.alert('Δεν ήταν δυνατή η αποθήκευση προτύπου', error.message || 'Δοκιμάστε ξανά.');
+      return false;
     } finally {
       setSaving(false);
     }
@@ -1483,7 +1485,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               {templatePromptVisible ? <>
                 <Text style={styles.label}>Όνομα προτύπου</Text>
                 <TextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
-                <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { await saveScheduleTemplate(); setTemplatePromptVisible(false); setShowMoreActions(false); }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
+                <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
               </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
             </View>
           ) : showMoreActions && mode === 'overview' && activeTab === 'instant' ? (
