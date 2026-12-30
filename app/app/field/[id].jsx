@@ -241,7 +241,7 @@ export default function FieldDetailScreen() {
   }, [field?.image_path]);
 
   const station = field?.station ?? null;
-  const powerLabel = !station ? '—' : station.power?.freshness === 'fresh' && station.power.status === 'available' ? 'Online' : station.power?.freshness === 'fresh' && station.power.status === 'unavailable' ? 'Διακοπή' : 'Άγνωστη';
+  const powerLabel = !station ? '—' : station.power?.freshness === 'fresh' && station.power.status === 'available' ? 'Online' : station.power?.freshness === 'fresh' && station.power.status === 'unavailable' ? 'Διακοπή' : 'Άγνωστο';
   const irrigation = field?.irrigation ?? null;
   const schedules = [
     ...(irrigation?.currentSchedule ? [irrigation.currentSchedule] : []),
@@ -422,12 +422,12 @@ const styles = StyleSheet.create({
   fieldHero: { height: 282, marginHorizontal: -16, marginBottom: 18, backgroundColor: Colors.primary },
   fieldHeroImage: { resizeMode: 'cover' },
   fieldHeroOverlay: { flex: 1, justifyContent: 'space-between', paddingTop: 8, paddingHorizontal: 18, paddingBottom: 14, backgroundColor: 'rgba(0,0,0,0.30)' },
-  heroBackButton: { alignSelf: 'flex-start', paddingVertical: 7, paddingHorizontal: 11, borderRadius: 9, backgroundColor: 'rgba(0,0,0,0.34)' },
+  heroBackButton: { alignSelf: 'flex-start', marginBlock: 10, paddingVertical: 7, paddingHorizontal: 11, borderRadius: 9, backgroundColor: 'rgba(0,0,0,0.34)' },
   heroBack: { color: '#fff', fontSize: 14, fontWeight: '800' },
   fieldHeroIdentity: { marginBottom: 18 },
   fieldHeroName: { color: '#fff', fontSize: 29, fontWeight: '900', textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 5 },
   fieldHeroSubtitle: { color: 'rgba(255,255,255,0.92)', fontSize: 13, fontWeight: '700', marginTop: 4, textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
-  heroStationBar: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.38)' },
+  heroStationBar: { minHeight: 58, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, paddingTop: 10, marginTop: 'auto' },
   heroStationLink: { flex: 1, minWidth: 0, paddingVertical: 2 },
   heroStationPressed: { opacity: 0.72 },
   heroStationEyebrow: { color: 'rgba(255,255,255,0.76)', fontSize: 9, fontWeight: '800', letterSpacing: 1, marginBottom: 3 },
