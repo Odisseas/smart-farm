@@ -997,7 +997,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 ) : null}
               </View>
               {!activeDemoSimulation && !pausedDemoSimulation ? (
-                <Section title="Νέα χειροκίνητη άρδευση">
+                <Section title="Νέα άρδευση">
                   <Text style={styles.muted}>Η δοκιμή καταγράφει τη διάρκεια και τις συνδεδεμένες βάνες, χωρίς εντολή σε εξοπλισμό.</Text>
                   <Text style={styles.label}>Διάρκεια ποτίσματος</Text>
                   <View style={styles.durationPickers}>
@@ -1084,7 +1084,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             </Section>
             ) : null}
             {!demoMode && !currentOperation && irrigation.status !== 'station_busy' ? (
-              <Section title="Νέα χειροκίνητη άρδευση">
+              <Section title="Νέα άρδευση">
                 {startBlockers.length ? (
                   <View style={styles.blockers}>
                     <Text style={styles.blockerTitle}>Δεν είναι διαθέσιμη η εκκίνηση</Text>
@@ -1525,7 +1525,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
 const styles = StyleSheet.create({
   sheetBackground: { backgroundColor: Colors.white },
-  sheetLayout: { flex: 1, minHeight: 0 },
+  sheetLayout: { flex: 1, minHeight: 0, position: 'relative' },
   scrollArea: { flex: 1 },
 
   tabs: { flexDirection: 'row', gap: 6, backgroundColor: Colors.background, padding: 4, borderRadius: 12, marginHorizontal: 18, marginBottom: 14 },
