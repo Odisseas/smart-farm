@@ -9,7 +9,7 @@ import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { useAppData } from '../../context/AppDataContext';
-import { getFarmDashboardData, getFieldIrrigationHistory, getDemoIrrigationSimulations, getPausedFieldIrrigationSchedules, getPausedDemoIrrigationSimulations } from '../../lib/farmApi';
+import { getFieldIrrigationHistory, getDemoIrrigationSimulations, getPausedFieldIrrigationSchedules, getPausedDemoIrrigationSimulations } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
@@ -144,7 +144,7 @@ export default function FieldDetailScreen() {
   const router = useRouter();
   const { activeFarm, loading: farmLoading } = useFarm();
   const { preferences } = useUserPreferences();
-  const { dashboard: cachedDashboard } = useAppData();
+  const { dashboard: cachedDashboard, loadAll } = useAppData();
   const farmId = activeFarm?.id ?? null;
   const [fieldPhotoUrl, setFieldPhotoUrl] = useState(null);
   const [scheduleToEdit, setScheduleToEdit] = useState(null);
@@ -161,43 +161,47 @@ export default function FieldDetailScreen() {
   const [error, setError] = useState(null);
   const [clockNow, setClockNow] = useState(Date.now());
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (forceDashboard = false) => {
     const currentRequest = ++requestId.current;
     if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setPausedDemoHistory([]); setPausedSchedules([]); setLoading(false); return; }
     setError(null);
     try {
       // Publish live irrigation state as soon as its own request completes.
       // History and paused-list queries must not hold back the active-state UI.
-      const dashboardPromise = getFarmDashboardData(farmId, preferences.schedule_window_hours).then(data => {
-        if (currentRequest === requestId.current) setDashboard(data);
+      const dashboardPromise = loadAll({ force: forceDashboard });
+      const demoPromise = (activeFarm?.is_demo
+        ? getDemoIrrigationSimulations(farmId, { fieldId: id, limit: 100 })
+        : Promise.resolve([])).then(data => {
+          if (currentRequest === requestId.current) setDemoHistory(data);
+          return data;
+        });
+      const historyPromise = getFieldIrrigationHistory(farmId, id, 50).then(data => {
+        if (currentRequest === requestId.current) setHistory(data);
         return data;
       });
-      const demoPromise = activeFarm?.is_demo
-        ? getDemoIrrigationSimulations(farmId, { fieldId: id, limit: 100 }).then(data => {
-            if (currentRequest === requestId.current) setDemoHistory(data);
-            return data;
-          })
-        : Promise.resolve([]);
-      const [nextDashboard, nextHistory, nextDemoHistory, nextPausedSchedules, nextPausedDemoHistory] = await Promise.all([
+      const pausedSchedulesPromise = getPausedFieldIrrigationSchedules(farmId, id).then(data => {
+        if (currentRequest === requestId.current) setPausedSchedules(data);
+        return data;
+      });
+      const pausedDemoPromise = (activeFarm?.is_demo
+        ? getPausedDemoIrrigationSimulations(farmId, id)
+        : Promise.resolve([])).then(data => {
+          if (currentRequest === requestId.current) setPausedDemoHistory(data);
+          return data;
+        });
+      await Promise.all([
         dashboardPromise,
-        getFieldIrrigationHistory(farmId, id, 50),
+        historyPromise,
         demoPromise,
-        getPausedFieldIrrigationSchedules(farmId, id),
-        activeFarm?.is_demo ? getPausedDemoIrrigationSimulations(farmId, id) : Promise.resolve([]),
+        pausedSchedulesPromise,
+        pausedDemoPromise,
       ]);
-      if (currentRequest === requestId.current) {
-        setDashboard(nextDashboard);
-        setHistory(nextHistory);
-        setDemoHistory(nextDemoHistory);
-        setPausedSchedules(nextPausedSchedules);
-        setPausedDemoHistory(nextPausedDemoHistory);
-      }
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων.');
     } finally {
       if (currentRequest === requestId.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [farmId, id, activeFarm?.is_demo, preferences.schedule_window_hours]);
+  }, [farmId, id, activeFarm?.is_demo, loadAll]);
 
   useEffect(() => {
     if (cachedDashboard?.farmId === farmId) {
@@ -282,7 +286,7 @@ export default function FieldDetailScreen() {
   const controlStatus = activeDemoSimulation ? 'running'
     : activeOperation && status === 'idle' ? operation.status
       : status;
-  const onRefresh = useCallback(() => { setRefreshing(true); loadData(); }, [loadData]);
+  const onRefresh = useCallback(() => { setRefreshing(true); loadData(true); }, [loadData]);
 
   if (farmLoading || (loading && !dashboard)) return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
     <ActivityIndicator size="large" color={Colors.primary} /><Text style={styles.muted}>Φόρτωση στοιχείων χωραφιού…</Text>
@@ -418,7 +422,7 @@ export default function FieldDetailScreen() {
       ]} />
     </ScrollView>
 
-    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={scheduleToEdit} initialSimulation={simulationToResume} onComplete={loadData} onSimulationChange={loadData} onClose={() => { setScheduleToEdit(null); setSimulationToResume(null); }} />
+    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={scheduleToEdit} initialSimulation={simulationToResume} onComplete={() => loadData(true)} onSimulationChange={() => loadData(true)} onClose={() => { setScheduleToEdit(null); setSimulationToResume(null); }} />
   </SafeAreaView>;
 }
 
