@@ -3,19 +3,7 @@ begin;
 -- Give the development demo farm a realistic, registered sensor inventory.
 -- These are simulator-only sensor nodes; the simulator will populate readings
 -- through ingest_sensor_reading and tag them with metadata.simulator = true.
-do $$
-begin
-  if not exists (
-    select 1
-    from public.farms f
-    where f.is_demo = true
-      and f.name = 'DEMO · Smart Farm Playground'
-      and f.archived_at is null
-  ) then
-    raise exception 'The active Smart Farm demo farm was not found.';
-  end if;
-end;
-$$;
+-- If a clean test database has no demo farm yet, this seed safely does nothing.
 
 with demo_fields as (
   select f.id as field_id, f.farm_id, f.station_id, f.name
