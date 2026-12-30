@@ -178,20 +178,27 @@ export default function FieldDetailScreen() {
             return data;
           })
         : Promise.resolve([]);
-      const [nextDashboard, nextHistory, nextDemoHistory, nextPausedSchedules, nextPausedDemoHistory] = await Promise.all([
+      const historyPromise = getFieldIrrigationHistory(farmId, id, 50).then(data => {
+        if (currentRequest === requestId.current) setHistory(data);
+        return data;
+      });
+      const pausedSchedulesPromise = getPausedFieldIrrigationSchedules(farmId, id).then(data => {
+        if (currentRequest === requestId.current) setPausedSchedules(data);
+        return data;
+      });
+      const pausedDemoPromise = activeFarm?.is_demo
+        ? getPausedDemoIrrigationSimulations(farmId, id).then(data => {
+            if (currentRequest === requestId.current) setPausedDemoHistory(data);
+            return data;
+          })
+        : Promise.resolve([]);
+      await Promise.all([
         dashboardPromise,
-        getFieldIrrigationHistory(farmId, id, 50),
+        historyPromise,
         demoPromise,
-        getPausedFieldIrrigationSchedules(farmId, id),
-        activeFarm?.is_demo ? getPausedDemoIrrigationSimulations(farmId, id) : Promise.resolve([]),
+        pausedSchedulesPromise,
+        pausedDemoPromise,
       ]);
-      if (currentRequest === requestId.current) {
-        setDashboard(nextDashboard);
-        setHistory(nextHistory);
-        setDemoHistory(nextDemoHistory);
-        setPausedSchedules(nextPausedSchedules);
-        setPausedDemoHistory(nextPausedDemoHistory);
-      }
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων.');
     } finally {
