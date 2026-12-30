@@ -1138,7 +1138,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 ) : null}
                 <ActionButton label="Έναρξη τώρα" onPress={() => { setPreparationConfirmed(false); setMode('start'); }} disabled={!canStart || saving} />
               </Section>
-            ) : !demoMode ? (
+            ) : activeTab === 'instant' && !demoMode ? (
               <Text style={styles.muted}>Προβολή μόνο. Η λειτουργία άρδευσης απαιτεί ρόλο Operator ή Manager.</Text>
             ) : null}
 
@@ -1155,11 +1155,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               </Section>
             ) : null}
 
-            {permissions.schedules ? (
-              <ActionButton label="Νέο πρόγραμμα" secondary onPress={() => openScheduleEditor(null)} disabled={saving} />
-            ) : (
-              <Text style={styles.muted}>Η διαχείριση προγραμμάτων απαιτεί δικαίωμα διαχείρισης άρδευσης.</Text>
-            )}
+            {activeTab === 'instant' && !permissions.schedules ? <Text style={styles.muted}>Η διαχείριση προγραμμάτων απαιτεί δικαίωμα διαχείρισης άρδευσης.</Text> : null}
             {activeTab === 'schedule' ? <ActionButton label="Νέο πρόγραμμα" onPress={() => openScheduleEditor(null)} disabled={!permissions.schedules || !permissions.operate || saving} /> : null}
           </>
         ) : null}
@@ -1276,7 +1272,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει φυσικά όλες τις παραπάνω βάνες για το πότισμα αυτού του χωραφιού.</Text>
             </Pressable>
             <Text style={styles.muted}>Η επιβεβαίωση καταγράφει τη δήλωσή σας και τη συγκεκριμένη λίστα βανών. Δεν αποτελεί μέτρηση ή απόδειξη της πραγματικής θέσης τους.</Text>
-            <ActionButton label="Αποστολή αιτήματος έναρξης" onPress={startNow} disabled={!canSubmitStart || saving} loading={saving} />
             <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
           </Section>
         ) : null}
@@ -1476,10 +1471,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </Section>
         ) : null}
       </BottomSheetScrollView>
-      {(mode === 'overview' && activeTab === 'instant') || mode === 'schedule' ? (
+      {(mode === 'overview' && activeTab === 'instant') || ['start', 'demo-start', 'schedule'].includes(mode) ? (
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <View style={styles.splitAction}>
-            <Pressable onPress={mode === 'schedule' ? saveSchedule : startNow} disabled={saving || (mode === 'schedule' ? !scheduleCanSave : !canSubmitStart)} style={[styles.primaryAction, (saving || (mode === 'schedule' ? !scheduleCanSave : !canSubmitStart)) && styles.disabledButton]}>
+            <Pressable onPress={mode === 'schedule' ? saveSchedule : mode === 'start' ? startNow : mode === 'demo-start' ? startDemoSimulation : () => setMode(demoMode ? 'demo-start' : 'start')} disabled={saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)} style={[styles.primaryAction, (saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !permissions.operate || !assignedStation || !assignedJunctions.length || Boolean(activeDemoSimulation) : !canStart)) && styles.disabledButton]}>
               {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : 'Έναρξη'}</Text>}
             </Pressable>
             <Pressable onPress={() => setShowMoreActions(value => !value)} style={styles.moreAction} accessibilityRole="button" accessibilityLabel="Περισσότερες ενέργειες"><Text style={styles.moreActionText}>⌄</Text></Pressable>
