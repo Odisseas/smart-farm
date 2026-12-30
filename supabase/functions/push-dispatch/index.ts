@@ -33,12 +33,13 @@ Deno.serve(async (req) => {
     // An empty request body uses the default batch size.
   }
 
+  const now = new Date();
+  const staleAttemptBefore = new Date(now.getTime() - 10 * 60_000).toISOString();
   const { data: deliveries, error: loadError } = await supabase
     .from("notification_deliveries")
     .select("id,notification_id,farm_id,recipient_user_id,attempt_count,notifications!inner(id,title,body,category,severity,alert_id)")
     .eq("channel", "push")
-    .in("status", ["pending", "failed"])
-    .or(`next_attempt_at.is.null,next_attempt_at.lte.${new Date().toISOString()}`)
+    .or(`and(status.eq.pending,next_attempt_at.is.null),and(status.eq.failed,next_attempt_at.lte.${now.toISOString()}),and(status.eq.attempted,last_attempt_at.lte.${staleAttemptBefore})`)
     .order("created_at", { ascending: true })
     .limit(limit);
 
@@ -66,7 +67,7 @@ Deno.serve(async (req) => {
       })
       .eq("id", delivery.id)
       .eq("channel", "push")
-      .in("status", ["pending", "failed"])
+      .in("status", ["pending", "failed", "attempted"])
       .select("id,attempt_count")
       .maybeSingle();
 
