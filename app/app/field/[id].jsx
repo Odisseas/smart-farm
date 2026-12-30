@@ -458,7 +458,10 @@ export default function FieldDetailScreen() {
                     p_field_id: field.id,
                   });
                   if (archiveError) {
-                    Alert.alert('Δεν ήταν δυνατή η αρχειοθέτηση', archiveError.message);
+                    const message = archiveError.message?.includes('field_has_unresolved_irrigation')
+                      ? 'Ολοκληρώστε ή ακυρώστε πρώτα τα ενεργά, σε παύση ή προγραμματισμένα ποτίσματα του χωραφιού.'
+                      : archiveError.message;
+                    Alert.alert('Δεν ήταν δυνατή η αρχειοθέτηση', message);
                     return;
                   }
                   await loadAll({ force: true });
