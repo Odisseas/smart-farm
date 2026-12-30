@@ -41,13 +41,11 @@ export async function registerPushDevice(userId) {
   const expoPushToken = tokenResult.data;
   if (!expoPushToken) throw new Error('Δεν ήταν δυνατή η δημιουργία push token.');
 
-  const { error: deviceError } = await supabase.from('user_push_devices').upsert({
-    user_id: userId,
-    expo_push_token: expoPushToken,
-    platform: Platform.OS,
-    enabled: true,
-    last_seen_at: new Date().toISOString(),
-  }, { onConflict: 'expo_push_token' });
+  const { error: deviceError } = await supabase.rpc('register_user_push_device', {
+    p_expo_push_token: expoPushToken,
+    p_platform: Platform.OS,
+    p_device_name: null,
+  });
   if (deviceError) throw deviceError;
 
   const preferences = PUSH_CATEGORIES.map(category => ({
