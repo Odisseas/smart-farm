@@ -267,6 +267,15 @@ function ScheduleCard({ schedule, kind, onPress, onIrrigationPress }) {
         </View>
       </View>
       <Text style={[styles.scheduleStatus, { color: kind === 'overdue' ? Colors.danger : Colors.warning }]}>{status}</Text>
+      {schedule.resolvedAlert ? (
+        <View style={styles.scheduleResolutionNote}>
+          <Text style={styles.scheduleResolutionTitle}>Η ειδοποίηση έκλεισε, αλλά το πρόγραμμα παραμένει εκκρεμές.</Text>
+          <Text style={styles.scheduleResolutionMeta}>
+            Επίλυση ειδοποίησης: {formatDateTime(schedule.resolvedAlert.resolved_at)}
+            {schedule.resolvedAlert.resolved_reason ? ` · ${schedule.resolvedAlert.resolved_reason}` : ''}
+          </Text>
+        </View>
+      ) : null}
       {schedule.hold_reason ? <Text style={styles.cardMeta}>Αιτία αναστολής: {holdReasonLabel(schedule.hold_reason)}</Text> : null}
     </Pressable>
   );
@@ -788,6 +797,9 @@ const styles = StyleSheet.create({
   scheduleTimeColumn: { alignItems: 'flex-end', flexShrink: 0 },
   scheduleTimeText: { color: '#8550c8', fontSize: 13, fontWeight: '800' },
   scheduleStatus: { fontSize: 10, fontWeight: '900', marginTop: 10 },
+  scheduleResolutionNote: { backgroundColor: '#fff5e8', borderRadius: 9, padding: 10, marginTop: 9 },
+  scheduleResolutionTitle: { color: '#8a5a18', fontSize: 11, lineHeight: 16, fontWeight: '700' },
+  scheduleResolutionMeta: { color: '#8a6c43', fontSize: 10, lineHeight: 15, marginTop: 4 },
   scheduleDuration: { color: '#858d90', fontSize: 11, marginTop: 4 },
   errorCard: { backgroundColor: '#fff2f1', borderColor: Colors.danger + '55', borderWidth: 1, borderRadius: 14, padding: 16, marginBottom: 16 },
   errorTitle: { color: Colors.danger, fontWeight: '800', fontSize: 14 },
