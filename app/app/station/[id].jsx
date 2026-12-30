@@ -6,6 +6,7 @@ import { Colors } from '../../constants/colors';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { useAppData } from '../../context/AppDataContext';
+import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { getStationOperationHistory, getDemoIrrigationSimulations, getPausedStationSchedules, getPausedStationDemoSimulations } from '../../lib/farmApi';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
@@ -229,6 +230,7 @@ export default function StationDetailScreen() {
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const router = useRouter();
   const { activeFarm, loading: farmLoading } = useFarm();
+  const { preferences } = useUserPreferences();
   const { dashboard: sharedDashboard, loading: dashboardLoading, error: dashboardError, loadAll } = useAppData();
   const farmId = activeFarm?.id ?? null;
   const dashboard = sharedDashboard?.farmId === farmId ? sharedDashboard : null;
@@ -251,7 +253,7 @@ export default function StationDetailScreen() {
 
   const loadData = useCallback(async (forceDashboard = false) => {
     const currentRequest = ++requestId.current;
-    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setPausedSchedules([]); setPausedDemoHistory([]); setLoading(false); return; }
+    if (!farmId || !id) { setHistory([]); setDemoHistory([]); setPausedSchedules([]); setPausedDemoHistory([]); setLoading(false); return; }
     setError(null);
     try {
       const historyPromise = getStationOperationHistory(farmId, id, 50).then(data => {
@@ -407,7 +409,7 @@ export default function StationDetailScreen() {
   return <SafeAreaView style={styles.safeArea}>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}>
       <Pressable onPress={() => router.back()} style={styles.backButton}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
-      {error ? <Text style={styles.warningText}>{error}</Text> : null}
+      {error || dashboardError ? <Text style={styles.warningText}>{error || dashboardError}</Text> : null}
       <View style={styles.heading}>
         <View style={styles.headingCopy}><Text style={styles.title}>{station.name}</Text>
           <Text style={styles.subtitle}>{station.location_notes || 'Δεν έχει καταχωριστεί τοποθεσία'}</Text>
@@ -603,7 +605,7 @@ export default function StationDetailScreen() {
         </View>
       </View>
     </Modal>
-        {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} initialSchedule={selectedSchedule} initialSimulation={selectedSimulation} onComplete={() => loadData(true)} onSimulationChange={() => loadData(true)} onClose={() => { setSelectedSchedule(null); setSelectedSimulation(null); }} /> : null}
+        {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={selectedSchedule} initialSimulation={selectedSimulation} onComplete={() => loadData(true)} onSimulationChange={() => loadData(true)} onClose={() => { setSelectedSchedule(null); setSelectedSimulation(null); }} /> : null}
   </SafeAreaView>;
 }
 
