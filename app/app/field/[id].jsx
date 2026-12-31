@@ -278,7 +278,7 @@ export default function FieldDetailScreen() {
       return Number.isFinite(startsAt) && startsAt >= clockNow && startsAt <= upcomingWindowEnd;
     })
     .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
-  const nextUpcomingSchedule = upcomingSchedules[0] ?? null;
+  const nextPendingSchedule = schedules.find(item => item.status === 'pending' && Date.parse(item.scheduled_at) > clockNow) ?? null;
   const attentionSchedules = schedules
     .filter(item => item.status === 'held' || (item.status === 'pending' && Number.isFinite(Date.parse(item.scheduled_at ?? '')) && Date.parse(item.scheduled_at) < clockNow))
     .sort((a, b) => Date.parse(a.scheduled_at ?? '') - Date.parse(b.scheduled_at ?? ''));
@@ -338,19 +338,19 @@ export default function FieldDetailScreen() {
         state={activeOperation || activeDemoSimulation ? 'active'
           : pausedSchedules.length || pausedDemoSimulations.length ? 'paused'
             : attentionSchedules.length || ['start_evidence_stale', 'state_uncertain', 'uncertain', 'interrupted', 'held', 'overdue', 'preparation_due', 'station_busy', 'junction_missing', 'unassigned'].includes(controlStatus) ? 'attention'
-              : schedules.some(item => item.status === 'pending' && Date.parse(item.scheduled_at) > clockNow) ? 'scheduled' : 'idle'}
+              : nextPendingSchedule ? 'scheduled' : 'idle'}
         status={activeDemoSimulation ? 'running' : attentionSchedules[0]?.status ?? controlStatus}
         simulated={Boolean(activeDemoSimulation)}
         fieldName={field.name}
         stationName={station?.name}
         operation={activeDemoSimulation ? { started_at: activeDemoSimulation.started_at, stop_deadline_at: activeDemoSimulation.planned_end_at, requested_duration_seconds: activeDemoSimulation.duration_seconds } : operation}
-        schedule={pausedSchedules[0] ?? (pausedDemoSimulations[0] ? { ...pausedDemoSimulations[0], remaining_duration_seconds: pausedDemoSimulations[0].remaining_duration_seconds, planned_duration_seconds: pausedDemoSimulations[0].duration_seconds } : attentionSchedules[0] ?? schedules.find(item => item.status === 'pending' && Date.parse(item.scheduled_at) > clockNow))}
+        schedule={pausedSchedules[0] ?? (pausedDemoSimulations[0] ? { ...pausedDemoSimulations[0], remaining_duration_seconds: pausedDemoSimulations[0].remaining_duration_seconds, planned_duration_seconds: pausedDemoSimulations[0].duration_seconds } : attentionSchedules[0] ?? nextPendingSchedule)}
         now={clockNow}
         message={irrigation?.busyOperation ? 'Η πομόνα εξυπηρετεί άλλη λειτουργία.' : STATUS[controlStatus] && !['idle', 'pending', 'scheduled'].includes(controlStatus) ? STATUS[controlStatus] : undefined}
         onPress={() => {
-          if (nextUpcomingSchedule) {
+          if (nextPendingSchedule) {
             setSimulationToResume(null);
-            setScheduleToEdit({ ...nextUpcomingSchedule, _openRequest: Date.now() });
+            setScheduleToEdit({ ...nextPendingSchedule, _openRequest: Date.now() });
           }
           sheetRef.current?.snapToIndex(0);
         }}
