@@ -58,10 +58,21 @@ export function ActiveOperationCard({ station, field, operation: operationOverri
 }
 
 export function ScheduleCard({ schedule, kind, onPress, onIrrigationPress }) {
-  if (kind === 'upcoming') return <Pressable style={({ pressed }) => [styles.upcomingRow, pressed && { opacity: 0.72 }]} onPress={onPress}>
-    <View style={styles.upcomingLeft}><Text style={styles.upcomingStation}>{schedule.station?.name ?? 'Άγνωστος σταθμός'}</Text><Text style={styles.upcomingField}>{schedule.field?.name ?? 'Χωρίς χωράφι'}</Text></View>
-    <View style={styles.upcomingRight}><Text style={styles.upcomingTime}>{dateTime(schedule.scheduled_at)}</Text><Text style={styles.upcomingDuration}>{duration(schedule.planned_duration_seconds)} · έως {dateTime(schedule.scheduled_end_at)}</Text></View>
-  </Pressable>;
+  if (kind === 'upcoming') return <View style={styles.upcomingRow}>
+    <View style={styles.upcomingLeft}>
+      <Text style={styles.upcomingStation}>{schedule.station?.name ?? 'Άγνωστος σταθμός'}</Text>
+      <Text style={styles.upcomingField}>{schedule.field?.name ?? 'Χωρίς χωράφι'}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Άμεσο πότισμα" hitSlop={6} onPress={onIrrigationPress} style={({ pressed }) => [styles.upcomingInstantAction, pressed && { opacity: 0.72 }]}>
+        <Text style={styles.upcomingInstantText}>Άμεσο πότισμα ›</Text>
+      </Pressable>
+    </View>
+    <View style={styles.upcomingRight}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Άνοιγμα προγράμματος για ${dateTime(schedule.scheduled_at)}`} hitSlop={5} onPress={onPress} style={({ pressed }) => [styles.upcomingTimeAction, pressed && { opacity: 0.72 }]}>
+        <Text style={styles.upcomingTime}>{dateTime(schedule.scheduled_at)}</Text>
+      </Pressable>
+      <Text style={styles.upcomingDuration}>{duration(schedule.planned_duration_seconds)} · έως {dateTime(schedule.scheduled_end_at)}</Text>
+    </View>
+  </View>;
   if (kind === 'paused') return <View style={styles.pausedCard}>
     <View style={styles.pausedHeader}>
       <Text style={styles.pausedStation}>{schedule.station?.name ?? 'Άγνωστος σταθμός'}</Text>
@@ -93,9 +104,10 @@ const styles = StyleSheet.create({
   irrigatingFieldName: { color: Colors.subtle, fontSize: 13, fontWeight: '600' }, irrigatingCrop: { color: Colors.light, fontSize: 10 },
   irrigatingFooter: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, borderTopWidth: 1, borderTopColor: Colors.accent + '25', paddingTop: 9 },
   irrigatingFooterText: { flex: 1, color: Colors.subtle, fontSize: 10 }, operationEvidence: { color: Colors.subtle, fontSize: 10, lineHeight: 15, marginTop: 8 },
-  upcomingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14 }, upcomingLeft: { flex: 1 },
+  upcomingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: 14 }, upcomingLeft: { flex: 1, minWidth: 0 },
   upcomingStation: { color: Colors.text, fontSize: 14, fontWeight: '600' }, upcomingField: { color: Colors.subtle, fontSize: 12, marginTop: 2 },
-  upcomingRight: { alignItems: 'flex-end', maxWidth: '54%' }, upcomingTime: { color: Colors.purple, backgroundColor: Colors.purple + '20', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3, fontSize: 12, fontWeight: '700' },
+  upcomingInstantAction: { alignSelf: 'flex-start', marginTop: 9, paddingVertical: 3, paddingRight: 8 }, upcomingInstantText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
+  upcomingRight: { alignItems: 'flex-end', maxWidth: '54%', flexShrink: 0 }, upcomingTimeAction: { alignSelf: 'flex-end' }, upcomingTime: { color: Colors.purple, backgroundColor: Colors.purple + '20', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 5, fontSize: 12, fontWeight: '700' },
   upcomingDuration: { color: Colors.subtle, fontSize: 10, marginTop: 4, textAlign: 'right' },
   pausedCard: { backgroundColor: Colors.white, borderRadius: 10, padding: 16, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.02, shadowRadius: 8, elevation: 1 },
   pausedHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }, pausedStation: { color: Colors.text, fontSize: 15, fontWeight: '700' },
