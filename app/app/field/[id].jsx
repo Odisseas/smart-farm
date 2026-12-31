@@ -196,6 +196,15 @@ export default function FieldDetailScreen() {
     }
   }, [farmId, id, activeFarm?.is_demo, loadAll]);
 
+  const handleIrrigationRefresh = useCallback(async () => {
+    await loadData(true);
+  }, [loadData]);
+
+  const handleIrrigationClose = useCallback(() => {
+    setScheduleToEdit(null);
+    setSimulationToResume(null);
+  }, []);
+
   useEffect(() => {
     if (cachedDashboard?.farmId === farmId) {
       setDashboard(current => current === cachedDashboard ? current : cachedDashboard);
@@ -487,7 +496,7 @@ export default function FieldDetailScreen() {
       ) : null}
     </ScrollView>
 
-    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={scheduleToEdit} initialSimulation={simulationToResume} instantOpenRequest={instantOpenRequest} onComplete={() => loadData(true)} onSimulationChange={() => loadData(true)} onClose={() => { setScheduleToEdit(null); setSimulationToResume(null); }} />
+    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences?.schedule_window_hours ?? 12} initialSchedule={scheduleToEdit} initialSimulation={simulationToResume} instantOpenRequest={instantOpenRequest} onRefresh={handleIrrigationRefresh} onSimulationChange={handleIrrigationRefresh} onClose={handleIrrigationClose} />
   </SafeAreaView>;
 }
 

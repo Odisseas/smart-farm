@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useAppAlert } from '../context/DialogContext';
-import BottomSheet, { BottomSheetBackdrop, BottomSheetFooter, BottomSheetScrollView } from '@gorhom/bottom-sheet';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
 import SegmentedTabs from './SegmentedTabs';
@@ -97,7 +97,7 @@ function ChoiceRow({ label, selected, onPress, disabled }) {
   );
 }
 
-export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, scheduleWindowHours = 12, initialSchedule = null, initialSimulation = null, instantOpenRequest = 0, onComplete, onSimulationChange, onClose }) {
+export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, scheduleWindowHours = 12, initialSchedule = null, initialSimulation = null, instantOpenRequest = 0, onRefresh, onSimulationChange, onClose }) {
   const appAlert = useAppAlert();
   const insets = useSafeAreaInsets();
   const snapPoints = useMemo(() => ['72%', '92%'], []);
@@ -108,9 +108,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [showMoreActions, setShowMoreActions] = useState(false);
   const [templatePromptVisible, setTemplatePromptVisible] = useState(false);
   const [saving, setSaving] = useState(false);
-  const footerVisible = (mode === 'overview' && ['instant', 'schedule'].includes(activeTab)) || ['start', 'demo-start', 'schedule'].includes(mode);
-  // The footer is a fixed-height overlay; reserve its full height plus a scroll gap.
-  const footerContentPadding = 48 + 8 + Math.max(insets.bottom, 12) + 1 + 24;
+  const footerVisible = mode === 'overview' || mode === 'schedule';
+  const scheduleTabActive = mode === 'overview' && activeTab === 'schedule';
   const [notice, setNotice] = useState(null);
   const [durationHours, setDurationHours] = useState(2);
   const [durationMins, setDurationMins] = useState(0);
@@ -307,8 +306,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
   const complete = useCallback(async message => {
     setNotice(message);
-    await onComplete?.();
-  }, [onComplete]);
+    await onRefresh?.();
+  }, [onRefresh]);
 
   const startDemoSimulation = async () => {
     const minutes = manualDurationMinutes;
@@ -563,7 +562,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     }
   }, [farmId]);
 
-  const openScheduleEditor = schedule => {
+  const openScheduleEditor = useCallback(schedule => {
     setEditingSchedule(schedule ?? null);
     setScheduleAt(schedule ? new Date(schedule.scheduled_at) : new Date(Date.now() + 15 * 60 * 1000));
     const totalMinutes = Math.max(1, Math.round((schedule?.planned_duration_seconds ?? 3600) / 60));
@@ -580,13 +579,13 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setTemplatePromptVisible(false);
     setMode('schedule');
     loadScheduleTemplates();
-  };
+  }, [loadScheduleTemplates]);
 
   useEffect(() => {
     if (initialSchedule?.id && initialSchedule.field_id === field?.id) {
       openScheduleEditor(initialSchedule);
     }
-  }, [initialSchedule, field?.id]);
+  }, [initialSchedule, field?.id, openScheduleEditor]);
 
   useEffect(() => {
     if (!instantOpenRequest) return;
@@ -622,7 +621,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     && candidateOperation.status === 'running'
     && scheduleStation?.operation?.status === 'start_confirmed_recent';
   const scheduleConflictBlocked = hasOperationConflict && !conflictCanResolve;
-  const scheduleCanSave = permissions.schedules && permissions.operate && scheduleValid && !scheduleConflictBlocked
+  const scheduleCanSave = permissions.schedules && permissions.operate && scheduleValid
+    && !scheduleConflictBlocked
     && (!hasOperationConflict || operationResolution !== 'none');
 
   const openScheduleDatePicker = () => {
@@ -920,6 +920,15 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setOperationResolution('none');
   };
 
+  const footerAction = mode === 'schedule'
+    ? saveSchedule
+    : scheduleTabActive ? () => openScheduleEditor(null) : demoMode ? startDemoSimulation : startNow;
+  const footerActionDisabled = saving || (mode === 'schedule'
+    ? !scheduleCanSave
+    : scheduleTabActive
+      ? !permissions.schedules || !permissions.operate
+      : demoMode ? !demoCanSubmitStart : !canSubmitStart);
+
   return (
     <BottomSheet
       ref={sheetRef}
@@ -930,31 +939,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       bottomInset={0}
       enablePanDownToClose
       backdropComponent={renderBackdrop}
-      footerComponent={footerProps => (footerVisible ? (
-        <BottomSheetFooter {...footerProps} bottomInset={0}>
-          <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          <View style={styles.footerActions}>
-            {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? <View style={styles.stopActionSlot}><ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} /></View> : null}
-            {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
-              <View style={styles.splitAction}>
-                <Pressable onPress={mode === 'schedule' ? saveSchedule : mode === 'overview' && activeTab === 'schedule' ? () => openScheduleEditor(null) : mode === 'start' ? startNow : mode === 'demo-start' ? startDemoSimulation : demoMode ? startDemoSimulation : startNow} disabled={saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'overview' && activeTab === 'schedule' ? !permissions.schedules || !permissions.operate : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !demoCanSubmitStart : !canSubmitStart)} style={[styles.primaryAction, mode !== 'schedule' && styles.primaryActionSolo, (saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'overview' && activeTab === 'schedule' ? !permissions.schedules || !permissions.operate : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !demoCanSubmitStart : !canSubmitStart)) && styles.disabledButton]}>
-                  {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : mode === 'overview' && activeTab === 'schedule' ? 'Νέο πρόγραμμα' : 'Έναρξη'}</Text>}
-                </Pressable>
-                {mode === 'schedule' ? <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}><Feather name="more-vertical" size={20} color={Colors.subtle} /></Pressable> : null}
-              </View>
-            ) : null}
-          </View>
-          {showMoreActions && mode === 'schedule' ? (
-            <View style={styles.moreMenu}>
-              {templatePromptVisible ? <>
-                <Text style={styles.label}>Όνομα προτύπου</Text>
-                <TextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
-                <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
-              </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
-            </View>
-          ) : null}
-          </View>
-        </BottomSheetFooter>) : null)}
+
       backgroundStyle={styles.sheetBackground}
       handleIndicatorStyle={styles.handle}
       keyboardBehavior="interactive"
@@ -997,7 +982,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         />
         <BottomSheetScrollView
           style={styles.scrollArea}
-          contentContainerStyle={[styles.content, { paddingBottom: footerVisible ? footerContentPadding : 24 }]}
+          contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
 
@@ -1126,6 +1111,17 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                       danger
                       loading={saving}
                     />
+                    {currentOperation.status === 'interrupted' ? (
+                      <ActionButton
+                        label="Προετοιμασία για συνέχιση"
+                        secondary
+                        onPress={() => {
+                          setPreparationConfirmed(false);
+                          setMode('resume');
+                        }}
+                        disabled={saving}
+                      />
+                    ) : null}
                     {currentOperation.status === 'running' && !currentOperation.stop_intent ? (
                       <ActionButton
                         label="Παράταση διάρκειας"
@@ -1250,46 +1246,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </>
         ) : null}
 
-        {mode === 'demo-start' ? (
-          <Section title="Έναρξη χειροκίνητης άρδευσης">
-            <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
-            <Text style={styles.bodyText}>Σταθμός: {assignedStation?.name ?? '—'}</Text>
-            <Text style={styles.label}>Διάρκεια ποτίσματος</Text>
-            <View style={styles.durationPickers}>
-              <View style={styles.durationPickerColumn}>
-                <Text style={styles.durationPickerLabel}>Ώρες</Text>
-                <WheelPicker width={120} selectedValue={durationHours} onValueChange={value => {
-                  setDurationHours(value);
-                  if (value === 24) setDurationMins(0);
-                }} items={Array.from({ length: 25 }, (_, index) => ({ label: `${index} ώρες`, value: index }))} />
-              </View>
-              <View style={styles.durationPickerColumn}>
-                <Text style={styles.durationPickerLabel}>Λεπτά</Text>
-                <WheelPicker width={120} selectedValue={durationMins} onValueChange={setDurationMins} items={Array.from({ length: 60 }, (_, index) => ({ label: `${String(index).padStart(2, '0')} λεπτά`, value: index }))} />
-              </View>
-            </View>
-            <Text style={styles.durationSummary}>Συνολική διάρκεια: {manualDurationMinutes} λεπτά</Text>
-            <Text style={styles.label}>Χειροκίνητες βάνες προς προετοιμασία</Text>
-            <View style={styles.preparationList}>
-              {assignedJunctions.map(junction => (
-                <View key={junction.id} style={styles.preparationValve}>
-                  <Text style={styles.preparationValveName}>{junction.name}</Text>
-                  <Text style={styles.muted}>Χειροκίνητη βάνα · η θέση δεν παρακολουθείται.</Text>
-                  {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή με: {junction.sharedWithFields.map(item => item.name).join(', ')}.</Text> : null}
-                </View>
-              ))}
-            </View>
-            <Pressable onPress={() => setPreparationConfirmed(value => !value)} disabled={!assignedJunctions.length || saving} style={[styles.preparationConfirm, preparationConfirmed && styles.preparationConfirmSelected]}>
-              <View style={[styles.preparationCheck, preparationConfirmed && styles.preparationCheckSelected]}>
-                {preparationConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
-              </View>
-              <Text style={styles.preparationConfirmText}>Έχω ελέγξει τις συνδεδεμένες βάνες για αυτή τη δοκιμή.</Text>
-            </Pressable>
-            <Text style={styles.muted}>Η επιβεβαίωση είναι δήλωση χειριστή, όχι απόδειξη φυσικής θέσης ή ροής νερού.</Text>
-            <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
-          </Section>
-        ) : null}
-
         {mode === 'resume' ? (
           <Section title="Συνέχιση ποτίσματος">
             <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
@@ -1315,56 +1271,17 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               </View>
               <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει ξανά φυσικά όλες τις παραπάνω βάνες για τη συνέχιση.</Text>
             </Pressable>
+            {resumeBlockers.length ? (
+              <View style={styles.blockers}>
+                <Text style={styles.blockerTitle}>Δεν είναι διαθέσιμη η συνέχιση</Text>
+                {resumeBlockers.map((blocker, index) => <Text key={index} style={styles.blockerText}>• {blocker}</Text>)}
+              </View>
+            ) : null}
             <Text style={styles.muted}>Η προηγούμενη επιβεβαίωση δεν επαναχρησιμοποιείται μετά από διακοπή. Η νέα δήλωση δεν αποτελεί μέτρηση ή απόδειξη της πραγματικής θέσης τους.</Text>
             <ActionButton label="Αποστολή αιτήματος συνέχισης" onPress={resumeNow} disabled={!canSubmitResume || saving} loading={saving} />
             <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
           </Section>
         ) : null}
-
-        {mode === 'start' ? (
-          <Section title="Έναρξη ποτίσματος">
-            <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
-            <Text style={styles.bodyText}>Σταθμός: {assignedStation?.name ?? '—'}</Text>
-            <Text style={styles.label}>Διάρκεια ποτίσματος</Text>
-            <View style={styles.durationPickers}>
-              <View style={styles.durationPickerColumn}>
-                <Text style={styles.durationPickerLabel}>Ώρες</Text>
-                <WheelPicker width={120} selectedValue={durationHours} onValueChange={value => {
-                  setDurationHours(value);
-                  if (value === 24) setDurationMins(0);
-                }} items={Array.from({ length: 25 }, (_, index) => ({ label: `${index} ώρες`, value: index }))} />
-              </View>
-              <View style={styles.durationPickerColumn}>
-                <Text style={styles.durationPickerLabel}>Λεπτά</Text>
-                <WheelPicker width={120} selectedValue={durationMins} onValueChange={setDurationMins} items={Array.from({ length: 60 }, (_, index) => ({ label: `${String(index).padStart(2, '0')} λεπτά`, value: index }))} />
-              </View>
-            </View>
-            <Text style={styles.durationSummary}>Συνολική διάρκεια: {manualDurationMinutes} λεπτά</Text>
-            <Text style={styles.label}>Βάνες που πρέπει να προετοιμαστούν</Text>
-            <View style={styles.preparationList}>
-              {assignedJunctions.map(junction => (
-                <View key={junction.id} style={styles.preparationValve}>
-                  <Text style={styles.preparationValveName}>{junction.name}</Text>
-                  <Text style={styles.muted}>Χειροκίνητη βάνα · χωρίς ηλεκτρονική επιβεβαίωση θέσης</Text>
-                  {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή με: {junction.sharedWithFields.map(item => item.name).join(', ')}. Η πραγματική ροή δεν επιβεβαιώνεται ανά χωράφι.</Text> : null}
-                </View>
-              ))}
-            </View>
-            <Pressable
-              onPress={() => setPreparationConfirmed(value => !value)}
-              disabled={!assignedJunctions.length || saving}
-              style={[styles.preparationConfirm, preparationConfirmed && styles.preparationConfirmSelected]}
-            >
-              <View style={[styles.preparationCheck, preparationConfirmed && styles.preparationCheckSelected]}>
-                {preparationConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
-              </View>
-              <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει φυσικά όλες τις παραπάνω βάνες για το πότισμα αυτού του χωραφιού.</Text>
-            </Pressable>
-            <Text style={styles.muted}>Η επιβεβαίωση καταγράφει τη δήλωσή σας και τη συγκεκριμένη λίστα βανών. Δεν αποτελεί μέτρηση ή απόδειξη της πραγματικής θέσης τους.</Text>
-            <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
-          </Section>
-        ) : null}
-
 
         {mode === 'extend' ? (
           <Section title="Παράταση τρέχουσας λειτουργίας">
@@ -1554,7 +1471,44 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </Section>
         ) : null}
       </BottomSheetScrollView>
-
+      {footerVisible ? (
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <View style={styles.footerActions}>
+            {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? (
+              <View style={styles.stopActionSlot}>
+                <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} />
+              </View>
+            ) : null}
+            {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
+              <View style={styles.splitAction}>
+                <Pressable
+                  onPress={footerAction}
+                  disabled={footerActionDisabled}
+                  style={[styles.primaryAction, mode !== 'schedule' && styles.primaryActionSolo, footerActionDisabled && styles.disabledButton]}
+                >
+                  {saving
+                    ? <ActivityIndicator color={Colors.white} />
+                    : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : mode === 'overview' && activeTab === 'schedule' ? 'Νέο πρόγραμμα' : 'Έναρξη'}</Text>}
+                </Pressable>
+                {mode === 'schedule' ? (
+                  <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}>
+                    <Feather name="more-vertical" size={20} color={Colors.subtle} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+          {showMoreActions && mode === 'schedule' ? (
+            <View style={styles.moreMenu}>
+              {templatePromptVisible ? <>
+                <Text style={styles.label}>Όνομα προτύπου</Text>
+                <TextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
+                <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
+              </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       </View>
     </BottomSheet>
   );
@@ -1579,7 +1533,7 @@ const styles = StyleSheet.create({
   primaryActionText: { color: Colors.white, fontSize: 14, fontWeight: '800' },
   moreAction: { width: 46, height: 48, borderRadius: 14, borderWidth: 1, borderColor: Colors.offline, backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center' },
   moreActionOpen: { borderColor: Colors.primary, backgroundColor: Colors.background },
-  moreMenu: { position: 'absolute', right: 18, bottom: 64, minWidth: 210, padding: 12, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 12, shadowColor: Colors.text, shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 12, zIndex: 30 },
+  moreMenu: { alignSelf: 'flex-end', minWidth: 210, maxWidth: '100%', marginTop: 8, padding: 12, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 12 },
   moreMenuItem: { minHeight: 36, justifyContent: 'center' },
   handle: { backgroundColor: Colors.subtle },
   content: { paddingHorizontal: 18 },

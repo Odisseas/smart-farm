@@ -208,6 +208,14 @@ export default function HomeScreen() {
     if (selectedField) irrigationSheetRef.current?.snapToIndex(0);
   }, [selectedFieldId, selectedField?.id]);
 
+  const handleIrrigationComplete = useCallback(async () => {
+    await loadAll({ force: true });
+  }, [loadAll]);
+
+  const handleIrrigationClose = useCallback(() => {
+    setSelectedFieldId(null);
+  }, []);
+
   const loadUnreadNotificationCount = useCallback(async () => {
     if (!activeFarm?.id || !user?.id) {
       setUnreadNotificationCount(0);
@@ -588,10 +596,10 @@ export default function HomeScreen() {
         farmId={activeFarm?.id}
         field={selectedField}
         dashboard={dashboard}
-        scheduleWindowHours={preferences.schedule_window_hours}
-        onComplete={async () => { await loadAll({ force: true }); irrigationSheetRef.current?.close(); setSelectedFieldId(null); }}
+        scheduleWindowHours={preferences?.schedule_window_hours ?? 12}
+        onRefresh={handleIrrigationComplete}
         onSimulationChange={loadDemoSimulations}
-        onClose={() => setSelectedFieldId(null)}
+        onClose={handleIrrigationClose}
       />
     </SafeAreaView>
   );
