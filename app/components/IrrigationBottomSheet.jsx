@@ -108,6 +108,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [templatePromptVisible, setTemplatePromptVisible] = useState(false);
   const [saving, setSaving] = useState(false);
   const [footerHeight, setFooterHeight] = useState(0);
+  const footerVisible = (mode === 'overview' && ['instant', 'schedule'].includes(activeTab)) || ['start', 'demo-start', 'schedule'].includes(mode);
   const [notice, setNotice] = useState(null);
   const [durationHours, setDurationHours] = useState(2);
   const [durationMins, setDurationMins] = useState(0);
@@ -925,7 +926,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       topInset={insets.top}
       enablePanDownToClose
       backdropComponent={renderBackdrop}
-      footerComponent={footerProps => ((mode === 'overview' && ['instant', 'schedule'].includes(activeTab)) || ['start', 'demo-start', 'schedule'].includes(mode) ? (
+      footerComponent={footerProps => (footerVisible ? (
         <BottomSheetFooter {...footerProps} bottomInset={insets.bottom}>
           <View
             onLayout={event => {
@@ -998,7 +999,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         />
         <BottomSheetScrollView
           style={styles.scrollArea}
-          contentContainerStyle={[styles.content, { paddingBottom: Math.max(24, footerHeight + 16) }]}
+          contentContainerStyle={[styles.content, { paddingBottom: footerVisible ? footerHeight + insets.bottom + 16 : 24 }]}
           keyboardShouldPersistTaps="handled"
         >
 
