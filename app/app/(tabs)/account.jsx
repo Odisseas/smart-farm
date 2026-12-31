@@ -111,10 +111,6 @@ export default function AccountScreen() {
           <MenuRow title="Μέλη & δικαιώματα" description="Μέλη, ρόλοι και προσκλήσεις" onPress={() => router.push('/members')} last />
         </Section>
 
-        <Section title="ΠΡΟΣΩΠΙΚΑ">
-          <MenuRow title="Προφίλ & στοιχεία λογαριασμού" description="Προσωπικά στοιχεία, email και TAXIS / ΑΑΔΕ" onPress={() => router.push('/profile-details')} last />
-        </Section>
-
         <Section title="ΡΥΘΜΙΣΕΙΣ ΕΦΑΡΜΟΓΗΣ">
           <MenuRow title="Ειδοποιήσεις" description="Εισερχόμενα και προτιμήσεις ειδοποιήσεων" onPress={() => router.push('/notifications')} />
           <MenuRow title="Προτιμήσεις εφαρμογής" description="Ενδείξεις αρχικής, καιρός και προγράμματα" onPress={() => router.push('/app-preferences')} last />
