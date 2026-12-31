@@ -493,7 +493,7 @@ const styles = StyleSheet.create({
   powerDot: { width: 9, height: 9, borderRadius: 5 }, powerDotAvailable: { backgroundColor: '#22c55e' }, powerDotUnavailable: { backgroundColor: '#ef4444' }, powerDotUnknown: { backgroundColor: '#a3a3a3' },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, cardTitle: { color: Colors.text, fontSize: 17, fontWeight: '800' },
-  operationText: { color: Colors.text, fontSize: 15, fontWeight: '700', marginTop: 10 }, operationDetails: { marginTop: 5 }, muted: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  muted: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 4 },
   warningText: { color: Colors.warning, fontSize: 11, lineHeight: 16, marginTop: 5 }, buttonRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   actionButton: { flex: 1, minHeight: 43, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary },
   actionText: { color: Colors.white, fontSize: 12, fontWeight: '800', textAlign: 'center' }, secondaryAction: { backgroundColor: Colors.background }, secondaryActionText: { color: Colors.primary },
