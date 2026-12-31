@@ -99,7 +99,7 @@ function ChoiceRow({ label, selected, onPress, disabled }) {
 export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, scheduleWindowHours = 12, initialSchedule = null, initialSimulation = null, instantOpenRequest = 0, onRefresh, onSimulationChange, onClose }) {
   const appAlert = useAppAlert();
   const insets = useSafeAreaInsets();
-  const snapPoints = useMemo(() => ['72%', '92%'], []);
+  const snapPoints = useMemo(() => ['72%', '100%'], []);
   const [permissions, setPermissions] = useState({ operate: false, schedules: false });
   const [checkingPermissions, setCheckingPermissions] = useState(true);
   const [mode, setMode] = useState('overview');
