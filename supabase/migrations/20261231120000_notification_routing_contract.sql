@@ -61,4 +61,17 @@ create trigger notifications_set_route_metadata
 before insert on public.notifications
 for each row execute function public.set_notification_route_metadata();
 
+-- Existing inbox items receive the same trusted route projection. Rows without
+-- a concrete station/operation remain valid and safely open the inbox.
+update public.notifications n
+set route_type = case
+      when a.operation_id is not null then 'irrigation'
+      when a.station_id is not null then 'station'
+      else null
+    end,
+    route_resource_id = coalesce(a.operation_id, a.station_id)
+from public.alerts a
+where a.id = n.alert_id
+  and a.farm_id = n.farm_id;
+
 commit;
