@@ -71,7 +71,8 @@ function NumberSetting({ label, value, onChangeText, unit, accessibilityLabel, d
 
 function RuleHeader({ title, description, enabled, onToggle, disabled, usesFarmDefaults, onSourceToggle, sourceDisabled }) {
   return (
-    <View style={styles.ruleHeader}>
+    <View style={styles.ruleBlock}>
+      <View style={styles.ruleHeader}>
       <View style={styles.ruleHeaderText}>
         <Text style={styles.ruleTitle}>{title}</Text>
         <Text style={styles.ruleDescription}>{description}</Text>
@@ -84,8 +85,8 @@ function RuleHeader({ title, description, enabled, onToggle, disabled, usesFarmD
         thumbColor="#fff"
         accessibilityLabel={`${title} ενεργό`}
       />
-    </View>
-    <View style={styles.sourceRow}>
+      </View>
+      <View style={styles.sourceRow}>
       <View style={styles.sourceText}>
         <Text style={styles.sourceTitle}>Χρήση προεπιλογών εκμετάλλευσης</Text>
         <Text style={styles.helper}>{usesFarmDefaults ? 'Ακολουθεί τις κεντρικές ρυθμίσεις της εκμετάλλευσης.' : 'Χρησιμοποιεί ξεχωριστές ρυθμίσεις για αυτό το χωράφι.'}</Text>
@@ -98,6 +99,7 @@ function RuleHeader({ title, description, enabled, onToggle, disabled, usesFarmD
         thumbColor="#fff"
         accessibilityLabel={`${title}: χρήση προεπιλογών εκμετάλλευσης`}
       />
+      </View>
     </View>
   );
 }
@@ -356,6 +358,7 @@ const styles = StyleSheet.create({
   sensorValue: { color: Colors.text, fontSize: 18, fontWeight: '800', marginTop: 6 },
   sensorMeta: { color: Colors.subtle, fontSize: 9, lineHeight: 13, marginTop: 3 },
   ruleCard: { backgroundColor: Colors.white, borderRadius: 12, padding: 13, gap: 9 },
+  ruleBlock: { gap: 8 },
   ruleHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   sourceRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.background },
   sourceText: { flex: 1, gap: 2 },
