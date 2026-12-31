@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useAppAlert } from '../context/DialogContext';
-import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView, BottomSheetView } from '@gorhom/bottom-sheet';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetFooter, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
 import SegmentedTabs from './SegmentedTabs';
@@ -109,6 +109,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [templatePromptVisible, setTemplatePromptVisible] = useState(false);
   const [saving, setSaving] = useState(false);
   const footerVisible = mode === 'overview' || mode === 'schedule';
+  const footerContentPadding = 48 + 8 + Math.max(insets.bottom, 12) + 1 + 24;
   const scheduleTabActive = mode === 'overview' && activeTab === 'schedule';
   const [notice, setNotice] = useState(null);
   const [durationHours, setDurationHours] = useState(2);
@@ -939,6 +940,46 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       bottomInset={0}
       enablePanDownToClose
       backdropComponent={renderBackdrop}
+      footerComponent={footerProps => (footerVisible ? (
+        <BottomSheetFooter {...footerProps} bottomInset={0}>
+          <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+            <View style={styles.footerActions}>
+              {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? (
+                <View style={styles.stopActionSlot}>
+                  <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} />
+                </View>
+              ) : null}
+              {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
+                <View style={styles.splitAction}>
+                  <Pressable
+                    onPress={footerAction}
+                    disabled={footerActionDisabled}
+                    style={[styles.primaryAction, mode !== 'schedule' && styles.primaryActionSolo, footerActionDisabled && styles.disabledButton]}
+                  >
+                    {saving
+                      ? <ActivityIndicator color={Colors.white} />
+                      : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : mode === 'overview' && activeTab === 'schedule' ? 'Νέο πρόγραμμα' : 'Έναρξη'}</Text>}
+                  </Pressable>
+                  {mode === 'schedule' ? (
+                    <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}>
+                      <Feather name="more-vertical" size={20} color={Colors.subtle} />
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+            {showMoreActions && mode === 'schedule' ? (
+              <View style={styles.moreMenu}>
+                {templatePromptVisible ? <>
+                  <Text style={styles.label}>Όνομα προτύπου</Text>
+                  <TextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
+                  <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
+                </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
+              </View>
+            ) : null}
+          </View>
+        </BottomSheetFooter>
+      ) : null)}
 
       backgroundStyle={styles.sheetBackground}
       handleIndicatorStyle={styles.handle}
@@ -950,7 +991,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         onClose?.();
       }}
     >
-      <BottomSheetView style={styles.sheetLayout}>
         <View style={styles.header}>
           <View style={styles.headerText}>
             <Text style={styles.title}>Άρδευση · {field?.name ?? ''}</Text>
@@ -982,7 +1022,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         />
         <BottomSheetScrollView
           style={styles.scrollArea}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingBottom: footerVisible ? footerContentPadding : 24 }]}
           keyboardShouldPersistTaps="handled"
         >
 
@@ -1471,45 +1511,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </Section>
         ) : null}
       </BottomSheetScrollView>
-      {footerVisible ? (
-        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          <View style={styles.footerActions}>
-            {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? (
-              <View style={styles.stopActionSlot}>
-                <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} />
-              </View>
-            ) : null}
-            {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
-              <View style={styles.splitAction}>
-                <Pressable
-                  onPress={footerAction}
-                  disabled={footerActionDisabled}
-                  style={[styles.primaryAction, mode !== 'schedule' && styles.primaryActionSolo, footerActionDisabled && styles.disabledButton]}
-                >
-                  {saving
-                    ? <ActivityIndicator color={Colors.white} />
-                    : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : mode === 'overview' && activeTab === 'schedule' ? 'Νέο πρόγραμμα' : 'Έναρξη'}</Text>}
-                </Pressable>
-                {mode === 'schedule' ? (
-                  <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}>
-                    <Feather name="more-vertical" size={20} color={Colors.subtle} />
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
-          </View>
-          {showMoreActions && mode === 'schedule' ? (
-            <View style={styles.moreMenu}>
-              {templatePromptVisible ? <>
-                <Text style={styles.label}>Όνομα προτύπου</Text>
-                <TextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
-                <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
-              </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-      </BottomSheetView>
+
     </BottomSheet>
   );
 }
