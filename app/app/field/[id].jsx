@@ -278,6 +278,7 @@ export default function FieldDetailScreen() {
       return Number.isFinite(startsAt) && startsAt >= clockNow && startsAt <= upcomingWindowEnd;
     })
     .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
+  const nextUpcomingSchedule = upcomingSchedules[0] ?? null;
   const attentionSchedules = schedules
     .filter(item => item.status === 'held' || (item.status === 'pending' && Number.isFinite(Date.parse(item.scheduled_at ?? '')) && Date.parse(item.scheduled_at) < clockNow))
     .sort((a, b) => Date.parse(a.scheduled_at ?? '') - Date.parse(b.scheduled_at ?? ''));
@@ -346,7 +347,13 @@ export default function FieldDetailScreen() {
         schedule={pausedSchedules[0] ?? (pausedDemoSimulations[0] ? { ...pausedDemoSimulations[0], remaining_duration_seconds: pausedDemoSimulations[0].remaining_duration_seconds, planned_duration_seconds: pausedDemoSimulations[0].duration_seconds } : attentionSchedules[0] ?? schedules.find(item => item.status === 'pending' && Date.parse(item.scheduled_at) > clockNow))}
         now={clockNow}
         message={irrigation?.busyOperation ? 'Η πομόνα εξυπηρετεί άλλη λειτουργία.' : STATUS[controlStatus] && !['idle', 'pending', 'scheduled'].includes(controlStatus) ? STATUS[controlStatus] : undefined}
-        onPress={() => sheetRef.current?.snapToIndex(0)}
+        onPress={() => {
+          if (nextUpcomingSchedule) {
+            setSimulationToResume(null);
+            setScheduleToEdit({ ...nextUpcomingSchedule, _openRequest: Date.now() });
+          }
+          sheetRef.current?.snapToIndex(0);
+        }}
         onInstantPress={() => {
           setScheduleToEdit(null);
           setSimulationToResume(null);
