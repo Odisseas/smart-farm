@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useAppAlert } from '../context/DialogContext';
-import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView, BottomSheetView } from '@gorhom/bottom-sheet';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
 import SegmentedTabs from './SegmentedTabs';
@@ -950,7 +950,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         onClose?.();
       }}
     >
-      <View style={styles.sheetLayout}>
+      <BottomSheetView style={styles.sheetLayout}>
         <View style={styles.header}>
           <View style={styles.headerText}>
             <Text style={styles.title}>Άρδευση · {field?.name ?? ''}</Text>
@@ -1509,7 +1509,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           ) : null}
         </View>
       ) : null}
-      </View>
+      </BottomSheetView>
     </BottomSheet>
   );
 }
