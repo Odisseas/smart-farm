@@ -320,6 +320,7 @@ export default function HomeScreen() {
   const { dashboard, weather, loading, error, lastUpdated, loadAll } = useAppData();
   const [refreshing, setRefreshing] = useState(false);
   const [userName, setUserName] = useState('');
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [selectedFieldId, setSelectedFieldId] = useState(null);
   const [demoSimulations, setDemoSimulations] = useState([]);
   const [acknowledgedAlertIds, setAcknowledgedAlertIds] = useState(() => new Set());
@@ -354,6 +355,23 @@ export default function HomeScreen() {
   useEffect(() => {
     if (selectedField) irrigationSheetRef.current?.snapToIndex(0);
   }, [selectedFieldId, selectedField?.id]);
+
+  const loadUnreadNotificationCount = useCallback(async () => {
+    if (!activeFarm?.id || !user?.id) {
+      setUnreadNotificationCount(0);
+      return;
+    }
+    const { count, error: countError } = await supabase.from('notifications')
+      .select('id', { count: 'exact', head: true })
+      .eq('farm_id', activeFarm.id)
+      .eq('recipient_user_id', user.id)
+      .is('read_at', null);
+    if (countError) {
+      console.warn('Unable to load unread notification count:', countError.message);
+      return;
+    }
+    setUnreadNotificationCount(count ?? 0);
+  }, [activeFarm?.id, user?.id]);
 
   const loadAlertAcknowledgements = useCallback(async () => {
     if (!activeFarm?.id || !user?.id) {
@@ -405,7 +423,21 @@ export default function HomeScreen() {
     loadAll();
     loadAlertAcknowledgements();
     loadDemoSimulations();
-  }, [loadAll, loadAlertAcknowledgements, loadDemoSimulations]));
+    loadUnreadNotificationCount();
+  }, [loadAll, loadAlertAcknowledgements, loadDemoSimulations, loadUnreadNotificationCount]));
+
+  useEffect(() => {
+    if (!activeFarm?.id || !user?.id) return undefined;
+    const channel = supabase.channel(`dashboard-notifications-${user.id}-${activeFarm.id}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'notifications',
+        filter: `farm_id=eq.${activeFarm.id}`,
+      }, loadUnreadNotificationCount)
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [activeFarm?.id, user?.id, loadUnreadNotificationCount]);
 
   const acknowledgeAlert = async alert => {
     if (!activeFarm?.id || !alert?.id || acknowledgingAlertId) return;
@@ -494,7 +526,24 @@ export default function HomeScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
       >
         <View style={styles.header}>
-          <Text style={styles.greeting}>{getGreeting()}{userName ? `, ${userName}` : ''}! 👋</Text>
+          <View style={styles.headerTopRow}>
+            <Text style={styles.greeting}>{getGreeting()}{userName ? `, ${userName}` : ''}! 👋</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={unreadNotificationCount ? `Ειδοποιήσεις, ${unreadNotificationCount} νέες` : 'Ειδοποιήσεις'}
+              onPress={() => router.push('/notifications')}
+              style={({ pressed }) => [styles.notificationButton, pressed && { opacity: 0.72 }]}
+              hitSlop={6}
+            >
+              <TabIcon icon={Icons.notification} size={23} />
+              {unreadNotificationCount === 1 ? <View style={styles.notificationDot} /> : null}
+              {unreadNotificationCount > 1 ? (
+                <View style={styles.notificationCountBadge}>
+                  <Text style={styles.notificationCountText}>{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+          </View>
           <View style={styles.statusRow}>
             <StatusPill label={`Ενεργές λειτουργίες · ${activeOperationCount}`} tone={activeOperationCount ? 'good' : 'neutral'} />
             {dashboard.alerts.length ? <StatusPill label={`Ειδοποιήσεις · ${dashboard.alerts.length}`} tone="warning" /> : null}
@@ -702,7 +751,12 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   muted: { color: Colors.subtle, fontSize: 12 },
   header: { marginTop: 8, marginBottom: 16 },
-  greeting: { fontSize: 24, fontWeight: '700', color: Colors.text, marginBottom: 10 },
+  headerTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 10 },
+  greeting: { flex: 1, fontSize: 24, fontWeight: '700', color: Colors.text },
+  notificationButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center', position: 'relative', elevation: 1 },
+  notificationDot: { position: 'absolute', top: 5, right: 5, width: 9, height: 9, borderRadius: 5, backgroundColor: Colors.danger, borderWidth: 1.5, borderColor: Colors.white },
+  notificationCountBadge: { position: 'absolute', top: -4, right: -5, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: Colors.danger, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, borderWidth: 1.5, borderColor: Colors.white },
+  notificationCountText: { color: Colors.white, fontSize: 9, fontWeight: '800' },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 },
   statusPill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 15, paddingHorizontal: 10, paddingVertical: 5 },
   statusDot: { width: 7, height: 7, borderRadius: 4 },

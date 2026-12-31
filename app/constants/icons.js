@@ -4,6 +4,7 @@ export const Icons = {
   home: require('../assets/images/icons/003-home.png'),
   fields: require('../assets/images/icons/007-frame.png'),
   account: require('../assets/images/icons/i-user1.png'),
+  notification: require('../assets/images/icons/088-notification-bell.png'),
 
   // Sensors
   temperature: require('../assets/images/icons/116-thermometer-3.png'),

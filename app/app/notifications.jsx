@@ -17,6 +17,7 @@ import { useAuth } from '../context/auth';
 import { useFarm } from '../context/FarmContext';
 import { supabase } from '../lib/supabase';
 import PushNotificationSettings from '../components/PushNotificationSettings';
+import SegmentedTabs from '../components/SegmentedTabs';
 import { resolveNotificationRoute } from '../lib/notificationRouting.mjs';
 import { countOpenIncidents, filterAndSortNotifications } from '../lib/notificationInbox.mjs';
 
@@ -54,6 +55,7 @@ export default function NotificationsScreen() {
   const [savingPreference, setSavingPreference] = useState(null);
   const [markingAll, setMarkingAll] = useState(false);
   const [inboxFilter, setInboxFilter] = useState('all');
+  const [activeView, setActiveView] = useState('inbox');
   const [error, setError] = useState('');
 
   const unreadCount = useMemo(() => notifications.filter(item => !item.read_at).length, [notifications]);
@@ -106,6 +108,19 @@ export default function NotificationsScreen() {
     initialLoad();
     return () => { cancelled = true; };
   }, [load]);
+
+  useEffect(() => {
+    if (!activeFarm?.id || !user?.id) return undefined;
+    const channel = supabase.channel(`notification-center-${user.id}-${activeFarm.id}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'notifications',
+        filter: `farm_id=eq.${activeFarm.id}`,
+      }, load)
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [activeFarm?.id, user?.id, load]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -191,15 +206,15 @@ export default function NotificationsScreen() {
           {unreadCount > 0 ? <View style={styles.unreadBadge}><Text style={styles.unreadBadgeText}>{unreadCount} νέες</Text></View> : null}
         </View>
 
-        <Pressable style={styles.historyLink} onPress={() => router.push('/alert-history')}>
-          <Text style={styles.historyLinkText}>Ιστορικό επιλύσεων</Text>
-          <Text style={styles.historyLinkArrow}>›</Text>
-        </Pressable>
-
-        <View style={styles.sectionHeading}>
-          <Text style={styles.sectionTitle}>Ειδοποιήσεις push</Text>
-        </View>
-        <PushNotificationSettings />
+        <SegmentedTabs
+          tabs={[
+            { key: 'inbox', label: 'Ειδοποιήσεις' },
+            { key: 'preferences', label: 'Προτιμήσεις' },
+          ]}
+          value={activeView}
+          onChange={setActiveView}
+          style={{ marginHorizontal: 0, marginBottom: 16 }}
+        />
 
         {error ? (
           <View style={styles.errorCard}>
@@ -208,118 +223,135 @@ export default function NotificationsScreen() {
           </View>
         ) : null}
 
-        <View style={styles.sectionHeading}>
-          <Text style={styles.sectionTitle}>Προτιμήσεις εντός εφαρμογής</Text>
-          <Text style={styles.muted}>Οι ρυθμίσεις ισχύουν για τον λογαριασμό σου σε όλες τις εκμεταλλεύσεις.</Text>
-        </View>
-        <View style={styles.card}>
-          {CATEGORIES.map((category, index) => {
-            const enabled = preferences[category.key] ?? true;
-            return (
-              <View key={category.key} style={[styles.preferenceRow, index < CATEGORIES.length - 1 && styles.rowBorder]}>
-                <View style={styles.preferenceText}>
-                  <Text style={styles.preferenceLabel}>{category.label}</Text>
-                  <Text style={styles.muted}>{category.description}</Text>
-                </View>
-                <Switch
-                  value={enabled}
-                  onValueChange={value => updatePreference(category.key, value)}
-                  disabled={Boolean(savingPreference)}
-                  trackColor={{ false: Colors.offline, true: Colors.primary }}
-                  thumbColor={Colors.white}
-                />
-              </View>
-            );
-          })}
-        </View>
-        <Text style={styles.footnote}>Οι ειδοποιήσεις email δεν είναι ακόμη διαθέσιμες. Οι ειδοποιήσεις εντός εφαρμογής και push ακολουθούν ξεχωριστές προσωπικές επιλογές ανά κατηγορία.</Text>
+        {activeView === 'preferences' ? (
+          <>
+            <View style={styles.sectionHeading}>
+              <Text style={styles.sectionTitle}>Ειδοποιήσεις push</Text>
+              <Text style={styles.muted}>Ειδοποιήσεις στη συσκευή, ακόμη κι όταν η εφαρμογή δεν είναι ανοιχτή.</Text>
+            </View>
+            <PushNotificationSettings />
 
-        <View style={[styles.sectionHeading, styles.inboxHeading]}>
-          <View style={styles.inboxTitleRow}>
-            <Text style={styles.sectionTitle}>Εισερχόμενα</Text>
-            {unreadCount > 0 ? (
-              <Pressable onPress={markAllRead} disabled={markingAll}>
-                <Text style={styles.markAll}>{markingAll ? 'Αποθήκευση…' : 'Σήμανση όλων ως αναγνωσμένων'}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-          <Text style={styles.muted}>Προσωπικές ειδοποιήσεις για την επιλεγμένη εκμετάλλευση.</Text>
-        </View>
-
-        <View style={styles.inboxSummary}>
-          <View>
-            <Text style={styles.summaryValue}>{openIncidentCount}</Text>
-            <Text style={styles.summaryLabel}>Ανοιχτά συμβάντα</Text>
-          </View>
-          <View>
-            <Text style={styles.summaryValue}>{unreadCount}</Text>
-            <Text style={styles.summaryLabel}>Νέες ειδοποιήσεις</Text>
-          </View>
-        </View>
-
-        <View style={styles.filterRow}>
-          {[
-            { key: 'all', label: 'Όλα' },
-            { key: 'unread', label: 'Νέα' },
-            { key: 'open', label: 'Ανοιχτά' },
-          ].map(filter => (
-            <Pressable
-              key={filter.key}
-              onPress={() => setInboxFilter(filter.key)}
-              style={[styles.filterChip, inboxFilter === filter.key && styles.filterChipActive]}
-            >
-              <Text style={[styles.filterText, inboxFilter === filter.key && styles.filterTextActive]}>{filter.label}</Text>
+            <View style={styles.sectionHeading}>
+              <Text style={styles.sectionTitle}>Προτιμήσεις εντός εφαρμογής</Text>
+              <Text style={styles.muted}>Οι ρυθμίσεις ισχύουν για τον λογαριασμό σου σε όλες τις εκμεταλλεύσεις.</Text>
+            </View>
+            <View style={styles.card}>
+              {CATEGORIES.map((category, index) => {
+                const enabled = preferences[category.key] ?? true;
+                return (
+                  <View key={category.key} style={[styles.preferenceRow, index < CATEGORIES.length - 1 && styles.rowBorder]}>
+                    <View style={styles.preferenceText}>
+                      <Text style={styles.preferenceLabel}>{category.label}</Text>
+                      <Text style={styles.muted}>{category.description}</Text>
+                    </View>
+                    <Switch
+                      value={enabled}
+                      onValueChange={value => updatePreference(category.key, value)}
+                      disabled={Boolean(savingPreference)}
+                      trackColor={{ false: Colors.offline, true: Colors.primary }}
+                      thumbColor={Colors.white}
+                    />
+                  </View>
+                );
+              })}
+            </View>
+            <Text style={styles.footnote}>Οι ειδοποιήσεις email δεν είναι ακόμη διαθέσιμες. Οι ειδοποιήσεις εντός εφαρμογής και push ακολουθούν ξεχωριστές προσωπικές επιλογές ανά κατηγορία.</Text>
+          </>
+        ) : (
+          <>
+            <Pressable style={styles.historyLink} onPress={() => router.push('/alert-history')}>
+              <Text style={styles.historyLinkText}>Ιστορικό επιλύσεων</Text>
+              <Text style={styles.historyLinkArrow}>›</Text>
             </Pressable>
-          ))}
-        </View>
 
-        {!visibleNotifications.length ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>
-              {!notifications.length ? 'Δεν υπάρχουν ειδοποιήσεις' : 'Δεν υπάρχουν αντίστοιχες ειδοποιήσεις'}
-            </Text>
-            <Text style={styles.muted}>
-              {!notifications.length
-                ? 'Όταν προκύψουν λειτουργικά συμβάντα που σε αφορούν, θα εμφανιστούν εδώ.'
-                : 'Δοκίμασε διαφορετικό φίλτρο για να δεις άλλες ειδοποιήσεις.'}
-            </Text>
-          </View>
-        ) : visibleNotifications.map(notification => {
-          const severity = SEVERITY[notification.severity] ?? SEVERITY.info;
-          const isOpen = notification.alert?.status === 'open';
-          const isResolved = notification.alert?.status === 'resolved';
-          const occurrences = notification.alert?.occurrence_count ?? 1;
-          return (
-            <Pressable
-              key={notification.id}
-              onPress={() => {
-                void markRead(notification);
-                const destination = resolveNotificationRoute(notification, activeFarm?.id);
-                if (destination) router.push(destination);
-              }}
-              style={[styles.notificationCard, !notification.read_at && styles.unreadCard]}
-            >
-              <View style={styles.notificationTop}>
-                <Text style={styles.notificationTitle}>{notification.title}</Text>
-                <View style={[styles.severityPill, { borderColor: severity.color }]}>
-                  <Text style={[styles.severityText, { color: severity.color }]}>{severity.label}</Text>
-                </View>
+            <View style={[styles.sectionHeading, styles.inboxHeading]}>
+              <View style={styles.inboxTitleRow}>
+                <Text style={styles.sectionTitle}>Εισερχόμενα</Text>
+                {unreadCount > 0 ? (
+                  <Pressable onPress={markAllRead} disabled={markingAll}>
+                    <Text style={styles.markAll}>{markingAll ? 'Αποθήκευση…' : 'Σήμανση όλων ως αναγνωσμένων'}</Text>
+                  </Pressable>
+                ) : null}
               </View>
-              <Text style={styles.notificationBody}>{notification.body}</Text>
-              <View style={styles.notificationFooter}>
-                <Text style={styles.categoryText}>{CATEGORIES.find(item => item.key === notification.category)?.label ?? notification.category}</Text>
-                <Text style={styles.dateText}>{formatDate(notification.created_at)}</Text>
+              <Text style={styles.muted}>Προσωπικές ειδοποιήσεις για την επιλεγμένη εκμετάλλευση.</Text>
+            </View>
+
+            <View style={styles.inboxSummary}>
+              <View>
+                <Text style={styles.summaryValue}>{openIncidentCount}</Text>
+                <Text style={styles.summaryLabel}>Ανοιχτά συμβάντα</Text>
               </View>
-              <View style={styles.incidentMeta}>
-                <Text style={[styles.incidentStatus, isOpen ? styles.incidentOpen : isResolved ? styles.incidentResolved : styles.incidentUnknown]}>
-                  {isOpen ? 'Ανοιχτό συμβάν' : isResolved ? 'Επιλύθηκε' : 'Κατάσταση μη διαθέσιμη'}
+              <View>
+                <Text style={styles.summaryValue}>{unreadCount}</Text>
+                <Text style={styles.summaryLabel}>Νέες ειδοποιήσεις</Text>
+              </View>
+            </View>
+
+            <View style={styles.filterRow}>
+              {[
+                { key: 'all', label: 'Όλα' },
+                { key: 'unread', label: 'Νέα' },
+                { key: 'open', label: 'Ανοιχτά' },
+              ].map(filter => (
+                <Pressable
+                  key={filter.key}
+                  onPress={() => setInboxFilter(filter.key)}
+                  style={[styles.filterChip, inboxFilter === filter.key && styles.filterChipActive]}
+                >
+                  <Text style={[styles.filterText, inboxFilter === filter.key && styles.filterTextActive]}>{filter.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {!visibleNotifications.length ? (
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyTitle}>
+                  {!notifications.length ? 'Δεν υπάρχουν ειδοποιήσεις' : 'Δεν υπάρχουν αντίστοιχες ειδοποιήσεις'}
                 </Text>
-                {occurrences > 1 ? <Text style={styles.incidentCount}>{occurrences} καταγραφές</Text> : null}
+                <Text style={styles.muted}>
+                  {!notifications.length
+                    ? 'Όταν προκύψουν λειτουργικά συμβάντα που σε αφορούν, θα εμφανιστούν εδώ.'
+                    : 'Δοκίμασε διαφορετικό φίλτρο για να δεις άλλες ειδοποιήσεις.'}
+                </Text>
               </View>
-              {!notification.read_at ? <Text style={styles.unreadText}>Νέα · πάτησε για επισήμανση ως αναγνωσμένη</Text> : null}
-            </Pressable>
-          );
-        })}
+            ) : visibleNotifications.map(notification => {
+              const severity = SEVERITY[notification.severity] ?? SEVERITY.info;
+              const isOpen = notification.alert?.status === 'open';
+              const isResolved = notification.alert?.status === 'resolved';
+              const occurrences = notification.alert?.occurrence_count ?? 1;
+              return (
+                <Pressable
+                  key={notification.id}
+                  onPress={() => {
+                    void markRead(notification);
+                    const destination = resolveNotificationRoute(notification, activeFarm?.id);
+                    if (destination) router.push(destination);
+                  }}
+                  style={[styles.notificationCard, !notification.read_at && styles.unreadCard]}
+                >
+                  <View style={styles.notificationTop}>
+                    <Text style={styles.notificationTitle}>{notification.title}</Text>
+                    <View style={[styles.severityPill, { borderColor: severity.color }]}>
+                      <Text style={[styles.severityText, { color: severity.color }]}>{severity.label}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.notificationBody}>{notification.body}</Text>
+                  <View style={styles.notificationFooter}>
+                    <Text style={styles.categoryText}>{CATEGORIES.find(item => item.key === notification.category)?.label ?? notification.category}</Text>
+                    <Text style={styles.dateText}>{formatDate(notification.created_at)}</Text>
+                  </View>
+                  <View style={styles.incidentMeta}>
+                    <Text style={[styles.incidentStatus, isOpen ? styles.incidentOpen : isResolved ? styles.incidentResolved : styles.incidentUnknown]}>
+                      {isOpen ? 'Ανοιχτό συμβάν' : isResolved ? 'Επιλύθηκε' : 'Κατάσταση μη διαθέσιμη'}
+                    </Text>
+                    {occurrences > 1 ? <Text style={styles.incidentCount}>{occurrences} καταγραφές</Text> : null}
+                  </View>
+                  {!notification.read_at ? <Text style={styles.unreadText}>Νέα · πάτησε για επισήμανση ως αναγνωσμένη</Text> : null}
+                </Pressable>
+              );
+            })}
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
