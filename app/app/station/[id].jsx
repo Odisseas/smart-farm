@@ -411,9 +411,9 @@ export default function StationDetailScreen() {
         simulated={Boolean(activeDemoSimulation)}
         operation={activeDemoSimulation ? { started_at: activeDemoSimulation.started_at, stop_deadline_at: activeDemoSimulation.planned_end_at, requested_duration_seconds: activeDemoSimulation.duration_seconds } : currentOperation}
         schedule={pausedItems[0] ?? attentionSchedules[0] ?? nextPendingSchedule}
-        fieldName={activeDemoSimulation ? connectedFields.find(field => field.id === activeDemoSimulation.field_id)?.name : activeField?.name ?? pausedItems[0]?.field?.name ?? attentionSchedules[0]?.field?.name ?? nextPendingSchedule?.field?.name}
+        fieldName={activeDemoSimulation ? connectedFields.find(field => field.id === activeDemoSimulation.field_id)?.name : hasLiveOperation ? activeField?.name : pausedItems[0]?.field?.name ?? attentionSchedules[0]?.field?.name ?? nextPendingSchedule?.field?.name}
         now={clockNow}
-        message={currentOperation && !activeField && !activeDemoSimulation ? 'Υπάρχει λειτουργία, αλλά δεν έχει προσδιοριστεί το χωράφι.' : connectedFields.length ? 'Δεν υπάρχει ενεργό πότισμα' : 'Δεν υπάρχουν συνδεδεμένα χωράφια.'}
+        message={hasLiveOperation && !activeField && !activeDemoSimulation ? 'Υπάρχει λειτουργία, αλλά δεν έχει προσδιοριστεί το χωράφι.' : connectedFields.length ? 'Δεν υπάρχει ενεργό πότισμα' : 'Δεν υπάρχουν συνδεδεμένα χωράφια.'}
         actionLabel={hasLiveOperation || activeDemoSimulation ? 'Διαχείριση' : pausedItems.length ? 'Συνέχεια' : attentionSchedules.length ? 'Έλεγχος' : nextPendingSchedule ? 'Διαχείριση' : 'Επιλογή χωραφιού'}
         disabled={!connectedFields.length}
         onPress={() => {
