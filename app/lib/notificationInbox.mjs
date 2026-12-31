@@ -1,7 +1,8 @@
 const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 };
 
 export function getNotificationIncidentStatus(notification) {
-  return notification?.alert?.status === 'open' ? 'open' : 'resolved';
+  const status = notification?.alert?.status;
+  return status === 'open' || status === 'resolved' ? status : 'unknown';
 }
 
 export function filterAndSortNotifications(notifications, filter = 'all') {
