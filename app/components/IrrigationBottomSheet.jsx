@@ -1601,7 +1601,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
 const styles = StyleSheet.create({
   sheetBackground: { backgroundColor: Colors.white },
-  sheetLayout: { flex: 1, minHeight: 0, position: 'relative' },
+  sheetLayout: { paddingBottom: 110 },
   scrollArea: { flex: 1, minHeight: 0 },
 
   tabs: { flexDirection: 'row', gap: 6, backgroundColor: Colors.background, padding: 4, borderRadius: 12, marginHorizontal: 18, marginBottom: 14 },
