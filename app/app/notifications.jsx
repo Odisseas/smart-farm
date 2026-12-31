@@ -18,6 +18,7 @@ import { useFarm } from '../context/FarmContext';
 import { supabase } from '../lib/supabase';
 import PushNotificationSettings from '../components/PushNotificationSettings';
 import { resolveNotificationRoute } from '../lib/notificationRouting.mjs';
+import { countOpenIncidents, filterAndSortNotifications } from '../lib/notificationInbox.mjs';
 
 const CATEGORIES = [
   { key: 'power', label: 'Τροφοδοσία', description: 'Διακοπές και αποκατάσταση τροφοδοσίας.' },
@@ -52,9 +53,15 @@ export default function NotificationsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [savingPreference, setSavingPreference] = useState(null);
   const [markingAll, setMarkingAll] = useState(false);
+  const [inboxFilter, setInboxFilter] = useState('all');
   const [error, setError] = useState('');
 
   const unreadCount = useMemo(() => notifications.filter(item => !item.read_at).length, [notifications]);
+  const openIncidentCount = useMemo(() => countOpenIncidents(notifications), [notifications]);
+  const visibleNotifications = useMemo(
+    () => filterAndSortNotifications(notifications, inboxFilter),
+    [notifications, inboxFilter],
+  );
 
   const load = useCallback(async () => {
     if (!user?.id) {
@@ -70,7 +77,7 @@ export default function NotificationsScreen() {
       .eq('channel', 'in_app');
     const inboxPromise = activeFarm?.id
       ? supabase.from('notifications')
-        .select('id,farm_id,alert_id,category,severity,title,body,recipient_reason,created_at,read_at,route_schema_version,route_type,route_resource_id')
+        .select('id,farm_id,alert_id,category,severity,title,body,recipient_reason,created_at,read_at,route_schema_version,route_type,route_resource_id,alert:alerts!notifications_alert_same_farm(status,occurrence_count,last_occurred_at,resolved_at)')
         .eq('farm_id', activeFarm.id)
         .eq('recipient_user_id', user.id)
         .order('created_at', { ascending: false })
@@ -239,13 +246,49 @@ export default function NotificationsScreen() {
           <Text style={styles.muted}>Προσωπικές ειδοποιήσεις για την επιλεγμένη εκμετάλλευση.</Text>
         </View>
 
-        {!notifications.length ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>Δεν υπάρχουν ειδοποιήσεις</Text>
-            <Text style={styles.muted}>Όταν προκύψουν λειτουργικά συμβάντα που σε αφορούν, θα εμφανιστούν εδώ.</Text>
+        <View style={styles.inboxSummary}>
+          <View>
+            <Text style={styles.summaryValue}>{openIncidentCount}</Text>
+            <Text style={styles.summaryLabel}>Ανοιχτά συμβάντα</Text>
           </View>
-        ) : notifications.map(notification => {
+          <View>
+            <Text style={styles.summaryValue}>{unreadCount}</Text>
+            <Text style={styles.summaryLabel}>Νέες ειδοποιήσεις</Text>
+          </View>
+        </View>
+
+        <View style={styles.filterRow}>
+          {[
+            { key: 'all', label: 'Όλα' },
+            { key: 'unread', label: 'Νέα' },
+            { key: 'open', label: 'Ανοιχτά' },
+          ].map(filter => (
+            <Pressable
+              key={filter.key}
+              onPress={() => setInboxFilter(filter.key)}
+              style={[styles.filterChip, inboxFilter === filter.key && styles.filterChipActive]}
+            >
+              <Text style={[styles.filterText, inboxFilter === filter.key && styles.filterTextActive]}>{filter.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {!visibleNotifications.length ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>
+              {!notifications.length ? 'Δεν υπάρχουν ειδοποιήσεις' : 'Δεν υπάρχουν αντίστοιχες ειδοποιήσεις'}
+            </Text>
+            <Text style={styles.muted}>
+              {!notifications.length
+                ? 'Όταν προκύψουν λειτουργικά συμβάντα που σε αφορούν, θα εμφανιστούν εδώ.'
+                : 'Δοκίμασε διαφορετικό φίλτρο για να δεις άλλες ειδοποιήσεις.'}
+            </Text>
+          </View>
+        ) : visibleNotifications.map(notification => {
           const severity = SEVERITY[notification.severity] ?? SEVERITY.info;
+          const isOpen = notification.alert?.status === 'open';
+          const isResolved = notification.alert?.status === 'resolved';
+          const occurrences = notification.alert?.occurrence_count ?? 1;
           return (
             <Pressable
               key={notification.id}
@@ -266,6 +309,12 @@ export default function NotificationsScreen() {
               <View style={styles.notificationFooter}>
                 <Text style={styles.categoryText}>{CATEGORIES.find(item => item.key === notification.category)?.label ?? notification.category}</Text>
                 <Text style={styles.dateText}>{formatDate(notification.created_at)}</Text>
+              </View>
+              <View style={styles.incidentMeta}>
+                <Text style={[styles.incidentStatus, isOpen ? styles.incidentOpen : isResolved ? styles.incidentResolved : styles.incidentUnknown]}>
+                  {isOpen ? 'Ανοιχτό συμβάν' : isResolved ? 'Επιλύθηκε' : 'Κατάσταση μη διαθέσιμη'}
+                </Text>
+                {occurrences > 1 ? <Text style={styles.incidentCount}>{occurrences} καταγραφές</Text> : null}
               </View>
               {!notification.read_at ? <Text style={styles.unreadText}>Νέα · πάτησε για επισήμανση ως αναγνωσμένη</Text> : null}
             </Pressable>
@@ -302,6 +351,14 @@ const styles = StyleSheet.create({
   rowBorder: { borderBottomWidth: 1, borderBottomColor: Colors.background },
   footnote: { color: Colors.subtle, fontSize: 10, lineHeight: 15, marginTop: 9 },
   markAll: { color: Colors.primary, fontSize: 11, fontWeight: '700' },
+  inboxSummary: { flexDirection: 'row', gap: 12, marginBottom: 12 },
+  summaryValue: { color: Colors.text, fontSize: 20, fontWeight: '800' },
+  summaryLabel: { color: Colors.subtle, fontSize: 10, marginTop: 2 },
+  filterRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  filterChip: { borderWidth: 1, borderColor: Colors.offline, borderRadius: 16, paddingHorizontal: 13, paddingVertical: 7 },
+  filterChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  filterText: { color: Colors.subtle, fontSize: 11, fontWeight: '700' },
+  filterTextActive: { color: Colors.white },
   emptyCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16 },
   emptyTitle: { color: Colors.text, fontSize: 14, fontWeight: '800', marginBottom: 5 },
   notificationCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginBottom: 9, borderWidth: 1, borderColor: Colors.background },
@@ -315,6 +372,12 @@ const styles = StyleSheet.create({
   categoryText: { color: Colors.subtle, fontSize: 10, fontWeight: '700' },
   dateText: { color: Colors.subtle, fontSize: 10 },
   unreadText: { color: Colors.primary, fontSize: 10, fontWeight: '700', marginTop: 8 },
+  incidentMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 9 },
+  incidentStatus: { fontSize: 10, fontWeight: '800' },
+  incidentOpen: { color: Colors.warning },
+  incidentResolved: { color: Colors.subtle },
+  incidentUnknown: { color: Colors.offline },
+  incidentCount: { color: Colors.subtle, fontSize: 10 },
   errorCard: { backgroundColor: Colors.danger + '12', borderRadius: 12, padding: 12, marginBottom: 14 },
   errorText: { color: Colors.danger, fontSize: 12 },
   retry: { color: Colors.primary, fontWeight: '700', marginTop: 8 },
