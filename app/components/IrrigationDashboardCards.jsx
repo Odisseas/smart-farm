@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Colors } from '../constants/colors';
 import { getStationOperationLabel } from '../lib/farmDashboard.mjs';
 import StatusPill from './StatusPill';
@@ -120,7 +120,7 @@ const formatRelativeStart = (value, now) => {
 };
 
 export function IrrigationOperationCard({
-  state = 'idle', status, operation, schedule, fieldName, now = Date.now(), simulated = false,
+  state = 'idle', status, operation, schedule, fieldName, stationName, now = Date.now(), simulated = false,
   onPress, actionLabel, message, disabled = false,
 }) {
   const confirmed = status === 'start_confirmed_recent' || simulated;
@@ -129,9 +129,18 @@ export function IrrigationOperationCard({
       : status === 'stop_pending' ? 'Διακοπή'
         : status === 'interrupted' ? 'Διακόπηκε' : 'Έλεγχος';
   const scheduledAt = schedule?.scheduled_at;
+  const startedAt = operation?.started_at ?? operation?.created_at;
+  const startedMs = Date.parse(startedAt);
   const deadline = Date.parse(operation?.stop_deadline_at);
-  const remaining = Number.isFinite(deadline)
-    ? duration(Math.max(0, Math.ceil((deadline - now) / 1000))) : null;
+  const elapsedSeconds = Number.isFinite(startedMs) ? Math.max(0, Math.floor((now - startedMs) / 1000)) : null;
+  const plannedSeconds = Number.isFinite(startedMs) && Number.isFinite(deadline) && deadline > startedMs
+    ? Math.floor((deadline - startedMs) / 1000)
+    : Number(operation?.requested_duration_seconds) > 0 ? Number(operation.requested_duration_seconds) : null;
+  const remainingSeconds = Number.isFinite(deadline)
+    ? Math.max(0, Math.ceil((deadline - now) / 1000))
+    : plannedSeconds !== null && elapsedSeconds !== null ? Math.max(0, plannedSeconds - elapsedSeconds) : null;
+  const progress = plannedSeconds && elapsedSeconds !== null
+    ? Math.max(0, Math.min(100, (elapsedSeconds / plannedSeconds) * 100)) : null;
   const scheduleDuration = schedule?.planned_duration_seconds != null
     ? duration(schedule.planned_duration_seconds) : null;
   const hoursUntilSchedule = Number.isFinite(Date.parse(scheduledAt))
@@ -162,6 +171,61 @@ export function IrrigationOperationCard({
   const buttonText = actionLabel || (state === 'idle' ? 'Άρδευση' : state === 'paused' ? 'Συνέχεια' : state === 'attention' ? 'Έλεγχος' : 'Διαχείριση');
   const pillTone = state === 'scheduled' ? 'scheduled' : tone;
 
+  if (state === 'active') {
+    const starting = status === 'starting';
+    const stopping = status === 'stop_pending';
+    const statusLabel = confirmed ? 'Ποτίζει' : starting ? 'Εκκίνηση' : stopping ? 'Διακοπή σε εξέλιξη' : activeLabel;
+    return (
+      <View style={[operationCardStyles.card, operationCardStyles.activeCard, !confirmed && operationCardStyles.warning]}>
+        <View style={operationCardStyles.activeHeader}>
+          <View style={[operationCardStyles.liveDot, { backgroundColor: confirmed ? Colors.accent : Colors.warning }]} />
+          <View style={operationCardStyles.activeHeaderCopy}>
+            <Text style={operationCardStyles.activeTitle}>Ενεργό πότισμα</Text>
+            <Text style={operationCardStyles.activeSubtitle}>{fieldName || 'Χωράφι'}{stationName ? ' · ' + stationName : ''}</Text>
+          </View>
+          <View style={operationCardStyles.activeStatus}>
+            {confirmed ? <ActivityIndicator size={12} color={Colors.accent} /> : null}
+            <Text style={[operationCardStyles.activeStatusText, { color: confirmed ? Colors.accent : Colors.warning }]}>{statusLabel}</Text>
+          </View>
+        </View>
+        <View style={operationCardStyles.metrics}>
+          <View style={operationCardStyles.metric}>
+            <Text style={operationCardStyles.metricLabel}>Έναρξη</Text>
+            <Text style={operationCardStyles.metricValue}>{dateTime(startedAt)}</Text>
+          </View>
+          <View style={operationCardStyles.metric}>
+            <Text style={operationCardStyles.metricLabel}>Μέχρι τώρα</Text>
+            <Text style={operationCardStyles.metricValue}>{elapsedSeconds === null ? '—' : duration(elapsedSeconds)}</Text>
+          </View>
+          <View style={operationCardStyles.metric}>
+            <Text style={operationCardStyles.metricLabel}>Λήξη</Text>
+            <Text style={operationCardStyles.metricValue}>{dateTime(operation?.stop_deadline_at)}</Text>
+          </View>
+        </View>
+        {progress !== null ? (
+          <View style={operationCardStyles.progressSection}>
+            <View style={operationCardStyles.progressTrack}>
+              <View style={[operationCardStyles.progressFill, { width: progress + '%' }]} />
+            </View>
+            <View style={operationCardStyles.progressFooter}>
+              <Text style={operationCardStyles.progressLabel}>{Math.round(progress)}% της συνολικής διάρκειας</Text>
+              <Text style={operationCardStyles.progressLabel}>{remainingSeconds === null ? '' : 'Απομένουν ' + duration(remainingSeconds)}</Text>
+            </View>
+          </View>
+        ) : <Text style={operationCardStyles.note}>Δεν υπάρχει διαθέσιμο χρονικό όριο για υπολογισμό προόδου.</Text>}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Διαχείριση άρδευσης"
+          disabled={disabled || !onPress}
+          onPress={onPress}
+          style={({ pressed }) => [operationCardStyles.manageAction, (disabled || !onPress) && operationCardStyles.actionDisabled, pressed && operationCardStyles.pressed]}
+        >
+          <Text style={operationCardStyles.manageActionText}>Διαχείριση άρδευσης ›</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   return (
     <View style={[operationCardStyles.card, operationCardStyles[tone]]}>
       <View style={operationCardStyles.copy}>
@@ -188,6 +252,26 @@ export function IrrigationOperationCard({
 
 const operationCardStyles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: Colors.white, borderRadius: 14, paddingHorizontal: 15, paddingVertical: 13, marginBottom: 14, borderWidth: 1, borderColor: '#e7ece8', shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.035, shadowRadius: 7, elevation: 1 },
+  activeCard: { flexDirection: 'column', alignItems: 'stretch', padding: 15, backgroundColor: '#edf7ef', borderColor: '#b8dfc4' },
+  activeHeader: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  liveDot: { width: 9, height: 9, borderRadius: 5 },
+  activeHeaderCopy: { flex: 1, minWidth: 0 },
+  activeTitle: { color: Colors.text, fontSize: 15, fontWeight: '900' },
+  activeSubtitle: { color: Colors.subtle, fontSize: 11, marginTop: 2 },
+  activeStatus: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  activeStatusText: { fontSize: 11, fontWeight: '900' },
+  metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 15 },
+  metric: { flexGrow: 1, flexBasis: '28%' },
+  metricLabel: { color: Colors.subtle, fontSize: 10, fontWeight: '700' },
+  metricValue: { color: Colors.text, fontSize: 11, fontWeight: '800', marginTop: 4 },
+  progressSection: { marginTop: 14 },
+  progressTrack: { height: 7, borderRadius: 5, backgroundColor: 'rgba(45,106,79,0.16)', overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 5, backgroundColor: Colors.primary },
+  progressFooter: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 5, marginTop: 5 },
+  progressLabel: { color: Colors.text, fontSize: 10, fontWeight: '700' },
+  note: { color: Colors.subtle, fontSize: 10, lineHeight: 15, marginTop: 10 },
+  manageAction: { alignSelf: 'flex-start', marginTop: 11, paddingVertical: 5, paddingRight: 8 },
+  manageActionText: { color: Colors.primary, fontSize: 12, fontWeight: '900' },
   idle: { backgroundColor: Colors.white, borderColor: '#e7ece8' },
   active: { backgroundColor: '#edf7ef', borderColor: '#d8eadc' },
   scheduled: { backgroundColor: '#f3eef9', borderColor: '#e6dcf2' },
