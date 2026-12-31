@@ -14,7 +14,7 @@ export async function getCachedProfile(userId, { forceRefresh = false } = {}) {
   if (error) throw error;
 
   let avatarUrl = null;
-  let expiresAt = 0;
+  let expiresAt = Date.now() + SIGNED_URL_TTL_SECONDS * 1000;
   if (data.avatar_path) {
     if (cached?.profile.avatarPath === data.avatar_path && cached.avatarUrl && cached.expiresAt > Date.now() + REFRESH_BUFFER_MS) {
       avatarUrl = cached.avatarUrl;
