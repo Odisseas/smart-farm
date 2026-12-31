@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
+  ActivityIndicator,,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useAppAlert } from '../../context/DialogContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
@@ -65,6 +65,7 @@ function Choice({ label, options, value, onChange }) {
 }
 
 export default function CreateStructureScreen() {
+  const appAlert = useAppAlert();
   const { kind, stationId } = useLocalSearchParams();
   const isField = kind === 'field';
   const isStation = kind === 'station';
@@ -124,7 +125,7 @@ export default function CreateStructureScreen() {
   const save = useCallback(async () => {
     if (!activeFarm?.id || !canManage || saving) return;
     if (!values.name.trim()) {
-      Alert.alert('Απαιτείται ονομασία', 'Συμπλήρωσε μια ονομασία πριν από την αποθήκευση.');
+      appAlert('Απαιτείται ονομασία', 'Συμπλήρωσε μια ονομασία πριν από την αποθήκευση.');
       return;
     }
     setSaving(true);
@@ -187,11 +188,11 @@ export default function CreateStructureScreen() {
       }
       const { error } = await supabase.rpc(rpc, args);
       if (error) throw error;
-      Alert.alert(isField ? 'Το χωράφι δημιουργήθηκε' : isStation ? 'Η πομόνα δημιουργήθηκε' : 'Η βάνα δημιουργήθηκε', 'Η νέα εγγραφή προστέθηκε στην εκμετάλλευση.', [
+      appAlert(isField ? 'Το χωράφι δημιουργήθηκε' : isStation ? 'Η πομόνα δημιουργήθηκε' : 'Η βάνα δημιουργήθηκε', 'Η νέα εγγραφή προστέθηκε στην εκμετάλλευση.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (error) {
-      Alert.alert('Δεν ήταν δυνατή η αποθήκευση', error.message || 'Έλεγξε τα στοιχεία και δοκίμασε ξανά.');
+      appAlert('Δεν ήταν δυνατή η αποθήκευση', error.message || 'Έλεγξε τα στοιχεία και δοκίμασε ξανά.');
     } finally {
       setSaving(false);
     }

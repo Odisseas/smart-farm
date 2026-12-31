@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
+  ActivityIndicator,,
   Image,
   Pressable,
   ScrollView,
@@ -10,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useAppAlert } from '../../context/DialogContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
@@ -91,6 +91,7 @@ const EMPTY = {
 };
 
 export default function EditStructureProfileScreen() {
+  const appAlert = useAppAlert();
   const { kind, id } = useLocalSearchParams();
   const recordKind = Array.isArray(kind) ? kind[0] : kind;
   const recordId = Array.isArray(id) ? id[0] : id;
@@ -223,7 +224,7 @@ export default function EditStructureProfileScreen() {
     try {
       const permission = useCamera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert('Απαιτείται άδεια', useCamera ? 'Επίτρεψε την πρόσβαση στην κάμερα.' : 'Επίτρεψε την πρόσβαση στις φωτογραφίες.');
+        appAlert('Απαιτείται άδεια', useCamera ? 'Επίτρεψε την πρόσβαση στην κάμερα.' : 'Επίτρεψε την πρόσβαση στις φωτογραφίες.');
         return;
       }
       const result = useCamera
@@ -234,14 +235,14 @@ export default function EditStructureProfileScreen() {
         setImageUri(result.assets[0].uri);
       }
     } catch (error) {
-      Alert.alert('Δεν ήταν δυνατή η επιλογή φωτογραφίας', error.message || 'Δοκίμασε ξανά.');
+      appAlert('Δεν ήταν δυνατή η επιλογή φωτογραφίας', error.message || 'Δοκίμασε ξανά.');
     }
   }, []);
 
   const save = useCallback(async () => {
     if (!activeFarm?.id || !recordId || !canManage || saving) return;
     if (!values.name.trim()) {
-      Alert.alert('Απαιτείται ονομασία', 'Συμπλήρωσε μια ονομασία πριν από την αποθήκευση.');
+      appAlert('Απαιτείται ονομασία', 'Συμπλήρωσε μια ονομασία πριν από την αποθήκευση.');
       return;
     }
 
@@ -324,12 +325,12 @@ export default function EditStructureProfileScreen() {
         if (imageError) throw imageError;
         if (initialImagePath && initialImagePath !== nextImagePath) await supabase.storage.from('field-photos').remove([initialImagePath]);
       }
-      Alert.alert(isField ? 'Το χωράφι ενημερώθηκε' : isStation ? 'Η πομόνα ενημερώθηκε' : 'Η βάνα ενημερώθηκε', 'Τα στοιχεία αποθηκεύτηκαν.', [
+      appAlert(isField ? 'Το χωράφι ενημερώθηκε' : isStation ? 'Η πομόνα ενημερώθηκε' : 'Η βάνα ενημερώθηκε', 'Τα στοιχεία αποθηκεύτηκαν.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (error) {
       if (uploadedPhotoPath) await supabase.storage.from('field-photos').remove([uploadedPhotoPath]);
-      Alert.alert('Δεν ήταν δυνατή η αποθήκευση', error.message || 'Έλεγξε τα στοιχεία και δοκίμασε ξανά.');
+      appAlert('Δεν ήταν δυνατή η αποθήκευση', error.message || 'Έλεγξε τα στοιχεία και δοκίμασε ξανά.');
     } finally {
       setSaving(false);
     }
@@ -369,7 +370,7 @@ export default function EditStructureProfileScreen() {
               <View style={styles.photoField}>
                 <Text style={styles.label}>Φωτογραφία χωραφιού</Text>
                 {imageUri ? <Image source={{ uri: imageUri }} style={styles.photoPreview} resizeMode="cover" /> : <View style={styles.photoPlaceholder}><Text style={styles.muted}>Δεν έχει επιλεγεί φωτογραφία</Text></View>}
-                <Pressable style={styles.photoButton} onPress={() => Alert.alert('Φωτογραφία χωραφιού', 'Πώς θέλεις να προσθέσεις φωτογραφία;', [
+                <Pressable style={styles.photoButton} onPress={() => appAlert('Φωτογραφία χωραφιού', 'Πώς θέλεις να προσθέσεις φωτογραφία;', [
                   { text: 'Κάμερα', onPress: () => choosePhoto(true) },
                   { text: 'Συλλογή', onPress: () => choosePhoto(false) },
                   ...(imageUri ? [{ text: 'Αφαίρεση', style: 'destructive', onPress: () => { setImageUri(null); setImagePath(null); setPendingPhoto(null); } }] : []),

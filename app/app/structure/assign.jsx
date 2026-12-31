@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator,, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useAppAlert } from '../../context/DialogContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
@@ -7,6 +8,7 @@ import { useFarm } from '../../context/FarmContext';
 import { supabase } from '../../lib/supabase';
 
 export default function AssignFieldStationScreen() {
+  const appAlert = useAppAlert();
   const params = useLocalSearchParams();
   const fieldId = Array.isArray(params.fieldId) ? params.fieldId[0] : params.fieldId;
   const stationId = Array.isArray(params.stationId) ? params.stationId[0] : params.stationId;
@@ -67,11 +69,11 @@ export default function AssignFieldStationScreen() {
         p_reason: 'Updated from field/station detail',
       });
       if (rpcError) throw rpcError;
-      Alert.alert('Η σύνδεση ενημερώθηκε', targetStationId ? 'Το χωράφι συνδέθηκε με την πομόνα.' : 'Η σύνδεση του χωραφιού αφαιρέθηκε.', [
+      appAlert('Η σύνδεση ενημερώθηκε', targetStationId ? 'Το χωράφι συνδέθηκε με την πομόνα.' : 'Η σύνδεση του χωραφιού αφαιρέθηκε.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (e) {
-      Alert.alert('Δεν ήταν δυνατή η αλλαγή σύνδεσης', (e.message || 'Δοκιμάστε ξανά.').replaceAll('_', ' '));
+      appAlert('Δεν ήταν δυνατή η αλλαγή σύνδεσης', (e.message || 'Δοκιμάστε ξανά.').replaceAll('_', ' '));
     } finally {
       setSavingId(null);
     }

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator,, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useAppAlert } from '../../context/DialogContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
@@ -7,6 +8,7 @@ import { useFarm } from '../../context/FarmContext';
 import { supabase } from '../../lib/supabase';
 
 export default function ManageFieldJunctionsScreen() {
+  const appAlert = useAppAlert();
   const router = useRouter();
   const { fieldId: initialFieldId, stationId: initialStationId } = useLocalSearchParams();
   const { activeFarm } = useFarm();
@@ -62,7 +64,7 @@ export default function ManageFieldJunctionsScreen() {
     setLoading(true);
     load()
       .catch(error => {
-        if (!cancelled) Alert.alert('Δεν ήταν δυνατή η φόρτωση των βανών', error.message || 'Δοκίμασε ξανά.');
+        if (!cancelled) appAlert('Δεν ήταν δυνατή η φόρτωση των βανών', error.message || 'Δοκίμασε ξανά.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -83,14 +85,14 @@ export default function ManageFieldJunctionsScreen() {
       if (error) throw error;
       await load();
     } catch (error) {
-      Alert.alert('Δεν ήταν δυνατή η σύνδεση της βάνας', error.message || 'Δεν ήταν δυνατή η σύνδεση της επιλεγμένης βάνας με αυτό το χωράφι.');
+      appAlert('Δεν ήταν δυνατή η σύνδεση της βάνας', error.message || 'Δεν ήταν δυνατή η σύνδεση της επιλεγμένης βάνας με αυτό το χωράφι.');
     } finally {
       setSavingId(null);
     }
   };
 
   const detach = link => {
-    Alert.alert(
+    appAlert(
       'Αφαίρεση σύνδεσης βάνας με το χωράφι;',
       'Αυτό αφαιρεί μόνο τη σύνδεση στην εφαρμογή. Δεν αλλάζει τις φυσικές σωληνώσεις ή τη θέση της βάνας. Το χωράφι διατηρεί τη σταθερή σύνδεσή του με την πομόνα.',
       [
@@ -106,7 +108,7 @@ export default function ManageFieldJunctionsScreen() {
             if (error) throw error;
             await load();
           } catch (error) {
-            Alert.alert('Δεν ήταν δυνατή η αφαίρεση της σύνδεσης', error.message || 'Δοκίμασε ξανά.');
+            appAlert('Δεν ήταν δυνατή η αφαίρεση της σύνδεσης', error.message || 'Δοκίμασε ξανά.');
           } finally {
             setSavingId(null);
           }
