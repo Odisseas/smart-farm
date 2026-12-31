@@ -165,6 +165,7 @@ export default function RootLayout() {
           </UserPreferencesProvider>
         </FarmProvider>
       </AuthProvider>
+      </DialogProvider>
     </GestureHandlerRootView>
   );
 }
