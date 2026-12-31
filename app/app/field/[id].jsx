@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, ImageBackground, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
-import { Icons } from '../../constants/icons';
 import TabIcon from '../../components/TabIcon';
 import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
@@ -15,7 +15,6 @@ import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
 import TelemetryGrid from '../../components/TelemetryGrid';
 import IrrigationHistory from '../../components/IrrigationHistory';
-import ActionsPanel from '../../components/ActionsPanel';
 import PressAndHoldAction from '../../components/PressAndHoldAction';
 
 const CROP_PLACEHOLDERS = {
@@ -134,6 +133,22 @@ function InfoRow({ label, value, last = false }) {
   if (value === null || value === undefined || value === '') return null;
   return <View style={[styles.infoRow, !last && styles.infoDivider]}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{String(value)}</Text></View>;
 }
+function FieldMenuRow({ icon, title, description, onPress, last = false, disabled = false }) {
+  return <Pressable
+    onPress={onPress}
+    disabled={disabled || !onPress}
+    accessibilityRole={onPress ? 'button' : undefined}
+    style={({ pressed }) => [styles.accountMenuRow, !last && styles.accountRowBorder, pressed && onPress && styles.pressed, disabled && { opacity: 0.65 }]}
+  >
+    <View style={styles.accountMenuIcon}><Feather name={icon} size={18} color={Colors.subtle} /></View>
+    <View style={styles.accountMenuCopy}>
+      <Text style={styles.accountMenuTitle}>{title}</Text>
+      {description ? <Text style={styles.accountDescription}>{description}</Text> : null}
+    </View>
+    {onPress ? <Text style={styles.accountAction}>›</Text> : null}
+  </Pressable>;
+}
+
 function ActionButton({ label, onPress, secondary = false }) {
   return <Pressable onPress={onPress} style={({ pressed }) => [styles.actionButton, secondary && styles.secondaryAction, pressed && styles.pressed]}>
     <Text style={[styles.actionText, secondary && styles.secondaryActionText]}>{label}</Text>
@@ -430,56 +445,60 @@ export default function FieldDetailScreen() {
         <InfoRow label="Αναφορά δήλωσης" value={field.tax_declaration_ref} /><InfoRow label="Αγροτικός κωδικός" value={field.agrotiko_code} />
         <InfoRow label="Σημειώσεις" value={field.notes} last />
       </View></Section>
-      <Section title="Αυτοματισμοί">
-        <Pressable
-          onPress={() => router.push(`/field/${field.id}/automations`)}
-          accessibilityRole="button"
-          accessibilityLabel="Ρυθμίσεις αυτοματισμών χωραφιού"
-          style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}
-        >
-          <View style={styles.rowMain}>
-            <Text style={styles.rowTitle}>Προστασία από καιρικές συνθήκες</Text>
-            <Text style={styles.muted}>Ρυθμίσεις βροχόπτωσης, ανέμου και αισθητήρων</Text>
-          </View>
-          <Text style={styles.chevron}>›</Text>
-        </Pressable>
-      </Section>
-      <Section title="Διαχείριση χωραφιού">
-        <ActionsPanel title="Στοιχεία και εργαλεία" actions={[
-          { key: 'edit-field', label: 'Επεξεργασία Πληροφοριών', icon: Icons.config, backgroundColor: Colors.light, onPress: () => router.push(`/structure/edit?kind=field&id=${field.id}`) },
-          { key: 'fertilization-calendar', label: 'Ημερολόγιο Λίπανσης', icon: Icons.calendar, backgroundColor: Colors.accent },
-        ]} />
-        {canManageStructure ? (
-          <PressAndHoldAction
-            label="ΚΡΑΤΗΣΤΕ ΠΑΤΗΜΕΝΟ ΓΙΑ ΔΙΑΓΡΑΦΗ"
-            description="Η διαγραφή αρχειοθετεί το χωράφι και διατηρεί το ιστορικό του."
-            onComplete={() => Alert.alert(
-              'Διαγραφή χωραφιού;',
-              `Το «${field.name}» θα αρχειοθετηθεί. Το ιστορικό άρδευσης και τα καταγεγραμμένα δεδομένα θα διατηρηθούν. Δεν θα μπορείτε πλέον να το χρησιμοποιείτε.`,
-              [
-                { text: 'Ακύρωση', style: 'cancel' },
-                { text: 'Αρχειοθέτηση', style: 'destructive', onPress: async () => {
-                  const { error: archiveError } = await supabase.rpc('archive_farm_field', {
-                    p_farm_id: farmId,
-                    p_field_id: field.id,
-                  });
-                  if (archiveError) {
-                    const message = archiveError.message?.includes('field_has_unresolved_irrigation')
-                      ? 'Ολοκληρώστε ή ακυρώστε πρώτα τα ενεργά, σε παύση ή προγραμματισμένα ποτίσματα του χωραφιού.'
-                      : archiveError.message;
-                    Alert.alert('Δεν ήταν δυνατή η αρχειοθέτηση', message);
-                    return;
-                  }
-                  await loadAll({ force: true });
-                  Alert.alert('Το χωράφι αρχειοθετήθηκε', 'Το ιστορικό του έχει διατηρηθεί.');
-                  router.replace('/(tabs)/fields');
-                } },
-              ],
-            )}
+      <View style={styles.accountSection}>
+        <Text style={styles.accountSectionTitle}>ΣΤΟΙΧΕΙΑ ΚΑΙ ΕΡΓΑΛΕΙΑ</Text>
+        <View style={styles.accountCard}>
+          <FieldMenuRow
+            icon="edit-3"
+            title="Επεξεργασία πληροφοριών"
+            description="Στοιχεία, καλλιέργεια και χαρακτηριστικά χωραφιού"
+            onPress={() => router.push(`/structure/edit?kind=field&id=${field.id}`)}
           />
-  
-        ) : null}
-      </Section>
+          <FieldMenuRow
+            icon="calendar"
+            title="Ημερολόγιο λίπανσης"
+            description="Καταγραφή και παρακολούθηση λιπάνσεων"
+            disabled
+          />
+          <FieldMenuRow
+            icon="cloud-rain"
+            title="Αυτοματισμοί"
+            description="Προστασία από βροχόπτωση, άνεμο και αισθητήρες"
+            onPress={() => router.push(`/field/${field.id}/automations`)}
+            last
+          />
+        </View>
+      </View>
+      {canManageStructure ? (
+        <PressAndHoldAction
+          variant="danger-solid"
+          label="Κρατήστε πατημένο για διαγραφή χωραφιού"
+          description="Η διαγραφή αρχειοθετεί το χωράφι και διατηρεί το ιστορικό του."
+          onComplete={() => Alert.alert(
+            'Διαγραφή χωραφιού;',
+            `Το «${field.name}» θα αρχειοθετηθεί. Το ιστορικό άρδευσης και τα καταγεγραμμένα δεδομένα θα διατηρηθούν. Δεν θα μπορείτε πλέον να το χρησιμοποιείτε.`,
+            [
+              { text: 'Ακύρωση', style: 'cancel' },
+              { text: 'Αρχειοθέτηση', style: 'destructive', onPress: async () => {
+                const { error: archiveError } = await supabase.rpc('archive_farm_field', {
+                  p_farm_id: farmId,
+                  p_field_id: field.id,
+                });
+                if (archiveError) {
+                  const message = archiveError.message?.includes('field_has_unresolved_irrigation')
+                    ? 'Ολοκληρώστε ή ακυρώστε πρώτα τα ενεργά, σε παύση ή προγραμματισμένα ποτίσματα του χωραφιού.'
+                    : archiveError.message;
+                  Alert.alert('Δεν ήταν δυνατή η αρχειοθέτηση', message);
+                  return;
+                }
+                await loadAll({ force: true });
+                Alert.alert('Το χωράφι αρχειοθετήθηκε', 'Το ιστορικό του έχει διατηρηθεί.');
+                router.replace('/(tabs)/fields');
+              } },
+            ],
+          )}
+        />
+      ) : null}
     </ScrollView>
 
     <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={scheduleToEdit} initialSimulation={simulationToResume} onComplete={() => loadData(true)} onSimulationChange={() => loadData(true)} onClose={() => { setScheduleToEdit(null); setSimulationToResume(null); }} />
