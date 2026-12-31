@@ -97,7 +97,7 @@ function ChoiceRow({ label, selected, onPress, disabled }) {
   );
 }
 
-export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, scheduleWindowHours = 12, initialSchedule = null, initialSimulation = null, instantOpenRequest = 0, onComplete, onSimulationChange, onClose }) {
+export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, scheduleWindowHours = 12, initialSchedule = null, initialSimulation = null, instantOpenRequest = 0, onRefresh, onSimulationChange, onClose }) {
   const appAlert = useAppAlert();
   const insets = useSafeAreaInsets();
   const snapPoints = useMemo(() => ['72%', '92%'], []);
@@ -306,8 +306,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
   const complete = useCallback(async message => {
     setNotice(message);
-    await onComplete?.();
-  }, [onComplete]);
+    await onRefresh?.();
+  }, [onRefresh]);
 
   const startDemoSimulation = async () => {
     const minutes = manualDurationMinutes;
