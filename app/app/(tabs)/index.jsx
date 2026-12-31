@@ -597,7 +597,7 @@ export default function HomeScreen() {
         field={selectedField}
         dashboard={dashboard}
         scheduleWindowHours={preferences?.schedule_window_hours ?? 12}
-        onComplete={handleIrrigationComplete}
+        onRefresh={handleIrrigationComplete}
         onSimulationChange={loadDemoSimulations}
         onClose={handleIrrigationClose}
       />
