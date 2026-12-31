@@ -430,6 +430,20 @@ export default function FieldDetailScreen() {
         <InfoRow label="Αναφορά δήλωσης" value={field.tax_declaration_ref} /><InfoRow label="Αγροτικός κωδικός" value={field.agrotiko_code} />
         <InfoRow label="Σημειώσεις" value={field.notes} last />
       </View></Section>
+      <Section title="Αυτοματισμοί">
+        <Pressable
+          onPress={() => router.push(`/field/${field.id}/automations`)}
+          accessibilityRole="button"
+          accessibilityLabel="Ρυθμίσεις αυτοματισμών χωραφιού"
+          style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}
+        >
+          <View style={styles.rowMain}>
+            <Text style={styles.rowTitle}>Προστασία από καιρικές συνθήκες</Text>
+            <Text style={styles.muted}>Ρυθμίσεις βροχόπτωσης, ανέμου και αισθητήρων</Text>
+          </View>
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>
+      </Section>
       <Section title="Διαχείριση χωραφιού">
         <ActionsPanel title="Στοιχεία και εργαλεία" actions={[
           { key: 'edit-field', label: 'Επεξεργασία Πληροφοριών', icon: Icons.config, backgroundColor: Colors.light, onPress: () => router.push(`/structure/edit?kind=field&id=${field.id}`) },
