@@ -4,7 +4,7 @@
 
 begin;
 
-create or replace function public.set_field_weather_protection_inheritance(
+create or replace function private.set_field_weather_protection_inheritance(
   p_farm_id uuid,
   p_field_id uuid,
   p_rain_uses_farm_defaults boolean,
@@ -131,6 +131,26 @@ begin
   return v_saved;
 end;
 $$;
+
+revoke all on function private.set_field_weather_protection_inheritance(uuid,uuid,boolean,boolean)
+  from public, anon, service_role;
+grant execute on function private.set_field_weather_protection_inheritance(uuid,uuid,boolean,boolean)
+  to authenticated;
+
+create or replace function public.set_field_weather_protection_inheritance(
+  p_farm_id uuid,
+  p_field_id uuid,
+  p_rain_uses_farm_defaults boolean,
+  p_wind_uses_farm_defaults boolean
+)
+returns public.field_weather_protection_rules
+language sql
+set search_path = ''
+as $
+  select private.set_field_weather_protection_inheritance(
+    p_farm_id, p_field_id, p_rain_uses_farm_defaults, p_wind_uses_farm_defaults
+  );
+$;
 
 revoke all on function public.set_field_weather_protection_inheritance(uuid,uuid,boolean,boolean)
   from public, anon, service_role;
