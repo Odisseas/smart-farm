@@ -621,7 +621,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     && candidateOperation.status === 'running'
     && scheduleStation?.operation?.status === 'start_confirmed_recent';
   const scheduleConflictBlocked = hasOperationConflict && !conflictCanResolve;
-  const scheduleCanSave = permissions.schedules && permissions.operate && scheduleValid && !scheduleConflictBlocked;
+  const scheduleCanSave = permissions.schedules && permissions.operate && scheduleValid
+    && !scheduleConflictBlocked
+    && (!hasOperationConflict || operationResolution !== 'none');
   const footerAction = mode === 'schedule'
     ? saveSchedule
     : scheduleTabActive ? () => openScheduleEditor(null) : demoMode ? startDemoSimulation : startNow;
@@ -630,7 +632,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     : scheduleTabActive
       ? !permissions.schedules || !permissions.operate
       : demoMode ? !demoCanSubmitStart : !canSubmitStart);
-    && (!hasOperationConflict || operationResolution !== 'none');
 
   const openScheduleDatePicker = () => {
     if (Platform.OS !== 'android') {
