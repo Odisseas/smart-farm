@@ -88,6 +88,8 @@ function RootLayoutNav() {
   }, [router]);
 
   useEffect(() => {
+    if (loading || !user || farmsLoading || !activeFarm?.id) return;
+
     let mounted = true;
     const openInbox = async response => {
       const identifier = response?.notification?.request?.identifier;
