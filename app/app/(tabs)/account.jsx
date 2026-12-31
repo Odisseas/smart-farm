@@ -40,14 +40,25 @@ export default function AccountScreen() {
     let cancelled = false;
     async function loadProfile() {
       if (!user?.id) return;
-      const { data, error } = await supabase.from('profiles')
-        .select('full_name,avatar_path').eq('user_id', user.id).single();
-      if (error || cancelled) return;
-      setFullName(data.full_name ?? '');
-      if (data.avatar_path) {
-        const { data: signedImage } = await supabase.storage.from('farm-avatars')
-          .createSignedUrl(data.avatar_path, 60 * 60);
-        if (!cancelled && signedImage?.signedUrl) setAvatarUrl(signedImage.signedUrl);
+      try {
+        const { data, error } = await supabase.from('profiles')
+          .select('full_name,avatar_path').eq('user_id', user.id).single();
+        if (error) throw error;
+        if (cancelled) return;
+        setFullName(data.full_name ?? '');
+        if (data.avatar_path) {
+          const { data: signedImage, error: signedError } = await supabase.storage.from('farm-avatars')
+            .createSignedUrl(data.avatar_path, 60 * 60);
+          if (signedError) throw signedError;
+          if (!cancelled) setAvatarUrl(signedImage.signedUrl);
+        } else {
+          setAvatarUrl(null);
+        }
+      } catch {
+        if (!cancelled) {
+          setFullName(user?.user_metadata?.full_name || '');
+          setAvatarUrl(null);
+        }
       }
     }
     loadProfile();
