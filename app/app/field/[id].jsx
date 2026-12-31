@@ -335,7 +335,7 @@ export default function FieldDetailScreen() {
       <IrrigationOperationCard
         state={activeOperation || activeDemoSimulation ? 'active'
           : pausedSchedules.length || pausedDemoSimulations.length ? 'paused'
-            : attentionSchedules.length || ['start_evidence_stale', 'state_uncertain', 'uncertain', 'interrupted', 'held', 'overdue', 'preparation_due', 'station_busy', 'junction_missing'].includes(controlStatus) ? 'attention'
+            : attentionSchedules.length || ['start_evidence_stale', 'state_uncertain', 'uncertain', 'interrupted', 'held', 'overdue', 'preparation_due', 'station_busy', 'junction_missing', 'unassigned'].includes(controlStatus) ? 'attention'
               : schedules.some(item => item.status === 'pending' && Date.parse(item.scheduled_at) > clockNow) ? 'scheduled' : 'idle'}
         status={activeDemoSimulation ? 'running' : attentionSchedules[0]?.status ?? controlStatus}
         simulated={Boolean(activeDemoSimulation)}
