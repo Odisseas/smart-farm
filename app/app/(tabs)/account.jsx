@@ -1,12 +1,13 @@
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState } from 'react';
-import { Image } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { useAuth } from '../../context/auth';
 import { useFarm } from '../../context/FarmContext';
 import { supabase } from '../../lib/supabase';
+import { getCachedProfile } from '../../lib/profileCache';
+import { useAppDialog } from '../../context/DialogContext';
 
 function Section({ title, children }) {
   return (
@@ -33,6 +34,7 @@ export default function AccountScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { activeFarm } = useFarm();
+  const { showDialog } = useAppDialog();
   const [fullName, setFullName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState(null);
 
@@ -41,19 +43,10 @@ export default function AccountScreen() {
     async function loadProfile() {
       if (!user?.id) return;
       try {
-        const { data, error } = await supabase.from('profiles')
-          .select('full_name,avatar_path').eq('user_id', user.id).single();
-        if (error) throw error;
+        const profile = await getCachedProfile(user.id);
         if (cancelled) return;
-        setFullName(data.full_name ?? '');
-        if (data.avatar_path) {
-          const { data: signedImage, error: signedError } = await supabase.storage.from('farm-avatars')
-            .createSignedUrl(data.avatar_path, 60 * 60);
-          if (signedError) throw signedError;
-          if (!cancelled) setAvatarUrl(signedImage.signedUrl);
-        } else {
-          setAvatarUrl(null);
-        }
+        setFullName(profile.fullName);
+        setAvatarUrl(profile.avatarUrl);
       } catch {
         if (!cancelled) {
           setFullName(user?.user_metadata?.full_name || '');
@@ -66,17 +59,18 @@ export default function AccountScreen() {
   }, [user?.id]));
 
   function handleSignOut() {
-    Alert.alert('Αποσύνδεση', 'Θέλεις σίγουρα να αποσυνδεθείς;', [
-      { text: 'Άκυρο', style: 'cancel' },
-      {
-        text: 'Αποσύνδεση',
-        style: 'destructive',
-        onPress: async () => {
-          await supabase.auth.signOut();
-          router.replace('/login');
-        },
-      },
-    ]);
+    showDialog({
+      title: 'Αποσύνδεση',
+      message: 'Θέλεις σίγουρα να αποσυνδεθείς;',
+      options: [
+        { label: 'Άκυρο', style: 'cancel' },
+        { label: 'Αποσύνδεση', style: 'destructive', onPress: async () => {
+          const { error } = await supabase.auth.signOut();
+          if (error) showDialog({ title: 'Η αποσύνδεση απέτυχε', message: error.message });
+          else router.replace('/login');
+        } },
+      ],
+    });
   }
 
   const displayName = fullName || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Ο λογαριασμός μου';
