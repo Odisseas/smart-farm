@@ -4,7 +4,7 @@ import { Colors } from '../constants/colors';
 
 const HOLD_DURATION_MS = 2000;
 
-export default function PressAndHoldAction({ label, description, onComplete, disabled = false }) {
+export default function PressAndHoldAction({ label, description, onComplete, disabled = false, variant = 'default' }) {
   const progress = useRef(new Animated.Value(0)).current;
   const animation = useRef(null);
 
@@ -46,10 +46,10 @@ export default function PressAndHoldAction({ label, description, onComplete, dis
         disabled={disabled}
         onPressIn={start}
         onPressOut={cancel}
-        style={({ pressed }) => [styles.button, pressed && styles.pressed, disabled && styles.disabled]}
+        style={({ pressed }) => [styles.button, variant === 'danger-solid' && styles.dangerSolidButton, pressed && styles.pressed, disabled && styles.disabled]}
       >
         <Animated.View pointerEvents="none" style={[styles.progress, { width: fillWidth }]} />
-        <Text style={styles.label}>{label}</Text>
+        <Text style={[styles.label, variant === 'danger-solid' && styles.dangerSolidLabel]}>{label}</Text>
       </Pressable>
     </View>
   );
@@ -59,7 +59,9 @@ const styles = StyleSheet.create({
   container: { marginTop: 4, marginBottom: 18 },
   description: { color: Colors.subtle, fontSize: 12, lineHeight: 18, marginBottom: 9 },
   button: { minHeight: 54, borderRadius: 12, borderWidth: 1, borderColor: '#d9a1a1', backgroundColor: '#fff5f5', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', paddingHorizontal: 12 },
+  dangerSolidButton: { backgroundColor: Colors.danger, borderColor: Colors.danger, minHeight: 52, borderRadius: 12 },
   progress: { position: 'absolute', top: 0, bottom: 0, left: 0, backgroundColor: '#f2cccc' },
+  dangerSolidLabel: { color: Colors.white, fontSize: 14, letterSpacing: 0 },
   label: { color: '#9f2525', fontSize: 12, fontWeight: '900', letterSpacing: 0.4, textAlign: 'center' },
   pressed: { opacity: 0.9 },
   disabled: { opacity: 0.5 },
