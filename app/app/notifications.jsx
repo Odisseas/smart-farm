@@ -109,6 +109,19 @@ export default function NotificationsScreen() {
     return () => { cancelled = true; };
   }, [load]);
 
+  useEffect(() => {
+    if (!activeFarm?.id || !user?.id) return undefined;
+    const channel = supabase.channel(`notification-center-${user.id}-${activeFarm.id}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'notifications',
+        filter: `farm_id=eq.${activeFarm.id}`,
+      }, load)
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [activeFarm?.id, user?.id, load]);
+
   const refresh = useCallback(async () => {
     setRefreshing(true);
     await load();
