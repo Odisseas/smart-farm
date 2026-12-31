@@ -108,6 +108,10 @@ export default function AutomationsScreen() {
         <NumberRow label="Χρόνος επαναφοράς" value={rules.wind_recovery_minutes} unit="λεπτά" onChange={value => update('wind_recovery_minutes', value)} disabled={!canManage} />
         <Text style={styles.note}>Η ειδοποίηση κλείνει αφού καταγραφούν τουλάχιστον δύο έγκυρες μετρήσεις κάτω από το όριο επαναφοράς.</Text>
       </RuleCard>
+      {!canManage ? <Text style={styles.note}>Η επεξεργασία κανόνων απαιτεί δικαίωμα διαχείρισης ειδοποιήσεων (Manager).</Text> : null}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {saved ? <Text style={styles.success}>Οι προεπιλογές αποθηκεύτηκαν.</Text> : null}
+      {canManage ? <Pressable style={[styles.saveButton, saving && styles.disabled]} disabled={saving} onPress={save}>{saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>Αποθήκευση προεπιλογών</Text>}</Pressable> : null}
       <View style={styles.fieldSection}>
         <Text style={styles.sectionTitle}>Ρυθμίσεις ανά χωράφι</Text>
         <Text style={styles.note}>Κάθε χωράφι μπορεί να ακολουθεί τις προεπιλογές της εκμετάλλευσης ή να χρησιμοποιεί δικούς του κανόνες βροχόπτωσης και ανέμου.</Text>
@@ -127,10 +131,7 @@ export default function AutomationsScreen() {
           </View>;
         }) : <Text style={styles.note}>Δεν υπάρχουν διαθέσιμα χωράφια στην ενεργή εκμετάλλευση.</Text>}
       </View>
-      {!canManage ? <Text style={styles.note}>Η επεξεργασία κανόνων απαιτεί δικαίωμα διαχείρισης ειδοποιήσεων (Manager).</Text> : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {saved ? <Text style={styles.success}>Οι προεπιλογές αποθηκεύτηκαν.</Text> : null}
-      {canManage ? <Pressable style={[styles.saveButton, saving && styles.disabled]} disabled={saving} onPress={save}>{saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>Αποθήκευση προεπιλογών</Text>}</Pressable> : null}
+
     </ScrollView>
   </SafeAreaView>;
 }
