@@ -334,9 +334,10 @@ export default function FieldDetailScreen() {
       <IrrigationOperationCard
         state={activeOperation || activeDemoSimulation ? 'active'
           : pausedSchedules.length || pausedDemoSimulations.length ? 'paused'
-            : attentionSchedules.length ? 'attention'
+            : attentionSchedules.length || ['start_evidence_stale', 'state_uncertain', 'uncertain', 'interrupted', 'held', 'overdue', 'preparation_due', 'station_busy', 'junction_missing'].includes(controlStatus) ? 'attention'
               : schedules.some(item => item.status === 'pending' && Date.parse(item.scheduled_at) > clockNow) ? 'scheduled' : 'idle'}
-        status={activeDemoSimulation ? 'running' : controlStatus}
+        status={activeDemoSimulation ? 'running' : attentionSchedules[0]?.status ?? controlStatus}
+        simulated={Boolean(activeDemoSimulation)}
         operation={activeDemoSimulation ? { started_at: activeDemoSimulation.started_at, stop_deadline_at: activeDemoSimulation.planned_end_at, requested_duration_seconds: activeDemoSimulation.duration_seconds } : operation}
         schedule={pausedSchedules[0] ?? (pausedDemoSimulations[0] ? { ...pausedDemoSimulations[0], remaining_duration_seconds: pausedDemoSimulations[0].remaining_duration_seconds, planned_duration_seconds: pausedDemoSimulations[0].duration_seconds } : attentionSchedules[0] ?? schedules.find(item => item.status === 'pending' && Date.parse(item.scheduled_at) > clockNow))}
         now={clockNow}
