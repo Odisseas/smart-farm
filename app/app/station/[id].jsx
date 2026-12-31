@@ -338,6 +338,7 @@ export default function StationDetailScreen() {
   ].sort((a, b) => Date.parse(b.updated_at ?? b.paused_at ?? b.started_at ?? '') - Date.parse(a.updated_at ?? a.paused_at ?? a.started_at ?? ''));
   const alerts = (displayModel?.alerts ?? []).filter(alert => alert.station_id === id);
   const currentOperation = station?.operation?.record ?? null;
+  const hasLiveOperation = Boolean(currentOperation && ['starting', 'running', 'stop_pending', 'state_uncertain', 'uncertain', 'start_evidence_stale'].includes(currentOperation.status));
   const activeDemoSimulation = demoMode ? demoHistory.find(item => item.status === 'running' && Date.parse(item.planned_end_at) > clockNow) ?? null : null;
   const activeSegments = station?.activeSegments ?? [];
   const activeField = connectedFields.find(field => field.irrigation?.operation?.id === currentOperation?.id)
@@ -402,9 +403,9 @@ export default function StationDetailScreen() {
       </View>
 
       <IrrigationOperationCard
-        state={currentOperation && !['completed', 'failed', 'cancelled'].includes(currentOperation.status) || activeDemoSimulation ? 'active'
+        state={hasLiveOperation || activeDemoSimulation ? 'active'
           : pausedItems.length ? 'paused'
-            : attentionSchedules.length ? 'attention'
+            : attentionSchedules.length || ['interrupted', 'failed', 'unknown'].includes(currentOperation?.status) ? 'attention'
               : nextPendingSchedule ? 'scheduled' : 'idle'}
         status={activeDemoSimulation ? 'running' : attentionSchedules[0]?.status ?? station.operation.status}
         simulated={Boolean(activeDemoSimulation)}
@@ -413,11 +414,11 @@ export default function StationDetailScreen() {
         fieldName={activeDemoSimulation ? connectedFields.find(field => field.id === activeDemoSimulation.field_id)?.name : activeField?.name ?? pausedItems[0]?.field?.name ?? attentionSchedules[0]?.field?.name ?? nextPendingSchedule?.field?.name}
         now={clockNow}
         message={currentOperation && !activeField && !activeDemoSimulation ? 'Υπάρχει λειτουργία, αλλά δεν έχει προσδιοριστεί το χωράφι.' : connectedFields.length ? 'Δεν υπάρχει ενεργό πότισμα' : 'Δεν υπάρχουν συνδεδεμένα χωράφια.'}
-        actionLabel={currentOperation || activeDemoSimulation ? 'Διαχείριση' : pausedItems.length ? 'Συνέχεια' : attentionSchedules.length ? 'Έλεγχος' : nextPendingSchedule ? 'Διαχείριση' : 'Επιλογή χωραφιού'}
+        actionLabel={hasLiveOperation || activeDemoSimulation ? 'Διαχείριση' : pausedItems.length ? 'Συνέχεια' : attentionSchedules.length ? 'Έλεγχος' : nextPendingSchedule ? 'Διαχείριση' : 'Επιλογή χωραφιού'}
         disabled={!connectedFields.length}
         onPress={() => {
           if (activeDemoSimulation?.field_id) { openIrrigation(activeDemoSimulation.field_id); return; }
-          if (activeField?.id) { openIrrigation(activeField.id); return; }
+          if (hasLiveOperation && activeField?.id) { openIrrigation(activeField.id); return; }
           const item = pausedItems[0] ?? attentionSchedules[0] ?? nextPendingSchedule;
           if (item?.field_id) {
             openIrrigation(item.field_id, item.source_kind === 'simulation' ? null : item, item.source_kind === 'simulation' ? item : null);
@@ -598,7 +599,7 @@ const styles = StyleSheet.create({
   metric: { flex: 1, alignItems: 'center' }, metricValue: { color: Colors.text, fontSize: 20, fontWeight: '800' }, metricLabel: { color: Colors.subtle, fontSize: 10, marginTop: 3 },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   cardTitle: { color: Colors.text, fontSize: 17, fontWeight: '800' }, operationText: { color: Colors.text, fontSize: 15, fontWeight: '700', marginTop: 8 },
- muted: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 4 }, warningText: { color: Colors.warning, fontSize: 11, lineHeight: 16, marginTop: 5 },
+  muted: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 4 }, warningText: { color: Colors.warning, fontSize: 11, lineHeight: 16, marginTop: 5 },
   section: { backgroundColor: Colors.white, borderRadius: 14, padding: 15, marginBottom: 13, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 7, elevation: 1 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 10 }, sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '800' }, sectionAction: { color: Colors.primary, fontSize: 11, fontWeight: '800' }, sectionSubTitle: { color: Colors.text, fontSize: 12, fontWeight: '800', marginBottom: 5 },
   pill: { overflow: 'hidden', color: Colors.text, backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '700', textAlign: 'center' },
