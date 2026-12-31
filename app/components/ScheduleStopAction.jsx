@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
+import { useAppAlert } from '../context/DialogContext';
 import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
 
@@ -11,6 +12,7 @@ function makeIdempotencyKey() {
 }
 
 export default function ScheduleStopAction({ farmId, schedule, onComplete, compact = false, disabled = false }) {
+  const appAlert = useAppAlert();
   const [canManage, setCanManage] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -47,14 +49,14 @@ export default function ScheduleStopAction({ farmId, schedule, onComplete, compa
         ? 'Το πρόγραμμα σταμάτησε και αρχειοθετήθηκε.'
         : 'Το πρόγραμμα διαγράφηκε οριστικά.');
     } catch (error) {
-      Alert.alert('Δεν ήταν δυνατή η διακοπή', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+      appAlert('Δεν ήταν δυνατή η διακοπή', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
     } finally {
       setBusy(false);
     }
   };
 
   const confirmStop = () => {
-    Alert.alert(
+    appAlert(
       paused ? 'Διακοπή προγράμματος' : 'Διακοπή προγραμματισμένου ποτίσματος',
       paused
         ? 'Το πρόγραμμα θα σταματήσει και θα διατηρηθεί στο ιστορικό.'

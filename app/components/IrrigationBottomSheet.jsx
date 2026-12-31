@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   Platform,
   Pressable,
@@ -11,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useAppAlert } from '../context/DialogContext';
 import BottomSheet, { BottomSheetBackdrop, BottomSheetFooter, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
@@ -97,6 +97,7 @@ function ChoiceRow({ label, selected, onPress, disabled }) {
 }
 
 export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, scheduleWindowHours = 12, initialSchedule = null, initialSimulation = null, onComplete, onSimulationChange, onClose }) {
+  const appAlert = useAppAlert();
   const insets = useSafeAreaInsets();
   const snapPoints = useMemo(() => ['72%', '92%'], []);
   const [permissions, setPermissions] = useState({ operate: false, schedules: false });
@@ -308,15 +309,15 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const startDemoSimulation = async () => {
     const minutes = manualDurationMinutes;
     if (!permissions.operate || !assignedStation || !assignedJunctions.length || !preparationConfirmed) {
-      Alert.alert('Απαιτείται προετοιμασία', 'Ελέγξτε και επιβεβαιώστε την προετοιμασία όλων των συνδεδεμένων βανών.');
+      appAlert('Απαιτείται προετοιμασία', 'Ελέγξτε και επιβεβαιώστε την προετοιμασία όλων των συνδεδεμένων βανών.');
       return;
     }
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
-      Alert.alert('Μη έγκυρη διάρκεια', 'Η διάρκεια πρέπει να είναι ακέραιος αριθμός από 1 έως 1.440 λεπτά.');
+      appAlert('Μη έγκυρη διάρκεια', 'Η διάρκεια πρέπει να είναι ακέραιος αριθμός από 1 έως 1.440 λεπτά.');
       return;
     }
     if (activeDemoSimulation || pausedDemoSimulation) {
-      Alert.alert('Υπάρχει ήδη λειτουργία', 'Ο σταθμός έχει ήδη ενεργή ή σε παύση χειροκίνητη δοκιμή.');
+      appAlert('Υπάρχει ήδη λειτουργία', 'Ο σταθμός έχει ήδη ενεργή ή σε παύση χειροκίνητη δοκιμή.');
       return;
     }
     setSaving(true);
@@ -335,7 +336,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       await onSimulationChange?.();
       setNotice('Η δοκιμή καταγράφηκε · δεν αποστέλλεται εντολή εξοπλισμού.');
     } catch (error) {
-      Alert.alert('Δεν ήταν δυνατή η έναρξη', error.message || 'Δοκιμάστε ξανά.');
+      appAlert('Δεν ήταν δυνατή η έναρξη', error.message || 'Δοκιμάστε ξανά.');
     } finally {
       setSaving(false);
     }
@@ -343,7 +344,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
   const stopDemoSimulation = (simulation = activeDemoSimulation ?? pausedDemoSimulation) => {
     if (!simulation || !permissions.operate) return;
-    Alert.alert('Διακοπή λειτουργίας;', 'Θα τερματιστεί η καταχώριση και θα χαθεί ο υπόλοιπος χρόνος.', [
+    appAlert('Διακοπή λειτουργίας;', 'Θα τερματιστεί η καταχώριση και θα χαθεί ο υπόλοιπος χρόνος.', [
       { text: 'Ακύρωση', style: 'cancel' },
       { text: 'Διακοπή', style: 'destructive', onPress: async () => {
         setSaving(true);
@@ -357,7 +358,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           await onSimulationChange?.();
           setNotice('Η λειτουργία διακόπηκε.');
         } catch (error) {
-          Alert.alert('Δεν ήταν δυνατή η διακοπή', error.message || 'Δοκιμάστε ξανά.');
+          appAlert('Δεν ήταν δυνατή η διακοπή', error.message || 'Δοκιμάστε ξανά.');
         } finally {
           setSaving(false);
         }
@@ -367,7 +368,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
   const pauseDemoSimulation = () => {
     if (!activeDemoSimulation || !permissions.operate) return;
-    Alert.alert('Παύση άρδευσης;', 'Η λειτουργία θα σταματήσει προσωρινά και θα διατηρηθεί ο υπόλοιπος χρόνος για συνέχιση.', [
+    appAlert('Παύση άρδευσης;', 'Η λειτουργία θα σταματήσει προσωρινά και θα διατηρηθεί ο υπόλοιπος χρόνος για συνέχιση.', [
       { text: 'Ακύρωση', style: 'cancel' },
       { text: 'Παύση', onPress: async () => {
         setSaving(true);
@@ -382,7 +383,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           setDemoResumeConfirmed(false);
           setNotice('Η λειτουργία τέθηκε σε παύση. Ο υπόλοιπος χρόνος διατηρήθηκε.');
         } catch (error) {
-          Alert.alert('Δεν ήταν δυνατή η παύση', error.message || 'Δοκιμάστε ξανά.');
+          appAlert('Δεν ήταν δυνατή η παύση', error.message || 'Δοκιμάστε ξανά.');
         } finally {
           setSaving(false);
         }
@@ -405,7 +406,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       await onSimulationChange?.();
       setNotice('Η λειτουργία συνεχίστηκε με τον διατηρημένο υπόλοιπο χρόνο.');
     } catch (error) {
-      Alert.alert('Δεν ήταν δυνατή η συνέχιση', error.message || 'Ελέγξτε ξανά τις συνδεδεμένες βάνες.');
+      appAlert('Δεν ήταν δυνατή η συνέχιση', error.message || 'Ελέγξτε ξανά τις συνδεδεμένες βάνες.');
     } finally {
       setSaving(false);
     }
@@ -417,20 +418,20 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       return;
     }
     if (!canSubmitStart) {
-      Alert.alert('Απαιτείται προετοιμασία', 'Ελέγξτε όλες τις συνδεδεμένες βάνες και επιβεβαιώστε ότι τις έχετε προετοιμάσει φυσικά.');
+      appAlert('Απαιτείται προετοιμασία', 'Ελέγξτε όλες τις συνδεδεμένες βάνες και επιβεβαιώστε ότι τις έχετε προετοιμάσει φυσικά.');
       return;
     }
     const minutes = manualDurationMinutes;
     if (!Number.isInteger(minutes) || minutes <= 0) {
-      Alert.alert('Μη έγκυρη διάρκεια', 'Η διάρκεια πρέπει να είναι θετικός ακέραιος αριθμός λεπτών.');
+      appAlert('Μη έγκυρη διάρκεια', 'Η διάρκεια πρέπει να είναι θετικός ακέραιος αριθμός λεπτών.');
       return;
     }
     const maximum = assignedStation?.safetySettings?.maximum_runtime_seconds;
     if (Number.isFinite(maximum) && minutes * 60 > maximum) {
-      Alert.alert('Υπέρβαση ορίου', `Το όριο ασφαλείας του σταθμού είναι ${formatDuration(maximum)}.`);
+      appAlert('Υπέρβαση ορίου', `Το όριο ασφαλείας του σταθμού είναι ${formatDuration(maximum)}.`);
       return;
     }
-    Alert.alert(
+    appAlert(
       'Έναρξη ποτίσματος;',
       `Θα σταλεί αίτημα έναρξης για «${field?.name}» μέσω ${assignedStation?.name}. Η αποδοχή του αιτήματος δεν επιβεβαιώνει φυσική ροή νερού.`,
       [
@@ -453,7 +454,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             setPreparationConfirmed(false);
             setMode('overview');
           } catch (error) {
-            Alert.alert('Δεν ήταν δυνατή η έναρξη', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+            appAlert('Δεν ήταν δυνατή η έναρξη', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
           } finally {
             setSaving(false);
           }
@@ -464,10 +465,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
 
   const resumeNow = () => {
     if (!canSubmitResume || !currentOperation?.id) {
-      Alert.alert('Απαιτείται νέα προετοιμασία', 'Ελέγξτε όλες τις συνδεδεμένες βάνες και επιβεβαιώστε ότι τις έχετε προετοιμάσει φυσικά πριν από τη συνέχιση.');
+      appAlert('Απαιτείται νέα προετοιμασία', 'Ελέγξτε όλες τις συνδεδεμένες βάνες και επιβεβαιώστε ότι τις έχετε προετοιμάσει φυσικά πριν από τη συνέχιση.');
       return;
     }
-    Alert.alert(
+    appAlert(
       'Συνέχιση ποτίσματος;',
       `Θα ζητηθεί συνέχιση για «${field?.name}» με τον υπόλοιπο χρόνο ${formatDuration(currentOperation.remaining_duration_seconds)}. Η αποδοχή του αιτήματος δεν επιβεβαιώνει φυσική ροή νερού.`,
       [
@@ -489,7 +490,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             setPreparationConfirmed(false);
             setMode('overview');
           } catch (error) {
-            Alert.alert('Δεν ήταν δυνατή η συνέχιση', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+            appAlert('Δεν ήταν δυνατή η συνέχιση', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
           } finally {
             setSaving(false);
           }
@@ -501,11 +502,11 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const requestOperationStop = action => {
     if (!currentOperation || !currentOperationStation || !permissions.operate) return;
     if (!['starting', 'running'].includes(currentOperation.status)) {
-      Alert.alert('Η ενέργεια δεν είναι διαθέσιμη', 'Η λειτουργία δεν βρίσκεται σε κατάσταση που δέχεται νέο αίτημα. Ελέγξτε πρώτα την κατάσταση του σταθμού.');
+      appAlert('Η ενέργεια δεν είναι διαθέσιμη', 'Η λειτουργία δεν βρίσκεται σε κατάσταση που δέχεται νέο αίτημα. Ελέγξτε πρώτα την κατάσταση του σταθμού.');
       return;
     }
     const pausing = action === 'pause';
-    Alert.alert(
+    appAlert(
       pausing ? 'Παύση ποτίσματος;' : 'Διακοπή ποτίσματος;',
       pausing
         ? 'Θα ζητηθεί ασφαλής διακοπή της τρέχουσας λειτουργίας. Αν επιβεβαιωθεί, θα διατηρηθεί ο υπόλοιπος χρόνος για χειροκίνητη συνέχιση.'
@@ -529,7 +530,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               ? 'Το αίτημα παύσης καταχωρίστηκε. Η παύση θα εμφανιστεί αφού επιβεβαιωθεί η διακοπή από τον ελεγκτή.'
               : 'Το αίτημα διακοπής καταχωρίστηκε. Δεν θα εμφανιστεί ως σταματημένο μέχρι να ληφθεί επιβεβαίωση λήξης.');
           } catch (error) {
-            Alert.alert(pausing ? 'Δεν ήταν δυνατή η παύση' : 'Δεν ήταν δυνατή η διακοπή', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+            appAlert(pausing ? 'Δεν ήταν δυνατή η παύση' : 'Δεν ήταν δυνατή η διακοπή', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
           } finally {
             setSaving(false);
           }
@@ -552,7 +553,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       if (error) throw error;
       setScheduleTemplates(data ?? []);
     } catch (error) {
-      Alert.alert('Δεν ήταν δυνατή η φόρτωση προτύπων', error.message || 'Δοκιμάστε ξανά.');
+      appAlert('Δεν ήταν δυνατή η φόρτωση προτύπων', error.message || 'Δοκιμάστε ξανά.');
     } finally {
       setTemplatesLoading(false);
     }
@@ -715,7 +716,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     const durationSeconds = scheduleMinutes * 60;
     const maximum = scheduleStation?.safetySettings?.maximum_runtime_seconds;
     if (Number.isFinite(maximum) && durationSeconds > maximum) {
-      Alert.alert('Υπέρβαση ορίου', `Το όριο ασφαλείας του σταθμού είναι ${formatDuration(maximum)}.`);
+      appAlert('Υπέρβαση ορίου', `Το όριο ασφαλείας του σταθμού είναι ${formatDuration(maximum)}.`);
       return;
     }
     setSaving(true);
@@ -747,7 +748,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       setMode('overview');
       setEditingSchedule(null);
     } catch (error) {
-      Alert.alert('Δεν ήταν δυνατή η αποθήκευση προγράμματος', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+      appAlert('Δεν ήταν δυνατή η αποθήκευση προγράμματος', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
     } finally {
       setSaving(false);
     }
@@ -757,18 +758,18 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const prepareDueSchedule = async schedule => {
     if (!permissions.operate || !schedule || saving) return;
     if (!schedulePreparationConfirmed) {
-      Alert.alert('Απαιτείται επιβεβαίωση', 'Ελέγξτε φυσικά όλες τις συνδεδεμένες βάνες και επιβεβαιώστε την προετοιμασία τους τώρα.');
+      appAlert('Απαιτείται επιβεβαίωση', 'Ελέγξτε φυσικά όλες τις συνδεδεμένες βάνες και επιβεβαιώστε την προετοιμασία τους τώρα.');
       return;
     }
     const scheduledAt = Date.parse(schedule.scheduled_at);
     const scheduledEndAt = Date.parse(schedule.scheduled_end_at);
     const now = Date.now();
     if (!Number.isFinite(scheduledAt) || !Number.isFinite(scheduledEndAt) || scheduledAt > now || scheduledEndAt <= now) {
-      Alert.alert('Το πρόγραμμα δεν είναι διαθέσιμο', 'Η προγραμματισμένη ώρα δεν έχει φτάσει ή το χρονικό παράθυρο έχει λήξει.');
+      appAlert('Το πρόγραμμα δεν είναι διαθέσιμο', 'Η προγραμματισμένη ώρα δεν έχει φτάσει ή το χρονικό παράθυρο έχει λήξει.');
       return;
     }
     if (!assignedJunctions.length) {
-      Alert.alert('Δεν υπάρχουν συνδεδεμένες βάνες', 'Συνδέστε πρώτα τις απαιτούμενες χειροκίνητες βάνες στο χωράφι.');
+      appAlert('Δεν υπάρχουν συνδεδεμένες βάνες', 'Συνδέστε πρώτα τις απαιτούμενες χειροκίνητες βάνες στο χωράφι.');
       return;
     }
     setSaving(true);
@@ -782,10 +783,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       if (error) throw error;
       setPreparingScheduleId(null);
       setSchedulePreparationConfirmed(false);
-      Alert.alert('Η επιβεβαίωση καταγράφηκε', 'Η φυσική προετοιμασία δηλώθηκε για αυτή την προγραμματισμένη έναρξη. Δεν στάλθηκε εντολή αντλίας· η αυτόματη εκτέλεση δεν είναι ενεργοποιημένη σε αυτό το περιβάλλον.');
+      appAlert('Η επιβεβαίωση καταγράφηκε', 'Η φυσική προετοιμασία δηλώθηκε για αυτή την προγραμματισμένη έναρξη. Δεν στάλθηκε εντολή αντλίας· η αυτόματη εκτέλεση δεν είναι ενεργοποιημένη σε αυτό το περιβάλλον.');
       await complete('Η φρέσκια επιβεβαίωση προετοιμασίας καταγράφηκε για αυτή την προγραμματισμένη έναρξη. Η έναρξη παραμένει ανεπιβεβαίωτη μέχρι να ολοκληρωθούν οι τελικοί έλεγχοι και να ληφθεί ανεξάρτητη ανάδραση.');
     } catch (error) {
-      Alert.alert('Δεν καταγράφηκε η προετοιμασία', error.message || 'Ο διακομιστής απέρριψε την επιβεβαίωση.');
+      appAlert('Δεν καταγράφηκε η προετοιμασία', error.message || 'Ο διακομιστής απέρριψε την επιβεβαίωση.');
     } finally {
       setSaving(false);
     }
@@ -810,7 +811,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       if (error) throw error;
       setStationSchedules(data ?? []);
     } catch (error) {
-      Alert.alert('Δεν ήταν δυνατή η φόρτωση προγραμμάτων σταθμού', error.message || 'Δοκιμάστε ξανά.');
+      appAlert('Δεν ήταν δυνατή η φόρτωση προγραμμάτων σταθμού', error.message || 'Δοκιμάστε ξανά.');
       setMode('overview');
     } finally {
       setLoadingExtensionSchedules(false);
@@ -846,7 +847,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       }
       setMode('overview');
     } catch (error) {
-      Alert.alert('Δεν ήταν δυνατή η παράταση', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
+      appAlert('Δεν ήταν δυνατή η παράταση', error.message || 'Ο διακομιστής απέρριψε το αίτημα.');
     } finally {
       setSaving(false);
     }
@@ -855,7 +856,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const saveScheduleTemplate = async () => {
     const name = templateName.trim();
     if (!name || !scheduleValid || saving) {
-      Alert.alert('Απαιτείται όνομα', 'Δώστε ένα όνομα για το πρότυπο.');
+      appAlert('Απαιτείται όνομα', 'Δώστε ένα όνομα για το πρότυπο.');
       return;
     }
     const end = new Date(scheduleEnd);
@@ -881,10 +882,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       if (error) throw error;
       setScheduleTemplates(current => [...current.filter(item => item.id !== data.id && item.name.toLowerCase() !== name.toLowerCase()), data].sort((a, b) => a.name.localeCompare(b.name)));
       setTemplateName('');
-      Alert.alert('Πρότυπο αποθηκεύτηκε', `Το «${name}» είναι διαθέσιμο σε αυτή τη φάρμα.`);
+      appAlert('Πρότυπο αποθηκεύτηκε', `Το «${name}» είναι διαθέσιμο σε αυτή τη φάρμα.`);
       return true;
     } catch (error) {
-      Alert.alert('Δεν ήταν δυνατή η αποθήκευση προτύπου', error.message || 'Δοκιμάστε ξανά.');
+      appAlert('Δεν ήταν δυνατή η αποθήκευση προτύπου', error.message || 'Δοκιμάστε ξανά.');
       return false;
     } finally {
       setSaving(false);

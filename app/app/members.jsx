@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,6 +15,8 @@ import { supabase } from '../lib/supabase';
 import { useFarm } from '../context/FarmContext';
 import { useAuth } from '../context/auth';
 import { Colors } from '../constants/colors';
+import { useAppDialog } from '../context/DialogContext';
+import { getCachedProfile } from '../lib/profileCache';
 import {
   buildFarmMembersModel,
   FARM_ROLES,
@@ -85,6 +87,7 @@ export default function MembersScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { activeFarm } = useFarm();
+  const { showDialog } = useAppDialog();
   const [members, setMembers] = useState([]);
   const [invitations, setInvitations] = useState([]);
   const [permissions, setPermissions] = useState({});
@@ -138,16 +141,20 @@ export default function MembersScreen() {
               .in('farm_member_id', memberIds)
           : Promise.resolve({ data: [], error: null }),
         userIds.length
-          ? supabase.from('profiles').select('user_id,full_name').in('user_id', userIds)
+          ? supabase.from('profiles').select('user_id,full_name,avatar_path').in('user_id', userIds)
           : Promise.resolve({ data: [], error: null }),
       ]);
       if (roleResult.error) throw roleResult.error;
       if (profileResult.error) throw profileResult.error;
+      const memberProfiles = await Promise.all((profileResult.data ?? []).map(async row => {
+        const profile = await getCachedProfile(row.user_id, { profileData: row });
+        return { user_id: row.user_id, full_name: profile.fullName, avatar_url: profile.avatarUrl };
+      }));
 
       setMembers(buildFarmMembersModel({
         members: memberRows ?? [],
         roles: roleResult.data ?? [],
-        profiles: profileResult.data ?? [],
+        profiles: memberProfiles,
       }));
 
       if (nextPermissions['farm.invitations.read']) {
@@ -178,104 +185,79 @@ export default function MembersScreen() {
     if (!permissions['farm.members.manage_non_owner']) return;
     if (isOwnerTarget && !permissions['farm.owners.manage']) return;
     if (role === 'owner' && !permissions['farm.owners.manage']) return;
-
     const actionLabel = active ? 'Αφαίρεση' : 'Απόδοση';
     const selectedRoleLabel = roleLabel(role);
-    Alert.alert(
-      `${actionLabel} ρόλο «${selectedRoleLabel}»;`,
-      `${actionLabel} του ρόλου «${selectedRoleLabel}» για το μέλος ${displayMemberName(member)}; Οι υπόλοιπες αναθέσεις ρόλων θα παραμείνουν ως έχουν.`,
-      [
-        { text: 'Άκυρο', style: 'cancel' },
-        {
-          text: actionLabel,
-          style: active ? 'destructive' : 'default',
-          onPress: async () => {
-            const key = `${member.id}:${role}`;
-            setBusyKey(key);
-            try {
-              const { error: rpcError } = await supabase.rpc('change_farm_member_role', {
-                p_farm_id: activeFarm.id,
-                p_membership_id: member.id,
-                p_role: role,
-                p_grant: !active,
-                p_reason: active ? 'role_removed_by_member_manager' : null,
-              });
-              if (rpcError) throw rpcError;
-              await load(true);
-            } catch (actionError) {
-              Alert.alert('Η ενημέρωση ρόλου απέτυχε', actionError.message || 'Δεν ήταν δυνατή η ενημέρωση του ρόλου.');
-            } finally {
-              setBusyKey(null);
-            }
-          },
-        },
+    showDialog({
+      title: `${actionLabel} ρόλο «${selectedRoleLabel}»;`,
+      message: `${actionLabel} του ρόλου «${selectedRoleLabel}» για το μέλος ${displayMemberName(member)}; Οι υπόλοιπες αναθέσεις ρόλων θα παραμείνουν ως έχουν.`,
+      options: [
+        { label: 'Άκυρο', style: 'cancel' },
+        { label: actionLabel, style: active ? 'destructive' : 'recommended', onPress: async () => {
+          const key = `${member.id}:${role}`;
+          setBusyKey(key);
+          try {
+            const { error: rpcError } = await supabase.rpc('change_farm_member_role', {
+              p_farm_id: activeFarm.id, p_membership_id: member.id, p_role: role,
+              p_grant: !active, p_reason: active ? 'role_removed_by_member_manager' : null,
+            });
+            if (rpcError) throw rpcError;
+            await load(true);
+            showDialog({ title: 'Ο ρόλος ενημερώθηκε', message: 'Οι αλλαγές στα δικαιώματα αποθηκεύτηκαν.' });
+          } catch (actionError) {
+            showDialog({ title: 'Η ενημέρωση ρόλου απέτυχε', message: actionError.message || 'Δεν ήταν δυνατή η ενημέρωση του ρόλου.' });
+          } finally { setBusyKey(null); }
+        }},
       ],
-    );
-  }, [activeFarm?.id, load, permissions]);
+    });
+  }, [activeFarm?.id, load, permissions, showDialog]);
 
   const revokeInvitation = useCallback((invitation) => {
     if (!permissions['farm.invitations.manage'] || invitation.invitation_status !== 'pending') return;
-    Alert.alert(
-      'Ανάκληση πρόσκλησης;',
-      `Η πρόσκληση για ${invitation.email_normalized} δεν θα μπορεί πλέον να χρησιμοποιηθεί.`,
-      [
-        { text: 'Διατήρηση πρόσκλησης', style: 'cancel' },
-        {
-          text: 'Ανάκληση',
-          style: 'destructive',
-          onPress: async () => {
-            setBusyKey(invitation.invitation_id);
-            try {
-              const { data, error: rpcError } = await supabase.rpc('revoke_farm_invitation', {
-                p_invitation_id: invitation.invitation_id,
-                p_reason: 'revoked_by_farm_manager',
-              });
-              if (rpcError) throw rpcError;
-              if (data === false) {
-                Alert.alert('Η πρόσκληση έληξε', 'Η πρόσκληση είχε ήδη λήξει και σημειώθηκε ως ληγμένη.');
-              }
-              await load(true);
-            } catch (actionError) {
-              Alert.alert('Δεν ήταν δυνατή η ανάκληση της πρόσκλησης', actionError.message || 'Δοκίμασε ξανά.');
-            } finally {
-              setBusyKey(null);
-            }
-          },
-        },
+    showDialog({
+      title: 'Ανάκληση πρόσκλησης;',
+      message: `Η πρόσκληση για ${invitation.email_normalized} δεν θα μπορεί πλέον να χρησιμοποιηθεί.`,
+      options: [
+        { label: 'Διατήρηση πρόσκλησης', style: 'cancel' },
+        { label: 'Ανάκληση', style: 'destructive', onPress: async () => {
+          setBusyKey(invitation.invitation_id);
+          try {
+            const { data, error: rpcError } = await supabase.rpc('revoke_farm_invitation', {
+              p_invitation_id: invitation.invitation_id, p_reason: 'revoked_by_farm_manager',
+            });
+            if (rpcError) throw rpcError;
+            if (data === false) showDialog({ title: 'Η πρόσκληση έληξε', message: 'Η πρόσκληση είχε ήδη λήξει και σημειώθηκε ως ληγμένη.' });
+            await load(true);
+          } catch (actionError) {
+            showDialog({ title: 'Δεν ήταν δυνατή η ανάκληση της πρόσκλησης', message: actionError.message || 'Δοκίμασε ξανά.' });
+          } finally { setBusyKey(null); }
+        }},
       ],
-    );
-  }, [load, permissions]);
+    });
+  }, [load, permissions, showDialog]);
 
   const transferOwnership = useCallback((member) => {
     if (!permissions['farm.owners.manage'] || member.roles.includes('owner')) return;
-    Alert.alert(
-      'Μεταβίβαση ιδιοκτησίας εκμετάλλευσης;',
-      `Θα αποδοθεί ο ρόλος Ιδιοκτήτη στον/στην ${displayMemberName(member)} και θα αφαιρεθεί από εσένα. Οι υπόλοιποι ρόλοι σου θα παραμείνουν ως έχουν. Η ενέργεια δεν μπορεί να αναιρεθεί από αυτή την οθόνη.`,
-      [
-        { text: 'Άκυρο', style: 'cancel' },
-        {
-          text: 'Μεταβίβαση ιδιοκτησίας',
-          style: 'destructive',
-          onPress: async () => {
-            setBusyKey(`transfer:${member.id}`);
-            try {
-              const { error: rpcError } = await supabase.rpc('transfer_farm_ownership', {
-                p_farm_id: activeFarm.id,
-                p_recipient_membership_id: member.id,
-              });
-              if (rpcError) throw rpcError;
-              await load(true);
-              Alert.alert('Η ιδιοκτησία μεταβιβάστηκε', 'Η νέα ανάθεση Ιδιοκτήτη είναι ενεργή.');
-            } catch (actionError) {
-              Alert.alert('Η μεταβίβαση ιδιοκτησίας απέτυχε', actionError.message || 'Δεν ήταν δυνατή η μεταβίβαση ιδιοκτησίας.');
-            } finally {
-              setBusyKey(null);
-            }
-          },
-        },
+    showDialog({
+      title: 'Μεταβίβαση ιδιοκτησίας εκμετάλλευσης;',
+      message: `Θα αποδοθεί ο ρόλος Ιδιοκτήτη στον/στην ${displayMemberName(member)} και θα αφαιρεθεί από εσένα. Οι υπόλοιποι ρόλοι σου θα παραμείνουν ως έχουν. Η ενέργεια δεν μπορεί να αναιρεθεί από αυτή την οθόνη.`,
+      options: [
+        { label: 'Άκυρο', style: 'cancel' },
+        { label: 'Μεταβίβαση ιδιοκτησίας', style: 'destructive', onPress: async () => {
+          setBusyKey(`transfer:${member.id}`);
+          try {
+            const { error: rpcError } = await supabase.rpc('transfer_farm_ownership', {
+              p_farm_id: activeFarm.id, p_recipient_membership_id: member.id,
+            });
+            if (rpcError) throw rpcError;
+            await load(true);
+            showDialog({ title: 'Η ιδιοκτησία μεταβιβάστηκε', message: 'Η νέα ανάθεση Ιδιοκτήτη είναι ενεργή.' });
+          } catch (actionError) {
+            showDialog({ title: 'Η μεταβίβαση ιδιοκτησίας απέτυχε', message: actionError.message || 'Δεν ήταν δυνατή η ενημέρωση της ιδιοκτησίας.' });
+          } finally { setBusyKey(null); }
+        }},
       ],
-    );
-  }, [activeFarm?.id, load, permissions]);
+    });
+  }, [activeFarm?.id, load, permissions, showDialog]);
 
   if (loading) {
     return (
@@ -334,7 +316,7 @@ export default function MembersScreen() {
           return (
             <View key={member.id} style={styles.memberCard}>
               <View style={styles.memberHeader}>
-                <View style={styles.avatar}><Text style={styles.avatarText}>{getMemberInitials(member)}</Text></View>
+                <View style={styles.avatar}>{member.profile?.avatar_url ? <Image source={{ uri: member.profile.avatar_url }} style={styles.avatarImage} /> : <Text style={styles.avatarText}>{getMemberInitials(member)}</Text>}</View>
                 <View style={styles.memberIdentity}>
                   <Text style={styles.memberName}>{displayName}{member.user_id === user?.id ? ' (εσύ)' : ''}</Text>
                   <Text style={styles.muted}>Ένταξη: {formatDate(member.joined_at)}</Text>
@@ -439,6 +421,7 @@ const styles = StyleSheet.create({
   memberHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: Colors.primary, fontWeight: '800', fontSize: 15 },
+  avatarImage: { width: 42, height: 42, borderRadius: 21 },
   memberIdentity: { flex: 1 },
   memberName: { color: Colors.text, fontSize: 15, fontWeight: '700', marginBottom: 2 },
   rolesWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 14 },

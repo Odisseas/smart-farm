@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useAppAlert } from '../../context/DialogContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
@@ -16,6 +16,7 @@ import { useFarm } from '../../context/FarmContext';
 import { supabase } from '../../lib/supabase';
 
 export default function ResolveAlertScreen() {
+  const appAlert = useAppAlert();
   const { id } = useLocalSearchParams();
 const SEVERITY_LABELS = { critical: 'ΚΡΙΣΙΜΟ', warning: 'ΠΡΟΕΙΔΟΠΟΙΗΣΗ', info: 'ΠΛΗΡΟΦΟΡΙΑ', high: 'ΥΨΗΛΟ', low: 'ΧΑΜΗΛΟ' };
   const alertId = Array.isArray(id) ? id[0] : id;
@@ -76,7 +77,7 @@ const SEVERITY_LABELS = { critical: 'ΚΡΙΣΙΜΟ', warning: 'ΠΡΟΕΙΔΟΠ
   const resolve = useCallback(async () => {
     if (!alertId || !canResolve || saving) return;
     if (!reason.trim()) {
-      Alert.alert('Απαιτείται αιτιολογία', 'Περιγράψτε γιατί θεωρείτε ότι το συμβάν έχει επιλυθεί.');
+      appAlert('Απαιτείται αιτιολογία', 'Περιγράψτε γιατί θεωρείτε ότι το συμβάν έχει επιλυθεί.');
       return;
     }
     setSaving(true);
@@ -86,11 +87,11 @@ const SEVERITY_LABELS = { critical: 'ΚΡΙΣΙΜΟ', warning: 'ΠΡΟΕΙΔΟΠ
         p_reason: reason.trim(),
       });
       if (resolveError) throw resolveError;
-      Alert.alert('Η ειδοποίηση επιλύθηκε', 'Η αιτιολογία καταγράφηκε στο ιστορικό συμβάντων.', [
+      appAlert('Η ειδοποίηση επιλύθηκε', 'Η αιτιολογία καταγράφηκε στο ιστορικό συμβάντων.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (resolveError) {
-      Alert.alert('Δεν ήταν δυνατή η επίλυση', resolveError.message || 'Δοκιμάστε ξανά.');
+      appAlert('Δεν ήταν δυνατή η επίλυση', resolveError.message || 'Δοκιμάστε ξανά.');
     } finally {
       setSaving(false);
     }

@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useAppAlert } from '../../context/DialogContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
@@ -51,6 +51,7 @@ function formatDate(value) {
 }
 
 export default function StationSafetyScreen() {
+  const appAlert = useAppAlert();
   const { id } = useLocalSearchParams();
   const stationId = Array.isArray(id) ? id[0] : id;
   const router = useRouter();
@@ -142,18 +143,18 @@ export default function StationSafetyScreen() {
     for (const field of SETTING_FIELDS) {
       const raw = settings[field.key].trim();
       if (!/^[0-9]+$/.test(raw)) {
-        Alert.alert('Μη έγκυρη τιμή', `${field.label} πρέπει να είναι ακέραιος αριθμός δευτερολέπτων.`);
+        appAlert('Μη έγκυρη τιμή', `${field.label} πρέπει να είναι ακέραιος αριθμός δευτερολέπτων.`);
         return;
       }
       const value = Number(raw);
       if (!Number.isSafeInteger(value) || (field.allowZero ? value < 0 : value <= 0)) {
-        Alert.alert('Μη έγκυρη τιμή', `${field.label} must be ${field.allowZero ? 'μηδέν ή μεγαλύτερη τιμή' : 'μεγαλύτερη από το μηδέν'}.`);
+        appAlert('Μη έγκυρη τιμή', `${field.label} must be ${field.allowZero ? 'μηδέν ή μεγαλύτερη τιμή' : 'μεγαλύτερη από το μηδέν'}.`);
         return;
       }
       parsed[field.key] = value;
     }
     if (!reason.trim()) {
-      Alert.alert('Απαιτείται αιτιολόγηση', 'Εξήγησε γιατί δημιουργείται ή αλλάζει αυτό το προφίλ ασφαλείας.');
+      appAlert('Απαιτείται αιτιολόγηση', 'Εξήγησε γιατί δημιουργείται ή αλλάζει αυτό το προφίλ ασφαλείας.');
       return;
     }
 
@@ -171,9 +172,9 @@ export default function StationSafetyScreen() {
       if (saveError) throw saveError;
       setReason('');
       await load();
-      Alert.alert('Το προφίλ ασφαλείας αποθηκεύτηκε', 'Οι ρυθμίσεις ασφαλείας της πομόνας και το ιστορικό ελέγχου ενημερώθηκαν.');
+      appAlert('Το προφίλ ασφαλείας αποθηκεύτηκε', 'Οι ρυθμίσεις ασφαλείας της πομόνας και το ιστορικό ελέγχου ενημερώθηκαν.');
     } catch (saveError) {
-      Alert.alert('Δεν ήταν δυνατή η αποθήκευση του προφίλ ασφαλείας', saveError.message || 'Έλεγξε τις τιμές και δοκίμασε ξανά.');
+      appAlert('Δεν ήταν δυνατή η αποθήκευση του προφίλ ασφαλείας', saveError.message || 'Έλεγξε τις τιμές και δοκίμασε ξανά.');
     } finally {
       setSaving(false);
     }
