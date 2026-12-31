@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useAppAlert } from '../context/DialogContext';
-import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView, BottomSheetTextInput, BottomSheetView } from '@gorhom/bottom-sheet';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView, BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
 import SegmentedTabs from './SegmentedTabs';
@@ -1052,7 +1052,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         onClose?.();
       }}
     >
-      <BottomSheetView
+      <View
         style={styles.sheetLayout}
         onLayout={event => {
           console.log('[IrrigationSheet] sheet layout:', event.nativeEvent.layout);
@@ -1593,7 +1593,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         >
           {footerContent}
         </View>
-      </BottomSheetView>
+      </View>
       </BottomSheet>
   );
 }
