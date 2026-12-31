@@ -106,6 +106,7 @@ function RuleHeader({ title, description, enabled, onToggle, disabled, usesFarmD
 
 export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }) {
   const [rules, setRules] = useState(DEFAULT_RULES);
+  const [storedRules, setStoredRules] = useState(DEFAULT_RULES);
   const [rainUsesFarmDefaults, setRainUsesFarmDefaults] = useState(true);
   const [windUsesFarmDefaults, setWindUsesFarmDefaults] = useState(true);
   const [sourceSaving, setSourceSaving] = useState(false);
@@ -157,6 +158,15 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
       const windInherited = ruleResult.data.wind_uses_farm_defaults === true;
       setRainUsesFarmDefaults(rainInherited);
       setWindUsesFarmDefaults(windInherited);
+      setStoredRules({
+        rain_enabled: ruleResult.data.rain_enabled,
+        rain_threshold_mm: String(ruleResult.data.rain_threshold_mm),
+        rain_window_minutes: String(ruleResult.data.rain_window_minutes),
+        wind_enabled: ruleResult.data.wind_enabled,
+        wind_threshold_kmh: String(ruleResult.data.wind_threshold_kmh),
+        wind_recovery_kmh: String(ruleResult.data.wind_recovery_kmh),
+        wind_recovery_minutes: String(ruleResult.data.wind_recovery_minutes),
+      });
       setRules({
         rain_enabled: rainInherited ? defaults.rain_enabled : ruleResult.data.rain_enabled,
         rain_threshold_mm: rainInherited ? defaults.rain_threshold_mm : String(ruleResult.data.rain_threshold_mm),
@@ -169,6 +179,7 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
     } else {
       setRainUsesFarmDefaults(true);
       setWindUsesFarmDefaults(true);
+      setStoredRules(defaults);
       setRules(defaults);
     }
     if (alertResult.error) {
@@ -250,13 +261,13 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
     const { error: saveError } = await supabase.rpc('save_field_weather_protection_rules', {
       p_farm_id: farmId,
       p_field_id: fieldId,
-      p_rain_enabled: rules.rain_enabled,
-      p_rain_threshold_mm: rainThreshold,
-      p_rain_window_minutes: rainWindow,
-      p_wind_enabled: rules.wind_enabled,
-      p_wind_threshold_kmh: windThreshold,
-      p_wind_recovery_kmh: windRecovery,
-      p_wind_recovery_minutes: windRecoveryMinutes,
+      p_rain_enabled: rainUsesFarmDefaults ? storedRules.rain_enabled : rules.rain_enabled,
+      p_rain_threshold_mm: rainUsesFarmDefaults ? Number(storedRules.rain_threshold_mm) : rainThreshold,
+      p_rain_window_minutes: rainUsesFarmDefaults ? Number(storedRules.rain_window_minutes) : rainWindow,
+      p_wind_enabled: windUsesFarmDefaults ? storedRules.wind_enabled : rules.wind_enabled,
+      p_wind_threshold_kmh: windUsesFarmDefaults ? Number(storedRules.wind_threshold_kmh) : windThreshold,
+      p_wind_recovery_kmh: windUsesFarmDefaults ? Number(storedRules.wind_recovery_kmh) : windRecovery,
+      p_wind_recovery_minutes: windUsesFarmDefaults ? Number(storedRules.wind_recovery_minutes) : windRecoveryMinutes,
     });
     setSaving(false);
     if (saveError) {
