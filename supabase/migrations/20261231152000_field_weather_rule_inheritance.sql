@@ -146,11 +146,11 @@ create or replace function public.set_field_weather_protection_inheritance(
 returns public.field_weather_protection_rules
 language sql
 set search_path = ''
-as $
+as $$
   select private.set_field_weather_protection_inheritance(
     p_farm_id, p_field_id, p_rain_uses_farm_defaults, p_wind_uses_farm_defaults
   );
-$;
+$$;
 
 revoke all on function public.set_field_weather_protection_inheritance(uuid,uuid,boolean,boolean)
   from public, anon, service_role;
