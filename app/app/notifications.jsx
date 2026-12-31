@@ -17,6 +17,7 @@ import { useAuth } from '../context/auth';
 import { useFarm } from '../context/FarmContext';
 import { supabase } from '../lib/supabase';
 import PushNotificationSettings from '../components/PushNotificationSettings';
+import { resolveNotificationRoute } from '../lib/notificationRouting.mjs';
 
 const CATEGORIES = [
   { key: 'power', label: 'Τροφοδοσία', description: 'Διακοπές και αποκατάσταση τροφοδοσίας.' },
@@ -69,7 +70,7 @@ export default function NotificationsScreen() {
       .eq('channel', 'in_app');
     const inboxPromise = activeFarm?.id
       ? supabase.from('notifications')
-        .select('id,farm_id,alert_id,category,severity,title,body,recipient_reason,created_at,read_at')
+        .select('id,farm_id,alert_id,category,severity,title,body,recipient_reason,created_at,read_at,route_schema_version,route_type,route_resource_id')
         .eq('farm_id', activeFarm.id)
         .eq('recipient_user_id', user.id)
         .order('created_at', { ascending: false })
@@ -248,7 +249,11 @@ export default function NotificationsScreen() {
           return (
             <Pressable
               key={notification.id}
-              onPress={() => markRead(notification)}
+              onPress={() => {
+                void markRead(notification);
+                const destination = resolveNotificationRoute(notification, activeFarm?.id);
+                if (destination) router.push(destination);
+              }}
               style={[styles.notificationCard, !notification.read_at && styles.unreadCard]}
             >
               <View style={styles.notificationTop}>
