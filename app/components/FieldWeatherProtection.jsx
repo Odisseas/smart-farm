@@ -104,7 +104,6 @@ function RuleHeader({ title, description, enabled, onToggle, disabled, usesFarmD
 
 export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }) {
   const [rules, setRules] = useState(DEFAULT_RULES);
-  const [farmDefaults, setFarmDefaults] = useState(DEFAULT_RULES);
   const [rainUsesFarmDefaults, setRainUsesFarmDefaults] = useState(true);
   const [windUsesFarmDefaults, setWindUsesFarmDefaults] = useState(true);
   const [sourceSaving, setSourceSaving] = useState(false);
@@ -150,7 +149,6 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
       wind_recovery_kmh: String(defaultsResult.data.wind_recovery_kmh),
       wind_recovery_minutes: String(defaultsResult.data.wind_recovery_minutes),
     } : DEFAULT_RULES;
-    setFarmDefaults(defaults);
     if (ruleResult.error) setError(current => current || ruleResult.error.message);
     else if (ruleResult.data) {
       const rainInherited = ruleResult.data.rain_uses_farm_defaults === true;
