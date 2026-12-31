@@ -1097,6 +1097,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         <BottomSheetScrollView
           style={styles.scrollArea}
           contentContainerStyle={styles.content}
+          enableFooterMarginAdjustment
           keyboardShouldPersistTaps="handled"
         >
 
