@@ -12,11 +12,11 @@ import { useAppData } from '../../context/AppDataContext';
 import { getFieldIrrigationHistory, getDemoIrrigationSimulations, getPausedFieldIrrigationSchedules, getPausedDemoIrrigationSimulations } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
-import { ActiveOperationCard, ScheduleCard } from '../../components/IrrigationDashboardCards';
+import { IrrigationOperationCard, ScheduleCard } from '../../components/IrrigationDashboardCards';
 import TelemetryGrid from '../../components/TelemetryGrid';
 import IrrigationHistory from '../../components/IrrigationHistory';
-import PressAndHoldAction from '../../components/PressAndHoldAction';
 import StatusPill from '../../components/StatusPill';
+import PressAndHoldAction from '../../components/PressAndHoldAction';
 import { useAppDialog } from '../../context/DialogContext';
 import { getCachedFieldPhotoUrl } from '../../lib/fieldPhotoCache';
 
@@ -332,29 +332,19 @@ export default function FieldDetailScreen() {
         </View>
       </ImageBackground>
 
-      {activeOperation || activeDemoSimulation ? (
-        <ActiveOperationCard station={station} field={field}
-          operation={activeDemoSimulation ? { started_at: activeDemoSimulation.started_at, stop_deadline_at: activeDemoSimulation.planned_end_at, requested_duration_seconds: activeDemoSimulation.duration_seconds } : operation}
-          status={status} simulated={Boolean(activeDemoSimulation)}
-          onFieldPress={() => sheetRef.current?.snapToIndex(0)}
-          onIrrigationPress={() => sheetRef.current?.snapToIndex(0)}
-        />
-      ) : null}
-
-      {!activeOperation && !activeDemoSimulation ? <View style={styles.card}>
-        <View style={styles.cardHeading}><Text style={styles.cardTitle}>Έλεγχος ποτίσματος</Text><StatusPill label="Κατάσταση" tone="neutral" /></View>
-        <Text style={styles.operationText}>{STATUS[controlStatus] ?? 'Η κατάσταση δεν είναι διαθέσιμη.'}</Text>
-        {operation ? <View style={styles.operationDetails}>
-          <Text style={styles.muted}>Καταχώριση λειτουργίας: {operation.status}</Text>
-          {operation.requested_duration_seconds != null ? <Text style={styles.muted}>Ζητηθείσα διάρκεια: {duration(operation.requested_duration_seconds)}</Text> : null}
-          {operation.started_at ? <Text style={styles.muted}>Καταγεγραμμένη έναρξη: {dateTime(operation.started_at)}</Text> : null}
-          {operation.stop_deadline_at ? <Text style={styles.muted}>Προγραμματισμένο όριο διακοπής: {dateTime(operation.stop_deadline_at)}</Text> : null}
-          <Text style={styles.muted}>{operation.start_received_at ? `Λήψη στοιχείου επιβεβαίωσης έναρξης: ${dateTime(operation.start_received_at)}` : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.'}</Text>
-        </View> : null}
-        {irrigation?.busyOperation ? <Text style={styles.warningText}>Η πομόνα έχει άλλη ενεργή ή αβέβαιη λειτουργία. Δεν μπορεί να ξεκινήσει ανεξάρτητη λειτουργία για αυτό το χωράφι.</Text> : null}
-        <View style={styles.buttonRow}><ActionButton label="Άρδευση / Πρόγραμμα" onPress={() => sheetRef.current?.snapToIndex(0)} />
-          {station ? <ActionButton label="Πομόνα" secondary onPress={() => router.push(`/station/${station.id}`)} /> : null}</View>
-      </View> : null}
+      <IrrigationOperationCard
+        state={activeOperation || activeDemoSimulation ? 'active'
+          : pausedSchedules.length || pausedDemoSimulations.length ? 'paused'
+            : attentionSchedules.length || ['start_evidence_stale', 'state_uncertain', 'uncertain', 'interrupted', 'held', 'overdue', 'preparation_due', 'station_busy', 'junction_missing', 'unassigned'].includes(controlStatus) ? 'attention'
+              : schedules.some(item => item.status === 'pending' && Date.parse(item.scheduled_at) > clockNow) ? 'scheduled' : 'idle'}
+        status={activeDemoSimulation ? 'running' : attentionSchedules[0]?.status ?? controlStatus}
+        simulated={Boolean(activeDemoSimulation)}
+        operation={activeDemoSimulation ? { started_at: activeDemoSimulation.started_at, stop_deadline_at: activeDemoSimulation.planned_end_at, requested_duration_seconds: activeDemoSimulation.duration_seconds } : operation}
+        schedule={pausedSchedules[0] ?? (pausedDemoSimulations[0] ? { ...pausedDemoSimulations[0], remaining_duration_seconds: pausedDemoSimulations[0].remaining_duration_seconds, planned_duration_seconds: pausedDemoSimulations[0].duration_seconds } : attentionSchedules[0] ?? schedules.find(item => item.status === 'pending' && Date.parse(item.scheduled_at) > clockNow))}
+        now={clockNow}
+        message={irrigation?.busyOperation ? 'Η πομόνα εξυπηρετεί άλλη λειτουργία.' : STATUS[controlStatus] && !['idle', 'pending', 'scheduled'].includes(controlStatus) ? STATUS[controlStatus] : undefined}
+        onPress={() => sheetRef.current?.snapToIndex(0)}
+      />
 
       <Section title={`Σε παύση · ${pausedSchedules.length + pausedDemoSimulations.length}`}>
         {pausedSchedules.map(schedule => {
@@ -504,7 +494,7 @@ const styles = StyleSheet.create({
   powerDot: { width: 9, height: 9, borderRadius: 5 }, powerDotAvailable: { backgroundColor: '#22c55e' }, powerDotUnavailable: { backgroundColor: '#ef4444' }, powerDotUnknown: { backgroundColor: '#a3a3a3' },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, cardTitle: { color: Colors.text, fontSize: 17, fontWeight: '800' },
-  operationText: { color: Colors.text, fontSize: 15, fontWeight: '700', marginTop: 10 }, operationDetails: { marginTop: 5 }, muted: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  muted: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 4 },
   warningText: { color: Colors.warning, fontSize: 11, lineHeight: 16, marginTop: 5 }, buttonRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   actionButton: { flex: 1, minHeight: 43, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary },
   actionText: { color: Colors.white, fontSize: 12, fontWeight: '800', textAlign: 'center' }, secondaryAction: { backgroundColor: Colors.background }, secondaryActionText: { color: Colors.primary },

@@ -109,3 +109,105 @@ const styles = StyleSheet.create({
   scheduleResolutionMeta: { color: '#8a6c43', fontSize: 10, lineHeight: 15, marginTop: 4 }, scheduleDuration: { color: '#858d90', fontSize: 11, marginTop: 4 },
   cardTitle: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '700' }, cardMeta: { color: '#858d90', fontSize: 12, lineHeight: 17, marginTop: 5 },
 });
+
+
+const formatRelativeStart = (value, now) => {
+  const minutes = Math.max(0, Math.ceil((Date.parse(value) - now) / 60000));
+  if (minutes < 60) return 'Σε ' + minutes + 'λ';
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return remainder ? 'Σε ' + hours + 'ω ' + remainder + 'λ' : 'Σε ' + hours + 'ω';
+};
+
+export function IrrigationOperationCard({
+  state = 'idle', status, operation, schedule, fieldName, now = Date.now(), simulated = false,
+  onPress, actionLabel, message, disabled = false,
+}) {
+  const confirmed = status === 'start_confirmed_recent' || simulated;
+  const activeLabel = confirmed ? 'Ποτίζει'
+    : status === 'starting' ? 'Εκκίνηση'
+      : status === 'stop_pending' ? 'Διακοπή'
+        : status === 'interrupted' ? 'Διακόπηκε' : 'Έλεγχος';
+  const scheduledAt = schedule?.scheduled_at;
+  const deadline = Date.parse(operation?.stop_deadline_at);
+  const remaining = Number.isFinite(deadline)
+    ? duration(Math.max(0, Math.ceil((deadline - now) / 1000))) : null;
+  const scheduleDuration = schedule?.planned_duration_seconds != null
+    ? duration(schedule.planned_duration_seconds) : null;
+  const hoursUntilSchedule = Number.isFinite(Date.parse(scheduledAt))
+    ? (Date.parse(scheduledAt) - now) / 3600000 : null;
+  const scheduledPill = hoursUntilSchedule !== null && hoursUntilSchedule <= 6
+    ? formatRelativeStart(scheduledAt, now) : 'Προγραμματισμένο';
+  const title = state === 'active' ? (confirmed ? 'Άρδευση σε εξέλιξη' : activeLabel)
+    : state === 'scheduled' ? 'Επόμενη άρδευση'
+      : state === 'paused' ? 'Άρδευση σε παύση'
+        : state === 'attention' ? 'Απαιτείται έλεγχος' : 'Άρδευση';
+  const subtitle = state === 'active'
+    ? [fieldName ? 'Χωράφι: ' + fieldName : null, remaining ? 'Απομένουν ' + remaining : null, Number.isFinite(deadline) ? 'Λήξη ' + dateTime(operation.stop_deadline_at) : null].filter(Boolean).join(' · ') || 'Η λειτουργία είναι καταχωρισμένη'
+    : state === 'scheduled'
+      ? [dateTime(scheduledAt), scheduleDuration ? 'Διάρκεια ' + scheduleDuration : null, fieldName ? 'Χωράφι: ' + fieldName : null].filter(Boolean).join(' · ')
+      : state === 'paused'
+        ? [schedule?.remaining_duration_seconds != null ? 'Απομένουν ' + duration(schedule.remaining_duration_seconds) : null, fieldName].filter(Boolean).join(' · ')
+        : state === 'attention'
+          ? message || 'Η λειτουργία ή το πρόγραμμα χρειάζεται έλεγχο.'
+          : message || 'Δεν υπάρχει ενεργό πότισμα';
+  const pill = state === 'active' ? activeLabel
+    : state === 'scheduled' ? scheduledPill
+      : state === 'paused' ? 'Παύση'
+        : state === 'attention' ? (status === 'held' ? 'Σε αναστολή' : status === 'overdue' ? 'Εκπρόθεσμο' : 'Έλεγχος')
+          : null;
+  const tone = state === 'active' && confirmed ? 'active'
+    : state === 'scheduled' ? 'scheduled'
+      : state === 'paused' || state === 'attention' || (state === 'active' && !confirmed) ? 'warning' : 'idle';
+  const buttonText = actionLabel || (state === 'idle' ? 'Άρδευση' : state === 'paused' ? 'Συνέχεια' : state === 'attention' ? 'Έλεγχος' : 'Διαχείριση');
+  const pillTone = state === 'scheduled' ? 'scheduled' : tone;
+
+  return (
+    <View style={[operationCardStyles.card, operationCardStyles[tone]]}>
+      <View style={operationCardStyles.copy}>
+        <View style={operationCardStyles.titleRow}>
+          <Text style={operationCardStyles.title}>{title}</Text>
+          {pill ? <View style={[operationCardStyles.pill, operationCardStyles[pillTone + 'Pill']]}>
+            <Text style={[operationCardStyles.pillText, operationCardStyles[pillTone + 'PillText']]}>{pill}</Text>
+          </View> : null}
+        </View>
+        <Text style={operationCardStyles.subtitle}>{subtitle}</Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={buttonText + ' για την άρδευση'}
+        disabled={disabled || !onPress}
+        onPress={onPress}
+        style={({ pressed }) => [operationCardStyles.action, (disabled || !onPress) && operationCardStyles.actionDisabled, pressed && operationCardStyles.pressed]}
+      >
+        <Text style={operationCardStyles.actionText}>{buttonText} ›</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const operationCardStyles = StyleSheet.create({
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: Colors.white, borderRadius: 14, paddingHorizontal: 15, paddingVertical: 13, marginBottom: 14, borderWidth: 1, borderColor: '#e7ece8', shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.035, shadowRadius: 7, elevation: 1 },
+  idle: { backgroundColor: Colors.white, borderColor: '#e7ece8' },
+  active: { backgroundColor: '#edf7ef', borderColor: '#d8eadc' },
+  scheduled: { backgroundColor: '#f3eef9', borderColor: '#e6dcf2' },
+  warning: { backgroundColor: '#fff7e9', borderColor: '#f0e0bd' },
+  copy: { flex: 1, minWidth: 0, gap: 4 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 7 },
+  title: { color: Colors.text, fontSize: 14, fontWeight: '800', flexShrink: 1 },
+  subtitle: { color: Colors.subtle, fontSize: 11, lineHeight: 16 },
+  pill: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 },
+  activePill: { backgroundColor: '#d8eddd' },
+  scheduledPill: { backgroundColor: '#e6daf3' },
+  warningPill: { backgroundColor: '#f8e9c9' },
+  idlePill: { backgroundColor: '#edf0ef' },
+  pillText: { fontSize: 10, fontWeight: '800' },
+  activePillText: { color: '#28633a' },
+  scheduledPillText: { color: '#70528f' },
+  warningPillText: { color: '#8a5a18' },
+  idlePillText: { color: Colors.subtle },
+  action: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 9, backgroundColor: '#edf0ef' },
+  actionText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
+  actionDisabled: { opacity: 0.45 },
+  pressed: { opacity: 0.72 },
+});
