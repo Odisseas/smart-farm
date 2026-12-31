@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 jobs:
-  android-bundle:
+  app-validation:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -45,4 +45,7 @@ jobs:
         run: npm test
 
       - name: Bundle Android JavaScript
-        run: npx expo export --platform android --output-dir dist
+        run: npx expo export --platform android --output-dir dist-android
+
+      - name: Bundle iOS JavaScript
+        run: npx expo export --platform ios --output-dir dist-ios
