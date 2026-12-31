@@ -1,7 +1,8 @@
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, Alert,
+  View, Text, TextInput, TouchableOpacity, StyleSheet,,
   KeyboardAvoidingView, Platform, Image,
 } from 'react-native';
+import { useAppAlert } from '../context/DialogContext';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { supabase } from '../lib/supabase';
@@ -28,6 +29,7 @@ function PasswordVisibilityToggle({ visible, onPress, label }) {
 }
 
 export default function LoginScreen() {
+  const appAlert = useAppAlert();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -38,7 +40,7 @@ export default function LoginScreen() {
   async function handleAuth() {
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail || !password) {
-      Alert.alert('Error', 'Please enter your email and password');
+      appAlert('Error', 'Please enter your email and password');
       return;
     }
 
@@ -52,7 +54,7 @@ export default function LoginScreen() {
         });
         if (error) throw error;
 
-        Alert.alert(
+        appAlert(
           'Check your email',
           'We sent you a confirmation link. Open it on this device to return to Smart Farm and finish signing in.'
         );
@@ -66,7 +68,7 @@ export default function LoginScreen() {
         router.replace('/');
       }
     } catch (error) {
-      Alert.alert(isSignUp ? 'Sign up failed' : 'Login failed', error.message || 'Please try again.');
+      appAlert(isSignUp ? 'Sign up failed' : 'Login failed', error.message || 'Please try again.');
     } finally {
       setLoading(false);
     }
@@ -75,7 +77,7 @@ export default function LoginScreen() {
   async function handlePasswordReset() {
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) {
-      Alert.alert('Email required', 'Enter your email address above, then tap Forgot password.');
+      appAlert('Email required', 'Enter your email address above, then tap Forgot password.');
       return;
     }
 
@@ -85,9 +87,9 @@ export default function LoginScreen() {
         redirectTo: AUTH_REDIRECT_URL,
       });
       if (error) throw error;
-      Alert.alert('Check your email', 'If an account exists for this address, a password reset link has been sent.');
+      appAlert('Check your email', 'If an account exists for this address, a password reset link has been sent.');
     } catch (error) {
-      Alert.alert('Password reset failed', error.message || 'Please try again.');
+      appAlert('Password reset failed', error.message || 'Please try again.');
     } finally {
       setLoading(false);
     }

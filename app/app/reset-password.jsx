@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
+  ActivityIndicator,,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useAppAlert } from '../context/DialogContext';
 import { useRouter } from 'expo-router';
 import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
@@ -34,6 +34,7 @@ function PasswordVisibilityToggle({ visible, onPress, label }) {
 }
 
 export default function ResetPasswordScreen() {
+  const appAlert = useAppAlert();
   const router = useRouter();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -43,17 +44,17 @@ export default function ResetPasswordScreen() {
 
   async function handleSavePassword() {
     if (!password || !confirmPassword) {
-      Alert.alert('Password required', 'Enter and confirm your new password.');
+      appAlert('Password required', 'Enter and confirm your new password.');
       return;
     }
 
     if (password.length < 8) {
-      Alert.alert('Password too short', 'Use at least 8 characters.');
+      appAlert('Password too short', 'Use at least 8 characters.');
       return;
     }
 
     if (password !== confirmPassword) {
-      Alert.alert('Passwords do not match', 'Check both password fields and try again.');
+      appAlert('Passwords do not match', 'Check both password fields and try again.');
       return;
     }
 
@@ -62,10 +63,10 @@ export default function ResetPasswordScreen() {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
 
-      Alert.alert('Password updated', 'Your password has been changed.');
+      appAlert('Password updated', 'Your password has been changed.');
       router.replace('/');
     } catch (error) {
-      Alert.alert('Could not update password', error.message || 'The reset link may have expired. Request a new one and try again.');
+      appAlert('Could not update password', error.message || 'The reset link may have expired. Request a new one and try again.');
     } finally {
       setSaving(false);
     }

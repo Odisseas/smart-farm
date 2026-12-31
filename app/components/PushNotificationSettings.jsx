@@ -48,7 +48,7 @@ export default function PushNotificationSettings() {
       if (active) showDialog({ title: 'Δεν φορτώθηκαν οι ρυθμίσεις push', message: error.message || 'Δοκιμάστε ξανά.' });
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [load]);
+  }, [load, showDialog]);
 
   const enable = async () => {
     if (!user?.id || registering) return;
