@@ -109,6 +109,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [templatePromptVisible, setTemplatePromptVisible] = useState(false);
   const [saving, setSaving] = useState(false);
   const footerVisible = mode === 'overview' || mode === 'schedule';
+  const scheduleTabActive = mode === 'overview' && activeTab === 'schedule';
   const [notice, setNotice] = useState(null);
   const [durationHours, setDurationHours] = useState(2);
   const [durationMins, setDurationMins] = useState(0);
@@ -561,7 +562,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     }
   }, [farmId]);
 
-  const openScheduleEditor = schedule => {
+  const openScheduleEditor = useCallback(schedule => {
     setEditingSchedule(schedule ?? null);
     setScheduleAt(schedule ? new Date(schedule.scheduled_at) : new Date(Date.now() + 15 * 60 * 1000));
     const totalMinutes = Math.max(1, Math.round((schedule?.planned_duration_seconds ?? 3600) / 60));
@@ -578,13 +579,13 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setTemplatePromptVisible(false);
     setMode('schedule');
     loadScheduleTemplates();
-  };
+  }, [loadScheduleTemplates]);
 
   useEffect(() => {
     if (initialSchedule?.id && initialSchedule.field_id === field?.id) {
       openScheduleEditor(initialSchedule);
     }
-  }, [initialSchedule, field?.id]);
+  }, [initialSchedule, field?.id, openScheduleEditor]);
 
   useEffect(() => {
     if (!instantOpenRequest) return;
@@ -620,7 +621,15 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     && candidateOperation.status === 'running'
     && scheduleStation?.operation?.status === 'start_confirmed_recent';
   const scheduleConflictBlocked = hasOperationConflict && !conflictCanResolve;
-  const scheduleCanSave = permissions.schedules && permissions.operate && scheduleValid && !scheduleConflictBlocked
+  const scheduleCanSave = permissions.schedules && permissions.operate && scheduleValid && !scheduleConflictBlocked;
+  const footerAction = mode === 'schedule'
+    ? saveSchedule
+    : scheduleTabActive ? () => openScheduleEditor(null) : demoMode ? startDemoSimulation : startNow;
+  const footerActionDisabled = saving || (mode === 'schedule'
+    ? !scheduleCanSave
+    : scheduleTabActive
+      ? !permissions.schedules || !permissions.operate
+      : demoMode ? !demoCanSubmitStart : !canSubmitStart);
     && (!hasOperationConflict || operationResolution !== 'none');
 
   const openScheduleDatePicker = () => {
@@ -1471,21 +1480,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
               <View style={styles.splitAction}>
                 <Pressable
-                  onPress={mode === 'schedule'
-                    ? saveSchedule
-                    : mode === 'overview' && activeTab === 'schedule'
-                      ? () => openScheduleEditor(null)
-                      : demoMode ? startDemoSimulation : startNow}
-                  disabled={saving || (mode === 'schedule'
-                    ? !scheduleCanSave
-                    : mode === 'overview' && activeTab === 'schedule'
-                      ? !permissions.schedules || !permissions.operate
-                      : demoMode ? !demoCanSubmitStart : !canSubmitStart)}
-                  style={[styles.primaryAction, mode !== 'schedule' && styles.primaryActionSolo, (saving || (mode === 'schedule'
-                    ? !scheduleCanSave
-                    : mode === 'overview' && activeTab === 'schedule'
-                      ? !permissions.schedules || !permissions.operate
-                      : demoMode ? !demoCanSubmitStart : !canSubmitStart)) && styles.disabledButton]}
+                  onPress={footerAction}
+                  disabled={footerActionDisabled}
+                  style={[styles.primaryAction, mode !== 'schedule' && styles.primaryActionSolo, footerActionDisabled && styles.disabledButton]}
                 >
                   {saving
                     ? <ActivityIndicator color={Colors.white} />
