@@ -99,7 +99,7 @@ export default function ScheduleStopAction({ farmId, schedule, onComplete, compa
           <View style={styles.menuIcon}><Feather name="archive" size={17} color={Colors.danger} /></View>
           <View style={styles.menuCopy}>
             <Text style={styles.menuTitle}>{busy ? 'Επεξεργασία…' : 'Διακοπή προγράμματος'}</Text>
-            <Text style={styles.menuDescription}>Διακοπή και αρχειοθέτηση του προγράμματος.</Text>
+            <Text style={styles.menuDescription}>{paused ? "Διακοπή και αρχειοθέτηση του προγράμματος." : "Διακοπή, αρχειοθέτηση ή οριστική διαγραφή."}</Text>
           </View>
           <Feather name="chevron-right" size={17} color={Colors.subtle} />
         </>
