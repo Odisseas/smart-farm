@@ -15,6 +15,7 @@ import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import { IrrigationOperationCard, ScheduleCard } from '../../components/IrrigationDashboardCards';
 import TelemetryGrid from '../../components/TelemetryGrid';
 import IrrigationHistory from '../../components/IrrigationHistory';
+import StatusPill from '../../components/StatusPill';
 import PressAndHoldAction from '../../components/PressAndHoldAction';
 import { useAppDialog } from '../../context/DialogContext';
 import { getCachedFieldPhotoUrl } from '../../lib/fieldPhotoCache';
