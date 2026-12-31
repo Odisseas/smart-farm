@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ImageBackground, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ImageBackground, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -16,6 +16,9 @@ import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
 import TelemetryGrid from '../../components/TelemetryGrid';
 import IrrigationHistory from '../../components/IrrigationHistory';
 import PressAndHoldAction from '../../components/PressAndHoldAction';
+import StatusPill from '../../components/StatusPill';
+import { useAppDialog } from '../../context/DialogContext';
+import { getCachedFieldPhotoUrl } from '../../lib/fieldPhotoCache';
 
 const CROP_PLACEHOLDERS = {
   olive: require('../../assets/images/util/trees1.jpg'), cotton: require('../../assets/images/util/cotton1.jpg'),
@@ -63,13 +66,6 @@ const duration = seconds => {
   return Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}ω ${String(minutes % 60).padStart(2, '0')}λ` : `${minutes}λ`;
 };
 
-function Pill({ children, tone = 'neutral', onPress, accessibilityLabel }) {
-  const pillStyle = [styles.pill, tone === 'good' && styles.pillGood, tone === 'warning' && styles.pillWarning];
-  if (onPress) return <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} hitSlop={8}>
-    <Text style={pillStyle}>{children}</Text>
-  </Pressable>;
-  return <Text style={pillStyle}>{children}</Text>;
-}
 function Section({ title, action, onAction, children, collapsible = false, defaultExpanded = true }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   return <View style={styles.section}>
@@ -104,7 +100,7 @@ function ScheduleRow({ schedule, onPress }) {
       <Text style={styles.muted}>{duration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)} · έως {dateTime(schedule.scheduled_end_at)}</Text>
       {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {schedule.hold_reason.replaceAll('_', ' ')}</Text> : null}
     </Pressable>
-    <Pill tone={tone}>{statusLabel}</Pill>
+    <StatusPill label={statusLabel} tone={tone} />
     <Text style={styles.chevron}>›</Text>
   </View>;
 }
@@ -125,7 +121,7 @@ function HistoryRow({ event, onPress, now = Date.now() }) {
     <View style={styles.rowMain}><Text style={styles.rowTitle}>{dateTime(event.started_at)}</Text>
       <Text style={styles.muted}>{endTime ? `Έως ${dateTime(endTime)}` : simulated ? 'Σε εξέλιξη' : 'Δεν έχει καταγραφεί λήξη'}</Text>
       <Text style={styles.muted}>{simulated ? durationText : `${confirmed ? 'Υπάρχει λήψη στοιχείου έναρξης' : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης'}${event.end_received_at ? ' · Υπάρχει λήψη στοιχείου λήξης' : ''}`}</Text>
-    </View><Pill tone={tone}>{label}</Pill>
+    </View><StatusPill label={label} tone={tone} />
     <Text style={styles.chevron}>›</Text>
   </Pressable>;
 }
@@ -160,6 +156,7 @@ export default function FieldDetailScreen() {
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const router = useRouter();
   const { activeFarm, loading: farmLoading } = useFarm();
+  const { showDialog } = useAppDialog();
   const { preferences } = useUserPreferences();
   const { dashboard: cachedDashboard, loadAll } = useAppData();
   const farmId = activeFarm?.id ?? null;
@@ -279,8 +276,8 @@ export default function FieldDetailScreen() {
   useEffect(() => {
     let cancelled = false;
     if (!field?.image_path) { setFieldPhotoUrl(null); return undefined; }
-    supabase.storage.from('field-photos').createSignedUrl(field.image_path, 3600)
-      .then(({ data, error: imageError }) => { if (!cancelled) setFieldPhotoUrl(imageError ? null : data?.signedUrl ?? null); })
+    getCachedFieldPhotoUrl(field.image_path)
+      .then(url => { if (!cancelled) setFieldPhotoUrl(url); })
       .catch(() => { if (!cancelled) setFieldPhotoUrl(null); });
     return () => { cancelled = true; };
   }, [field?.image_path]);
@@ -371,7 +368,7 @@ export default function FieldDetailScreen() {
       ) : null}
 
       {!activeOperation && !activeDemoSimulation ? <View style={styles.card}>
-        <View style={styles.cardHeading}><Text style={styles.cardTitle}>Έλεγχος ποτίσματος</Text><Pill tone="neutral">Κατάσταση</Pill></View>
+        <View style={styles.cardHeading}><Text style={styles.cardTitle}>Έλεγχος ποτίσματος</Text><StatusPill label="Κατάσταση" tone="neutral" /></View>
         <Text style={styles.operationText}>{STATUS[controlStatus] ?? 'Η κατάσταση δεν είναι διαθέσιμη.'}</Text>
         {operation ? <View style={styles.operationDetails}>
           <Text style={styles.muted}>Καταχώριση λειτουργίας: {operation.status}</Text>
@@ -474,12 +471,12 @@ export default function FieldDetailScreen() {
           variant="danger-solid"
           label="Κρατήστε πατημένο για διαγραφή χωραφιού"
           description="Η διαγραφή αρχειοθετεί το χωράφι και διατηρεί το ιστορικό του."
-          onComplete={() => Alert.alert(
-            'Διαγραφή χωραφιού;',
-            `Το «${field.name}» θα αρχειοθετηθεί. Το ιστορικό άρδευσης και τα καταγεγραμμένα δεδομένα θα διατηρηθούν. Δεν θα μπορείτε πλέον να το χρησιμοποιείτε.`,
-            [
-              { text: 'Ακύρωση', style: 'cancel' },
-              { text: 'Αρχειοθέτηση', style: 'destructive', onPress: async () => {
+          onComplete={() => showDialog({
+            title: 'Διαγραφή χωραφιού;',
+            message: `Το «${field.name}» θα αρχειοθετηθεί. Το ιστορικό άρδευσης και τα καταγεγραμμένα δεδομένα θα διατηρηθούν. Δεν θα μπορείτε πλέον να το χρησιμοποιείτε.`,
+            options: [
+              { label: 'Ακύρωση', style: 'cancel' },
+              { label: 'Αρχειοθέτηση', style: 'destructive', onPress: async () => {
                 const { error: archiveError } = await supabase.rpc('archive_farm_field', {
                   p_farm_id: farmId,
                   p_field_id: field.id,
@@ -488,15 +485,15 @@ export default function FieldDetailScreen() {
                   const message = archiveError.message?.includes('field_has_unresolved_irrigation')
                     ? 'Ολοκληρώστε ή ακυρώστε πρώτα τα ενεργά, σε παύση ή προγραμματισμένα ποτίσματα του χωραφιού.'
                     : archiveError.message;
-                  Alert.alert('Δεν ήταν δυνατή η αρχειοθέτηση', message);
+                  showDialog({ title: 'Δεν ήταν δυνατή η αρχειοθέτηση', message });
                   return;
                 }
                 await loadAll({ force: true });
-                Alert.alert('Το χωράφι αρχειοθετήθηκε', 'Το ιστορικό του έχει διατηρηθεί.');
+                showDialog({ title: 'Το χωράφι αρχειοθετήθηκε', message: 'Το ιστορικό του έχει διατηρηθεί.' });
                 router.replace('/(tabs)/fields');
               } },
             ],
-          )}
+          })}
         />
       ) : null}
     </ScrollView>
@@ -553,6 +550,4 @@ const styles = StyleSheet.create({
   actionButtonText: { color: Colors.white, fontWeight: '700', fontSize: 15 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.background }, rowMain: { flex: 1 }, rowTitle: { color: Colors.text, fontSize: 13, fontWeight: '700' },
   chevron: { color: Colors.subtle, fontSize: 23 }, sensorValue: { alignItems: 'flex-end', gap: 6, maxWidth: '42%' }, value: { color: Colors.text, fontSize: 15, fontWeight: '800' },
-  pill: { overflow: 'hidden', color: Colors.text, backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '700', textAlign: 'center' },
-  pillGood: { backgroundColor: '#e2f2e7', color: Colors.primary }, pillWarning: { backgroundColor: '#fff1d6', color: '#8a5a00' },
 });

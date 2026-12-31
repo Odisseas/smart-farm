@@ -1,3 +1,4 @@
+import { Image } from 'react-native';
 import { supabase } from './supabase';
 
 const profileCache = new Map();
@@ -27,6 +28,7 @@ export async function getCachedProfile(userId, { forceRefresh = false } = {}) {
       expiresAt = Date.now() + SIGNED_URL_TTL_SECONDS * 1000;
     }
   }
+  if (avatarUrl) await Image.prefetch(avatarUrl).catch(() => false);
   const profile = { fullName: data.full_name ?? '', avatarPath: data.avatar_path ?? null, avatarUrl };
   profileCache.set(userId, { profile, avatarUrl, expiresAt });
   return profile;

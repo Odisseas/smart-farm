@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Colors } from '../constants/colors';
 import { useAuth } from '../context/auth';
+import { useAppDialog } from '../context/DialogContext';
 import { supabase } from '../lib/supabase';
 import { registerPushDevice, sendTestPush, updatePushPreference } from '../lib/pushNotifications';
 
@@ -16,6 +17,7 @@ const CATEGORIES = [
 
 export default function PushNotificationSettings() {
   const { user } = useAuth();
+  const { showDialog } = useAppDialog();
   const [devices, setDevices] = useState([]);
   const [preferences, setPreferences] = useState({});
   const [loading, setLoading] = useState(true);
@@ -43,7 +45,7 @@ export default function PushNotificationSettings() {
   useEffect(() => {
     let active = true;
     load().catch(error => {
-      if (active) Alert.alert('Δεν φορτώθηκαν οι ρυθμίσεις push', error.message || 'Δοκιμάστε ξανά.');
+      if (active) showDialog({ title: 'Δεν φορτώθηκαν οι ρυθμίσεις push', message: error.message || 'Δοκιμάστε ξανά.' });
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [load]);
@@ -54,9 +56,9 @@ export default function PushNotificationSettings() {
     try {
       await registerPushDevice(user.id);
       await load();
-      Alert.alert('Οι ειδοποιήσεις push ενεργοποιήθηκαν', 'Η συσκευή καταχωρίστηκε και οι κατηγορίες ειδοποιήσεων ενεργοποιήθηκαν.');
+      showDialog({ title: 'Οι ειδοποιήσεις push ενεργοποιήθηκαν', message: 'Η συσκευή καταχωρίστηκε και οι κατηγορίες ειδοποιήσεων ενεργοποιήθηκαν.' });
     } catch (error) {
-      Alert.alert('Δεν ενεργοποιήθηκαν οι ειδοποιήσεις push', error.message || 'Δοκιμάστε ξανά.');
+      showDialog({ title: 'Δεν ενεργοποιήθηκαν οι ειδοποιήσεις push', message: error.message || 'Δοκιμάστε ξανά.' });
     } finally {
       setRegistering(false);
     }
@@ -71,7 +73,7 @@ export default function PushNotificationSettings() {
       await updatePushPreference(user.id, category, enabled);
     } catch (error) {
       setPreferences(current => ({ ...current, [category]: previous }));
-      Alert.alert('Δεν αποθηκεύτηκε η ρύθμιση', error.message || 'Δοκιμάστε ξανά.');
+      showDialog({ title: 'Δεν αποθηκεύτηκε η ρύθμιση', message: error.message || 'Δοκιμάστε ξανά.' });
     } finally {
       setSaving(null);
     }
@@ -82,9 +84,9 @@ export default function PushNotificationSettings() {
     setTesting(true);
     try {
       const result = await sendTestPush();
-      Alert.alert('Το αίτημα δοκιμής στάλθηκε', `Το Expo αποδέχτηκε ${result.accepted} από ${result.total} ειδοποιήσεις. Ελέγξτε τη συσκευή.`);
+      showDialog({ title: 'Το αίτημα δοκιμής στάλθηκε', message: `Το Expo αποδέχτηκε ${result.accepted} από ${result.total} ειδοποιήσεις. Ελέγξτε τη συσκευή.` });
     } catch (error) {
-      Alert.alert('Αποτυχία δοκιμής push', error.message || 'Δοκιμάστε ξανά.');
+      showDialog({ title: 'Αποτυχία δοκιμής push', message: error.message || 'Δοκιμάστε ξανά.' });
     } finally {
       setTesting(false);
     }
