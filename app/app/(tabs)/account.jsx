@@ -1,4 +1,5 @@
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -18,9 +19,18 @@ function Section({ title, children }) {
   );
 }
 
-function MenuRow({ title, description, onPress, last = false, action = '›' }) {
+function MenuIcon({ name }) {
+  return (
+    <View style={styles.menuIcon}>
+      <Feather name={name} size={18} color={Colors.subtle} />
+    </View>
+  );
+}
+
+function MenuRow({ icon, title, description, onPress, last = false, action = '›' }) {
   return (
     <Pressable onPress={onPress} style={[styles.menuRow, !last && styles.rowBorder]}>
+      <MenuIcon name={icon} />
       <View style={styles.menuCopy}>
         <Text style={styles.menuTitle}>{title}</Text>
         {description ? <Text style={styles.description}>{description}</Text> : null}
@@ -107,17 +117,18 @@ export default function AccountScreen() {
         </View>
 
         <Section title="ΕΚΜΕΤΑΛΛΕΥΣΗ">
-          <MenuRow title="Στοιχεία εκμετάλλευσης" description="Χωράφια, πομόνες και δομή" onPress={() => router.push('/farm-management')} />
-          <MenuRow title="Μέλη & δικαιώματα" description="Μέλη, ρόλοι και προσκλήσεις" onPress={() => router.push('/members')} last />
+          <MenuRow icon="layers" title="Στοιχεία εκμετάλλευσης" description="Χωράφια, πομόνες και δομή" onPress={() => router.push('/farm-management')} />
+          <MenuRow icon="users" title="Μέλη & δικαιώματα" description="Μέλη, ρόλοι και προσκλήσεις" onPress={() => router.push('/members')} last />
         </Section>
 
         <Section title="ΡΥΘΜΙΣΕΙΣ ΕΦΑΡΜΟΓΗΣ">
-          <MenuRow title="Ειδοποιήσεις" description="Εισερχόμενα και προτιμήσεις ειδοποιήσεων" onPress={() => router.push('/notifications')} />
-          <MenuRow title="Προτιμήσεις εφαρμογής" description="Ενδείξεις αρχικής, καιρός και προγράμματα" onPress={() => router.push('/app-preferences')} last />
+          <MenuRow icon="bell" title="Ειδοποιήσεις" description="Εισερχόμενα και προτιμήσεις ειδοποιήσεων" onPress={() => router.push('/notifications')} />
+          <MenuRow icon="sliders" title="Προτιμήσεις εφαρμογής" description="Ενδείξεις αρχικής, καιρός και προγράμματα" onPress={() => router.push('/app-preferences')} last />
         </Section>
 
         <Section title="SMART FARM">
           <View style={styles.aboutRow}>
+            <MenuIcon name="info" />
             <View style={styles.menuCopy}>
               <Text style={styles.menuTitle}>Σχετικά με την εφαρμογή</Text>
               <Text style={styles.description}>Έκδοση 0.1.0</Text>
@@ -158,13 +169,14 @@ const styles = StyleSheet.create({
   section: { marginBottom: 21 },
   sectionTitle: { color: Colors.subtle, fontSize: 11, fontWeight: '800', letterSpacing: 0.8, marginLeft: 4, marginBottom: 8 },
   card: { backgroundColor: Colors.white, borderRadius: 14, paddingHorizontal: 15, elevation: 1 },
-  menuRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 15, gap: 12 },
+  menuRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 12 },
+  menuIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
   rowBorder: { borderBottomWidth: 1, borderBottomColor: Colors.background },
   menuCopy: { flex: 1, gap: 3 },
   menuTitle: { color: Colors.text, fontSize: 13, fontWeight: '700' },
   description: { color: Colors.subtle, fontSize: 11, lineHeight: 16 },
   action: { color: Colors.primary, fontSize: 22, fontWeight: '500' },
-  aboutRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 15 },
+  aboutRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 12 },
   aboutValue: { color: Colors.subtle, fontSize: 11, fontWeight: '600' },
   signOutButton: { backgroundColor: Colors.danger, borderRadius: 12, padding: 15, alignItems: 'center', marginTop: 2 },
   signOutText: { color: Colors.white, fontWeight: '800', fontSize: 14 },
