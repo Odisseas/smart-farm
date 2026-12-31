@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useAppAlert } from '../../context/DialogContext';
+import { getCachedFieldPhotoUrl } from '../../lib/fieldPhotoCache';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
@@ -190,8 +191,8 @@ export default function EditStructureProfileScreen() {
         setImagePath(field.image_path ?? null);
         setInitialImagePath(field.image_path ?? null);
         if (field.image_path) {
-          const { data: signedImage } = await supabase.storage.from('field-photos').createSignedUrl(field.image_path, 3600);
-          if (!cancelled) setImageUri(signedImage?.signedUrl ?? null);
+          const signedImageUrl = await getCachedFieldPhotoUrl(field.image_path);
+          if (!cancelled) setImageUri(signedImageUrl);
         }
         setValues({
           ...EMPTY,
