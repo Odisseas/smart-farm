@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Feather } from '@expo/vector-icons';
 import {
   ActivityIndicator,
   BackHandler,
@@ -924,16 +925,17 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       index={-1}
       snapPoints={snapPoints}
       topInset={insets.top}
+      bottomInset={-insets.bottom}
       enablePanDownToClose
       backdropComponent={renderBackdrop}
       footerComponent={footerProps => (footerVisible ? (
-        <BottomSheetFooter {...footerProps} bottomInset={insets.bottom}>
+        <BottomSheetFooter {...footerProps} bottomInset={0}>
           <View
             onLayout={event => {
               const nextHeight = event.nativeEvent.layout.height;
               setFooterHeight(current => Math.abs(current - nextHeight) > 1 ? nextHeight : current);
             }}
-            style={[styles.footer, { paddingBottom: 12 }]}
+            style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}
           >
           <View style={styles.footerActions}>
             {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} /> : null}
@@ -942,7 +944,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 <Pressable onPress={mode === 'schedule' ? saveSchedule : mode === 'overview' && activeTab === 'schedule' ? () => openScheduleEditor(null) : mode === 'start' ? startNow : mode === 'demo-start' ? startDemoSimulation : demoMode ? startDemoSimulation : startNow} disabled={saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'overview' && activeTab === 'schedule' ? !permissions.schedules || !permissions.operate : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !demoCanSubmitStart : !canSubmitStart)} style={[styles.primaryAction, mode !== 'schedule' && styles.primaryActionSolo, (saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'overview' && activeTab === 'schedule' ? !permissions.schedules || !permissions.operate : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !demoCanSubmitStart : !canSubmitStart)) && styles.disabledButton]}>
                   {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : mode === 'overview' && activeTab === 'schedule' ? 'Νέο πρόγραμμα' : 'Έναρξη'}</Text>}
                 </Pressable>
-                {mode === 'schedule' ? <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}><Text style={styles.moreActionText}>'⋮'</Text></Pressable> : null}
+                {mode === 'schedule' ? <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}><Feather name="more-vertical" size={20} color={Colors.subtle} /></Pressable> : null}
               </View>
             ) : null}
           </View>
@@ -999,7 +1001,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         />
         <BottomSheetScrollView
           style={styles.scrollArea}
-          contentContainerStyle={[styles.content, { paddingBottom: footerVisible ? footerHeight + insets.bottom + 16 : 24 }]}
+          contentContainerStyle={[styles.content, { paddingBottom: footerVisible ? footerHeight + 16 : 24 }]}
           keyboardShouldPersistTaps="handled"
         >
 
