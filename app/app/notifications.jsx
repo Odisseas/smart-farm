@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
+  ActivityIndicator,,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,6 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useAppAlert } from '../context/DialogContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Colors } from '../constants/colors';
@@ -45,6 +45,7 @@ function formatDate(value) {
 }
 
 export default function NotificationsScreen() {
+  const appAlert = useAppAlert();
   const router = useRouter();
   const { user } = useAuth();
   const { activeFarm } = useFarm();
@@ -143,7 +144,7 @@ export default function NotificationsScreen() {
       if (saveError) throw saveError;
     } catch (saveError) {
       setPreferences(current => ({ ...current, [category]: previous }));
-      Alert.alert('Δεν αποθηκεύτηκε η ρύθμιση', saveError.message || 'Δοκιμάστε ξανά.');
+      appAlert('Δεν αποθηκεύτηκε η ρύθμιση', saveError.message || 'Δοκιμάστε ξανά.');
     } finally {
       setSavingPreference(null);
     }
@@ -160,7 +161,7 @@ export default function NotificationsScreen() {
       .eq('recipient_user_id', user.id);
     if (updateError) {
       setNotifications(current => current.map(item => item.id === notification.id ? { ...item, read_at: null } : item));
-      Alert.alert('Δεν ενημερώθηκε η ειδοποίηση', updateError.message || 'Δοκιμάστε ξανά.');
+      appAlert('Δεν ενημερώθηκε η ειδοποίηση', updateError.message || 'Δοκιμάστε ξανά.');
     }
   };
 
@@ -177,7 +178,7 @@ export default function NotificationsScreen() {
       if (updateError) throw updateError;
       setNotifications(current => current.map(item => item.read_at ? item : { ...item, read_at: readAt }));
     } catch (updateError) {
-      Alert.alert('Δεν ενημερώθηκαν οι ειδοποιήσεις', updateError.message || 'Δοκιμάστε ξανά.');
+      appAlert('Δεν ενημερώθηκαν οι ειδοποιήσεις', updateError.message || 'Δοκιμάστε ξανά.');
       await load();
     } finally {
       setMarkingAll(false);

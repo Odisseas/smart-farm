@@ -1,4 +1,5 @@
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl, } from 'react-native';
+import { useAppAlert } from '../../context/DialogContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -313,6 +314,7 @@ function RecentOperationCard({ operation, onPress }) {
 }
 
 export default function HomeScreen() {
+  const appAlert = useAppAlert();
   const router = useRouter();
   const { user } = useAuth();
   const { activeFarm } = useFarm();
@@ -450,7 +452,7 @@ export default function HomeScreen() {
       if (acknowledgementError) throw acknowledgementError;
       setAcknowledgedAlertIds(current => new Set([...current, alert.id]));
     } catch (acknowledgementError) {
-      Alert.alert('Δεν καταχωρίστηκε η αναγνώριση', acknowledgementError.message || 'Δοκιμάστε ξανά.');
+      appAlert('Δεν καταχωρίστηκε η αναγνώριση', acknowledgementError.message || 'Δοκιμάστε ξανά.');
     } finally {
       setAcknowledgingAlertId(null);
     }

@@ -25,6 +25,20 @@ export function DialogProvider({ children }) {
   );
 }
 
+export function useAppAlert() {
+  const { showDialog } = useAppDialog();
+  return useCallback((title, message, buttons = []) => {
+    const options = buttons.length
+      ? buttons.map(button => ({
+          label: button.text || 'Εντάξει',
+          style: button.style === 'cancel' ? 'cancel' : button.style === 'destructive' ? 'destructive' : 'recommended',
+          onPress: button.onPress,
+        }))
+      : [{ label: 'Εντάξει', style: 'recommended' }];
+    showDialog({ title: title ?? '', message: message ?? '', options });
+  }, [showDialog]);
+}
+
 export function useAppDialog() {
   const context = useContext(DialogContext);
   if (!context) throw new Error('useAppDialog must be used within DialogProvider');

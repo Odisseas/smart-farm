@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
+  ActivityIndicator,,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useAppAlert } from '../../context/DialogContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
@@ -64,6 +64,7 @@ const EMPTY = {
 };
 
 export default function EditFieldProfileScreen() {
+  const appAlert = useAppAlert();
   const { id } = useLocalSearchParams();
   const fieldId = Array.isArray(id) ? id[0] : id;
   const router = useRouter();
@@ -133,12 +134,12 @@ export default function EditFieldProfileScreen() {
   const save = useCallback(async () => {
     if (!activeFarm?.id || !fieldId || !canManage || saving) return;
     if (!values.name.trim()) {
-      Alert.alert('Name required', 'Enter a field name before saving.');
+      appAlert('Name required', 'Enter a field name before saving.');
       return;
     }
     const area = values.area.trim() ? Number(values.area.replace(',', '.')) : null;
     if (area !== null && (!Number.isFinite(area) || area <= 0)) {
-      Alert.alert('Invalid area', 'Area must be a positive number of στρέμματα.');
+      appAlert('Invalid area', 'Area must be a positive number of στρέμματα.');
       return;
     }
 
@@ -160,11 +161,11 @@ export default function EditFieldProfileScreen() {
         p_notes: values.notes.trim() || null,
       });
       if (error) throw error;
-      Alert.alert('Field updated', 'The field profile has been saved.', [
+      appAlert('Field updated', 'The field profile has been saved.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (error) {
-      Alert.alert('Could not save field', error.message || 'Please review the details and try again.');
+      appAlert('Could not save field', error.message || 'Please review the details and try again.');
     } finally {
       setSaving(false);
     }
