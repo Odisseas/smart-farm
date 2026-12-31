@@ -36,7 +36,7 @@ function RuleCard({ title, description, enabled, onToggle, children, disabled })
 export default function AutomationsScreen() {
   const router = useRouter();
   const { activeFarm } = useFarm();
-  const { dashboard, loadAll } = useAppData();
+  const { dashboard, loading: dashboardLoading, loadAll } = useAppData();
   const [expandedFieldId, setExpandedFieldId] = useState(null);
   const [rules, setRules] = useState(DEFAULTS);
   const [canManage, setCanManage] = useState(false);
@@ -115,7 +115,7 @@ export default function AutomationsScreen() {
       <View style={styles.fieldSection}>
         <Text style={styles.sectionTitle}>Ρυθμίσεις ανά χωράφι</Text>
         <Text style={styles.note}>Κάθε χωράφι μπορεί να ακολουθεί τις προεπιλογές της εκμετάλλευσης ή να χρησιμοποιεί δικούς του κανόνες βροχόπτωσης και ανέμου.</Text>
-        {dashboard?.farmId === activeFarm?.id && dashboard.fields?.length ? dashboard.fields.map(field => {
+        {dashboardLoading ? <Text style={styles.note}>Φόρτωση χωραφιών…</Text> : dashboard?.farmId === activeFarm?.id && dashboard.fields?.length ? dashboard.fields.map(field => {
           const expanded = expandedFieldId === field.id;
           return <View key={field.id} style={styles.fieldCard}>
             <Pressable onPress={() => setExpandedFieldId(current => current === field.id ? null : field.id)} style={styles.fieldHeader}>
