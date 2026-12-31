@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useAppAlert } from '../context/DialogContext';
-import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView, BottomSheetTextInput } from '@gorhom/bottom-sheet';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetFooter, BottomSheetScrollView, BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
 import SegmentedTabs from './SegmentedTabs';
@@ -947,7 +947,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       : demoMode ? !demoCanSubmitStart : !canSubmitStart);
 
   const footerContent = footerVisible ? (
-          <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <View style={[styles.footer, { paddingBottom: 12 }]}>
             {showMoreActions && mode === 'schedule' ? (
               <View style={styles.moreMenu}>
                 {templatePromptVisible ? (
@@ -1021,11 +1021,18 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </View>
   ) : null;
 
+  const renderFooter = useCallback(props => (
+    <BottomSheetFooter {...props} bottomInset={insets.bottom}>
+      {footerContent}
+    </BottomSheetFooter>
+  ), [footerContent, insets.bottom]);
+
   return (
     <BottomSheet
       ref={sheetRef}
       index={-1}
       snapPoints={snapPoints}
+      footerComponent={renderFooter}
       enableDynamicSizing={false}
       topInset={insets.top}
       bottomInset={0}
@@ -1586,15 +1593,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </Section>
         ) : null}
       </BottomSheetScrollView>
-        <View
-          onLayout={event => {
-            console.log('[IrrigationSheet] footer wrapper layout:', event.nativeEvent.layout);
-          }}
-        >
-          {footerContent}
-        </View>
       </View>
-      </BottomSheet>
+    </BottomSheet>
   );
 }
 
