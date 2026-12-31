@@ -10,7 +10,7 @@ const dateTime = value => !value || !Number.isFinite(Date.parse(value)) ? '—' 
 const duration = seconds => {
   if (!Number.isFinite(seconds) || seconds < 0) return '—';
   const minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60);
-  return hours ? \`${hours}ω ${minutes % 60}λ\` : \`${minutes}λ\`;
+  return hours ? hours + 'ω ' + (minutes % 60) + 'λ' : minutes + 'λ';
 };
 const HOLD_REASON_LABELS = {
   missed_window: 'Παραλείφθηκε το χρονικό παράθυρο', station_busy: 'Η πομόνα εξυπηρετεί άλλη λειτουργία',
@@ -49,10 +49,10 @@ export function ActiveOperationCard({ station, field, operation: operationOverri
         {field?.crop_type ? <Text style={styles.irrigatingCrop}>{field.crop_type}</Text> : null}
       </View>
       <View style={styles.irrigatingFooter}>
-        <Text style={styles.irrigatingFooterText}>{operation.started_at ? \`Καταγραφή: ${dateTime(operation.started_at)}\` : \`Αίτημα: ${dateTime(operation.created_at)}\`}</Text>
-        <Text style={styles.irrigatingFooterText}>{operation.stop_deadline_at ? \`Όριο διακοπής: ${dateTime(operation.stop_deadline_at)}\` : 'Χωρίς όριο διακοπής'}</Text>
+        <Text style={styles.irrigatingFooterText}>{operation.started_at ? 'Καταγραφή: ' + dateTime(operation.started_at) : 'Αίτημα: ' + dateTime(operation.created_at)}</Text>
+        <Text style={styles.irrigatingFooterText}>{operation.stop_deadline_at ? 'Όριο διακοπής: ' + dateTime(operation.stop_deadline_at) : 'Χωρίς όριο διακοπής'}</Text>
       </View>
-      <Text style={styles.operationEvidence}>{operation.start_received_at ? \`Λήψη στοιχείου έναρξης: ${dateTime(operation.start_received_at)}\` : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.'} Η καταχώριση δεν αποτελεί από μόνη της απόδειξη ροής νερού.</Text>
+      <Text style={styles.operationEvidence}>{operation.start_received_at ? 'Λήψη στοιχείου έναρξης: ' + dateTime(operation.start_received_at) : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.'} Η καταχώριση δεν αποτελεί από μόνη της απόδειξη ροής νερού.</Text>
     </Pressable>
   </View>;
 }
@@ -79,7 +79,7 @@ export function ScheduleCard({ schedule, kind, onPress, onIrrigationPress }) {
       <View style={styles.scheduleTimeColumn}><Text style={styles.scheduleTimeText}>{dateTime(schedule.scheduled_at)}</Text><Text style={styles.scheduleDuration}>{duration(schedule.planned_duration_seconds)}</Text></View>
     </View>
     <Text style={[styles.scheduleStatus, { color: kind === 'overdue' ? Colors.danger : Colors.warning }]}>{status}</Text>
-    {schedule.resolvedAlert ? <View style={styles.scheduleResolutionNote}><Text style={styles.scheduleResolutionTitle}>Η ειδοποίηση έκλεισε, αλλά το πρόγραμμα παραμένει εκκρεμές.</Text><Text style={styles.scheduleResolutionMeta}>Επίλυση ειδοποίησης: {dateTime(schedule.resolvedAlert.resolved_at)}{schedule.resolvedAlert.resolved_reason ? \` · ${schedule.resolvedAlert.resolved_reason}\` : ''}</Text></View> : null}
+    {schedule.resolvedAlert ? <View style={styles.scheduleResolutionNote}><Text style={styles.scheduleResolutionTitle}>Η ειδοποίηση έκλεισε, αλλά το πρόγραμμα παραμένει εκκρεμές.</Text><Text style={styles.scheduleResolutionMeta}>Επίλυση ειδοποίησης: {dateTime(schedule.resolvedAlert.resolved_at)}{schedule.resolvedAlert.resolved_reason ? ' · ' + schedule.resolvedAlert.resolved_reason : ''}</Text></View> : null}
     {schedule.hold_reason ? <Text style={styles.cardMeta}>Αιτία αναστολής: {holdReasonLabel(schedule.hold_reason)}</Text> : null}
   </Pressable>;
 }
