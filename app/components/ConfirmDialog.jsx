@@ -36,9 +36,9 @@ export default function ConfirmDialog({ visible, title, icon, message, options =
                   option.style === 'cancel' && styles.cancel, (option.style === 'recommended' || option.recommended) && styles.recommended,
                   pressed && styles.pressed]}
                 onPress={() => { onClose(); option.onPress?.(); }}>
+                {option.icon ? <TabIcon icon={option.icon} size={20} /> : null}
                 <Text style={[styles.actionText, option.style === 'destructive' && styles.destructiveText,
                   option.style === 'cancel' && styles.cancelText, (option.style === 'recommended' || option.recommended) && styles.recommendedText]}>
-                  {option.icon ? <TabIcon icon={option.icon} size={20} /> : null}
                   {option.label}
                 </Text>
               </Pressable>
