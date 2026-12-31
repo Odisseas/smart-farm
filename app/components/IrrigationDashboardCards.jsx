@@ -141,6 +141,7 @@ export function IrrigationOperationCard({
     : plannedSeconds !== null && elapsedSeconds !== null ? Math.max(0, plannedSeconds - elapsedSeconds) : null;
   const progress = plannedSeconds && elapsedSeconds !== null
     ? Math.max(0, Math.min(100, (elapsedSeconds / plannedSeconds) * 100)) : null;
+  const remaining = remainingSeconds !== null ? duration(remainingSeconds) : null;
   const scheduleDuration = schedule?.planned_duration_seconds != null
     ? duration(schedule.planned_duration_seconds) : null;
   const hoursUntilSchedule = Number.isFinite(Date.parse(scheduledAt))
