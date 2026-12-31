@@ -120,10 +120,10 @@ const formatRelativeStart = (value, now) => {
 };
 
 export function IrrigationOperationCard({
-  state = 'idle', status, operation, schedule, fieldName, now = Date.now(),
+  state = 'idle', status, operation, schedule, fieldName, now = Date.now(), simulated = false,
   onPress, actionLabel, message, disabled = false,
 }) {
-  const confirmed = status === 'start_confirmed_recent' || status === 'running';
+  const confirmed = status === 'start_confirmed_recent' || simulated;
   const activeLabel = confirmed ? 'Ποτίζει'
     : status === 'starting' ? 'Εκκίνηση'
       : status === 'stop_pending' ? 'Διακοπή'
