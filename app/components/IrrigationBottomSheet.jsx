@@ -624,14 +624,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const scheduleCanSave = permissions.schedules && permissions.operate && scheduleValid
     && !scheduleConflictBlocked
     && (!hasOperationConflict || operationResolution !== 'none');
-  const footerAction = mode === 'schedule'
-    ? saveSchedule
-    : scheduleTabActive ? () => openScheduleEditor(null) : demoMode ? startDemoSimulation : startNow;
-  const footerActionDisabled = saving || (mode === 'schedule'
-    ? !scheduleCanSave
-    : scheduleTabActive
-      ? !permissions.schedules || !permissions.operate
-      : demoMode ? !demoCanSubmitStart : !canSubmitStart);
 
   const openScheduleDatePicker = () => {
     if (Platform.OS !== 'android') {
@@ -927,6 +919,15 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setScheduleHourLimit(Math.max(23, Math.floor(totalMinutes / 60) + 12));
     setOperationResolution('none');
   };
+
+  const footerAction = mode === 'schedule'
+    ? saveSchedule
+    : scheduleTabActive ? () => openScheduleEditor(null) : demoMode ? startDemoSimulation : startNow;
+  const footerActionDisabled = saving || (mode === 'schedule'
+    ? !scheduleCanSave
+    : scheduleTabActive
+      ? !permissions.schedules || !permissions.operate
+      : demoMode ? !demoCanSubmitStart : !canSubmitStart);
 
   return (
     <BottomSheet
