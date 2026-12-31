@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { useAppAlert } from '../context/DialogContext';
 import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
@@ -11,7 +12,7 @@ function makeIdempotencyKey() {
   });
 }
 
-export default function ScheduleStopAction({ farmId, schedule, onComplete, compact = false, disabled = false }) {
+export default function ScheduleStopAction({ farmId, schedule, onComplete, compact = false, disabled = false, menuItem = false }) {
   const appAlert = useAppAlert();
   const [canManage, setCanManage] = useState(false);
   const [permissionChecked, setPermissionChecked] = useState(false);
@@ -86,15 +87,34 @@ export default function ScheduleStopAction({ farmId, schedule, onComplete, compa
       accessibilityLabel="Διακοπή προγράμματος"
       disabled={disabled || busy || !permissionChecked}
       onPress={confirmStop}
-      style={({ pressed }) => [styles.action, compact && styles.compact, (disabled || busy) && styles.disabled, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        menuItem ? styles.menuAction : styles.action,
+        compact && styles.compact,
+        (disabled || busy || !permissionChecked) && styles.disabled,
+        pressed && styles.pressed,
+      ]}
     >
-      <Text style={styles.label}>{busy ? 'Επεξεργασία…' : 'Διακοπή'}</Text>
+      {menuItem ? (
+        <>
+          <View style={styles.menuIcon}><Feather name="archive" size={17} color={Colors.danger} /></View>
+          <View style={styles.menuCopy}>
+            <Text style={styles.menuTitle}>{busy ? 'Επεξεργασία…' : 'Διακοπή προγράμματος'}</Text>
+            <Text style={styles.menuDescription}>{paused ? "Διακοπή και αρχειοθέτηση του προγράμματος." : "Διακοπή, αρχειοθέτηση ή οριστική διαγραφή."}</Text>
+          </View>
+          <Feather name="chevron-right" size={17} color={Colors.subtle} />
+        </>
+      ) : <Text style={styles.label}>{busy ? 'Επεξεργασία…' : 'Διακοπή'}</Text>}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   action: { width: '100%', minHeight: 48, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 11, backgroundColor: Colors.danger + '12', alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  menuAction: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 9 },
+  menuIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: Colors.danger + '12', alignItems: 'center', justifyContent: 'center' },
+  menuCopy: { flex: 1, gap: 3 },
+  menuTitle: { color: Colors.danger, fontSize: 12, fontWeight: '800' },
+  menuDescription: { color: Colors.subtle, fontSize: 10, lineHeight: 14 },
   compact: { paddingVertical: 8, paddingHorizontal: 6 },
   label: { color: Colors.danger, fontSize: 11, fontWeight: '800', textAlign: 'center' },
   disabled: { opacity: 0.45 },
