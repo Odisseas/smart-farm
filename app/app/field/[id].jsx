@@ -347,6 +347,12 @@ export default function FieldDetailScreen() {
         now={clockNow}
         message={irrigation?.busyOperation ? 'Η πομόνα εξυπηρετεί άλλη λειτουργία.' : STATUS[controlStatus] && !['idle', 'pending', 'scheduled'].includes(controlStatus) ? STATUS[controlStatus] : undefined}
         onPress={() => sheetRef.current?.snapToIndex(0)}
+        onInstantPress={() => {
+          setScheduleToEdit(null);
+          setSimulationToResume(null);
+          setInstantOpenRequest(value => value + 1);
+          sheetRef.current?.snapToIndex(0);
+        }}
       />
 
       <Section title={`Σε παύση · ${pausedSchedules.length + pausedDemoSimulations.length}`}>
@@ -373,12 +379,6 @@ export default function FieldDetailScreen() {
             kind="upcoming"
             schedule={{ ...schedule, field: { name: field.name }, station: { name: station?.name } }}
             onPress={() => { setSimulationToResume(null); setScheduleToEdit({ ...schedule, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }}
-            onIrrigationPress={() => {
-              setScheduleToEdit(null);
-              setSimulationToResume(null);
-              setInstantOpenRequest(value => value + 1);
-              sheetRef.current?.snapToIndex(0);
-            }}
           />
           {index < upcomingSchedules.length - 1 ? <View style={styles.divider} /> : null}
         </View>)}</View>
