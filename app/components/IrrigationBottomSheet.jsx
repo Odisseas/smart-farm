@@ -96,7 +96,7 @@ function ChoiceRow({ label, selected, onPress, disabled }) {
   );
 }
 
-export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, scheduleWindowHours = 12, initialSchedule = null, initialSimulation = null, onComplete, onSimulationChange, onClose }) {
+export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboard, demoMode = false, scheduleWindowHours = 12, initialSchedule = null, initialSimulation = null, instantOpenRequest = 0, onComplete, onSimulationChange, onClose }) {
   const appAlert = useAppAlert();
   const insets = useSafeAreaInsets();
   const snapPoints = useMemo(() => ['72%', '92%'], []);
@@ -107,6 +107,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [showMoreActions, setShowMoreActions] = useState(false);
   const [templatePromptVisible, setTemplatePromptVisible] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [footerHeight, setFooterHeight] = useState(0);
   const [notice, setNotice] = useState(null);
   const [durationHours, setDurationHours] = useState(2);
   const [durationMins, setDurationMins] = useState(0);
@@ -584,6 +585,17 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     }
   }, [initialSchedule, field?.id]);
 
+  useEffect(() => {
+    if (!instantOpenRequest) return;
+    setActiveTab('instant');
+    setMode('overview');
+    setEditingSchedule(null);
+    setShowMoreActions(false);
+    setTemplatePromptVisible(false);
+    setPreparationConfirmed(false);
+    setNotice(null);
+  }, [instantOpenRequest]);
+
   const scheduleStation = assignedStation;
   const scheduleJunctions = assignedJunctions;
   const schedulePreparationSetKey = scheduleJunctions.map(junction => junction.id).join(':');
@@ -914,8 +926,14 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       enablePanDownToClose
       backdropComponent={renderBackdrop}
       footerComponent={footerProps => ((mode === 'overview' && ['instant', 'schedule'].includes(activeTab)) || ['start', 'demo-start', 'schedule'].includes(mode) ? (
-        <BottomSheetFooter {...footerProps} bottomInset={0}>
-          <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <BottomSheetFooter {...footerProps} bottomInset={insets.bottom}>
+          <View
+            onLayout={event => {
+              const nextHeight = event.nativeEvent.layout.height;
+              setFooterHeight(current => Math.abs(current - nextHeight) > 1 ? nextHeight : current);
+            }}
+            style={[styles.footer, { paddingBottom: 12 }]}
+          >
           <View style={styles.footerActions}>
             {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} /> : null}
             {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
@@ -978,7 +996,11 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             }
           }}
         />
-        <BottomSheetScrollView style={styles.scrollArea} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <BottomSheetScrollView
+          style={styles.scrollArea}
+          contentContainerStyle={[styles.content, { paddingBottom: Math.max(24, footerHeight + 16) }]}
+          keyboardShouldPersistTaps="handled"
+        >
 
         {notice ? <View style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
         {checkingPermissions ? (
@@ -1561,7 +1583,7 @@ const styles = StyleSheet.create({
   moreMenu: { position: 'absolute', right: 18, bottom: 64, minWidth: 210, padding: 12, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 12, shadowColor: Colors.text, shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 12, zIndex: 30 },
   moreMenuItem: { minHeight: 36, justifyContent: 'center' },
   handle: { backgroundColor: Colors.subtle },
-  content: { paddingHorizontal: 18, paddingBottom: 220 },
+  content: { paddingHorizontal: 18 },
   header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginHorizontal: 18, marginBottom: 14 },
   headerText: { flex: 1 },
   title: { color: Colors.text, fontSize: 20, fontWeight: '800' },
