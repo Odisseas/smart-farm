@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import {
@@ -8,11 +8,10 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useAppAlert } from '../context/DialogContext';
-import BottomSheet, { BottomSheetBackdrop, BottomSheetFooter, BottomSheetScrollView } from '@gorhom/bottom-sheet';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetFooter, BottomSheetScrollView, BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
 import SegmentedTabs from './SegmentedTabs';
@@ -20,6 +19,14 @@ import { supabase } from '../lib/supabase';
 import { getDemoIrrigationSimulations } from '../lib/farmApi';
 import WheelPicker from './WheelPicker';
 import ScheduleStopAction from './ScheduleStopAction';
+
+const FooterContext = createContext(null);
+
+function SheetFooter(props) {
+  const content = useContext(FooterContext);
+  if (!content) return null;
+  return <BottomSheetFooter {...props} bottomInset={0}>{content}</BottomSheetFooter>;
+}
 
 const ACTIVE_OPERATION_STATUSES = new Set(['starting', 'running', 'stop_pending', 'state_uncertain']);
 
@@ -948,19 +955,32 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       ? !permissions.schedules || !permissions.operate
       : demoMode ? !demoCanSubmitStart : !canSubmitStart);
 
-  return (
-    <BottomSheet
-      ref={sheetRef}
-      index={-1}
-      snapPoints={snapPoints}
-      enableDynamicSizing={false}
-      topInset={insets.top}
-      bottomInset={0}
-      enablePanDownToClose
-      backdropComponent={renderBackdrop}
-      footerComponent={footerProps => (footerVisible ? (
-        <BottomSheetFooter {...footerProps} bottomInset={0}>
+  const footerContent = footerVisible ? (
           <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+            {showMoreActions && mode === 'schedule' ? (
+              <View style={styles.moreMenu}>
+                {editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? (
+                  <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} disabled={saving} />
+                ) : null}
+                {templatePromptVisible ? <>
+                  <Text style={styles.label}>Όνομα προτύπου</Text>
+                  <BottomSheetTextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
+                  <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
+                </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
+                <Pressable
+                  onPress={() => {
+                    setShowMoreActions(false);
+                    setTemplatePromptVisible(false);
+                    setEditingSchedule(null);
+                    setMode('overview');
+                  }}
+                  disabled={saving}
+                  style={styles.moreMenuItem}
+                >
+                  <Text style={styles.cancelAction}>Ακύρωση</Text>
+                </Pressable>
+              </View>
+            ) : null}
             <View style={styles.footerActions}>
               <View style={styles.splitAction}>
                 {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
@@ -981,33 +1001,21 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                 ) : null}
               </View>
             </View>
-            {showMoreActions && mode === 'schedule' ? (
-              <View style={[styles.moreMenu, { bottom: Math.max(insets.bottom, 12) + 56 + 8 }]}>
-                {editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? (
-                  <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} disabled={saving} />
-                ) : null}
-                {templatePromptVisible ? <>
-                  <Text style={styles.label}>Όνομα προτύπου</Text>
-                  <TextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
-                  <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
-                </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
-                <Pressable
-                  onPress={() => {
-                    setShowMoreActions(false);
-                    setTemplatePromptVisible(false);
-                    setEditingSchedule(null);
-                    setMode('overview');
-                  }}
-                  disabled={saving}
-                  style={styles.moreMenuItem}
-                >
-                  <Text style={styles.cancelAction}>Ακύρωση</Text>
-                </Pressable>
-              </View>
-            ) : null}
           </View>
-        </BottomSheetFooter>
-      ) : null)}
+  ) : null;
+
+  return (
+    <FooterContext.Provider value={footerContent}>
+      <BottomSheet
+      ref={sheetRef}
+      index={-1}
+      snapPoints={snapPoints}
+      enableDynamicSizing={false}
+      topInset={insets.top}
+      bottomInset={0}
+      enablePanDownToClose
+      backdropComponent={renderBackdrop}
+      footerComponent={SheetFooter}
 
       backgroundStyle={styles.sheetBackground}
       handleIndicatorStyle={styles.handle}
@@ -1544,7 +1552,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         ) : null}
       </BottomSheetScrollView>
       </View>
-    </BottomSheet>
+      </BottomSheet>
+    </FooterContext.Provider>
   );
 }
 
@@ -1566,7 +1575,7 @@ const styles = StyleSheet.create({
   primaryActionText: { color: Colors.white, fontSize: 14, fontWeight: '800' },
   moreAction: { width: 46, height: 48, borderRadius: 14, borderWidth: 1, borderColor: Colors.offline, backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center' },
   moreActionOpen: { borderColor: Colors.primary, backgroundColor: Colors.background },
-  moreMenu: { position: 'absolute', right: 18, minWidth: 210, maxWidth: '88%', padding: 12, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 12, zIndex: 30, elevation: 12, shadowColor: Colors.text, shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  moreMenu: { alignSelf: 'flex-end', minWidth: 210, maxWidth: '100%', marginBottom: 8, padding: 12, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 12 },
   moreMenuItem: { minHeight: 36, justifyContent: 'center' },
   handle: { backgroundColor: Colors.subtle },
   content: { paddingHorizontal: 18 },
