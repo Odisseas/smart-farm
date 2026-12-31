@@ -17,7 +17,6 @@ import TelemetryGrid from '../../components/TelemetryGrid';
 import IrrigationHistory from '../../components/IrrigationHistory';
 import ActionsPanel from '../../components/ActionsPanel';
 import PressAndHoldAction from '../../components/PressAndHoldAction';
-import FieldWeatherProtection from '../../components/FieldWeatherProtection';
 
 const CROP_PLACEHOLDERS = {
   olive: require('../../assets/images/util/trees1.jpg'), cotton: require('../../assets/images/util/cotton1.jpg'),
@@ -431,10 +430,6 @@ export default function FieldDetailScreen() {
         <InfoRow label="Αναφορά δήλωσης" value={field.tax_declaration_ref} /><InfoRow label="Αγροτικός κωδικός" value={field.agrotiko_code} />
         <InfoRow label="Σημειώσεις" value={field.notes} last />
       </View></Section>
-      <Section title="AUTOMATIONS">
-        <FieldWeatherProtection farmId={farmId} fieldId={field.id} sensors={field.sensors ?? []} />
-      </Section>
-
       <Section title="Διαχείριση χωραφιού">
         <ActionsPanel title="Στοιχεία και εργαλεία" actions={[
           { key: 'edit-field', label: 'Επεξεργασία Πληροφοριών', icon: Icons.config, backgroundColor: Colors.light, onPress: () => router.push(`/structure/edit?kind=field&id=${field.id}`) },

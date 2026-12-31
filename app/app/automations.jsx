@@ -5,6 +5,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Colors } from '../constants/colors';
 import { useFarm } from '../context/FarmContext';
 import { supabase } from '../lib/supabase';
+import { useAppData } from '../context/AppDataContext';
+import FieldWeatherProtection from '../components/FieldWeatherProtection';
 
 const DEFAULTS = {
   rain_enabled: false, rain_threshold_mm: '5', rain_window_minutes: '60',
@@ -34,6 +36,8 @@ function RuleCard({ title, description, enabled, onToggle, children, disabled })
 export default function AutomationsScreen() {
   const router = useRouter();
   const { activeFarm } = useFarm();
+  const { dashboard, loading: dashboardLoading, loadAll } = useAppData();
+  const [expandedFieldId, setExpandedFieldId] = useState(null);
   const [rules, setRules] = useState(DEFAULTS);
   const [canManage, setCanManage] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -60,7 +64,7 @@ export default function AutomationsScreen() {
     setLoading(false);
   }, [activeFarm?.id]);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { load(); loadAll(); }, [load, loadAll]));
 
   const update = (key, value) => { setSaved(false); setRules(current => ({ ...current, [key]: value })); };
   const save = async () => {
@@ -108,6 +112,26 @@ export default function AutomationsScreen() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {saved ? <Text style={styles.success}>Οι προεπιλογές αποθηκεύτηκαν.</Text> : null}
       {canManage ? <Pressable style={[styles.saveButton, saving && styles.disabled]} disabled={saving} onPress={save}>{saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>Αποθήκευση προεπιλογών</Text>}</Pressable> : null}
+      <View style={styles.fieldSection}>
+        <Text style={styles.sectionTitle}>Ρυθμίσεις ανά χωράφι</Text>
+        <Text style={styles.note}>Κάθε χωράφι μπορεί να ακολουθεί τις προεπιλογές της εκμετάλλευσης ή να χρησιμοποιεί δικούς του κανόνες βροχόπτωσης και ανέμου.</Text>
+        {dashboardLoading ? <Text style={styles.note}>Φόρτωση χωραφιών…</Text> : dashboard?.farmId === activeFarm?.id && dashboard.fields?.length ? dashboard.fields.map(field => {
+          const expanded = expandedFieldId === field.id;
+          return <View key={field.id} style={styles.fieldCard}>
+            <Pressable onPress={() => setExpandedFieldId(current => current === field.id ? null : field.id)} style={styles.fieldHeader}>
+              <View style={styles.copy}>
+                <Text style={styles.fieldName}>{field.name}</Text>
+                <Text style={styles.note}>{(field.sensors ?? []).length ? `${(field.sensors ?? []).length} συνδεδεμένοι αισθητήρες` : 'Δεν έχουν συνδεθεί αισθητήρες'}</Text>
+              </View>
+              <Text style={styles.fieldChevron}>{expanded ? '⌃' : '›'}</Text>
+            </Pressable>
+            {expanded ? <View style={styles.fieldRules}>
+              <FieldWeatherProtection farmId={activeFarm.id} fieldId={field.id} sensors={field.sensors ?? []} />
+            </View> : null}
+          </View>;
+        }) : <Text style={styles.note}>Δεν υπάρχουν διαθέσιμα χωράφια στην ενεργή εκμετάλλευση.</Text>}
+      </View>
+
     </ScrollView>
   </SafeAreaView>;
 }
@@ -121,6 +145,13 @@ const styles = StyleSheet.create({
   subtitle: { color: Colors.subtle, fontSize: 12, marginTop: 4, marginBottom: 18 },
   intro: { backgroundColor: Colors.white, borderRadius: 13, padding: 14, gap: 7, marginBottom: 12 },
   introTitle: { color: Colors.text, fontSize: 14, fontWeight: '800' },
+  fieldSection: { marginTop: 16, gap: 9 },
+  sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '800' },
+  fieldCard: { backgroundColor: Colors.white, borderRadius: 13, paddingHorizontal: 13, marginBottom: 8 },
+  fieldHeader: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  fieldName: { color: Colors.text, fontSize: 13, fontWeight: '800' },
+  fieldChevron: { color: Colors.primary, fontSize: 23, paddingHorizontal: 4 },
+  fieldRules: { borderTopWidth: 1, borderTopColor: Colors.background, paddingVertical: 12 },
   note: { color: Colors.subtle, fontSize: 11, lineHeight: 16 },
   card: { backgroundColor: Colors.white, borderRadius: 13, padding: 14, marginBottom: 10, gap: 10 },
   ruleHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
