@@ -959,26 +959,52 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
             {showMoreActions && mode === 'schedule' ? (
               <View style={styles.moreMenu}>
+                {templatePromptVisible ? (
+                  <View style={styles.templateEditor}>
+                    <View style={styles.moreMenuHeading}>
+                      <View style={styles.moreMenuIcon}><Feather name="bookmark" size={17} color={Colors.primary} /></View>
+                      <View style={styles.moreMenuCopy}>
+                        <Text style={styles.moreMenuTitle}>Αποθήκευση προτύπου</Text>
+                        <Text style={styles.moreMenuDescription}>Δώστε όνομα στις ρυθμίσεις αυτού του προγράμματος.</Text>
+                      </View>
+                    </View>
+                    <BottomSheetTextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
+                    <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
+                  </View>
+                ) : (
+                  <Pressable onPress={() => setTemplatePromptVisible(true)} style={({ pressed }) => [styles.moreMenuItem, pressed && styles.moreMenuItemPressed]}>
+                    <View style={styles.moreMenuIcon}><Feather name="bookmark" size={17} color={Colors.primary} /></View>
+                    <View style={styles.moreMenuCopy}>
+                      <Text style={styles.moreMenuTitle}>Αποθήκευση ως πρότυπο</Text>
+                      <Text style={styles.moreMenuDescription}>Χρησιμοποιήστε ξανά αυτές τις ρυθμίσεις.</Text>
+                    </View>
+                    <Feather name="chevron-right" size={17} color={Colors.subtle} />
+                  </Pressable>
+                )}
                 {editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? (
-                  <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} disabled={saving} />
+                  <View style={styles.moreMenuDivider}>
+                    <ScheduleStopAction menuItem farmId={farmId} schedule={editingSchedule} onComplete={complete} disabled={saving} />
+                  </View>
                 ) : null}
-                {templatePromptVisible ? <>
-                  <Text style={styles.label}>Όνομα προτύπου</Text>
-                  <BottomSheetTextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
-                  <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
-                </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
-                <Pressable
-                  onPress={() => {
-                    setShowMoreActions(false);
-                    setTemplatePromptVisible(false);
-                    setEditingSchedule(null);
-                    setMode('overview');
-                  }}
-                  disabled={saving}
-                  style={styles.moreMenuItem}
-                >
-                  <Text style={styles.cancelAction}>Ακύρωση</Text>
-                </Pressable>
+                <View style={styles.moreMenuDivider}>
+                  <Pressable
+                    onPress={() => {
+                      setShowMoreActions(false);
+                      setTemplatePromptVisible(false);
+                      setEditingSchedule(null);
+                      setMode('overview');
+                    }}
+                    disabled={saving}
+                    style={({ pressed }) => [styles.moreMenuItem, pressed && styles.moreMenuItemPressed, saving && styles.disabledButton]}
+                  >
+                    <View style={[styles.moreMenuIcon, styles.moreMenuIconMuted]}><Feather name="x-circle" size={17} color={Colors.subtle} /></View>
+                    <View style={styles.moreMenuCopy}>
+                      <Text style={styles.moreMenuTitle}>Έξοδος από επεξεργασία</Text>
+                      <Text style={styles.moreMenuDescription}>Επιστροφή χωρίς αποθήκευση αλλαγών.</Text>
+                    </View>
+                    <Feather name="chevron-right" size={17} color={Colors.subtle} />
+                  </Pressable>
+                </View>
               </View>
             ) : null}
             <View style={styles.footerActions}>
@@ -1575,8 +1601,17 @@ const styles = StyleSheet.create({
   primaryActionText: { color: Colors.white, fontSize: 14, fontWeight: '800' },
   moreAction: { width: 46, height: 48, borderRadius: 14, borderWidth: 1, borderColor: Colors.offline, backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center' },
   moreActionOpen: { borderColor: Colors.primary, backgroundColor: Colors.background },
-  moreMenu: { alignSelf: 'flex-end', minWidth: 210, maxWidth: '100%', marginBottom: 8, padding: 12, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 12 },
-  moreMenuItem: { minHeight: 36, justifyContent: 'center' },
+  moreMenu: { alignSelf: 'stretch', marginBottom: 8, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 13, elevation: 1 },
+  moreMenuItem: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 9 },
+  moreMenuItemPressed: { opacity: 0.65 },
+  moreMenuDivider: { borderTopWidth: 1, borderTopColor: Colors.background },
+  moreMenuIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: Colors.primary + '12', alignItems: 'center', justifyContent: 'center' },
+  moreMenuIconMuted: { backgroundColor: Colors.background },
+  moreMenuCopy: { flex: 1, gap: 3 },
+  moreMenuTitle: { color: Colors.text, fontSize: 12, fontWeight: '800' },
+  moreMenuDescription: { color: Colors.subtle, fontSize: 10, lineHeight: 14 },
+  templateEditor: { paddingVertical: 8 },
+  moreMenuHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 8 },
   handle: { backgroundColor: Colors.subtle },
   content: { paddingHorizontal: 18 },
   header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginHorizontal: 18, marginBottom: 14 },
