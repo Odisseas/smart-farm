@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
   const staleAttemptBefore = new Date(now.getTime() - 10 * 60_000).toISOString();
   const { data: deliveries, error: loadError } = await supabase
     .from("notification_deliveries")
-    .select("id,notification_id,farm_id,recipient_user_id,status,attempt_count,notifications!inner(id,title,body,category,severity,alert_id)")
+    .select("id,notification_id,farm_id,recipient_user_id,status,attempt_count,notifications!inner(id,title,body,category,severity,alert_id,route_schema_version,route_type,route_resource_id)")
     .eq("channel", "push")
     .or(`and(status.eq.pending,next_attempt_at.is.null),and(status.eq.failed,next_attempt_at.lte.${now.toISOString()}),and(status.eq.attempted,last_attempt_at.lte.${staleAttemptBefore})`)
     .order("created_at", { ascending: true })
@@ -114,6 +114,9 @@ Deno.serve(async (req) => {
         farmId: delivery.farm_id,
         alertId: notification.alert_id,
         category: notification.category,
+        routeSchemaVersion: notification.route_schema_version,
+        routeType: notification.route_type,
+        routeResourceId: notification.route_resource_id,
       },
     }));
 
