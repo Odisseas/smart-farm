@@ -5,14 +5,20 @@ const profileCache = new Map();
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
 const REFRESH_BUFFER_MS = 5 * 60 * 1000;
 
-export async function getCachedProfile(userId, { forceRefresh = false } = {}) {
+export async function getCachedProfile(userId, { forceRefresh = false, profileData = null } = {}) {
   if (!userId) return { fullName: '', avatarPath: null, avatarUrl: null };
   const cached = profileCache.get(userId);
-  if (!forceRefresh && cached && cached.expiresAt > Date.now() + REFRESH_BUFFER_MS) return cached.profile;
+  if (!forceRefresh && cached && cached.expiresAt > Date.now() + REFRESH_BUFFER_MS
+    && (!profileData || (cached.profile.fullName === (profileData.full_name ?? '')
+      && cached.profile.avatarPath === (profileData.avatar_path ?? null)))) return cached.profile;
 
-  const { data, error } = await supabase.from('profiles')
-    .select('full_name,avatar_path').eq('user_id', userId).single();
-  if (error) throw error;
+  let data = profileData;
+  if (!data) {
+    const result = await supabase.from('profiles')
+      .select('full_name,avatar_path').eq('user_id', userId).single();
+    if (result.error) throw result.error;
+    data = result.data;
+  }
 
   let avatarUrl = null;
   let expiresAt = Date.now() + SIGNED_URL_TTL_SECONDS * 1000;

@@ -141,18 +141,20 @@ export default function MembersScreen() {
               .in('farm_member_id', memberIds)
           : Promise.resolve({ data: [], error: null }),
         userIds.length
-          ? Promise.all(userIds.map(async userId => {
-              const profile = await getCachedProfile(userId);
-              return { user_id: userId, full_name: profile.fullName, avatar_url: profile.avatarUrl };
-            }))
-          : Promise.resolve([]),
+          ? supabase.from('profiles').select('user_id,full_name,avatar_path').in('user_id', userIds)
+          : Promise.resolve({ data: [], error: null }),
       ]);
       if (roleResult.error) throw roleResult.error;
+      if (profileResult.error) throw profileResult.error;
+      const memberProfiles = await Promise.all((profileResult.data ?? []).map(async row => {
+        const profile = await getCachedProfile(row.user_id, { profileData: row });
+        return { user_id: row.user_id, full_name: profile.fullName, avatar_url: profile.avatarUrl };
+      }));
 
       setMembers(buildFarmMembersModel({
         members: memberRows ?? [],
         roles: roleResult.data ?? [],
-        profiles: profileResult,
+        profiles: memberProfiles,
       }));
 
       if (nextPermissions['farm.invitations.read']) {
