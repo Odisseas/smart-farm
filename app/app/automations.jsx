@@ -42,7 +42,7 @@ export default function AutomationsScreen() {
   const [saved, setSaved] = useState(false);
 
   const load = useCallback(async () => {
-    if (!activeFarm?.id) { setLoading(false); return; }
+    if (!activeFarm?.id) { setCanManage(false); setRules(DEFAULTS); setLoading(false); return; }
     setLoading(true); setError('');
     const [permission, result] = await Promise.all([
       supabase.rpc('has_farm_permission', { p_farm_id: activeFarm.id, p_permission: 'farm.alert_rules.manage' }),
@@ -91,7 +91,7 @@ export default function AutomationsScreen() {
       <Text style={styles.subtitle}>{activeFarm?.name || 'Δεν έχει επιλεγεί εκμετάλλευση'}</Text>
       <View style={styles.intro}>
         <Text style={styles.introTitle}>Προεπιλογές εκμετάλλευσης</Text>
-        <Text style={styles.note}>Οι παρακάτω κανόνες εφαρμόζονται στα χωράφια που χρησιμοποιούν τις προεπιλογές της εκμετάλλευσης. Οι ρυθμίσεις που έχουν οριστεί ξεχωριστά σε ένα χωράφι παραμένουν ανεξάρτητες.</Text>
+        <Text style={styles.note}>Οι παρακάτω κανόνες εφαρμόζονται στα χωράφια που χρησιμοποιούν τις προεπιλογές της εκμετάλλευσης. Οι ρυθμίσεις που έχουν οριστεί ξεχωριστά σε ένα χωράφι παραμένουν ανεξάρτητες. Απαιτείται αντίστοιχος αισθητήρας στο χωράφι για να ενεργοποιηθεί η παρακολούθηση.</Text>
         <Text style={styles.note}>Σε αυτή τη φάση δημιουργούνται ειδοποιήσεις μόνο. Δεν ξεκινούν, δεν σταματούν και δεν διακόπτουν την άρδευση.</Text>
       </View>
       <RuleCard title="Βροχόπτωση" description="Άθροισμα βροχής μέσα σε χρονικό παράθυρο" enabled={rules.rain_enabled} onToggle={value => update('rain_enabled', value)} disabled={!canManage}>
