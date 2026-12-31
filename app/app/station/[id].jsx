@@ -429,7 +429,8 @@ export default function StationDetailScreen() {
           : pausedItems.length ? 'paused'
             : attentionSchedules.length ? 'attention'
               : nextPendingSchedule ? 'scheduled' : 'idle'}
-        status={activeDemoSimulation ? 'running' : station.operation.status}
+        status={activeDemoSimulation ? 'running' : attentionSchedules[0]?.status ?? station.operation.status}
+        simulated={Boolean(activeDemoSimulation)}
         operation={activeDemoSimulation ? { started_at: activeDemoSimulation.started_at, stop_deadline_at: activeDemoSimulation.planned_end_at, requested_duration_seconds: activeDemoSimulation.duration_seconds } : currentOperation}
         schedule={pausedItems[0] ?? attentionSchedules[0] ?? nextPendingSchedule}
         fieldName={activeDemoSimulation ? connectedFields.find(field => field.id === activeDemoSimulation.field_id)?.name : activeField?.name ?? nextPendingSchedule?.field?.name}
