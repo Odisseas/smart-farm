@@ -496,7 +496,7 @@ export default function FieldDetailScreen() {
       ) : null}
     </ScrollView>
 
-    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences?.schedule_window_hours ?? 12} initialSchedule={scheduleToEdit} initialSimulation={simulationToResume} instantOpenRequest={instantOpenRequest} onComplete={handleIrrigationRefresh} onSimulationChange={handleIrrigationRefresh} onClose={handleIrrigationClose} />
+    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences?.schedule_window_hours ?? 12} initialSchedule={scheduleToEdit} initialSimulation={simulationToResume} instantOpenRequest={instantOpenRequest} onRefresh={handleIrrigationRefresh} onSimulationChange={handleIrrigationRefresh} onClose={handleIrrigationClose} />
   </SafeAreaView>;
 }
 
