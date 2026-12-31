@@ -80,29 +80,6 @@ const ACTUATOR_STATE_LABELS = {
   1: 'Ενεργό',
   0: 'Ανενεργό',
 };
-const OPERATION_STATUS_LABELS = {
-  starting: 'Αίτημα έναρξης',
-  running: 'Καταγεγραμμένη λειτουργία',
-  start_confirmed_recent: 'Λήφθηκε στοιχείο έναρξης πρόσφατα',
-  start_evidence_stale: 'Το στοιχείο έναρξης έχει παλιώσει',
-  uncertain: 'Ελλιπή στοιχεία λειτουργίας',
-  unknown: 'Άγνωστη κατάσταση λειτουργίας',
-  stop_pending: 'Αίτημα διακοπής',
-  state_uncertain: 'Αβέβαιη κατάσταση',
-  interrupted: 'Διακόπηκε',
-  completed: 'Ολοκληρώθηκε',
-  failed: 'Απέτυχε',
-  cancelled: 'Ακυρώθηκε',
-};
-const OPERATION_SOURCE_LABELS = {
-  manual: 'Χειροκίνητη ενέργεια',
-  operator: 'Χειριστής',
-  schedule: 'Πρόγραμμα',
-  scheduled: 'Πρόγραμμα',
-  scheduler: 'Χρονοπρογραμματιστής',
-  automated: 'Αυτοματοποιημένη λειτουργία',
-  system: 'Σύστημα',
-};
 const SCHEDULE_STATUS_LABELS = {
   scheduled: 'Προγραμματισμένο',
   pending: 'Εκκρεμεί',
@@ -621,7 +598,7 @@ const styles = StyleSheet.create({
   metric: { flex: 1, alignItems: 'center' }, metricValue: { color: Colors.text, fontSize: 20, fontWeight: '800' }, metricLabel: { color: Colors.subtle, fontSize: 10, marginTop: 3 },
   card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   cardTitle: { color: Colors.text, fontSize: 17, fontWeight: '800' }, operationText: { color: Colors.text, fontSize: 15, fontWeight: '700', marginTop: 8 },
-  operationDetails: { marginTop: 5 }, muted: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 4 }, warningText: { color: Colors.warning, fontSize: 11, lineHeight: 16, marginTop: 5 },
+ muted: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 4 }, warningText: { color: Colors.warning, fontSize: 11, lineHeight: 16, marginTop: 5 },
   section: { backgroundColor: Colors.white, borderRadius: 14, padding: 15, marginBottom: 13, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 7, elevation: 1 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 10 }, sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '800' }, sectionAction: { color: Colors.primary, fontSize: 11, fontWeight: '800' }, sectionSubTitle: { color: Colors.text, fontSize: 12, fontWeight: '800', marginBottom: 5 },
   pill: { overflow: 'hidden', color: Colors.text, backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '700', textAlign: 'center' },
