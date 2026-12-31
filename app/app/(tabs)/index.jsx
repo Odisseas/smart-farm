@@ -208,6 +208,10 @@ export default function HomeScreen() {
     if (selectedField) irrigationSheetRef.current?.snapToIndex(0);
   }, [selectedFieldId, selectedField?.id]);
 
+  const handleIrrigationComplete = useCallback(async () => {
+    await loadAll({ force: true });
+  }, [loadAll]);
+
   const loadUnreadNotificationCount = useCallback(async () => {
     if (!activeFarm?.id || !user?.id) {
       setUnreadNotificationCount(0);
@@ -589,7 +593,7 @@ export default function HomeScreen() {
         field={selectedField}
         dashboard={dashboard}
         scheduleWindowHours={preferences.schedule_window_hours}
-        onComplete={async () => { await loadAll({ force: true }); irrigationSheetRef.current?.close(); setSelectedFieldId(null); }}
+        onComplete={handleIrrigationComplete}
         onSimulationChange={loadDemoSimulations}
         onClose={() => setSelectedFieldId(null)}
       />
