@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import {
-  ActivityIndicator,,
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,

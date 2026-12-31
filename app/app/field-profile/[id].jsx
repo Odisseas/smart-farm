@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,,
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,

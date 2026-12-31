@@ -1,5 +1,5 @@
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet,,
+  View, Text, TextInput, TouchableOpacity, StyleSheet,
   KeyboardAvoidingView, Platform, Image,
 } from 'react-native';
 import { useAppAlert } from '../context/DialogContext';
