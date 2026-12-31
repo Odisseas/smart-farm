@@ -69,7 +69,7 @@ function NumberSetting({ label, value, onChangeText, unit, accessibilityLabel, d
   );
 }
 
-function RuleHeader({ title, description, enabled, onToggle, disabled }) {
+function RuleHeader({ title, description, enabled, onToggle, disabled, usesFarmDefaults, onSourceToggle, sourceDisabled }) {
   return (
     <View style={styles.ruleHeader}>
       <View style={styles.ruleHeaderText}>
@@ -85,11 +85,29 @@ function RuleHeader({ title, description, enabled, onToggle, disabled }) {
         accessibilityLabel={`${title} ενεργό`}
       />
     </View>
+    <View style={styles.sourceRow}>
+      <View style={styles.sourceText}>
+        <Text style={styles.sourceTitle}>Χρήση προεπιλογών εκμετάλλευσης</Text>
+        <Text style={styles.helper}>{usesFarmDefaults ? 'Ακολουθεί τις κεντρικές ρυθμίσεις της εκμετάλλευσης.' : 'Χρησιμοποιεί ξεχωριστές ρυθμίσεις για αυτό το χωράφι.'}</Text>
+      </View>
+      <Switch
+        value={usesFarmDefaults}
+        onValueChange={onSourceToggle}
+        disabled={sourceDisabled}
+        trackColor={{ false: '#cbd2d9', true: Colors.success }}
+        thumbColor="#fff"
+        accessibilityLabel={`${title}: χρήση προεπιλογών εκμετάλλευσης`}
+      />
+    </View>
   );
 }
 
 export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }) {
   const [rules, setRules] = useState(DEFAULT_RULES);
+  const [farmDefaults, setFarmDefaults] = useState(DEFAULT_RULES);
+  const [rainUsesFarmDefaults, setRainUsesFarmDefaults] = useState(true);
+  const [windUsesFarmDefaults, setWindUsesFarmDefaults] = useState(true);
+  const [sourceSaving, setSourceSaving] = useState(false);
   const [canManage, setCanManage] = useState(false);
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -103,11 +121,14 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
   const load = useCallback(async () => {
     if (!farmId || !fieldId) return;
     setError(null);
-    const [permissionResult, ruleResult, alertResult] = await Promise.all([
+    const [permissionResult, ruleResult, defaultsResult, alertResult] = await Promise.all([
       supabase.rpc('has_farm_permission', { p_farm_id: farmId, p_permission: 'farm.alert_rules.manage' }),
       supabase.from('field_weather_protection_rules')
-        .select('rain_enabled,rain_threshold_mm,rain_window_minutes,wind_enabled,wind_threshold_kmh,wind_recovery_kmh,wind_recovery_minutes')
+        .select('rain_enabled,rain_threshold_mm,rain_window_minutes,wind_enabled,wind_threshold_kmh,wind_recovery_kmh,wind_recovery_minutes,rain_uses_farm_defaults,wind_uses_farm_defaults')
         .eq('farm_id', farmId).eq('field_id', fieldId).maybeSingle(),
+      supabase.from('farm_weather_protection_defaults')
+        .select('rain_enabled,rain_threshold_mm,rain_window_minutes,wind_enabled,wind_threshold_kmh,wind_recovery_kmh,wind_recovery_minutes')
+        .eq('farm_id', farmId).maybeSingle(),
       supabase.from('alerts')
         .select('id,severity,title,summary,last_occurred_at')
         .eq('farm_id', farmId)
@@ -119,19 +140,36 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
     ]);
     if (permissionResult.error) setCanManage(false);
     else setCanManage(permissionResult.data === true);
-    if (ruleResult.error) setError(ruleResult.error.message);
+    if (defaultsResult.error) setError(defaultsResult.error.message);
+    const defaults = defaultsResult.data ? {
+      rain_enabled: defaultsResult.data.rain_enabled,
+      rain_threshold_mm: String(defaultsResult.data.rain_threshold_mm),
+      rain_window_minutes: String(defaultsResult.data.rain_window_minutes),
+      wind_enabled: defaultsResult.data.wind_enabled,
+      wind_threshold_kmh: String(defaultsResult.data.wind_threshold_kmh),
+      wind_recovery_kmh: String(defaultsResult.data.wind_recovery_kmh),
+      wind_recovery_minutes: String(defaultsResult.data.wind_recovery_minutes),
+    } : DEFAULT_RULES;
+    setFarmDefaults(defaults);
+    if (ruleResult.error) setError(current => current || ruleResult.error.message);
     else if (ruleResult.data) {
+      const rainInherited = ruleResult.data.rain_uses_farm_defaults === true;
+      const windInherited = ruleResult.data.wind_uses_farm_defaults === true;
+      setRainUsesFarmDefaults(rainInherited);
+      setWindUsesFarmDefaults(windInherited);
       setRules({
-        rain_enabled: ruleResult.data.rain_enabled,
-        rain_threshold_mm: String(ruleResult.data.rain_threshold_mm),
-        rain_window_minutes: String(ruleResult.data.rain_window_minutes),
-        wind_enabled: ruleResult.data.wind_enabled,
-        wind_threshold_kmh: String(ruleResult.data.wind_threshold_kmh),
-        wind_recovery_kmh: String(ruleResult.data.wind_recovery_kmh),
-        wind_recovery_minutes: String(ruleResult.data.wind_recovery_minutes),
+        rain_enabled: rainInherited ? defaults.rain_enabled : ruleResult.data.rain_enabled,
+        rain_threshold_mm: rainInherited ? defaults.rain_threshold_mm : String(ruleResult.data.rain_threshold_mm),
+        rain_window_minutes: rainInherited ? defaults.rain_window_minutes : String(ruleResult.data.rain_window_minutes),
+        wind_enabled: windInherited ? defaults.wind_enabled : ruleResult.data.wind_enabled,
+        wind_threshold_kmh: windInherited ? defaults.wind_threshold_kmh : String(ruleResult.data.wind_threshold_kmh),
+        wind_recovery_kmh: windInherited ? defaults.wind_recovery_kmh : String(ruleResult.data.wind_recovery_kmh),
+        wind_recovery_minutes: windInherited ? defaults.wind_recovery_minutes : String(ruleResult.data.wind_recovery_minutes),
       });
     } else {
-      setRules(DEFAULT_RULES);
+      setRainUsesFarmDefaults(true);
+      setWindUsesFarmDefaults(true);
+      setRules(defaults);
     }
     if (alertResult.error) {
       setError(current => current || alertResult.error.message);
@@ -163,6 +201,25 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
   const update = (key, value) => {
     setSaved(false);
     setRules(current => ({ ...current, [key]: value }));
+  };
+
+  const updateSource = async (measurement, enabled) => {
+    if (!canManage || sourceSaving) return;
+    setSourceSaving(true);
+    setError(null);
+    setSaved(false);
+    const { error: sourceError } = await supabase.rpc('set_field_weather_protection_inheritance', {
+      p_farm_id: farmId,
+      p_field_id: fieldId,
+      p_rain_uses_farm_defaults: measurement === 'rain' ? enabled : rainUsesFarmDefaults,
+      p_wind_uses_farm_defaults: measurement === 'wind' ? enabled : windUsesFarmDefaults,
+    });
+    setSourceSaving(false);
+    if (sourceError) {
+      setError(sourceError.message);
+      return;
+    }
+    await load();
   };
 
   const save = async () => {
@@ -231,6 +288,9 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
           enabled={rules.rain_enabled}
           onToggle={value => update('rain_enabled', value)}
           disabled={!canManage || (!rainSensor && !rules.rain_enabled)}
+          usesFarmDefaults={rainUsesFarmDefaults}
+          onSourceToggle={value => updateSource('rain', value)}
+          sourceDisabled={!canManage || sourceSaving}
         />
         {rules.rain_enabled ? (
           <View style={styles.settings}>
@@ -247,6 +307,9 @@ export default function FieldWeatherProtection({ farmId, fieldId, sensors = [] }
           enabled={rules.wind_enabled}
           onToggle={value => update('wind_enabled', value)}
           disabled={!canManage || (!windSensor && !rules.wind_enabled)}
+          usesFarmDefaults={windUsesFarmDefaults}
+          onSourceToggle={value => updateSource('wind', value)}
+          sourceDisabled={!canManage || sourceSaving}
         />
         {rules.wind_enabled ? (
           <View style={styles.settings}>
@@ -296,6 +359,9 @@ const styles = StyleSheet.create({
   sensorMeta: { color: Colors.subtle, fontSize: 9, lineHeight: 13, marginTop: 3 },
   ruleCard: { backgroundColor: Colors.white, borderRadius: 12, padding: 13, gap: 9 },
   ruleHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  sourceRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.background },
+  sourceText: { flex: 1, gap: 2 },
+  sourceTitle: { color: Colors.text, fontSize: 11, fontWeight: '700' },
   ruleHeaderText: { flex: 1, gap: 3 },
   ruleTitle: { color: Colors.text, fontSize: 13, fontWeight: '800' },
   ruleDescription: { color: Colors.subtle, fontSize: 10, lineHeight: 14 },
