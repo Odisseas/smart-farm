@@ -962,13 +962,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         <BottomSheetFooter {...footerProps} bottomInset={0}>
           <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
             <View style={styles.footerActions}>
-              {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? (
-                <View style={styles.stopActionSlot}>
-                  <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} />
-                </View>
-              ) : null}
-              {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
-                <View style={styles.splitAction}>
+              <View style={styles.splitAction}>
+                {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
                   <Pressable
                     onPress={footerAction}
                     disabled={footerActionDisabled}
@@ -978,21 +973,36 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                       ? <ActivityIndicator color={Colors.white} />
                       : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : mode === 'overview' && activeTab === 'schedule' ? 'Νέο πρόγραμμα' : 'Έναρξη'}</Text>}
                   </Pressable>
-                  {mode === 'schedule' ? (
-                    <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}>
-                      <Feather name="more-vertical" size={20} color={Colors.subtle} />
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : null}
+                ) : null}
+                {mode === 'schedule' ? (
+                  <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}>
+                    <Feather name="more-vertical" size={20} color={Colors.subtle} />
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
             {showMoreActions && mode === 'schedule' ? (
-              <View style={styles.moreMenu}>
+              <View style={[styles.moreMenu, { bottom: Math.max(insets.bottom, 12) + 56 + 8 }]}>
+                {editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? (
+                  <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} disabled={saving} />
+                ) : null}
                 {templatePromptVisible ? <>
                   <Text style={styles.label}>Όνομα προτύπου</Text>
                   <TextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
                   <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
                 </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
+                <Pressable
+                  onPress={() => {
+                    setShowMoreActions(false);
+                    setTemplatePromptVisible(false);
+                    setEditingSchedule(null);
+                    setMode('overview');
+                  }}
+                  disabled={saving}
+                  style={styles.moreMenuItem}
+                >
+                  <Text style={styles.cancelAction}>Ακύρωση</Text>
+                </Pressable>
               </View>
             ) : null}
           </View>
@@ -1550,14 +1560,13 @@ const styles = StyleSheet.create({
   activeTabText: { color: Colors.primary, fontWeight: '800' },
   footer: { position: 'relative', paddingHorizontal: 18, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.background, backgroundColor: Colors.white },
   footerActions: { flexDirection: 'row', alignItems: 'stretch', justifyContent: 'space-between', gap: 8 },
-  stopActionSlot: { width: 92, minHeight: 48, justifyContent: 'center', alignItems: 'stretch' },
   splitAction: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
   primaryAction: { flex: 1, minHeight: 48, borderRadius: 11, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   primaryActionSolo: { borderRadius: 11 },
   primaryActionText: { color: Colors.white, fontSize: 14, fontWeight: '800' },
   moreAction: { width: 46, height: 48, borderRadius: 14, borderWidth: 1, borderColor: Colors.offline, backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center' },
   moreActionOpen: { borderColor: Colors.primary, backgroundColor: Colors.background },
-  moreMenu: { alignSelf: 'flex-end', minWidth: 210, maxWidth: '100%', marginTop: 8, padding: 12, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 12 },
+  moreMenu: { position: 'absolute', right: 18, minWidth: 210, maxWidth: '88%', padding: 12, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 12, zIndex: 30, elevation: 12, shadowColor: Colors.text, shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   moreMenuItem: { minHeight: 36, justifyContent: 'center' },
   handle: { backgroundColor: Colors.subtle },
   content: { paddingHorizontal: 18 },
