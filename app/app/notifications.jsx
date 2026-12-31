@@ -287,6 +287,7 @@ export default function NotificationsScreen() {
         ) : visibleNotifications.map(notification => {
           const severity = SEVERITY[notification.severity] ?? SEVERITY.info;
           const isOpen = notification.alert?.status === 'open';
+          const isResolved = notification.alert?.status === 'resolved';
           const occurrences = notification.alert?.occurrence_count ?? 1;
           return (
             <Pressable
@@ -310,8 +311,8 @@ export default function NotificationsScreen() {
                 <Text style={styles.dateText}>{formatDate(notification.created_at)}</Text>
               </View>
               <View style={styles.incidentMeta}>
-                <Text style={[styles.incidentStatus, isOpen ? styles.incidentOpen : styles.incidentResolved]}>
-                  {isOpen ? 'Ανοιχτό συμβάν' : 'Επιλύθηκε'}
+                <Text style={[styles.incidentStatus, isOpen ? styles.incidentOpen : isResolved ? styles.incidentResolved : styles.incidentUnknown]}>
+                  {isOpen ? 'Ανοιχτό συμβάν' : isResolved ? 'Επιλύθηκε' : 'Κατάσταση μη διαθέσιμη'}
                 </Text>
                 {occurrences > 1 ? <Text style={styles.incidentCount}>{occurrences} καταγραφές</Text> : null}
               </View>
@@ -375,6 +376,7 @@ const styles = StyleSheet.create({
   incidentStatus: { fontSize: 10, fontWeight: '800' },
   incidentOpen: { color: Colors.warning },
   incidentResolved: { color: Colors.subtle },
+  incidentUnknown: { color: Colors.offline },
   incidentCount: { color: Colors.subtle, fontSize: 10 },
   errorCard: { backgroundColor: Colors.danger + '12', borderRadius: 12, padding: 12, marginBottom: 14 },
   errorText: { color: Colors.danger, fontSize: 12 },
