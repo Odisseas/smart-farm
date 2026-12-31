@@ -1,0 +1,111 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Colors } from '../constants/colors';
+import { getStationOperationLabel } from '../lib/farmDashboard.mjs';
+import StatusPill from './StatusPill';
+import TabIcon from './TabIcon';
+import { Icons } from '../constants/icons';
+
+const dateTime = value => !value || !Number.isFinite(Date.parse(value)) ? '—' : new Date(value).toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+const duration = seconds => {
+  if (!Number.isFinite(seconds) || seconds < 0) return '—';
+  const minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60);
+  return hours ? \`${hours}ω ${minutes % 60}λ\` : \`${minutes}λ\`;
+};
+const HOLD_REASON_LABELS = {
+  missed_window: 'Παραλείφθηκε το χρονικό παράθυρο', station_busy: 'Η πομόνα εξυπηρετεί άλλη λειτουργία',
+  attachment_snapshot_changed: 'Οι συνδέσεις βανών έχουν αλλάξει', operator_acknowledgement_missing: 'Δεν υπάρχει επιβεβαίωση προετοιμασίας',
+  power_unavailable: 'Η τροφοδοσία δεν είναι διαθέσιμη', power_report_stale: 'Η αναφορά τροφοδοσίας έχει παλιώσει',
+  safety_profile_missing: 'Δεν έχει οριστεί προφίλ ασφαλείας', telemetry_stale: 'Η τηλεμετρία έχει παλιώσει',
+  device_unhealthy: 'Η συσκευή αναφέρει πρόβλημα', actuator_unknown: 'Η κατάσταση ενεργοποιητή είναι άγνωστη',
+  controller_unavailable: 'Ο ελεγκτής δεν είναι διαθέσιμος', schedule_conflict: 'Υπάρχει σύγκρουση προγράμματος',
+  station_schedule_overlap: 'Υπάρχει επικάλυψη προγραμμάτων στην πομόνα',
+};
+const holdReasonLabel = value => HOLD_REASON_LABELS[value] ?? 'Απαιτείται έλεγχος προγράμματος';
+
+export function ActiveOperationCard({ station, field, operation: operationOverride = null, status: statusOverride = null, simulated = false, onFieldPress, onIrrigationPress }) {
+  const operation = operationOverride ?? station?.operation?.record;
+  const status = statusOverride ?? station?.operation?.status;
+  if (!operation) return null;
+  const confirmedRunning = status === 'start_confirmed_recent' || simulated;
+  const uncertain = ['starting', 'start_evidence_stale', 'state_uncertain', 'uncertain', 'stop_pending', 'interrupted'].includes(status);
+  const color = confirmedRunning ? Colors.accent : uncertain ? Colors.warning : Colors.subtle;
+  const compactStatus = confirmedRunning ? 'Ποτίζει' : status === 'starting' ? 'Εκκίνηση'
+    : status === 'stop_pending' ? 'Διακοπή'
+      : ['start_evidence_stale', 'state_uncertain', 'uncertain'].includes(status) ? 'Αβέβαιο'
+        : status === 'interrupted' ? 'Διακόπηκε' : getStationOperationLabel(status);
+  return <View style={[styles.irrigatingCard, uncertain ? styles.irrigatingUncertain : styles.irrigatingConfirmed]}>
+    <View style={styles.irrigatingHeader}>
+      <View style={[styles.liveDot, { backgroundColor: color }]} />
+      <Text style={styles.irrigatingStation}>{station?.name ?? 'Πομόνα μη διαθέσιμη'}</Text>
+      <Pressable accessibilityRole="button" hitSlop={8} onPress={onIrrigationPress} style={({ pressed }) => [styles.irrigatingTime, { opacity: pressed ? 0.72 : 1 }]}>
+        <StatusPill label={compactStatus} tone={confirmedRunning ? 'good' : uncertain ? 'warning' : 'neutral'} active={confirmedRunning} inverted={confirmedRunning} />
+      </Pressable>
+    </View>
+    <Pressable accessibilityRole="button" onPress={onFieldPress} style={({ pressed }) => [styles.irrigatingCardBody, pressed && { opacity: 0.78 }]}>
+      <View style={styles.irrigatingField}>
+        <TabIcon icon={Icons.downRight} size={14} />
+        <Text style={styles.irrigatingFieldName}>{field?.name ?? 'Το χωράφι δεν προσδιορίστηκε'}</Text>
+        {field?.crop_type ? <Text style={styles.irrigatingCrop}>{field.crop_type}</Text> : null}
+      </View>
+      <View style={styles.irrigatingFooter}>
+        <Text style={styles.irrigatingFooterText}>{operation.started_at ? \`Καταγραφή: ${dateTime(operation.started_at)}\` : \`Αίτημα: ${dateTime(operation.created_at)}\`}</Text>
+        <Text style={styles.irrigatingFooterText}>{operation.stop_deadline_at ? \`Όριο διακοπής: ${dateTime(operation.stop_deadline_at)}\` : 'Χωρίς όριο διακοπής'}</Text>
+      </View>
+      <Text style={styles.operationEvidence}>{operation.start_received_at ? \`Λήψη στοιχείου έναρξης: ${dateTime(operation.start_received_at)}\` : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.'} Η καταχώριση δεν αποτελεί από μόνη της απόδειξη ροής νερού.</Text>
+    </Pressable>
+  </View>;
+}
+
+export function ScheduleCard({ schedule, kind, onPress, onIrrigationPress }) {
+  if (kind === 'upcoming') return <Pressable style={({ pressed }) => [styles.upcomingRow, pressed && { opacity: 0.72 }]} onPress={onPress}>
+    <View style={styles.upcomingLeft}><Text style={styles.upcomingStation}>{schedule.station?.name ?? 'Άγνωστος σταθμός'}</Text><Text style={styles.upcomingField}>{schedule.field?.name ?? 'Χωρίς χωράφι'}</Text></View>
+    <View style={styles.upcomingRight}><Text style={styles.upcomingTime}>{dateTime(schedule.scheduled_at)}</Text><Text style={styles.upcomingDuration}>{duration(schedule.planned_duration_seconds)} · έως {dateTime(schedule.scheduled_end_at)}</Text></View>
+  </Pressable>;
+  if (kind === 'paused') return <View style={styles.pausedCard}>
+    <View style={styles.pausedHeader}>
+      <Text style={styles.pausedStation}>{schedule.station?.name ?? 'Άγνωστος σταθμός'}</Text>
+      <Pressable accessibilityRole="button" hitSlop={8} onPress={onIrrigationPress ?? onPress} style={({ pressed }) => [styles.pausedBadge, { opacity: pressed ? 0.72 : 1 }]}><Text style={styles.pausedBadgeText}>Παύση</Text></Pressable>
+    </View>
+    <Pressable onPress={onPress} style={({ pressed }) => [pressed && { opacity: 0.78 }]}>
+      <Text style={styles.pausedField}>{schedule.field?.name ?? 'Χωρίς χωράφι'}</Text>
+      <View style={styles.pausedFooter}><Text style={styles.pausedRemaining}>Απομένουν: {duration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)}</Text><Text style={styles.pausedTime}>Ενημέρωση: {dateTime(schedule.updated_at ?? schedule.paused_at)}</Text></View>
+    </Pressable>
+  </View>;
+  const status = kind === 'held' ? 'ΣΕ ΑΝΑΣΤΟΛΗ' : 'ΕΚΠΡΟΘΕΣΜΟ';
+  return <Pressable style={({ pressed }) => [styles.scheduleCard, pressed && { opacity: 0.78 }]} onPress={onPress}>
+    <View style={styles.scheduleMainRow}>
+      <View style={styles.scheduleCopy}><Text style={styles.cardTitle}>{schedule.field?.name ?? 'Χωρίς χωράφι'}</Text><Text style={styles.cardMeta}>{schedule.station?.name ?? 'Άγνωστος σταθμός'}</Text></View>
+      <View style={styles.scheduleTimeColumn}><Text style={styles.scheduleTimeText}>{dateTime(schedule.scheduled_at)}</Text><Text style={styles.scheduleDuration}>{duration(schedule.planned_duration_seconds)}</Text></View>
+    </View>
+    <Text style={[styles.scheduleStatus, { color: kind === 'overdue' ? Colors.danger : Colors.warning }]}>{status}</Text>
+    {schedule.resolvedAlert ? <View style={styles.scheduleResolutionNote}><Text style={styles.scheduleResolutionTitle}>Η ειδοποίηση έκλεισε, αλλά το πρόγραμμα παραμένει εκκρεμές.</Text><Text style={styles.scheduleResolutionMeta}>Επίλυση ειδοποίησης: {dateTime(schedule.resolvedAlert.resolved_at)}{schedule.resolvedAlert.resolved_reason ? \` · ${schedule.resolvedAlert.resolved_reason}\` : ''}</Text></View> : null}
+    {schedule.hold_reason ? <Text style={styles.cardMeta}>Αιτία αναστολής: {holdReasonLabel(schedule.hold_reason)}</Text> : null}
+  </Pressable>;
+}
+
+const styles = StyleSheet.create({
+  irrigatingCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 8, borderWidth: 1, borderColor: '#e3e9e5', shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.02, shadowRadius: 8, elevation: 1 },
+  irrigatingUncertain: { backgroundColor: '#fff7e8', borderColor: '#f1dfb8' }, irrigatingConfirmed: { backgroundColor: Colors.white, borderColor: '#e3e9e5' },
+  irrigatingHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }, liveDot: { width: 8, height: 8, borderRadius: 4 },
+  irrigatingStation: { flex: 1, color: Colors.text, fontSize: 15, fontWeight: '700' }, irrigatingTime: { alignSelf: 'flex-start', maxWidth: '52%' },
+  irrigatingCardBody: { marginHorizontal: -2 }, irrigatingField: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 10, paddingHorizontal: 4 },
+  irrigatingFieldName: { color: Colors.subtle, fontSize: 13, fontWeight: '600' }, irrigatingCrop: { color: Colors.light, fontSize: 10 },
+  irrigatingFooter: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, borderTopWidth: 1, borderTopColor: Colors.accent + '25', paddingTop: 9 },
+  irrigatingFooterText: { flex: 1, color: Colors.subtle, fontSize: 10 }, operationEvidence: { color: Colors.subtle, fontSize: 10, lineHeight: 15, marginTop: 8 },
+  upcomingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14 }, upcomingLeft: { flex: 1 },
+  upcomingStation: { color: Colors.text, fontSize: 14, fontWeight: '600' }, upcomingField: { color: Colors.subtle, fontSize: 12, marginTop: 2 },
+  upcomingRight: { alignItems: 'flex-end', maxWidth: '54%' }, upcomingTime: { color: Colors.purple, backgroundColor: Colors.purple + '20', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3, fontSize: 12, fontWeight: '700' },
+  upcomingDuration: { color: Colors.subtle, fontSize: 10, marginTop: 4, textAlign: 'right' },
+  pausedCard: { backgroundColor: Colors.white, borderRadius: 10, padding: 16, marginBottom: 8, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.02, shadowRadius: 8, elevation: 1 },
+  pausedHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }, pausedStation: { color: Colors.text, fontSize: 15, fontWeight: '700' },
+  pausedBadge: { backgroundColor: '#F59E0B22', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 }, pausedBadgeText: { color: '#F59E0B', fontSize: 12, fontWeight: '700' },
+  pausedField: { color: Colors.subtle, fontSize: 13, marginBottom: 10 }, pausedFooter: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 10 },
+  pausedRemaining: { color: '#F59E0B', fontSize: 12, fontWeight: '600', flex: 1 }, pausedTime: { color: Colors.subtle, fontSize: 10, textAlign: 'right' },
+  scheduleCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: '#f0f1f2', shadowColor: '#193d30', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.035, shadowRadius: 7, elevation: 1 },
+  scheduleMainRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, scheduleCopy: { flex: 1 }, scheduleTimeColumn: { alignItems: 'flex-end', flexShrink: 0 },
+  scheduleTimeText: { color: '#8550c8', fontSize: 13, fontWeight: '800' }, scheduleStatus: { fontSize: 10, fontWeight: '900', marginTop: 10 },
+  scheduleResolutionNote: { backgroundColor: '#fff5e8', borderRadius: 9, padding: 10, marginTop: 9 }, scheduleResolutionTitle: { color: '#8a5a18', fontSize: 11, lineHeight: 16, fontWeight: '700' },
+  scheduleResolutionMeta: { color: '#8a6c43', fontSize: 10, lineHeight: 15, marginTop: 4 }, scheduleDuration: { color: '#858d90', fontSize: 11, marginTop: 4 },
+  cardTitle: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '700' }, cardMeta: { color: '#858d90', fontSize: 12, lineHeight: 17, marginTop: 5 },
+});
