@@ -28,7 +28,7 @@ export function DialogProvider({ children }) {
 export function useAppAlert() {
   const { showDialog } = useAppDialog();
   return useCallback((title, message, buttons = []) => {
-    const options = buttons.length
+    const options = Array.isArray(buttons) && buttons.length
       ? buttons.map(button => ({
           label: button.text || 'Εντάξει',
           style: button.style === 'cancel' ? 'cancel' : button.style === 'destructive' ? 'destructive' : 'recommended',
