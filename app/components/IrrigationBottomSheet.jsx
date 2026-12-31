@@ -947,7 +947,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       : demoMode ? !demoCanSubmitStart : !canSubmitStart);
 
   const footerContent = footerVisible ? (
-          <View style={[styles.footer, { paddingBottom: 12 }]}>
+          <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
             {showMoreActions && mode === 'schedule' ? (
               <View style={styles.moreMenu}>
                 {templatePromptVisible ? (
@@ -1022,7 +1022,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   ) : null;
 
   const renderFooter = useCallback(props => (
-    <BottomSheetFooter {...props} bottomInset={insets.bottom}>
+    <BottomSheetFooter {...props} bottomInset={0}>
       {footerContent}
     </BottomSheetFooter>
   ), [footerContent, insets.bottom]);
