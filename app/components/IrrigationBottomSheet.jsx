@@ -14,6 +14,7 @@ import {
 import BottomSheet, { BottomSheetBackdrop, BottomSheetFooter, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
+import SegmentedTabs from './SegmentedTabs';
 import { supabase } from '../lib/supabase';
 import { getDemoIrrigationSimulations } from '../lib/farmApi';
 import WheelPicker from './WheelPicker';
@@ -958,10 +959,24 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             <Text style={styles.closeText}>×</Text>
           </Pressable>
         </View>
-        <View style={styles.tabs}>
-          <Pressable onPress={() => { setActiveTab('instant'); setMode('overview'); setEditingSchedule(null); setShowMoreActions(false); setTemplatePromptVisible(false); }} style={[styles.tab, activeTab === 'instant' && styles.activeTab]}><Text style={[styles.tabText, activeTab === 'instant' && styles.activeTabText]}>Άμεσο πότισμα</Text></Pressable>
-          <Pressable onPress={() => { if (mode !== 'schedule') openScheduleEditor(null); }} style={[styles.tab, activeTab === 'schedule' && styles.activeTab]}><Text style={[styles.tabText, activeTab === 'schedule' && styles.activeTabText]}>Προγραμματισμός</Text></Pressable>
-        </View>
+        <SegmentedTabs
+          tabs={[
+            { key: 'instant', label: 'Άμεσο πότισμα' },
+            { key: 'schedule', label: 'Προγραμματισμός' },
+          ]}
+          value={activeTab}
+          onChange={nextTab => {
+            if (nextTab === 'instant') {
+              setActiveTab('instant');
+              setMode('overview');
+              setEditingSchedule(null);
+              setShowMoreActions(false);
+              setTemplatePromptVisible(false);
+            } else if (mode !== 'schedule') {
+              openScheduleEditor(null);
+            }
+          }}
+        />
         <BottomSheetScrollView style={styles.scrollArea} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
 
         {notice ? <View style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
