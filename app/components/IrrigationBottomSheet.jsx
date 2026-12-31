@@ -108,8 +108,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [showMoreActions, setShowMoreActions] = useState(false);
   const [templatePromptVisible, setTemplatePromptVisible] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [footerHeight, setFooterHeight] = useState(0);
   const footerVisible = (mode === 'overview' && ['instant', 'schedule'].includes(activeTab)) || ['start', 'demo-start', 'schedule'].includes(mode);
+  // The footer is a fixed-height overlay; reserve its full height plus a scroll gap.
+  const footerContentPadding = 48 + 8 + Math.max(insets.bottom, 12) + 1 + 24;
   const [notice, setNotice] = useState(null);
   const [durationHours, setDurationHours] = useState(2);
   const [durationMins, setDurationMins] = useState(0);
@@ -930,13 +931,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       backdropComponent={renderBackdrop}
       footerComponent={footerProps => (footerVisible ? (
         <BottomSheetFooter {...footerProps} bottomInset={0}>
-          <View
-            onLayout={event => {
-              const nextHeight = event.nativeEvent.layout.height;
-              setFooterHeight(current => Math.abs(current - nextHeight) > 1 ? nextHeight : current);
-            }}
-            style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}
-          >
+          <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <View style={styles.footerActions}>
             {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? <View style={styles.stopActionSlot}><ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} /></View> : null}
             {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
@@ -1001,7 +996,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         />
         <BottomSheetScrollView
           style={styles.scrollArea}
-          contentContainerStyle={[styles.content, { paddingBottom: footerVisible ? footerHeight + 16 : 24 }]}
+          contentContainerStyle={[styles.content, { paddingBottom: footerVisible ? footerContentPadding : 24 }]}
           keyboardShouldPersistTaps="handled"
         >
 
