@@ -1,4 +1,4 @@
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 import * as Notifications from 'expo-notifications';
 import { AuthProvider, useAuth } from '../context/auth';
+import { DialogProvider, useAppDialog } from '../context/DialogContext';
 import { UserPreferencesProvider } from '../context/UserPreferencesContext';
 import { AppDataProvider } from '../context/AppDataContext';
 import { FarmProvider, useFarm } from '../context/FarmContext';
@@ -18,6 +19,7 @@ SplashScreen.preventAutoHideAsync();
 
 function RootLayoutNav() {
   const { user, loading } = useAuth();
+  const { showDialog } = useAppDialog();
   const { activeFarm, loading: farmsLoading } = useFarm();
   const router = useRouter();
   const segments = useSegments();
@@ -61,7 +63,7 @@ function RootLayoutNav() {
       } catch (error) {
         if (mounted) {
           router.replace('/login');
-          Alert.alert('Authentication link failed', error.message || 'The link may have expired. Please request a new one.');
+          showDialog({ title: 'Authentication link failed', message: error.message || 'The link may have expired. Please request a new one.' });
         }
       }
     }
@@ -77,7 +79,7 @@ function RootLayoutNav() {
       })
       .catch(() => {
         if (mounted) {
-          Alert.alert('Authentication link failed', 'Smart Farm could not read the link. Please request a new email and try again.');
+          showDialog({ title: 'Authentication link failed', message: 'Smart Farm could not read the link. Please request a new email and try again.' });
         }
       });
 
@@ -85,7 +87,7 @@ function RootLayoutNav() {
       mounted = false;
       subscription.remove();
     };
-  }, [router]);
+  }, [router, showDialog]);
 
   useEffect(() => {
     if (loading || !user || farmsLoading || !activeFarm?.id) return;
@@ -153,6 +155,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: Colors.background }}>
       <StatusBar style="dark" backgroundColor={Colors.background} />
+      <DialogProvider>
       <AuthProvider>
         <FarmProvider>
           <UserPreferencesProvider>
@@ -162,6 +165,7 @@ export default function RootLayout() {
           </UserPreferencesProvider>
         </FarmProvider>
       </AuthProvider>
+      </DialogProvider>
     </GestureHandlerRootView>
   );
 }

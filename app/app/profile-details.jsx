@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/auth';
+import { getCachedProfile, updateCachedProfile, invalidateCachedProfile } from '../lib/profileCache';
+import { useAppDialog } from '../context/DialogContext';
 
 export default function ProfileDetailsScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { showDialog } = useAppDialog();
   const [fullName, setFullName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -21,19 +24,12 @@ export default function ProfileDetailsScreen() {
     async function loadProfile() {
       if (!user?.id) { setLoading(false); return; }
       try {
-        const { data, error } = await supabase.from('profiles')
-          .select('full_name,avatar_path').eq('user_id', user.id).single();
-        if (error) throw error;
+        const profile = await getCachedProfile(user.id);
         if (cancelled) return;
-        setFullName(data.full_name ?? '');
-        if (data.avatar_path) {
-          const { data: signedImage, error: signedError } = await supabase.storage
-            .from('farm-avatars').createSignedUrl(data.avatar_path, 60 * 60);
-          if (signedError) throw signedError;
-          if (!cancelled) setAvatarUrl(signedImage.signedUrl);
-        }
+        setFullName(profile.fullName);
+        setAvatarUrl(profile.avatarUrl);
       } catch (error) {
-        if (!cancelled) Alert.alert('Το προφίλ δεν είναι διαθέσιμο', error.message || 'Δεν ήταν δυνατή η φόρτωση του προφίλ.');
+        if (!cancelled) showDialog({ title: 'Το προφίλ δεν είναι διαθέσιμο', message: error.message || 'Δεν ήταν δυνατή η φόρτωση του προφίλ.' });
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -49,9 +45,10 @@ export default function ProfileDetailsScreen() {
       const { error } = await supabase.from('profiles')
         .update({ full_name: fullName.trim() || null }).eq('user_id', user.id);
       if (error) throw error;
+      updateCachedProfile(user.id, { fullName: fullName.trim() });
       setEditing(false);
     } catch (error) {
-      Alert.alert('Η ενημέρωση προφίλ απέτυχε', error.message || 'Δεν ήταν δυνατή η αποθήκευση του προφίλ.');
+      showDialog({ title: 'Η ενημέρωση προφίλ απέτυχε', message: error.message || 'Δεν ήταν δυνατή η αποθήκευση του προφίλ.' });
     } finally { setSaving(false); }
   }
 
@@ -61,7 +58,7 @@ export default function ProfileDetailsScreen() {
     const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
     const fileExt = extensions[mimeType];
     if (!fileExt) {
-      Alert.alert('Μη υποστηριζόμενη εικόνα', 'Επίλεξε εικόνα JPEG, PNG ή WebP.');
+      showDialog({ title: 'Μη υποστηριζόμενη εικόνα', message: 'Επίλεξε εικόνα JPEG, PNG ή WebP.' });
       return;
     }
     setSaving(true);
@@ -76,12 +73,11 @@ export default function ProfileDetailsScreen() {
       const { error: profileError } = await supabase.from('profiles')
         .update({ avatar_path: filePath }).eq('user_id', user.id);
       if (profileError) throw profileError;
-      const { data: signedImage, error: signedError } = await supabase.storage
-        .from('farm-avatars').createSignedUrl(filePath, 60 * 60);
-      if (signedError) throw signedError;
-      setAvatarUrl(signedImage.signedUrl);
+      invalidateCachedProfile(user.id);
+      const refreshedProfile = await getCachedProfile(user.id, { forceRefresh: true });
+      setAvatarUrl(refreshedProfile.avatarUrl);
     } catch (error) {
-      Alert.alert('Η μεταφόρτωση εικόνας προφίλ απέτυχε', error.message || 'Δεν ήταν δυνατή η μεταφόρτωση της εικόνας προφίλ.');
+      showDialog({ title: 'Η μεταφόρτωση εικόνας προφίλ απέτυχε', message: error.message || 'Δεν ήταν δυνατή η μεταφόρτωση της εικόνας προφίλ.' });
     } finally { setSaving(false); }
   }
 
@@ -89,7 +85,7 @@ export default function ProfileDetailsScreen() {
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert('Απαιτείται άδεια', 'Επίτρεψε την πρόσβαση στη συλλογή φωτογραφιών.');
+        showDialog({ title: 'Απαιτείται άδεια', message: 'Επίτρεψε την πρόσβαση στη συλλογή φωτογραφιών.' });
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -97,7 +93,7 @@ export default function ProfileDetailsScreen() {
       });
       if (!result.canceled && result.assets?.[0]) await uploadAvatar(result.assets[0]);
     } catch (error) {
-      Alert.alert('Η επιλογή εικόνας απέτυχε', error.message || 'Δεν ήταν δυνατή η επιλογή εικόνας.');
+      showDialog({ title: 'Η επιλογή εικόνας απέτυχε', message: error.message || 'Δεν ήταν δυνατή η επιλογή εικόνας.' });
     }
   }
 
@@ -144,7 +140,7 @@ export default function ProfileDetailsScreen() {
           <View style={styles.card}>
             <Text style={styles.taxisTitle}>Σύνδεση με TAXIS</Text>
             <Text style={styles.note}>Η διασύνδεση θα συνδέεται με το προσωπικό σου προφίλ και όχι με μία συγκεκριμένη εκμετάλλευση. Η αυτόματη εισαγωγή δηλωμένων αγροτεμαχίων δεν είναι ακόμη διαθέσιμη.</Text>
-            <Pressable style={styles.taxisButton} onPress={() => Alert.alert('Σύντομα διαθέσιμο', 'Η διασύνδεση με το TAXIS προγραμματίζεται για μελλοντική έκδοση.')}>
+            <Pressable style={styles.taxisButton} onPress={() => showDialog({ title: 'Σύντομα διαθέσιμο', message: 'Η διασύνδεση με το TAXIS προγραμματίζεται για μελλοντική έκδοση.' })}>
               <Text style={styles.taxisButtonText}>Σύνδεση με TAXIS — σύντομα</Text>
             </Pressable>
           </View>
