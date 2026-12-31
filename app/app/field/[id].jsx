@@ -12,11 +12,10 @@ import { useAppData } from '../../context/AppDataContext';
 import { getFieldIrrigationHistory, getDemoIrrigationSimulations, getPausedFieldIrrigationSchedules, getPausedDemoIrrigationSimulations } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
-import { ActiveOperationCard, ScheduleCard } from '../../components/IrrigationDashboardCards';
+import { IrrigationOperationCard, ScheduleCard } from '../../components/IrrigationDashboardCards';
 import TelemetryGrid from '../../components/TelemetryGrid';
 import IrrigationHistory from '../../components/IrrigationHistory';
 import PressAndHoldAction from '../../components/PressAndHoldAction';
-import StatusPill from '../../components/StatusPill';
 import { useAppDialog } from '../../context/DialogContext';
 import { getCachedFieldPhotoUrl } from '../../lib/fieldPhotoCache';
 
@@ -332,29 +331,18 @@ export default function FieldDetailScreen() {
         </View>
       </ImageBackground>
 
-      {activeOperation || activeDemoSimulation ? (
-        <ActiveOperationCard station={station} field={field}
-          operation={activeDemoSimulation ? { started_at: activeDemoSimulation.started_at, stop_deadline_at: activeDemoSimulation.planned_end_at, requested_duration_seconds: activeDemoSimulation.duration_seconds } : operation}
-          status={status} simulated={Boolean(activeDemoSimulation)}
-          onFieldPress={() => sheetRef.current?.snapToIndex(0)}
-          onIrrigationPress={() => sheetRef.current?.snapToIndex(0)}
-        />
-      ) : null}
-
-      {!activeOperation && !activeDemoSimulation ? <View style={styles.card}>
-        <View style={styles.cardHeading}><Text style={styles.cardTitle}>Έλεγχος ποτίσματος</Text><StatusPill label="Κατάσταση" tone="neutral" /></View>
-        <Text style={styles.operationText}>{STATUS[controlStatus] ?? 'Η κατάσταση δεν είναι διαθέσιμη.'}</Text>
-        {operation ? <View style={styles.operationDetails}>
-          <Text style={styles.muted}>Καταχώριση λειτουργίας: {operation.status}</Text>
-          {operation.requested_duration_seconds != null ? <Text style={styles.muted}>Ζητηθείσα διάρκεια: {duration(operation.requested_duration_seconds)}</Text> : null}
-          {operation.started_at ? <Text style={styles.muted}>Καταγεγραμμένη έναρξη: {dateTime(operation.started_at)}</Text> : null}
-          {operation.stop_deadline_at ? <Text style={styles.muted}>Προγραμματισμένο όριο διακοπής: {dateTime(operation.stop_deadline_at)}</Text> : null}
-          <Text style={styles.muted}>{operation.start_received_at ? `Λήψη στοιχείου επιβεβαίωσης έναρξης: ${dateTime(operation.start_received_at)}` : 'Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.'}</Text>
-        </View> : null}
-        {irrigation?.busyOperation ? <Text style={styles.warningText}>Η πομόνα έχει άλλη ενεργή ή αβέβαιη λειτουργία. Δεν μπορεί να ξεκινήσει ανεξάρτητη λειτουργία για αυτό το χωράφι.</Text> : null}
-        <View style={styles.buttonRow}><ActionButton label="Άρδευση / Πρόγραμμα" onPress={() => sheetRef.current?.snapToIndex(0)} />
-          {station ? <ActionButton label="Πομόνα" secondary onPress={() => router.push(`/station/${station.id}`)} /> : null}</View>
-      </View> : null}
+      <IrrigationOperationCard
+        state={activeOperation || activeDemoSimulation ? 'active'
+          : pausedSchedules.length || pausedDemoSimulations.length ? 'paused'
+            : attentionSchedules.length ? 'attention'
+              : schedules.some(item => item.status === 'pending' && Date.parse(item.scheduled_at) > clockNow) ? 'scheduled' : 'idle'}
+        status={activeDemoSimulation ? 'running' : controlStatus}
+        operation={activeDemoSimulation ? { started_at: activeDemoSimulation.started_at, stop_deadline_at: activeDemoSimulation.planned_end_at, requested_duration_seconds: activeDemoSimulation.duration_seconds } : operation}
+        schedule={pausedSchedules[0] ?? (pausedDemoSimulations[0] ? { ...pausedDemoSimulations[0], remaining_duration_seconds: pausedDemoSimulations[0].remaining_duration_seconds, planned_duration_seconds: pausedDemoSimulations[0].duration_seconds } : attentionSchedules[0] ?? schedules.find(item => item.status === 'pending' && Date.parse(item.scheduled_at) > clockNow))}
+        now={clockNow}
+        message={irrigation?.busyOperation ? 'Η πομόνα εξυπηρετεί άλλη λειτουργία.' : STATUS[controlStatus] && !['idle', 'pending', 'scheduled'].includes(controlStatus) ? STATUS[controlStatus] : undefined}
+        onPress={() => sheetRef.current?.snapToIndex(0)}
+      />
 
       <Section title={`Σε παύση · ${pausedSchedules.length + pausedDemoSimulations.length}`}>
         {pausedSchedules.map(schedule => {
