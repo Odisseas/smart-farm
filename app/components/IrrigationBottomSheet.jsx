@@ -1392,10 +1392,15 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             <Text style={styles.bodyText}>Σταθμός: {currentOperationStation?.name ?? '—'}</Text>
             <Text style={styles.bodyText}>Τρέχον προγραμματισμένο όριο: {formatDateTime(currentOperation?.stop_deadline_at)}</Text>
             <Text style={styles.label}>Πρόσθετη διάρκεια (λεπτά)</Text>
-            <TextInput value={extensionMinutes} onChangeText={value => {
-              setExtensionMinutes(value);
-              setExtensionResolution('none');
-            }} keyboardType="number-pad" style={styles.input} />
+            <BottomSheetTextInput
+              value={extensionMinutes}
+              onChangeText={value => {
+                setExtensionMinutes(value);
+                setExtensionResolution('none');
+              }}
+              keyboardType="number-pad"
+              style={styles.input}
+            />
             {extensionSafety ? (
               <Text style={styles.muted}>Μέγιστη συνολική διάρκεια σταθμού: {formatDuration(extensionSafety.maximum_runtime_seconds)}.</Text>
             ) : <Text style={styles.warningText}>Δεν υπάρχει προφίλ ασφαλείας για τον σταθμό.</Text>}
