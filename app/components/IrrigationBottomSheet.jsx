@@ -108,7 +108,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [showMoreActions, setShowMoreActions] = useState(false);
   const [templatePromptVisible, setTemplatePromptVisible] = useState(false);
   const [saving, setSaving] = useState(false);
-  const footerVisible = (mode === 'overview' && ['instant', 'schedule'].includes(activeTab)) || ['start', 'demo-start', 'schedule'].includes(mode);
+  const footerVisible = mode === 'overview' || mode === 'schedule';
   const [notice, setNotice] = useState(null);
   const [durationHours, setDurationHours] = useState(2);
   const [durationMins, setDurationMins] = useState(0);
@@ -1100,6 +1100,17 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                       danger
                       loading={saving}
                     />
+                    {currentOperation.status === 'interrupted' ? (
+                      <ActionButton
+                        label="Προετοιμασία για συνέχιση"
+                        secondary
+                        onPress={() => {
+                          setPreparationConfirmed(false);
+                          setMode('resume');
+                        }}
+                        disabled={saving}
+                      />
+                    ) : null}
                     {currentOperation.status === 'running' && !currentOperation.stop_intent ? (
                       <ActionButton
                         label="Παράταση διάρκειας"
@@ -1224,46 +1235,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </>
         ) : null}
 
-        {mode === 'demo-start' ? (
-          <Section title="Έναρξη χειροκίνητης άρδευσης">
-            <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
-            <Text style={styles.bodyText}>Σταθμός: {assignedStation?.name ?? '—'}</Text>
-            <Text style={styles.label}>Διάρκεια ποτίσματος</Text>
-            <View style={styles.durationPickers}>
-              <View style={styles.durationPickerColumn}>
-                <Text style={styles.durationPickerLabel}>Ώρες</Text>
-                <WheelPicker width={120} selectedValue={durationHours} onValueChange={value => {
-                  setDurationHours(value);
-                  if (value === 24) setDurationMins(0);
-                }} items={Array.from({ length: 25 }, (_, index) => ({ label: `${index} ώρες`, value: index }))} />
-              </View>
-              <View style={styles.durationPickerColumn}>
-                <Text style={styles.durationPickerLabel}>Λεπτά</Text>
-                <WheelPicker width={120} selectedValue={durationMins} onValueChange={setDurationMins} items={Array.from({ length: 60 }, (_, index) => ({ label: `${String(index).padStart(2, '0')} λεπτά`, value: index }))} />
-              </View>
-            </View>
-            <Text style={styles.durationSummary}>Συνολική διάρκεια: {manualDurationMinutes} λεπτά</Text>
-            <Text style={styles.label}>Χειροκίνητες βάνες προς προετοιμασία</Text>
-            <View style={styles.preparationList}>
-              {assignedJunctions.map(junction => (
-                <View key={junction.id} style={styles.preparationValve}>
-                  <Text style={styles.preparationValveName}>{junction.name}</Text>
-                  <Text style={styles.muted}>Χειροκίνητη βάνα · η θέση δεν παρακολουθείται.</Text>
-                  {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή με: {junction.sharedWithFields.map(item => item.name).join(', ')}.</Text> : null}
-                </View>
-              ))}
-            </View>
-            <Pressable onPress={() => setPreparationConfirmed(value => !value)} disabled={!assignedJunctions.length || saving} style={[styles.preparationConfirm, preparationConfirmed && styles.preparationConfirmSelected]}>
-              <View style={[styles.preparationCheck, preparationConfirmed && styles.preparationCheckSelected]}>
-                {preparationConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
-              </View>
-              <Text style={styles.preparationConfirmText}>Έχω ελέγξει τις συνδεδεμένες βάνες για αυτή τη δοκιμή.</Text>
-            </Pressable>
-            <Text style={styles.muted}>Η επιβεβαίωση είναι δήλωση χειριστή, όχι απόδειξη φυσικής θέσης ή ροής νερού.</Text>
-            <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
-          </Section>
-        ) : null}
-
         {mode === 'resume' ? (
           <Section title="Συνέχιση ποτίσματος">
             <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
@@ -1289,56 +1260,17 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               </View>
               <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει ξανά φυσικά όλες τις παραπάνω βάνες για τη συνέχιση.</Text>
             </Pressable>
+            {resumeBlockers.length ? (
+              <View style={styles.blockers}>
+                <Text style={styles.blockerTitle}>Δεν είναι διαθέσιμη η συνέχιση</Text>
+                {resumeBlockers.map((blocker, index) => <Text key={index} style={styles.blockerText}>• {blocker}</Text>)}
+              </View>
+            ) : null}
             <Text style={styles.muted}>Η προηγούμενη επιβεβαίωση δεν επαναχρησιμοποιείται μετά από διακοπή. Η νέα δήλωση δεν αποτελεί μέτρηση ή απόδειξη της πραγματικής θέσης τους.</Text>
             <ActionButton label="Αποστολή αιτήματος συνέχισης" onPress={resumeNow} disabled={!canSubmitResume || saving} loading={saving} />
             <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
           </Section>
         ) : null}
-
-        {mode === 'start' ? (
-          <Section title="Έναρξη ποτίσματος">
-            <Text style={styles.bodyText}>Χωράφι: {field.name}</Text>
-            <Text style={styles.bodyText}>Σταθμός: {assignedStation?.name ?? '—'}</Text>
-            <Text style={styles.label}>Διάρκεια ποτίσματος</Text>
-            <View style={styles.durationPickers}>
-              <View style={styles.durationPickerColumn}>
-                <Text style={styles.durationPickerLabel}>Ώρες</Text>
-                <WheelPicker width={120} selectedValue={durationHours} onValueChange={value => {
-                  setDurationHours(value);
-                  if (value === 24) setDurationMins(0);
-                }} items={Array.from({ length: 25 }, (_, index) => ({ label: `${index} ώρες`, value: index }))} />
-              </View>
-              <View style={styles.durationPickerColumn}>
-                <Text style={styles.durationPickerLabel}>Λεπτά</Text>
-                <WheelPicker width={120} selectedValue={durationMins} onValueChange={setDurationMins} items={Array.from({ length: 60 }, (_, index) => ({ label: `${String(index).padStart(2, '0')} λεπτά`, value: index }))} />
-              </View>
-            </View>
-            <Text style={styles.durationSummary}>Συνολική διάρκεια: {manualDurationMinutes} λεπτά</Text>
-            <Text style={styles.label}>Βάνες που πρέπει να προετοιμαστούν</Text>
-            <View style={styles.preparationList}>
-              {assignedJunctions.map(junction => (
-                <View key={junction.id} style={styles.preparationValve}>
-                  <Text style={styles.preparationValveName}>{junction.name}</Text>
-                  <Text style={styles.muted}>Χειροκίνητη βάνα · χωρίς ηλεκτρονική επιβεβαίωση θέσης</Text>
-                  {junction.sharedWithFields?.length ? <Text style={styles.warningText}>Κοινή με: {junction.sharedWithFields.map(item => item.name).join(', ')}. Η πραγματική ροή δεν επιβεβαιώνεται ανά χωράφι.</Text> : null}
-                </View>
-              ))}
-            </View>
-            <Pressable
-              onPress={() => setPreparationConfirmed(value => !value)}
-              disabled={!assignedJunctions.length || saving}
-              style={[styles.preparationConfirm, preparationConfirmed && styles.preparationConfirmSelected]}
-            >
-              <View style={[styles.preparationCheck, preparationConfirmed && styles.preparationCheckSelected]}>
-                {preparationConfirmed ? <Text style={styles.preparationCheckMark}>✓</Text> : null}
-              </View>
-              <Text style={styles.preparationConfirmText}>Έχω ελέγξει και προετοιμάσει φυσικά όλες τις παραπάνω βάνες για το πότισμα αυτού του χωραφιού.</Text>
-            </Pressable>
-            <Text style={styles.muted}>Η επιβεβαίωση καταγράφει τη δήλωσή σας και τη συγκεκριμένη λίστα βανών. Δεν αποτελεί μέτρηση ή απόδειξη της πραγματικής θέσης τους.</Text>
-            <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
-          </Section>
-        ) : null}
-
 
         {mode === 'extend' ? (
           <Section title="Παράταση τρέχουσας λειτουργίας">
