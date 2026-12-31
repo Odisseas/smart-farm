@@ -10,7 +10,7 @@ import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { getStationOperationHistory, getDemoIrrigationSimulations, getPausedStationSchedules, getPausedStationDemoSimulations } from '../../lib/farmApi';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
-import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
+import { IrrigationOperationCard } from '../../components/IrrigationDashboardCards';
 import TelemetryGrid from '../../components/TelemetryGrid';
 import IrrigationHistory from '../../components/IrrigationHistory';
 
@@ -354,6 +354,7 @@ export default function StationDetailScreen() {
     .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
   const attentionSchedules = schedules.filter(item => ['held', 'overdue', 'preparation_due'].includes(item.status))
     .sort((a, b) => Date.parse(a.scheduled_at ?? '') - Date.parse(b.scheduled_at ?? ''));
+  const nextPendingSchedule = schedules.find(item => item.status === 'pending' && Date.parse(item.scheduled_at ?? '') > clockNow) ?? null;
   const pausedItems = [
     ...pausedSchedules.map(item => ({ ...item, source_kind: 'schedule', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
     ...pausedDemoHistory.map(item => ({ ...item, source_kind: 'simulation', scheduled_at: item.started_at, scheduled_end_at: item.planned_end_at, planned_duration_seconds: item.duration_seconds, field: connectedFields.find(field => field.id === item.field_id) ?? null })),
@@ -423,38 +424,36 @@ export default function StationDetailScreen() {
         <Metric label="Ενεργοποιητές" value={actuatorCount} />
       </View>
 
-      {currentOperation && ['starting', 'running'].includes(currentOperation.status) || activeDemoSimulation ? (
-        <ActiveIrrigationCard
-          operation={activeDemoSimulation ? { started_at: activeDemoSimulation.started_at, stop_deadline_at: activeDemoSimulation.planned_end_at, requested_duration_seconds: activeDemoSimulation.duration_seconds } : currentOperation}
-          status={activeDemoSimulation ? 'demo_running' : station.operation.status}
-          demoSimulation={Boolean(activeDemoSimulation)}
-          fieldName={activeDemoSimulation ? connectedFields.find(field => field.id === activeDemoSimulation.field_id)?.name ?? 'Χωράφι' : activeField?.name ?? 'Χωράφι δεν προσδιορίστηκε'}
-          stationName={station.name}
-          now={clockNow}
-          onManage={() => activeDemoSimulation ? openIrrigation(activeDemoSimulation.field_id) : activeField ? openIrrigation(activeField.id) : openStationIrrigation()}
-        />
-      ) : null}
-
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Κατάσταση λειτουργίας</Text>
-        <Text style={styles.operationText}>{getStationOperationLabel(station.operation.status)}</Text>
-        {currentOperation ? <View style={styles.operationDetails}>
-          <Text style={styles.muted}>Καταχώριση: {enumLabel(currentOperation.status, OPERATION_STATUS_LABELS)} · Πηγή: {enumLabel(currentOperation.source, OPERATION_SOURCE_LABELS)}</Text>
-          {currentOperation.started_at ? <Text style={styles.muted}>Καταγεγραμμένη έναρξη: {dateTime(currentOperation.started_at)}</Text> : null}
-          {currentOperation.start_received_at ? <Text style={styles.muted}>Λήψη στοιχείου έναρξης: {dateTime(currentOperation.start_received_at)}</Text> : <Text style={styles.muted}>Δεν υπάρχει στοιχείο επιβεβαίωσης έναρξης.</Text>}
-          {currentOperation.stop_deadline_at ? <Text style={styles.muted}>Προγραμματισμένο όριο διακοπής: {dateTime(currentOperation.stop_deadline_at)}</Text> : null}
-          <Text style={styles.muted}>Ζητηθείσα διάρκεια: {duration(currentOperation.requested_duration_seconds)}</Text>
-        </View> : <Text style={styles.muted}>Δεν υπάρχει καταγεγραμμένη λειτουργία για τον σταθμό.</Text>}
-        {activeSegments.length ? <View style={styles.segmentList}>
-          <Text style={styles.sectionSubTitle}>Ενεργές αναθέσεις χωραφιών</Text>
-          {activeSegments.map(segment => <Pressable key={segment.id} onPress={() => router.push(`/field/${segment.field_id}`)} style={styles.segmentRow}>
-            <Text style={styles.rowTitle}>{segment.field?.name ?? 'Χωράφι'}</Text><Text style={styles.sectionAction}>Άνοιγμα ›</Text>
-          </Pressable>)}
-        </View> : null}
-        {currentOperation && !activeSegments.length && !activeField ? <Text style={styles.warningText}>Υπάρχει λειτουργία στον σταθμό, αλλά δεν έχει προσδιοριστεί με βεβαιότητα το αντίστοιχο χωράφι.</Text> : null}
-        {activeField ? <Text style={styles.muted}>Χωράφι λειτουργίας: {activeField.name}</Text> : null}
-        {activeField ? <ActionButton label="Διαχείριση τρέχουσας άρδευσης" onPress={() => openIrrigation(activeField.id)} /> : null}
-      </View>
+      <IrrigationOperationCard
+        state={currentOperation && !['completed', 'failed', 'cancelled'].includes(currentOperation.status) || activeDemoSimulation ? 'active'
+          : pausedItems.length ? 'paused'
+            : attentionSchedules.length ? 'attention'
+              : nextPendingSchedule ? 'scheduled' : 'idle'}
+        status={activeDemoSimulation ? 'running' : station.operation.status}
+        operation={activeDemoSimulation ? { started_at: activeDemoSimulation.started_at, stop_deadline_at: activeDemoSimulation.planned_end_at, requested_duration_seconds: activeDemoSimulation.duration_seconds } : currentOperation}
+        schedule={pausedItems[0] ?? attentionSchedules[0] ?? nextPendingSchedule}
+        fieldName={activeDemoSimulation ? connectedFields.find(field => field.id === activeDemoSimulation.field_id)?.name : activeField?.name ?? nextPendingSchedule?.field?.name}
+        now={clockNow}
+        message={currentOperation && !activeField && !activeDemoSimulation ? 'Υπάρχει λειτουργία, αλλά δεν έχει προσδιοριστεί το χωράφι.' : connectedFields.length ? 'Δεν υπάρχει ενεργό πότισμα' : 'Δεν υπάρχουν συνδεδεμένα χωράφια.'}
+        actionLabel={currentOperation || activeDemoSimulation ? 'Διαχείριση' : pausedItems.length ? 'Συνέχεια' : attentionSchedules.length ? 'Έλεγχος' : nextPendingSchedule ? 'Διαχείριση' : 'Επιλογή χωραφιού'}
+        disabled={!connectedFields.length}
+        onPress={() => {
+          if (activeDemoSimulation?.field_id) { openIrrigation(activeDemoSimulation.field_id); return; }
+          if (activeField?.id) { openIrrigation(activeField.id); return; }
+          const item = pausedItems[0] ?? attentionSchedules[0] ?? nextPendingSchedule;
+          if (item?.field_id) {
+            openIrrigation(item.field_id, item.source_kind === 'simulation' ? null : item, item.source_kind === 'simulation' ? item : null);
+            return;
+          }
+          openStationIrrigation();
+        }}
+      />
+      {activeSegments.length ? <View style={styles.card}>
+        <Text style={styles.cardTitle}>Ενεργές αναθέσεις χωραφιών</Text>
+        {activeSegments.map(segment => <Pressable key={segment.id} onPress={() => router.push(`/field/${segment.field_id}`)} style={styles.segmentRow}>
+          <Text style={styles.rowTitle}>{segment.field?.name ?? 'Χωράφι'}</Text><Text style={styles.sectionAction}>Άνοιγμα ›</Text>
+        </Pressable>)}
+      </View> : null}
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Τροφοδοσία</Text>
