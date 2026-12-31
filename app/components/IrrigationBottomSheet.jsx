@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import {
@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useAppAlert } from '../context/DialogContext';
-import BottomSheet, { BottomSheetBackdrop, BottomSheetFooter, BottomSheetScrollView, BottomSheetTextInput } from '@gorhom/bottom-sheet';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView, BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
 import SegmentedTabs from './SegmentedTabs';
@@ -19,14 +19,6 @@ import { supabase } from '../lib/supabase';
 import { getDemoIrrigationSimulations } from '../lib/farmApi';
 import WheelPicker from './WheelPicker';
 import ScheduleStopAction from './ScheduleStopAction';
-
-const FooterContext = createContext(null);
-
-function SheetFooter(props) {
-  const content = useContext(FooterContext);
-  if (!content) return null;
-  return <BottomSheetFooter {...props} bottomInset={0}>{content}</BottomSheetFooter>;
-}
 
 const ACTIVE_OPERATION_STATUSES = new Set(['starting', 'running', 'stop_pending', 'state_uncertain']);
 
@@ -116,7 +108,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [templatePromptVisible, setTemplatePromptVisible] = useState(false);
   const [saving, setSaving] = useState(false);
   const footerVisible = mode === 'overview' || mode === 'schedule';
-  const footerContentPadding = 48 + 8 + Math.max(insets.bottom, 12) + 1 + 24;
   const scheduleTabActive = mode === 'overview' && activeTab === 'schedule';
   const [notice, setNotice] = useState(null);
   const [durationHours, setDurationHours] = useState(2);
@@ -1031,8 +1022,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   ) : null;
 
   return (
-    <FooterContext.Provider value={footerContent}>
-      <BottomSheet
+    <BottomSheet
       ref={sheetRef}
       index={-1}
       snapPoints={snapPoints}
@@ -1041,8 +1031,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       bottomInset={0}
       enablePanDownToClose
       backdropComponent={renderBackdrop}
-      footerComponent={SheetFooter}
-
       backgroundStyle={styles.sheetBackground}
       handleIndicatorStyle={styles.handle}
       keyboardBehavior="interactive"
@@ -1085,7 +1073,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         />
         <BottomSheetScrollView
           style={styles.scrollArea}
-          contentContainerStyle={[styles.content, { paddingBottom: footerVisible ? footerContentPadding : 24 }]}
+          contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
 
@@ -1582,16 +1570,16 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </Section>
         ) : null}
       </BottomSheetScrollView>
+        {footerContent}
       </View>
       </BottomSheet>
-    </FooterContext.Provider>
   );
 }
 
 const styles = StyleSheet.create({
   sheetBackground: { backgroundColor: Colors.white },
   sheetLayout: { flex: 1, minHeight: 0, position: 'relative' },
-  scrollArea: { flex: 1 },
+  scrollArea: { flex: 1, minHeight: 0 },
 
   tabs: { flexDirection: 'row', gap: 6, backgroundColor: Colors.background, padding: 4, borderRadius: 12, marginHorizontal: 18, marginBottom: 14 },
   tab: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 9, paddingHorizontal: 8 },
