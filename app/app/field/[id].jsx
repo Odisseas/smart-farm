@@ -141,6 +141,7 @@ export default function FieldDetailScreen() {
   const [canManageStructure, setCanManageStructure] = useState(false);
   const [scheduleToEdit, setScheduleToEdit] = useState(null);
   const [simulationToResume, setSimulationToResume] = useState(null);
+  const [instantOpenRequest, setInstantOpenRequest] = useState(0);
   const sheetRef = useRef(null);
   const requestId = useRef(0);
   const [dashboard, setDashboard] = useState(() => cachedDashboard?.farmId === farmId ? cachedDashboard : null);
@@ -368,7 +369,17 @@ export default function FieldDetailScreen() {
 
       <Section title={`Προσεχή · ${upcomingSchedules.length}`}>
         {upcomingSchedules.length ? <View style={styles.listCard}>{upcomingSchedules.map((schedule, index) => <View key={schedule.id}>
-          <ScheduleCard kind="upcoming" schedule={{ ...schedule, field: { name: field.name }, station: { name: station?.name } }} onPress={() => { setSimulationToResume(null); setScheduleToEdit({ ...schedule, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }} />
+          <ScheduleCard
+            kind="upcoming"
+            schedule={{ ...schedule, field: { name: field.name }, station: { name: station?.name } }}
+            onPress={() => { setSimulationToResume(null); setScheduleToEdit({ ...schedule, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }}
+            onIrrigationPress={() => {
+              setScheduleToEdit(null);
+              setSimulationToResume(null);
+              setInstantOpenRequest(value => value + 1);
+              sheetRef.current?.snapToIndex(0);
+            }}
+          />
           {index < upcomingSchedules.length - 1 ? <View style={styles.divider} /> : null}
         </View>)}</View>
           : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα ποτίσματα στο επόμενο διάστημα των {scheduleWindowHours} ωρών.</Text>}
@@ -469,7 +480,7 @@ export default function FieldDetailScreen() {
       ) : null}
     </ScrollView>
 
-    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={scheduleToEdit} initialSimulation={simulationToResume} onComplete={() => loadData(true)} onSimulationChange={() => loadData(true)} onClose={() => { setScheduleToEdit(null); setSimulationToResume(null); }} />
+    <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={field} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={scheduleToEdit} initialSimulation={simulationToResume} instantOpenRequest={instantOpenRequest} onComplete={() => loadData(true)} onSimulationChange={() => loadData(true)} onClose={() => { setScheduleToEdit(null); setSimulationToResume(null); }} />
   </SafeAreaView>;
 }
 
