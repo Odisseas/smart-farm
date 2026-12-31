@@ -962,13 +962,8 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         <BottomSheetFooter {...footerProps} bottomInset={0}>
           <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
             <View style={styles.footerActions}>
-              {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? (
-                <View style={styles.stopActionSlot}>
-                  <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} />
-                </View>
-              ) : null}
-              {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
-                <View style={styles.splitAction}>
+              <View style={styles.splitAction}>
+                {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
                   <Pressable
                     onPress={footerAction}
                     disabled={footerActionDisabled}
@@ -978,13 +973,13 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                       ? <ActivityIndicator color={Colors.white} />
                       : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : mode === 'overview' && activeTab === 'schedule' ? 'Νέο πρόγραμμα' : 'Έναρξη'}</Text>}
                   </Pressable>
-                  {mode === 'schedule' ? (
-                    <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}>
-                      <Feather name="more-vertical" size={20} color={Colors.subtle} />
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : null}
+                ) : null}
+                {mode === 'schedule' ? (
+                  <Pressable onPress={() => { setTemplatePromptVisible(false); setShowMoreActions(value => !value); }} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}>
+                    <Feather name="more-vertical" size={20} color={Colors.subtle} />
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
             {showMoreActions && mode === 'schedule' ? (
               <View style={styles.moreMenu}>
@@ -992,7 +987,15 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                   <Text style={styles.label}>Όνομα προτύπου</Text>
                   <TextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
                   <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
-                </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
+                  <Pressable onPress={() => setTemplatePromptVisible(false)} style={styles.moreMenuItem}><Text style={styles.muted}>Ακύρωση</Text></Pressable>
+                </> : <>
+                  <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>
+                  {editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? (
+                    <View style={styles.moreMenuStopAction}>
+                      <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={async message => { setShowMoreActions(false); await complete(message); }} compact disabled={saving} />
+                    </View>
+                  ) : null}
+                </>}
               </View>
             ) : null}
           </View>
@@ -1557,7 +1560,8 @@ const styles = StyleSheet.create({
   primaryActionText: { color: Colors.white, fontSize: 14, fontWeight: '800' },
   moreAction: { width: 46, height: 48, borderRadius: 14, borderWidth: 1, borderColor: Colors.offline, backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center' },
   moreActionOpen: { borderColor: Colors.primary, backgroundColor: Colors.background },
-  moreMenu: { alignSelf: 'flex-end', minWidth: 210, maxWidth: '100%', marginTop: 8, padding: 12, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 12 },
+  moreMenu: { position: 'absolute', right: 18, bottom: 64, zIndex: 20, elevation: 8, minWidth: 210, maxWidth: '88%', padding: 12, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 12, shadowColor: Colors.text, shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  moreMenuStopAction: { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.background },
   moreMenuItem: { minHeight: 36, justifyContent: 'center' },
   handle: { backgroundColor: Colors.subtle },
   content: { paddingHorizontal: 18 },
