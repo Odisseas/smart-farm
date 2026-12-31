@@ -12,6 +12,7 @@ import { FarmProvider, useFarm } from '../context/FarmContext';
 import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
 import { parseAuthCallbackUrl } from '../lib/auth-callback.mjs';
+import { resolveNotificationRoute } from '../lib/notificationRouting.mjs';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -92,7 +93,8 @@ function RootLayoutNav() {
       const identifier = response?.notification?.request?.identifier;
       if (!mounted || !identifier || handledNotificationResponses.current.has(identifier)) return;
       handledNotificationResponses.current.add(identifier);
-      router.push('/notifications');
+      const destination = resolveNotificationRoute(response.notification.request.content?.data, activeFarm?.id);
+      router.push(destination || '/notifications');
       await Notifications.clearLastNotificationResponseAsync().catch(() => {});
     };
     const subscription = Notifications.addNotificationResponseReceivedListener(openInbox);
@@ -103,7 +105,7 @@ function RootLayoutNav() {
       mounted = false;
       subscription.remove();
     };
-  }, [router]);
+  }, [router, user?.id, loading, farmsLoading, activeFarm?.id]);
 
   useEffect(() => {
     if (loading || (user && farmsLoading)) return;
