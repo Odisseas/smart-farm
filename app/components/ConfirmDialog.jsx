@@ -33,11 +33,12 @@ export default function ConfirmDialog({ visible, title, icon, message, options =
             {options.map((option, index) => (
               <Pressable key={option.key || option.label + '-' + index} accessibilityRole="button"
                 style={({ pressed }) => [styles.action, option.style === 'destructive' && styles.destructive,
-                  option.style === 'cancel' && styles.cancel, option.style === 'recommended' && styles.recommended,
+                  option.style === 'cancel' && styles.cancel, (option.style === 'recommended' || option.recommended) && styles.recommended,
                   pressed && styles.pressed]}
                 onPress={() => { onClose(); option.onPress?.(); }}>
                 <Text style={[styles.actionText, option.style === 'destructive' && styles.destructiveText,
-                  option.style === 'cancel' && styles.cancelText, option.style === 'recommended' && styles.recommendedText]}>
+                  option.style === 'cancel' && styles.cancelText, (option.style === 'recommended' || option.recommended) && styles.recommendedText]}>
+                  {option.icon ? <TabIcon icon={option.icon} size={20} /> : null}
                   {option.label}
                 </Text>
               </Pressable>
