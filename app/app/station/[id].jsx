@@ -220,6 +220,7 @@ export default function StationDetailScreen() {
   const [selectedFieldId, setSelectedFieldId] = useState(null);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
   const [selectedSimulation, setSelectedSimulation] = useState(null);
+  const [instantOpenRequest, setInstantOpenRequest] = useState(0);
   const [fieldPickerVisible, setFieldPickerVisible] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -427,6 +428,12 @@ export default function StationDetailScreen() {
           }
           openStationIrrigation();
         }}
+        onInstantPress={nextPendingSchedule?.field_id ? () => {
+          setSelectedSchedule(null);
+          setSelectedSimulation(null);
+          openIrrigation(nextPendingSchedule.field_id);
+          setInstantOpenRequest(value => value + 1);
+        } : undefined}
       />
       {activeSegments.length ? <View style={styles.card}>
         <Text style={styles.cardTitle}>Ενεργές αναθέσεις χωραφιών</Text>
@@ -584,7 +591,7 @@ export default function StationDetailScreen() {
         </View>
       </View>
     </Modal>
-        {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={selectedSchedule} initialSimulation={selectedSimulation} onComplete={() => loadData(true)} onSimulationChange={() => loadData(true)} onClose={() => { setSelectedSchedule(null); setSelectedSimulation(null); }} /> : null}
+        {selectedField ? <IrrigationBottomSheet sheetRef={sheetRef} farmId={farmId} field={selectedField} dashboard={displayModel} demoMode={demoMode} scheduleWindowHours={preferences.schedule_window_hours} initialSchedule={selectedSchedule} initialSimulation={selectedSimulation} instantOpenRequest={instantOpenRequest} onComplete={() => loadData(true)} onSimulationChange={() => loadData(true)} onClose={() => { setSelectedSchedule(null); setSelectedSimulation(null); }} /> : null}
   </SafeAreaView>;
 }
 
