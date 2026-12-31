@@ -284,6 +284,13 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setDemoResumeConfirmed(false);
     setEditingSchedule(null);
     setOperationResolution('none');
+    setStationSchedules([]);
+    setLoadingExtensionSchedules(false);
+    setExtensionResolution('none');
+    setExtensionMoveTimes({});
+    setExtensionPickerScheduleId(null);
+    setExtensionPickerMode(null);
+    setDatePickerMode(null);
     setScheduleAt(new Date(Date.now() + 15 * 60 * 1000));
   }, [field?.id]);
 
@@ -808,6 +815,16 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     }
   };
 
+  const closeExtensionEditor = () => {
+    setStationSchedules([]);
+    setExtensionResolution('none');
+    setExtensionMoveTimes({});
+    setExtensionPickerScheduleId(null);
+    setExtensionPickerMode(null);
+    setLoadingExtensionSchedules(false);
+    setMode('overview');
+  };
+
   const openExtensionEditor = async () => {
     if (!currentOperation || !currentOperationStation || !permissions.operate) return;
     setMode('extend');
@@ -991,6 +1008,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         onClose?.();
       }}
     >
+      <View style={styles.sheetLayout}>
         <View style={styles.header}>
           <View style={styles.headerText}>
             <Text style={styles.title}>Άρδευση · {field?.name ?? ''}</Text>
@@ -1412,7 +1430,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               disabled={!extensionReady || saving || loadingExtensionSchedules}
               loading={saving}
             />
-            <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
+            <ActionButton label="Πίσω" secondary onPress={closeExtensionEditor} />
           </Section>
         ) : null}
 
@@ -1442,21 +1460,24 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               <ActionButton label={scheduleAt.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false })} secondary onPress={openScheduleTimePicker} />
             </View>
             {Platform.OS !== 'android' && datePickerMode ? (
-              <DateTimePicker
-                value={scheduleAt}
-                mode={datePickerMode}
-                display="spinner"
-                onChange={(event, selected) => {
-                  if (event.type === 'set' && selected) {
-                    const next = new Date(scheduleAt);
-                    if (datePickerMode === 'date') next.setFullYear(selected.getFullYear(), selected.getMonth(), selected.getDate());
-                    else next.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
-                    setScheduleAt(next);
-                    setOperationResolution('none');
-                  }
-                  if (event.type === 'dismissed') setDatePickerMode(null);
-                }}
-              />
+              <View>
+                <DateTimePicker
+                  value={scheduleAt}
+                  mode={datePickerMode}
+                  display="spinner"
+                  onChange={(event, selected) => {
+                    if (event.type === 'set' && selected) {
+                      const next = new Date(scheduleAt);
+                      if (datePickerMode === 'date') next.setFullYear(selected.getFullYear(), selected.getMonth(), selected.getDate());
+                      else next.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
+                      setScheduleAt(next);
+                      setOperationResolution('none');
+                    }
+                    if (event.type === 'dismissed') setDatePickerMode(null);
+                  }}
+                />
+                <ActionButton label="Τέλος" secondary onPress={() => setDatePickerMode(null)} />
+              </View>
             ) : null}
             <Text style={styles.label}>Διάρκεια ποτίσματος</Text>
             <View style={styles.durationPickers}>
@@ -1511,7 +1532,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </Section>
         ) : null}
       </BottomSheetScrollView>
-
+      </View>
     </BottomSheet>
   );
 }
