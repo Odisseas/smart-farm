@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useAppAlert } from '../context/DialogContext';
-import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView, BottomSheetView } from '@gorhom/bottom-sheet';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetFooter, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Colors } from '../constants/colors';
 import SegmentedTabs from './SegmentedTabs';
@@ -109,6 +109,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const [templatePromptVisible, setTemplatePromptVisible] = useState(false);
   const [saving, setSaving] = useState(false);
   const footerVisible = mode === 'overview' || mode === 'schedule';
+  const footerContentPadding = 48 + 8 + Math.max(insets.bottom, 12) + 1 + 24;
   const scheduleTabActive = mode === 'overview' && activeTab === 'schedule';
   const [notice, setNotice] = useState(null);
   const [durationHours, setDurationHours] = useState(2);
@@ -283,6 +284,13 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     setDemoResumeConfirmed(false);
     setEditingSchedule(null);
     setOperationResolution('none');
+    setStationSchedules([]);
+    setLoadingExtensionSchedules(false);
+    setExtensionResolution('none');
+    setExtensionMoveTimes({});
+    setExtensionPickerScheduleId(null);
+    setExtensionPickerMode(null);
+    setDatePickerMode(null);
     setScheduleAt(new Date(Date.now() + 15 * 60 * 1000));
   }, [field?.id]);
 
@@ -304,10 +312,11 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} pressBehavior="close" />
   ), []);
 
-  const complete = useCallback(async message => {
+  const complete = useCallback(async (message, { closeSheet = false } = {}) => {
     setNotice(message);
     await onRefresh?.();
-  }, [onRefresh]);
+    if (closeSheet) sheetRef.current?.close();
+  }, [onRefresh, sheetRef]);
 
   const startDemoSimulation = async () => {
     const minutes = manualDurationMinutes;
@@ -334,10 +343,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       });
       if (error) throw error;
       setPreparationConfirmed(false);
-      setMode('overview');
       await loadDemoSimulations();
       await onSimulationChange?.();
       setNotice('Η δοκιμή καταγράφηκε · δεν αποστέλλεται εντολή εξοπλισμού.');
+      sheetRef.current?.close();
     } catch (error) {
       appAlert('Δεν ήταν δυνατή η έναρξη', error.message || 'Δοκιμάστε ξανά.');
     } finally {
@@ -453,7 +462,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               p_idempotency_key: makeIdempotencyKey(),
             });
             if (error) throw error;
-            await complete('Το αίτημα έναρξης καταχωρίστηκε. Η φυσική κατάσταση παραμένει μη επιβεβαιωμένη μέχρι να ληφθούν κατάλληλα στοιχεία.');
+            await complete('Το αίτημα έναρξης καταχωρίστηκε. Η φυσική κατάσταση παραμένει μη επιβεβαιωμένη μέχρι να ληφθούν κατάλληλα στοιχεία.', { closeSheet: true });
             setPreparationConfirmed(false);
             setMode('overview');
           } catch (error) {
@@ -807,6 +816,16 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     }
   };
 
+  const closeExtensionEditor = () => {
+    setStationSchedules([]);
+    setExtensionResolution('none');
+    setExtensionMoveTimes({});
+    setExtensionPickerScheduleId(null);
+    setExtensionPickerMode(null);
+    setLoadingExtensionSchedules(false);
+    setMode('overview');
+  };
+
   const openExtensionEditor = async () => {
     if (!currentOperation || !currentOperationStation || !permissions.operate) return;
     setMode('extend');
@@ -939,6 +958,46 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       bottomInset={0}
       enablePanDownToClose
       backdropComponent={renderBackdrop}
+      footerComponent={footerProps => (footerVisible ? (
+        <BottomSheetFooter {...footerProps} bottomInset={0}>
+          <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+            <View style={styles.footerActions}>
+              {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? (
+                <View style={styles.stopActionSlot}>
+                  <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} />
+                </View>
+              ) : null}
+              {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
+                <View style={styles.splitAction}>
+                  <Pressable
+                    onPress={footerAction}
+                    disabled={footerActionDisabled}
+                    style={[styles.primaryAction, mode !== 'schedule' && styles.primaryActionSolo, footerActionDisabled && styles.disabledButton]}
+                  >
+                    {saving
+                      ? <ActivityIndicator color={Colors.white} />
+                      : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : mode === 'overview' && activeTab === 'schedule' ? 'Νέο πρόγραμμα' : 'Έναρξη'}</Text>}
+                  </Pressable>
+                  {mode === 'schedule' ? (
+                    <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}>
+                      <Feather name="more-vertical" size={20} color={Colors.subtle} />
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+            {showMoreActions && mode === 'schedule' ? (
+              <View style={styles.moreMenu}>
+                {templatePromptVisible ? <>
+                  <Text style={styles.label}>Όνομα προτύπου</Text>
+                  <TextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
+                  <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
+                </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
+              </View>
+            ) : null}
+          </View>
+        </BottomSheetFooter>
+      ) : null)}
 
       backgroundStyle={styles.sheetBackground}
       handleIndicatorStyle={styles.handle}
@@ -950,7 +1009,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         onClose?.();
       }}
     >
-      <BottomSheetView style={styles.sheetLayout}>
+      <View style={styles.sheetLayout}>
         <View style={styles.header}>
           <View style={styles.headerText}>
             <Text style={styles.title}>Άρδευση · {field?.name ?? ''}</Text>
@@ -982,7 +1041,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         />
         <BottomSheetScrollView
           style={styles.scrollArea}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingBottom: footerVisible ? footerContentPadding : 24 }]}
           keyboardShouldPersistTaps="handled"
         >
 
@@ -1372,7 +1431,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               disabled={!extensionReady || saving || loadingExtensionSchedules}
               loading={saving}
             />
-            <ActionButton label="Πίσω" secondary onPress={() => setMode('overview')} />
+            <ActionButton label="Πίσω" secondary onPress={closeExtensionEditor} />
           </Section>
         ) : null}
 
@@ -1402,21 +1461,24 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               <ActionButton label={scheduleAt.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false })} secondary onPress={openScheduleTimePicker} />
             </View>
             {Platform.OS !== 'android' && datePickerMode ? (
-              <DateTimePicker
-                value={scheduleAt}
-                mode={datePickerMode}
-                display="spinner"
-                onChange={(event, selected) => {
-                  if (event.type === 'set' && selected) {
-                    const next = new Date(scheduleAt);
-                    if (datePickerMode === 'date') next.setFullYear(selected.getFullYear(), selected.getMonth(), selected.getDate());
-                    else next.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
-                    setScheduleAt(next);
-                    setOperationResolution('none');
-                  }
-                  if (event.type === 'dismissed') setDatePickerMode(null);
-                }}
-              />
+              <View>
+                <DateTimePicker
+                  value={scheduleAt}
+                  mode={datePickerMode}
+                  display="spinner"
+                  onChange={(event, selected) => {
+                    if (event.type === 'set' && selected) {
+                      const next = new Date(scheduleAt);
+                      if (datePickerMode === 'date') next.setFullYear(selected.getFullYear(), selected.getMonth(), selected.getDate());
+                      else next.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
+                      setScheduleAt(next);
+                      setOperationResolution('none');
+                    }
+                    if (event.type === 'dismissed') setDatePickerMode(null);
+                  }}
+                />
+                <ActionButton label="Τέλος" secondary onPress={() => setDatePickerMode(null)} />
+              </View>
             ) : null}
             <Text style={styles.label}>Διάρκεια ποτίσματος</Text>
             <View style={styles.durationPickers}>
@@ -1471,45 +1533,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </Section>
         ) : null}
       </BottomSheetScrollView>
-      {footerVisible ? (
-        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          <View style={styles.footerActions}>
-            {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? (
-              <View style={styles.stopActionSlot}>
-                <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} />
-              </View>
-            ) : null}
-            {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
-              <View style={styles.splitAction}>
-                <Pressable
-                  onPress={footerAction}
-                  disabled={footerActionDisabled}
-                  style={[styles.primaryAction, mode !== 'schedule' && styles.primaryActionSolo, footerActionDisabled && styles.disabledButton]}
-                >
-                  {saving
-                    ? <ActivityIndicator color={Colors.white} />
-                    : <Text style={styles.primaryActionText}>{mode === 'schedule' ? 'Αποθήκευση' : mode === 'overview' && activeTab === 'schedule' ? 'Νέο πρόγραμμα' : 'Έναρξη'}</Text>}
-                </Pressable>
-                {mode === 'schedule' ? (
-                  <Pressable onPress={() => setShowMoreActions(value => !value)} style={[styles.moreAction, showMoreActions && styles.moreActionOpen]} accessibilityRole="button" accessibilityLabel={showMoreActions ? 'Κλείσιμο ενεργειών προγράμματος' : 'Περισσότερες ενέργειες'}>
-                    <Feather name="more-vertical" size={20} color={Colors.subtle} />
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
-          </View>
-          {showMoreActions && mode === 'schedule' ? (
-            <View style={styles.moreMenu}>
-              {templatePromptVisible ? <>
-                <Text style={styles.label}>Όνομα προτύπου</Text>
-                <TextInput value={templateName} onChangeText={setTemplateName} placeholder="π.χ. Overnight" maxLength={80} style={styles.input} />
-                <ActionButton label="Αποθήκευση προτύπου" secondary onPress={async () => { const saved = await saveScheduleTemplate(); if (saved) { setTemplatePromptVisible(false); setShowMoreActions(false); } }} disabled={!templateName.trim() || !scheduleValid || saving} loading={saving} />
-              </> : <Pressable onPress={() => setTemplatePromptVisible(true)} style={styles.moreMenuItem}><Text style={styles.linkAction}>Αποθήκευση ως πρότυπο</Text></Pressable>}
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-      </BottomSheetView>
+      </View>
     </BottomSheet>
   );
 }
