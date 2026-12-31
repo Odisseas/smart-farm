@@ -1582,7 +1582,6 @@ const styles = StyleSheet.create({
   primaryActionText: { color: Colors.white, fontSize: 14, fontWeight: '800' },
   moreAction: { width: 46, height: 48, borderRadius: 14, borderWidth: 1, borderColor: Colors.offline, backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center' },
   moreActionOpen: { borderColor: Colors.primary, backgroundColor: Colors.background },
-  moreActionText: { color: Colors.subtle, fontSize: 25, lineHeight: 28, fontWeight: '700' },
   moreMenu: { position: 'absolute', right: 18, bottom: 64, minWidth: 210, padding: 12, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.background, borderRadius: 12, shadowColor: Colors.text, shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 12, zIndex: 30 },
   moreMenuItem: { minHeight: 36, justifyContent: 'center' },
   handle: { backgroundColor: Colors.subtle },
