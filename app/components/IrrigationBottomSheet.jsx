@@ -925,6 +925,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       ref={sheetRef}
       index={-1}
       snapPoints={snapPoints}
+      enableDynamicSizing={false}
       topInset={insets.top}
       bottomInset={0}
       enablePanDownToClose
