@@ -12,7 +12,7 @@ import { useAppData } from '../../context/AppDataContext';
 import { getFieldIrrigationHistory, getDemoIrrigationSimulations, getPausedFieldIrrigationSchedules, getPausedDemoIrrigationSimulations } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
-import ActiveIrrigationCard from '../../components/ActiveIrrigationCard';
+import { ActiveOperationCard, ScheduleCard } from '../../components/IrrigationDashboardCards';
 import TelemetryGrid from '../../components/TelemetryGrid';
 import IrrigationHistory from '../../components/IrrigationHistory';
 import PressAndHoldAction from '../../components/PressAndHoldAction';
@@ -79,29 +79,6 @@ function Section({ title, action, onAction, children, collapsible = false, defau
       {action ? <Pressable onPress={onAction} hitSlop={8}><Text style={styles.sectionAction}>{action}</Text></Pressable> : null}
     </View>
     {(!collapsible || expanded) ? <View style={styles.sectionContent}>{children}</View> : null}
-  </View>;
-}
-function ScheduleRow({ schedule, onPress }) {
-  const statusLabel = STATUS[schedule.status] ?? schedule.status;
-  const tone = ['held', 'paused', 'overdue', 'cancelling'].includes(schedule.status)
-    ? 'warning'
-    : ['running'].includes(schedule.status) ? 'good' : 'neutral';
-  const editable = ['pending', 'held', 'paused'].includes(schedule.status);
-  const canOpenDetail = Boolean(schedule.operation_id);
-  return <View style={styles.listRow}>
-    <Pressable
-      disabled={!editable && !canOpenDetail}
-      onPress={() => onPress?.(schedule)}
-      style={({ pressed }) => [styles.rowMain, pressed && styles.pressed, !editable && { opacity: 0.9 }]}
-      accessibilityRole={editable || canOpenDetail ? 'button' : undefined}
-      accessibilityLabel={canOpenDetail ? 'Άνοιγμα ιστορικού άρδευσης' : schedule.status === 'paused' ? 'Άνοιγμα ενεργειών συνέχισης ποτίσματος' : editable ? 'Επεξεργασία προγράμματος άρδευσης' : undefined}
-    >
-      <Text style={styles.rowTitle}>{dateTime(schedule.scheduled_at)}</Text>
-      <Text style={styles.muted}>{duration(schedule.remaining_duration_seconds ?? schedule.planned_duration_seconds)} · έως {dateTime(schedule.scheduled_end_at)}</Text>
-      {schedule.hold_reason ? <Text style={styles.warningText}>Αιτία αναστολής: {schedule.hold_reason.replaceAll('_', ' ')}</Text> : null}
-    </Pressable>
-    <StatusPill label={statusLabel} tone={tone} />
-    <Text style={styles.chevron}>›</Text>
   </View>;
 }
 function HistoryRow({ event, onPress, now = Date.now() }) {
@@ -356,14 +333,11 @@ export default function FieldDetailScreen() {
       </ImageBackground>
 
       {activeOperation || activeDemoSimulation ? (
-        <ActiveIrrigationCard
+        <ActiveOperationCard station={station} field={field}
           operation={activeDemoSimulation ? { started_at: activeDemoSimulation.started_at, stop_deadline_at: activeDemoSimulation.planned_end_at, requested_duration_seconds: activeDemoSimulation.duration_seconds } : operation}
-          status={activeDemoSimulation ? 'demo_running' : status}
-          demoSimulation={Boolean(activeDemoSimulation)}
-          fieldName={field.name}
-          stationName={station?.name}
-          now={clockNow}
-          onManage={() => sheetRef.current?.snapToIndex(0)}
+          status={status} simulated={Boolean(activeDemoSimulation)}
+          onFieldPress={() => sheetRef.current?.snapToIndex(0)}
+          onIrrigationPress={() => sheetRef.current?.snapToIndex(0)}
         />
       ) : null}
 
@@ -383,30 +357,35 @@ export default function FieldDetailScreen() {
       </View> : null}
 
       <Section title={`Σε παύση · ${pausedSchedules.length + pausedDemoSimulations.length}`}>
-        {pausedSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} onPress={() => { setScheduleToEdit({ ...schedule, _openRequest: Date.now() }); setSimulationToResume(null); sheetRef.current?.snapToIndex(0); }} />)}
-        {pausedDemoSimulations.map(simulation => <ScheduleRow key={`simulation-${simulation.id}`} schedule={{
-          id: simulation.id, source_kind: 'simulation', status: 'paused', scheduled_at: simulation.started_at,
-          scheduled_end_at: simulation.planned_end_at,
-          remaining_duration_seconds: simulation.remaining_duration_seconds,
-          planned_duration_seconds: simulation.duration_seconds,
-        }} onPress={() => {
-          setScheduleToEdit(null);
-          setSimulationToResume({ ...simulation });
-          sheetRef.current?.snapToIndex(0);
-        }} />)}
+        {pausedSchedules.map(schedule => {
+          const openPaused = () => { setScheduleToEdit({ ...schedule, _openRequest: Date.now() }); setSimulationToResume(null); sheetRef.current?.snapToIndex(0); };
+          return <ScheduleCard key={schedule.id} kind="paused" schedule={{ ...schedule, field: { name: field.name }, station: { name: station?.name } }} onPress={openPaused} onIrrigationPress={openPaused} />;
+        })}
+        {pausedDemoSimulations.map(simulation => {
+          const openPaused = () => { setScheduleToEdit(null); setSimulationToResume({ ...simulation }); sheetRef.current?.snapToIndex(0); };
+          return <ScheduleCard key={`simulation-${simulation.id}`} kind="paused" schedule={{
+            id: simulation.id, source_kind: 'simulation', status: 'paused', scheduled_at: simulation.started_at,
+            scheduled_end_at: simulation.planned_end_at, paused_at: simulation.updated_at ?? simulation.started_at,
+            remaining_duration_seconds: simulation.remaining_duration_seconds, planned_duration_seconds: simulation.duration_seconds,
+            field: { name: field.name }, station: { name: station?.name },
+          }} onPress={openPaused} onIrrigationPress={openPaused} />;
+        })}
         {!pausedSchedules.length && !pausedDemoSimulations.length
           ? <Text style={styles.muted}>Δεν υπάρχουν ποτίσματα σε παύση.</Text> : null}
       </Section>
 
       <Section title={`Προσεχή · ${upcomingSchedules.length}`}>
-        {upcomingSchedules.length ? upcomingSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} onPress={item => { setSimulationToResume(null); setScheduleToEdit({ ...item, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }} />)
+        {upcomingSchedules.length ? <View style={styles.listCard}>{upcomingSchedules.map((schedule, index) => <View key={schedule.id}>
+          <ScheduleCard kind="upcoming" schedule={{ ...schedule, field: { name: field.name }, station: { name: station?.name } }} onPress={() => { setSimulationToResume(null); setScheduleToEdit({ ...schedule, _openRequest: Date.now() }); sheetRef.current?.snapToIndex(0); }} />
+          {index < upcomingSchedules.length - 1 ? <View style={styles.divider} /> : null}
+        </View>)}</View>
           : <Text style={styles.muted}>Δεν υπάρχουν προγραμματισμένα ποτίσματα στο επόμενο διάστημα των {scheduleWindowHours} ωρών.</Text>}
       </Section>
       {attentionSchedules.length ? <Section title={`Χρειάζονται ενέργεια · ${attentionSchedules.length}`}>
         <Text style={styles.muted}>Ανοίξτε ένα πρόγραμμα για να αλλάξετε την προγραμματισμένη ώρα ή τη διάρκειά του.</Text>
-        {attentionSchedules.map(schedule => <ScheduleRow key={schedule.id} schedule={schedule} onPress={item => {
+        {attentionSchedules.map(schedule => <ScheduleCard key={schedule.id} kind={schedule.status === 'held' ? 'held' : 'overdue'} schedule={{ ...schedule, field: { name: field.name }, station: { name: station?.name } }} onPress={() => {
             setSimulationToResume(null);
-            setScheduleToEdit({ ...item, _openRequest: Date.now() });
+            setScheduleToEdit({ ...schedule, _openRequest: Date.now() });
             sheetRef.current?.snapToIndex(0);
           }} />)}
       </Section> : null}
