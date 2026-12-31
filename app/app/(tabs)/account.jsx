@@ -123,8 +123,11 @@ export default function AccountScreen() {
 
         <Section title="ΡΥΘΜΙΣΕΙΣ ΕΦΑΡΜΟΓΗΣ">
           <MenuRow icon="bell" title="Ειδοποιήσεις" description="Εισερχόμενα και προτιμήσεις ειδοποιήσεων" onPress={() => router.push('/notifications')} />
-          <MenuRow icon="sliders" title="Προτιμήσεις εφαρμογής" description="Ενδείξεις αρχικής, καιρός και προγράμματα" onPress={() => router.push('/app-preferences')} />
-          <MenuRow icon="cloud-rain" title="Αυτοματισμοί" description="Κανόνες καιρικής προστασίας της εκμετάλλευσης" onPress={() => router.push('/automations')} last />
+          <MenuRow icon="sliders" title="Προτιμήσεις εφαρμογής" description="Ενδείξεις αρχικής, καιρός και προγράμματα" onPress={() => router.push('/app-preferences')} last />
+        </Section>
+
+        <Section title="ΣΤΟΙΧΕΙΑ ΚΑΙ ΕΡΓΑΛΕΙΑ">
+          <MenuRow icon="cloud-rain" title="Αυτοματισμοί" description="Κεντρικοί κανόνες και ρυθμίσεις ανά χωράφι" onPress={() => router.push('/automations')} last />
         </Section>
 
         <Section title="SMART FARM">
