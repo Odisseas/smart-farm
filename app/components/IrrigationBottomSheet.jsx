@@ -312,10 +312,11 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
     <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} pressBehavior="close" />
   ), []);
 
-  const complete = useCallback(async message => {
+  const complete = useCallback(async (message, { closeSheet = false } = {}) => {
     setNotice(message);
     await onRefresh?.();
-  }, [onRefresh]);
+    if (closeSheet) sheetRef.current?.close();
+  }, [onRefresh, sheetRef]);
 
   const startDemoSimulation = async () => {
     const minutes = manualDurationMinutes;
@@ -342,10 +343,10 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       });
       if (error) throw error;
       setPreparationConfirmed(false);
-      setMode('overview');
       await loadDemoSimulations();
       await onSimulationChange?.();
       setNotice('Η δοκιμή καταγράφηκε · δεν αποστέλλεται εντολή εξοπλισμού.');
+      sheetRef.current?.close();
     } catch (error) {
       appAlert('Δεν ήταν δυνατή η έναρξη', error.message || 'Δοκιμάστε ξανά.');
     } finally {
@@ -461,7 +462,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
               p_idempotency_key: makeIdempotencyKey(),
             });
             if (error) throw error;
-            await complete('Το αίτημα έναρξης καταχωρίστηκε. Η φυσική κατάσταση παραμένει μη επιβεβαιωμένη μέχρι να ληφθούν κατάλληλα στοιχεία.');
+            await complete('Το αίτημα έναρξης καταχωρίστηκε. Η φυσική κατάσταση παραμένει μη επιβεβαιωμένη μέχρι να ληφθούν κατάλληλα στοιχεία.', { closeSheet: true });
             setPreparationConfirmed(false);
             setMode('overview');
           } catch (error) {
