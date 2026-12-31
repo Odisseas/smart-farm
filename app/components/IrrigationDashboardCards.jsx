@@ -307,8 +307,8 @@ const operationCardStyles = StyleSheet.create({
   actionGroup: { alignItems: 'flex-end', gap: 4 },
   action: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 9, backgroundColor: '#edf0ef' },
   actionText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
-  instantAction: { paddingVertical: 3, paddingHorizontal: 2 },
-  instantActionText: { color: Colors.primary, fontSize: 10, fontWeight: '800' },
+  instantAction: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 9, backgroundColor: '#edf0ef' },
+  instantActionText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
   actionDisabled: { opacity: 0.45 },
   pressed: { opacity: 0.72 },
 });

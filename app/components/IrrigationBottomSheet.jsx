@@ -925,7 +925,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       index={-1}
       snapPoints={snapPoints}
       topInset={insets.top}
-      bottomInset={-insets.bottom}
+      bottomInset={0}
       enablePanDownToClose
       backdropComponent={renderBackdrop}
       footerComponent={footerProps => (footerVisible ? (
@@ -938,7 +938,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
             style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}
           >
           <View style={styles.footerActions}>
-            {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? <ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} /> : null}
+            {mode === 'schedule' && editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? <View style={styles.stopActionSlot}><ScheduleStopAction farmId={farmId} schedule={editingSchedule} onComplete={complete} compact disabled={saving} /></View> : null}
             {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
               <View style={styles.splitAction}>
                 <Pressable onPress={mode === 'schedule' ? saveSchedule : mode === 'overview' && activeTab === 'schedule' ? () => openScheduleEditor(null) : mode === 'start' ? startNow : mode === 'demo-start' ? startDemoSimulation : demoMode ? startDemoSimulation : startNow} disabled={saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'overview' && activeTab === 'schedule' ? !permissions.schedules || !permissions.operate : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !demoCanSubmitStart : !canSubmitStart)} style={[styles.primaryAction, mode !== 'schedule' && styles.primaryActionSolo, (saving || (mode === 'schedule' ? !scheduleCanSave : mode === 'overview' && activeTab === 'schedule' ? !permissions.schedules || !permissions.operate : mode === 'start' ? !canSubmitStart : mode === 'demo-start' ? !demoCanSubmitStart : demoMode ? !demoCanSubmitStart : !canSubmitStart)) && styles.disabledButton]}>
@@ -1575,8 +1575,9 @@ const styles = StyleSheet.create({
   tabText: { color: Colors.subtle, fontSize: 12, fontWeight: '700' },
   activeTabText: { color: Colors.primary, fontWeight: '800' },
   footer: { position: 'relative', paddingHorizontal: 18, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.background, backgroundColor: Colors.white },
-  footerActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  splitAction: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  footerActions: { flexDirection: 'row', alignItems: 'stretch', justifyContent: 'space-between', gap: 8 },
+  stopActionSlot: { width: 92, minHeight: 48, justifyContent: 'center', alignItems: 'stretch' },
+  splitAction: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
   primaryAction: { flex: 1, minHeight: 48, borderRadius: 11, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   primaryActionSolo: { borderRadius: 11 },
   primaryActionText: { color: Colors.white, fontSize: 14, fontWeight: '800' },
