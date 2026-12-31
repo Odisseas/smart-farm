@@ -14,6 +14,7 @@ function makeIdempotencyKey() {
 export default function ScheduleStopAction({ farmId, schedule, onComplete, compact = false, disabled = false }) {
   const appAlert = useAppAlert();
   const [canManage, setCanManage] = useState(false);
+  const [permissionChecked, setPermissionChecked] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -23,14 +24,17 @@ export default function ScheduleStopAction({ farmId, schedule, onComplete, compa
       p_farm_id: farmId,
       p_permission: 'farm.irrigation.schedules.manage',
     }).then(({ data, error }) => {
-      if (active && !error) setCanManage(Boolean(data));
+      if (active) {
+        setCanManage(!error && Boolean(data));
+        setPermissionChecked(true);
+      }
     });
     return () => { active = false; };
   }, [farmId]);
 
   const paused = schedule?.status === 'paused';
   const deletable = ['pending', 'held'].includes(schedule?.status);
-  if (!canManage || schedule?.source_kind === 'simulation' || (!paused && !deletable)) return null;
+  if ((permissionChecked && !canManage) || schedule?.source_kind === 'simulation' || (!paused && !deletable)) return null;
 
   const runAction = async keepRecord => {
     setBusy(true);
@@ -80,7 +84,7 @@ export default function ScheduleStopAction({ farmId, schedule, onComplete, compa
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Διακοπή προγράμματος"
-      disabled={disabled || busy}
+      disabled={disabled || busy || !permissionChecked}
       onPress={confirmStop}
       style={({ pressed }) => [styles.action, compact && styles.compact, (disabled || busy) && styles.disabled, pressed && styles.pressed]}
     >
@@ -90,9 +94,9 @@ export default function ScheduleStopAction({ farmId, schedule, onComplete, compa
 }
 
 const styles = StyleSheet.create({
-  action: { paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8, backgroundColor: Colors.danger + '12', alignSelf: 'flex-start' },
-  compact: { paddingVertical: 5, paddingHorizontal: 8 },
-  label: { color: Colors.danger, fontSize: 12, fontWeight: '800' },
+  action: { width: '100%', minHeight: 48, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 11, backgroundColor: Colors.danger + '12', alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  compact: { paddingVertical: 8, paddingHorizontal: 6 },
+  label: { color: Colors.danger, fontSize: 11, fontWeight: '800', textAlign: 'center' },
   disabled: { opacity: 0.45 },
   pressed: { opacity: 0.7 },
 });
