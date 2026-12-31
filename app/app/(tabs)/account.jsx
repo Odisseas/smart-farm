@@ -1,5 +1,7 @@
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useEffect, useState } from 'react';
+import { Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { useAuth } from '../../context/auth';
@@ -31,6 +33,26 @@ export default function AccountScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { activeFarm } = useFarm();
+  const [fullName, setFullName] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadProfile() {
+      if (!user?.id) return;
+      const { data, error } = await supabase.from('profiles')
+        .select('full_name,avatar_path').eq('user_id', user.id).single();
+      if (error || cancelled) return;
+      setFullName(data.full_name ?? '');
+      if (data.avatar_path) {
+        const { data: signedImage } = await supabase.storage.from('farm-avatars')
+          .createSignedUrl(data.avatar_path, 60 * 60);
+        if (!cancelled && signedImage?.signedUrl) setAvatarUrl(signedImage.signedUrl);
+      }
+    }
+    loadProfile();
+    return () => { cancelled = true; };
+  }, [user?.id]);
 
   function handleSignOut() {
     Alert.alert('Αποσύνδεση', 'Θέλεις σίγουρα να αποσυνδεθείς;', [
@@ -46,7 +68,7 @@ export default function AccountScreen() {
     ]);
   }
 
-  const displayName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Ο λογαριασμός μου';
+  const displayName = fullName || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Ο λογαριασμός μου';
   const initial = displayName?.[0]?.toLocaleUpperCase('el-GR') || '?';
 
   return (
@@ -59,7 +81,7 @@ export default function AccountScreen() {
 
         <View style={styles.identityCard}>
           <Pressable style={styles.identityRow} onPress={() => router.push('/profile-details')}>
-            <View style={styles.avatar}><Text style={styles.avatarText}>{initial}</Text></View>
+            {avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatar} /> : <View style={styles.avatar}><Text style={styles.avatarText}>{initial}</Text></View>}
             <View style={styles.identityCopy}>
               <Text style={styles.identityName}>{displayName}</Text>
               <Text style={styles.identityEmail}>{user?.email}</Text>
