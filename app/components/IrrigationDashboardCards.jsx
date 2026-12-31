@@ -143,9 +143,9 @@ export function IrrigationOperationCard({
       : state === 'paused' ? 'Άρδευση σε παύση'
         : state === 'attention' ? 'Απαιτείται έλεγχος' : 'Άρδευση';
   const subtitle = state === 'active'
-    ? [remaining ? 'Απομένουν ' + remaining : null, Number.isFinite(deadline) ? 'Λήξη ' + dateTime(operation.stop_deadline_at) : null].filter(Boolean).join(' · ') || 'Η λειτουργία είναι καταχωρισμένη'
+    ? [fieldName ? 'Χωράφι: ' + fieldName : null, remaining ? 'Απομένουν ' + remaining : null, Number.isFinite(deadline) ? 'Λήξη ' + dateTime(operation.stop_deadline_at) : null].filter(Boolean).join(' · ') || 'Η λειτουργία είναι καταχωρισμένη'
     : state === 'scheduled'
-      ? [dateTime(scheduledAt), scheduleDuration ? 'Διάρκεια ' + scheduleDuration : null].filter(Boolean).join(' · ')
+      ? [dateTime(scheduledAt), scheduleDuration ? 'Διάρκεια ' + scheduleDuration : null, fieldName ? 'Χωράφι: ' + fieldName : null].filter(Boolean).join(' · ')
       : state === 'paused'
         ? [schedule?.remaining_duration_seconds != null ? 'Απομένουν ' + duration(schedule.remaining_duration_seconds) : null, fieldName].filter(Boolean).join(' · ')
         : state === 'attention'
