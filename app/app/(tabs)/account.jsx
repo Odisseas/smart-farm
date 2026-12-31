@@ -1,8 +1,8 @@
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Image } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { useAuth } from '../../context/auth';
 import { useFarm } from '../../context/FarmContext';
@@ -36,7 +36,7 @@ export default function AccountScreen() {
   const [fullName, setFullName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState(null);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let cancelled = false;
     async function loadProfile() {
       if (!user?.id) return;
@@ -63,7 +63,7 @@ export default function AccountScreen() {
     }
     loadProfile();
     return () => { cancelled = true; };
-  }, [user?.id]);
+  }, [user?.id]));
 
   function handleSignOut() {
     Alert.alert('Αποσύνδεση', 'Θέλεις σίγουρα να αποσυνδεθείς;', [
