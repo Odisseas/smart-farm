@@ -1041,7 +1041,12 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         onClose?.();
       }}
     >
-      <View style={styles.sheetLayout}>
+      <View
+        style={styles.sheetLayout}
+        onLayout={event => {
+          console.log('[IrrigationSheet] sheet layout:', event.nativeEvent.layout);
+        }}
+      >
         <View style={styles.header}>
           <View style={styles.headerText}>
             <Text style={styles.title}>Άρδευση · {field?.name ?? ''}</Text>
@@ -1570,7 +1575,13 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </Section>
         ) : null}
       </BottomSheetScrollView>
-        {footerContent}
+        <View
+          onLayout={event => {
+            console.log('[IrrigationSheet] footer wrapper layout:', event.nativeEvent.layout);
+          }}
+        >
+          {footerContent}
+        </View>
       </View>
       </BottomSheet>
   );
