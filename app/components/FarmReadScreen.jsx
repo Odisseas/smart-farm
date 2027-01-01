@@ -528,7 +528,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
             <Text style={styles.muted}>{recordId ? 'Η εγγραφή δεν είναι διαθέσιμη στην ενεργή εκμετάλλευση.' : mode === 'fields' ? 'Τα χωράφια της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.' : 'Οι πομόνες της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.'}</Text>
           </View>}
       </ScrollView>
-      <QuickActionsSheet visible={Boolean(quickActions)} title={quickActions?.title ?? ''} actions={quickActions?.actions ?? []} onClose={() => setQuickActions(null)} />
+      <QuickActionsSheet visible={Boolean(quickActions)} title={quickActions?.title ?? ''} actions={quickActions?.actions ?? []} sensors={quickActions?.sensors ?? []} sensorRoute={quickActions?.sensorRoute} onClose={() => setQuickActions(null)} />
     </SafeAreaView>
   );
 }
