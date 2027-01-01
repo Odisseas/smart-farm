@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView, BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useRootNavigationState, useLocalSearchParams } from 'expo-router';
 import { Colors } from '../constants/colors';
@@ -61,7 +60,8 @@ export default function FarmsScreen() {
   const rootNavigationState = useRootNavigationState();
   const { farms, activeFarm, loading, error, refreshFarms, selectFarm, createFarm } = useFarm();
   const [pendingFarmId, setPendingFarmId] = useState(null);
-  const [showCreate, setShowCreate] = useState(params.create === '1');
+  const farmSheetRef = useRef(null);
+  const farmSheetSnapPoints = useMemo(() => ['68%', '90%'], []);
   const [name, setName] = useState('');
   const [timezone, setTimezone] = useState(getDeviceTimezone());
   const [countryCode, setCountryCode] = useState('');
@@ -69,11 +69,13 @@ export default function FarmsScreen() {
   const [formError, setFormError] = useState(null);
 
   useEffect(() => {
-    if (params.create === '1') setShowCreate(true);
+    if (params.create === '1') farmSheetRef.current?.snapToIndex(0);
   }, [params.create]);
 
   useEffect(() => {
-    if (!loading && !error && farms.length === 0) setShowCreate(true);
+    if (!loading && !error && farms.length === 0) {
+      farmSheetRef.current?.snapToIndex(0);
+    }
   }, [loading, error, farms.length]);
 
   useEffect(() => {
@@ -106,6 +108,9 @@ export default function FarmsScreen() {
       return;
     }
 
+    setName('');
+    setCountryCode('');
+    farmSheetRef.current?.close();
     setPendingFarmId(result.data.id);
   }
 
@@ -113,10 +118,6 @@ export default function FarmsScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
@@ -195,107 +196,101 @@ export default function FarmsScreen() {
                     </View>
                   )}
 
-                  {!showCreate ? (
-                    <Pressable
-                      style={styles.createLink}
-                      onPress={() => { setFormError(null); setShowCreate(true); }}
-                    >
-                      <Feather name="plus-circle" size={18} color={Colors.primary} />
-                      <Text style={styles.createLinkText}>Δημιουργία νέας εκμετάλλευσης</Text>
-                    </Pressable>
-                  ) : (
-                    <View style={styles.formCard}>
-                      <View style={styles.formHeading}>
-                        <View style={styles.formIcon}>
-                          <Feather name="plus" size={18} color={Colors.primary} />
-                        </View>
-                        <View style={styles.formHeadingCopy}>
-                          <Text style={styles.formTitle}>Νέα εκμετάλλευση</Text>
-                          <Text style={styles.formSubtitle}>Τα στοιχεία μπορούν να ενημερωθούν αργότερα.</Text>
-                        </View>
-                      </View>
-
-                      <Text style={styles.label}>Όνομα εκμετάλλευσης</Text>
-                      <TextInput
-                        value={name}
-                        onChangeText={value => { setName(value); setFormError(null); }}
-                        placeholder="π.χ. Οικογενειακό κτήμα"
-                        placeholderTextColor={Colors.subtle}
-                        style={styles.input}
-                        maxLength={120}
-                        returnKeyType="next"
-                      />
-
-                      <Text style={styles.label}>Ζώνη ώρας</Text>
-                      <TextInput
-                        value={timezone}
-                        onChangeText={value => { setTimezone(value); setFormError(null); }}
-                        placeholder="Europe/Athens"
-                        placeholderTextColor={Colors.subtle}
-                        style={styles.input}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                      />
-
-                      <Text style={styles.label}>Κωδικός χώρας <Text style={styles.optional}>(προαιρετικό)</Text></Text>
-                      <TextInput
-                        value={countryCode}
-                        onChangeText={value => { setCountryCode(value.toUpperCase()); setFormError(null); }}
-                        placeholder="GR"
-                        placeholderTextColor={Colors.subtle}
-                        style={[styles.input, styles.countryInput]}
-                        autoCapitalize="characters"
-                        autoCorrect={false}
-                        maxLength={2}
-                      />
-
-                      {formError ? (
-                        <View style={styles.formError}>
-                          <Feather name="alert-circle" size={15} color={Colors.danger} />
-                          <Text style={styles.formErrorText}>{formError}</Text>
-                        </View>
-                      ) : null}
-
-                      <Pressable
-                        style={[styles.primaryButton, saving && styles.disabledButton]}
-                        onPress={handleCreate}
-                        disabled={saving}
-                        accessibilityRole="button"
-                      >
-                        {saving ? (
-                          <ActivityIndicator color={Colors.white} />
-                        ) : (
-                          <>
-                            <Feather name="plus" size={17} color={Colors.white} />
-                            <Text style={styles.primaryButtonText}>Δημιουργία εκμετάλλευσης</Text>
-                          </>
-                        )}
-                      </Pressable>
-
-                      {canCancelCreate ? (
-                        <Pressable
-                          style={styles.cancelButton}
-                          onPress={() => { setShowCreate(false); setFormError(null); }}
-                          disabled={saving}
-                        >
-                          <Text style={styles.cancelButtonText}>Ακύρωση</Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  )}
+                  <Pressable
+                    style={styles.createLink}
+                    onPress={() => { setFormError(null); farmSheetRef.current?.snapToIndex(0); }}
+                    accessibilityRole="button"
+                  >
+                    <Feather name="plus-circle" size={18} color={Colors.primary} />
+                    <Text style={styles.createLinkText}>Δημιουργία νέας εκμετάλλευσης</Text>
+                  </Pressable>
                 </>
               )}
             </>
           )}
         </ScrollView>
-      </KeyboardAvoidingView>
+      <BottomSheet
+        ref={farmSheetRef}
+        index={-1}
+        snapPoints={farmSheetSnapPoints}
+        enablePanDownToClose
+        enableDynamicSizing={false}
+        backdropComponent={props => <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} pressBehavior="close" />}
+        backgroundStyle={styles.sheetBackground}
+        handleIndicatorStyle={styles.sheetHandle}
+        keyboardBehavior="interactive"
+        keyboardBlurBehavior="restore"
+      >
+        <BottomSheetScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
+          <View style={styles.sheetHeading}>
+            <View style={styles.formIcon}>
+              <Feather name="plus" size={18} color={Colors.primary} />
+            </View>
+            <View style={styles.formHeadingCopy}>
+              <Text style={styles.formTitle}>Νέα εκμετάλλευση</Text>
+              <Text style={styles.formSubtitle}>Τα στοιχεία μπορούν να ενημερωθούν αργότερα.</Text>
+            </View>
+          </View>
+          <Text style={styles.label}>Όνομα εκμετάλλευσης</Text>
+          <BottomSheetTextInput
+            value={name}
+            onChangeText={value => { setName(value); setFormError(null); }}
+            placeholder="π.χ. Οικογενειακό κτήμα"
+            placeholderTextColor={Colors.subtle}
+            style={styles.input}
+            maxLength={120}
+            returnKeyType="next"
+          />
+          <Text style={styles.label}>Ζώνη ώρας</Text>
+          <BottomSheetTextInput
+            value={timezone}
+            onChangeText={value => { setTimezone(value); setFormError(null); }}
+            placeholder="Europe/Athens"
+            placeholderTextColor={Colors.subtle}
+            style={styles.input}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <Text style={styles.label}>Κωδικός χώρας <Text style={styles.optional}>(προαιρετικό)</Text></Text>
+          <BottomSheetTextInput
+            value={countryCode}
+            onChangeText={value => { setCountryCode(value.toUpperCase()); setFormError(null); }}
+            placeholder="GR"
+            placeholderTextColor={Colors.subtle}
+            style={[styles.input, styles.countryInput]}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={2}
+          />
+          {formError ? (
+            <View style={styles.formError}>
+              <Feather name="alert-circle" size={15} color={Colors.danger} />
+              <Text style={styles.formErrorText}>{formError}</Text>
+            </View>
+          ) : null}
+          <Pressable
+            style={[styles.primaryButton, saving && styles.disabledButton]}
+            onPress={handleCreate}
+            disabled={saving}
+            accessibilityRole="button"
+          >
+            {saving ? (
+              <ActivityIndicator color={Colors.white} />
+            ) : (
+              <>
+                <Feather name="plus" size={17} color={Colors.white} />
+                <Text style={styles.primaryButtonText}>Δημιουργία εκμετάλλευσης</Text>
+              </>
+            )}
+          </Pressable>
+        </BottomSheetScrollView>
+      </BottomSheet>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: Colors.background },
-  flex: { flex: 1 },
   content: { padding: 18, paddingBottom: 42 },
   header: { alignItems: 'flex-start', marginTop: 12, marginBottom: 22 },
   headerIcon: { width: 48, height: 48, borderRadius: 15, backgroundColor: Colors.primary + '12', alignItems: 'center', justifyContent: 'center', marginBottom: 13 },
@@ -327,8 +322,10 @@ const styles = StyleSheet.create({
   emptyText: { color: Colors.subtle, fontSize: 11, lineHeight: 17, textAlign: 'center' },
   createLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 16 },
   createLinkText: { color: Colors.primary, fontSize: 12, fontWeight: '800' },
-  formCard: { backgroundColor: Colors.white, borderRadius: 16, padding: 16, marginTop: 8, elevation: 1 },
-  formHeading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  sheetHeading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  sheetBackground: { backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  sheetHandle: { backgroundColor: Colors.offline, width: 38 },
+  sheetContent: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 38 },
   formIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: Colors.primary + '10', alignItems: 'center', justifyContent: 'center' },
   formHeadingCopy: { flex: 1, gap: 2 },
   formTitle: { color: Colors.text, fontSize: 16, fontWeight: '800' },
@@ -342,8 +339,6 @@ const styles = StyleSheet.create({
   primaryButton: { backgroundColor: Colors.primary, borderRadius: 11, minHeight: 46, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 17 },
   primaryButtonText: { color: Colors.white, fontSize: 12, fontWeight: '800' },
   disabledButton: { opacity: 0.65 },
-  cancelButton: { alignItems: 'center', padding: 12, marginTop: 3 },
-  cancelButtonText: { color: Colors.subtle, fontSize: 12, fontWeight: '700' },
   loading: { paddingVertical: 48, alignItems: 'center', gap: 12 },
   muted: { color: Colors.subtle, fontSize: 12 },
   errorCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, backgroundColor: '#fff2f1', borderRadius: 12, padding: 13, marginBottom: 15 },
