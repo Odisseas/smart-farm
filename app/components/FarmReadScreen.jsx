@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Modal,
   RefreshControl,
   ScrollView,
@@ -9,6 +10,8 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { supabase } from '../lib/supabase';
@@ -243,23 +246,59 @@ function StationCard({ station, fields, onViewStation, onLongPress }) {
 }
 
 function QuickActionsSheet({ visible, title, actions, onClose }) {
+  const translateY = useRef(new Animated.Value(620)).current;
+  const backdropOpacity = useRef(new Animated.Value(0)).current;
+  const [modalVisible, setModalVisible] = useState(visible);
+
+  useEffect(() => {
+    if (visible) {
+      setModalVisible(true);
+      translateY.setValue(620);
+      backdropOpacity.setValue(0);
+      Animated.parallel([
+        Animated.spring(translateY, { toValue: 0, damping: 24, stiffness: 220, mass: 0.9, useNativeDriver: true }),
+        Animated.timing(backdropOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
+      ]).start();
+      return;
+    }
+    if (modalVisible) {
+      Animated.parallel([
+        Animated.timing(translateY, { toValue: 620, duration: 220, useNativeDriver: true }),
+        Animated.timing(backdropOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
+      ]).start(({ finished }) => {
+        if (finished) setModalVisible(false);
+      });
+    }
+  }, [visible, modalVisible, translateY, backdropOpacity]);
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={modalVisible} transparent animationType="none" onRequestClose={onClose}>
       <View style={styles.quickActionsRoot}>
-        <Pressable style={styles.quickActionsBackdrop} onPress={onClose} />
-        <View style={styles.quickActionsSheet}>
+        <Animated.View pointerEvents="none" style={[styles.quickActionsBackdrop, { opacity: backdropOpacity }]} />
+        <Pressable style={styles.quickActionsBackdropTouch} onPress={onClose} />
+        <Animated.View style={[styles.quickActionsSheet, { transform: [{ translateY }] }]}>
           <View style={styles.quickActionsHandle} />
-          <View style={styles.quickActionsHeader}>
-            <Text style={styles.quickActionsTitle}>{title}</Text>
-            <Pressable onPress={onClose} hitSlop={10}><Text style={styles.quickActionsClose}>Κλείσιμο</Text></Pressable>
+          <Text style={styles.quickActionsTitle}>{title}</Text>
+          <View style={styles.quickActionsList}>
+            {actions.map(action => (
+              <Pressable
+                key={action.key}
+                onPress={action.onPress}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.quickAction, pressed && styles.quickActionPressed]}
+              >
+                <View style={styles.quickActionIcon}>
+                  <Feather name={action.icon ?? 'chevron-right'} size={18} color={Colors.subtle} />
+                </View>
+                <View style={styles.quickActionCopy}>
+                  <Text style={styles.quickActionLabel}>{action.label}</Text>
+                  {action.description ? <Text style={styles.quickActionDescription}>{action.description}</Text> : null}
+                </View>
+                <Feather name="chevron-right" size={20} color={Colors.primary} />
+              </Pressable>
+            ))}
           </View>
-          {actions.map(action => (
-            <Pressable key={action.key} onPress={action.onPress} style={({ pressed }) => [styles.quickAction, pressed && styles.quickActionPressed]}>
-              <Text style={styles.quickActionLabel}>{action.label}</Text>
-              <Text style={styles.quickActionChevron}>›</Text>
-            </Pressable>
-          ))}
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -341,23 +380,41 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const displayModel = dashboard?.farmId === farmId ? dashboard : { fields: [], stations: [] };
 
   const openFieldActions = field => {
-    if (!canManageStructure) return;
-    setQuickActions({
-      title: field.name,
-      actions: [
-        { key: 'edit-field', label: 'Επεξεργασία χωραφιού', onPress: () => { setQuickActions(null); router.push(`/structure/edit?kind=field&id=${field.id}`); } },
-        { key: 'field-junctions', label: 'Διαχείριση βανών', onPress: () => { setQuickActions(null); router.push(`/structure/link?fieldId=${field.id}`); } },
-      ],
-    });
+    const actions = [
+      { key: 'field-details', icon: 'file-text', label: 'Λεπτομέρειες χωραφιού', description: 'Στοιχεία καλλιέργειας και κατάστασης', onPress: () => { setQuickActions(null); router.push(`/field/${field.id}`); } },
+    ];
+    if (canManageStructure) {
+      actions.push(
+        { key: 'field-junctions', icon: 'git-branch', label: 'Βάνες', description: 'Διαχείριση συνδέσεων χωραφιού', onPress: () => { setQuickActions(null); router.push(`/structure/link?fieldId=${field.id}`); } },
+        { key: 'edit-field', icon: 'edit-3', label: 'Επεξεργασία χωραφιού', description: 'Αλλαγή στοιχείων και καλλιέργειας', onPress: () => { setQuickActions(null); router.push(`/structure/edit?kind=field&id=${field.id}`); } },
+      );
+    }
+    (field.sensors ?? []).forEach(sensor => actions.push({
+      key: `field-sensor-${sensor.id}`, icon: 'activity', label: sensor.name || 'Αισθητήρας', description: sensor.sensor_type || 'Στοιχεία αισθητήρα',
+      onPress: () => { setQuickActions(null); router.push(`/sensor/${sensor.id}`); },
+    }));
+    Haptics.selectionAsync().catch(() => {});
+    setQuickActions({ title: field.name, actions });
   };
   const openStationActions = station => {
-    if (!canManageStructure) return;
+    const connectedFields = displayModel.fields.filter(field => field.station_id === station.id);
     const actions = [
-      { key: 'edit-station', label: 'Επεξεργασία πομόνας', onPress: () => { setQuickActions(null); router.push(`/structure/edit?kind=station&id=${station.id}`); } },
-      { key: 'station-junctions', label: 'Συνδέσεις βανών', onPress: () => { setQuickActions(null); router.push(`/structure/link?stationId=${station.id}`); } },
-      { key: 'add-junction', label: 'Προσθήκη βάνας', onPress: () => { setQuickActions(null); router.push(`/structure/new?kind=junction&stationId=${station.id}`); } },
+      { key: 'station-details', icon: 'file-text', label: 'Λεπτομέρειες πομόνας', description: 'Λειτουργία, τροφοδοσία και εξοπλισμός', onPress: () => { setQuickActions(null); router.push(`/station/${station.id}`); } },
     ];
-    if (canManageSafety) actions.push({ key: 'station-safety', label: 'Ρυθμίσεις ασφάλειας', onPress: () => { setQuickActions(null); router.push(`/station-safety/${station.id}`); } });
+    if (canManageStructure) {
+      actions.push(
+        { key: 'station-fields', icon: 'grid', label: 'Χωράφια', description: 'Διαχείριση συνδεδεμένων χωραφιών', onPress: () => { setQuickActions(null); router.push(`/structure/assign?stationId=${station.id}`); } },
+        { key: 'station-junctions', icon: 'git-branch', label: 'Βάνες', description: 'Διαχείριση συνδέσεων βανών', onPress: () => { setQuickActions(null); router.push(`/structure/link?stationId=${station.id}`); } },
+        { key: 'add-junction', icon: 'plus-circle', label: 'Προσθήκη βάνας', description: 'Καταχώριση νέας χειροκίνητης βάνας', onPress: () => { setQuickActions(null); router.push(`/structure/new?kind=junction&stationId=${station.id}`); } },
+        { key: 'edit-station', icon: 'edit-3', label: 'Επεξεργασία πομόνας', description: 'Αλλαγή στοιχείων πομόνας', onPress: () => { setQuickActions(null); router.push(`/structure/edit?kind=station&id=${station.id}`); } },
+      );
+    }
+    (station.sensors ?? []).forEach(sensor => actions.push({
+      key: `station-sensor-${sensor.id}`, icon: 'activity', label: sensor.name || 'Αισθητήρας', description: sensor.sensor_type || 'Στοιχεία αισθητήρα',
+      onPress: () => { setQuickActions(null); router.push(`/sensor/${sensor.id}`); },
+    }));
+    if (canManageSafety) actions.push({ key: 'station-safety', icon: 'shield', label: 'Ρυθμίσεις ασφάλειας', description: 'Όρια λειτουργίας και προστασίες', onPress: () => { setQuickActions(null); router.push(`/station-safety/${station.id}`); } });
+    Haptics.selectionAsync().catch(() => {});
     setQuickActions({ title: station.name, actions });
   };
 
@@ -493,15 +550,17 @@ const styles = StyleSheet.create({
   summaryItemCompact: { width: '25%', paddingHorizontal: 1 },
   quickActionsRoot: { flex: 1, justifyContent: 'flex-end' },
   quickActionsBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: '#00000066' },
-  quickActionsSheet: { backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28 },
+  quickActionsBackdropTouch: { ...StyleSheet.absoluteFillObject },
+  quickActionsSheet: { backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28, maxHeight: '82%' },
   quickActionsHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: Colors.offline, alignSelf: 'center', marginBottom: 16 },
-  quickActionsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  quickActionsTitle: { color: Colors.text, fontSize: 17, fontWeight: '800', flex: 1 },
-  quickActionsClose: { color: Colors.primary, fontSize: 12, fontWeight: '700', padding: 6 },
-  quickAction: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderRadius: 10, backgroundColor: Colors.background, marginTop: 7 },
+  quickActionsTitle: { color: Colors.text, fontSize: 17, fontWeight: '800', marginBottom: 12 },
+  quickActionsList: { gap: 2 },
+  quickAction: { minHeight: 58, flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 12, borderBottomWidth: 1, borderBottomColor: Colors.background },
+  quickActionIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
+  quickActionCopy: { flex: 1, gap: 2 },
   quickActionPressed: { opacity: 0.65 },
-  quickActionLabel: { color: Colors.text, fontSize: 14, fontWeight: '600' },
-  quickActionChevron: { color: Colors.primary, fontSize: 23 },
+  quickActionLabel: { color: Colors.text, fontSize: 13, fontWeight: '700' },
+  quickActionDescription: { color: Colors.subtle, fontSize: 10, lineHeight: 14 },
   overviewCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginBottom: 10, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.055, shadowRadius: 7, elevation: 1 },
   overviewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   overviewTitleBlock: { flex: 1, minWidth: 0 },
