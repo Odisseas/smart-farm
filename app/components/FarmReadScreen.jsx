@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
-  Modal,
   RefreshControl,
   ScrollView,
   Pressable,
@@ -11,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -245,62 +245,73 @@ function StationCard({ station, fields, onViewStation, onLongPress }) {
   );
 }
 
-function QuickActionsSheet({ visible, title, actions, onClose }) {
-  const translateY = useRef(new Animated.Value(620)).current;
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const [modalVisible, setModalVisible] = useState(visible);
-
+function QuickActionsSheet({ visible, title, actions, sensors = [], sensorRoute, onClose }) {
+  const sheetRef = useRef(null);
+  const snapPoints = useMemo(() => ['68%'], []);
   useEffect(() => {
-    if (visible) {
-      setModalVisible(true);
-      translateY.setValue(620);
-      backdropOpacity.setValue(0);
-      Animated.parallel([
-        Animated.spring(translateY, { toValue: 0, damping: 24, stiffness: 220, mass: 0.9, useNativeDriver: true }),
-        Animated.timing(backdropOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
-      ]).start();
-      return;
-    }
-    if (modalVisible) {
-      Animated.parallel([
-        Animated.timing(translateY, { toValue: 620, duration: 220, useNativeDriver: true }),
-        Animated.timing(backdropOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
-      ]).start(({ finished }) => {
-        if (finished) setModalVisible(false);
-      });
-    }
-  }, [visible, modalVisible, translateY, backdropOpacity]);
+    if (visible) sheetRef.current?.snapToIndex(0);
+    else sheetRef.current?.close();
+  }, [visible]);
+
+  const renderBackdrop = useCallback(props => (
+    <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} pressBehavior="close" />
+  ), []);
 
   return (
-    <Modal visible={modalVisible} transparent animationType="none" onRequestClose={onClose}>
-      <View style={styles.quickActionsRoot}>
-        <Animated.View pointerEvents="none" style={[styles.quickActionsBackdrop, { opacity: backdropOpacity }]} />
-        <Pressable style={styles.quickActionsBackdropTouch} onPress={onClose} />
-        <Animated.View style={[styles.quickActionsSheet, { transform: [{ translateY }] }]}>
-          <View style={styles.quickActionsHandle} />
-          <Text style={styles.quickActionsTitle}>{title}</Text>
-          <ScrollView style={styles.quickActionsList} showsVerticalScrollIndicator={false} bounces={false}>
-            {actions.map(action => (
-              <Pressable
-                key={action.key}
-                onPress={action.onPress}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.quickAction, pressed && styles.quickActionPressed]}
-              >
-                <View style={styles.quickActionIcon}>
-                  <Feather name={action.icon ?? 'chevron-right'} size={18} color={Colors.subtle} />
+    <BottomSheet
+      ref={sheetRef}
+      index={visible ? 0 : -1}
+      snapPoints={snapPoints}
+      enablePanDownToClose
+      onClose={onClose}
+      backdropComponent={renderBackdrop}
+      backgroundStyle={styles.quickActionsSheet}
+      handleIndicatorStyle={styles.quickActionsHandle}
+      enableDynamicSizing={false}
+    >
+      <View style={styles.quickActionsContent}>
+        <Text style={styles.quickActionsTitle}>{title}</Text>
+        {sensors.length ? (
+          <View style={styles.quickSensorPreview}>
+            {sensors.slice(0, 3).map(sensor => {
+              const reading = sensor.latestReading;
+              const value = reading && reading.value != null ? `${reading.value}${sensor.unit ? ` ${sensor.unit}` : ''}` : '—';
+              return (
+                <View key={sensor.id} style={styles.quickSensorItem}>
+                  <Text numberOfLines={1} style={styles.quickSensorName}>{sensor.name || sensor.sensor_type || 'Αισθητήρας'}</Text>
+                  <Text numberOfLines={1} style={styles.quickSensorValue}>{value}</Text>
+                  <Text style={[styles.quickSensorFreshness, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>
+                    {sensor.freshness === 'fresh' ? 'Πρόσφατη' : sensor.freshness === 'missing' ? 'Χωρίς ένδειξη' : 'Παλιότερη'}
+                  </Text>
                 </View>
-                <View style={styles.quickActionCopy}>
-                  <Text style={styles.quickActionLabel}>{action.label}</Text>
-                  {action.description ? <Text style={styles.quickActionDescription}>{action.description}</Text> : null}
-                </View>
-                <Feather name="chevron-right" size={20} color={Colors.primary} />
-              </Pressable>
-            ))}
-          </ScrollView>
-        </Animated.View>
+              );
+            })}
+          </View>
+        ) : null}
+        {sensorRoute ? (
+          <Pressable onPress={sensorRoute} accessibilityRole="button" style={({ pressed }) => [styles.quickAction, pressed && styles.quickActionPressed]}>
+            <View style={styles.quickActionIcon}><Feather name="activity" size={18} color={Colors.subtle} /></View>
+            <View style={styles.quickActionCopy}>
+              <Text style={styles.quickActionLabel}>Όλοι οι αισθητήρες</Text>
+              <Text style={styles.quickActionDescription}>{sensors.length ? `Προβολή και λεπτομέρειες · ${sensors.length} συνολικά` : 'Προβολή αισθητήρων και ενδείξεων'}</Text>
+            </View>
+            <Feather name="chevron-right" size={20} color={Colors.primary} />
+          </Pressable>
+        ) : null}
+        <BottomSheetScrollView style={styles.quickActionsList} showsVerticalScrollIndicator={false}>
+          {actions.map(action => (
+            <Pressable key={action.key} onPress={action.onPress} accessibilityRole="button" style={({ pressed }) => [styles.quickAction, pressed && styles.quickActionPressed]}>
+              <View style={styles.quickActionIcon}><Feather name={action.icon ?? 'chevron-right'} size={18} color={Colors.subtle} /></View>
+              <View style={styles.quickActionCopy}>
+                <Text style={styles.quickActionLabel}>{action.label}</Text>
+                {action.description ? <Text style={styles.quickActionDescription}>{action.description}</Text> : null}
+              </View>
+              <Feather name="chevron-right" size={20} color={Colors.primary} />
+            </Pressable>
+          ))}
+        </BottomSheetScrollView>
       </View>
-    </Modal>
+    </BottomSheet>
   );
 }
 
@@ -389,12 +400,8 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         { key: 'edit-field', icon: 'edit-3', label: 'Επεξεργασία χωραφιού', description: 'Αλλαγή στοιχείων και καλλιέργειας', onPress: () => { setQuickActions(null); router.push(`/structure/edit?kind=field&id=${field.id}`); } },
       );
     }
-    (field.sensors ?? []).forEach(sensor => actions.push({
-      key: `field-sensor-${sensor.id}`, icon: 'activity', label: sensor.name || 'Αισθητήρας', description: sensor.sensor_type || 'Στοιχεία αισθητήρα',
-      onPress: () => { setQuickActions(null); router.push(`/sensor/${sensor.id}`); },
-    }));
     Haptics.selectionAsync().catch(() => {});
-    setQuickActions({ title: field.name, actions });
+    setQuickActions({ title: field.name, actions, sensors: field.sensors ?? [], sensorRoute: () => { setQuickActions(null); router.push(`/sensors/field/${field.id}`); } });
   };
   const openStationActions = station => {
     const connectedFields = displayModel.fields.filter(field => field.station_id === station.id);
@@ -409,13 +416,9 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         { key: 'edit-station', icon: 'edit-3', label: 'Επεξεργασία πομόνας', description: 'Αλλαγή στοιχείων πομόνας', onPress: () => { setQuickActions(null); router.push(`/structure/edit?kind=station&id=${station.id}`); } },
       );
     }
-    (station.sensors ?? []).forEach(sensor => actions.push({
-      key: `station-sensor-${sensor.id}`, icon: 'activity', label: sensor.name || 'Αισθητήρας', description: sensor.sensor_type || 'Στοιχεία αισθητήρα',
-      onPress: () => { setQuickActions(null); router.push(`/sensor/${sensor.id}`); },
-    }));
     if (canManageSafety) actions.push({ key: 'station-safety', icon: 'shield', label: 'Ρυθμίσεις ασφάλειας', description: 'Όρια λειτουργίας και προστασίες', onPress: () => { setQuickActions(null); router.push(`/station-safety/${station.id}`); } });
     Haptics.selectionAsync().catch(() => {});
-    setQuickActions({ title: station.name, actions });
+    setQuickActions({ title: station.name, actions, sensors: station.sensors ?? [], sensorRoute: () => { setQuickActions(null); router.push(`/sensors/station/${station.id}`); } });
   };
 
   const onRefresh = useCallback(async () => {
@@ -548,13 +551,16 @@ const styles = StyleSheet.create({
   summary: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: Colors.white, borderRadius: 14, paddingVertical: 12, marginBottom: 16 },
   summaryCompact: { flexWrap: 'nowrap', justifyContent: 'space-around', paddingHorizontal: 5, paddingVertical: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   summaryItemCompact: { width: '25%', paddingHorizontal: 1 },
-  quickActionsRoot: { flex: 1, justifyContent: 'flex-end' },
-  quickActionsBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: '#00000066' },
-  quickActionsBackdropTouch: { ...StyleSheet.absoluteFillObject },
-  quickActionsSheet: { backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28, maxHeight: '82%' },
-  quickActionsHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: Colors.offline, alignSelf: 'center', marginBottom: 16 },
+  quickActionsSheet: { backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  quickActionsHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: Colors.offline },
+  quickActionsContent: { flex: 1, paddingHorizontal: 18, paddingBottom: 24 },
   quickActionsTitle: { color: Colors.text, fontSize: 17, fontWeight: '800', marginBottom: 12 },
-  quickActionsList: { gap: 2 },
+  quickActionsList: { flex: 1 },
+  quickSensorPreview: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  quickSensorItem: { flex: 1, minWidth: 0, backgroundColor: Colors.background, borderRadius: 10, padding: 9 },
+  quickSensorName: { color: Colors.subtle, fontSize: 10, fontWeight: '700' },
+  quickSensorValue: { color: Colors.text, fontSize: 15, fontWeight: '800', marginTop: 4 },
+  quickSensorFreshness: { fontSize: 9, fontWeight: '700', marginTop: 3 },
   quickAction: { minHeight: 58, flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 12, borderBottomWidth: 1, borderBottomColor: Colors.background },
   quickActionIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
   quickActionCopy: { flex: 1, gap: 2 },
