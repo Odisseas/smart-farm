@@ -135,72 +135,55 @@ function getFieldStatusPill(field, simulation) {
 
 function FieldCard({ field, onPress, simulation }) {
   const telemetry = getFieldTelemetry(field);
-  const rented = field.is_rented === true;
   const statusPill = getFieldStatusPill(field, simulation);
-  const activeOperation = Boolean(field.irrigation?.operation)
-    && ['starting', 'running', 'start_confirmed_recent', 'start_evidence_stale', 'stop_pending', 'cancelling', 'state_uncertain', 'uncertain', 'interrupted'].includes(field.irrigation.status);
-  const simulatedRunning = !activeOperation && simulation?.status === 'running';
-  const simulatedPaused = !activeOperation && simulation?.status === 'paused';
-  const currentIrrigation = (activeOperation && field.irrigation.status === 'start_confirmed_recent') || simulatedRunning;
-  const uncertainOperation = (activeOperation && !currentIrrigation) || simulatedPaused;
-  const titleColor = currentIrrigation ? Colors.white : Colors.text;
-  const secondaryColor = currentIrrigation ? '#e5f2e9' : uncertainOperation ? '#805500' : Colors.subtle;
-  const infoPillStyle = currentIrrigation
-    ? { backgroundColor: '#24563f', color: Colors.white }
-    : uncertainOperation ? { backgroundColor: '#ffedc2', color: '#805500' } : null;
+  const active = statusPill.active;
+  const uncertain = statusPill.tone === 'warning';
+  const stationName = field.station?.name ?? null;
+  const irrigationStatus = field.irrigation?.status;
+  const schedule = field.irrigation?.currentSchedule ?? field.irrigation?.nextSchedule ?? null;
+  const irrigationDetail = schedule
+    ? `${formatTime(schedule.scheduled_at)} · ${formatDuration(schedule.planned_duration_seconds)}`
+    : field.irrigation?.operation?.started_at
+      ? `Έναρξη ${formatTime(field.irrigation.operation.started_at)}`
+      : simulation
+        ? `Έναρξη ${formatTime(simulation.started_at)} · λήξη ${formatTime(simulation.planned_end_at)}`
+        : null;
 
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.fieldOverviewCard, currentIrrigation && styles.fieldOverviewCardIrrigating, uncertainOperation && styles.fieldOverviewCardUncertain, pressed && { opacity: 0.78 }]}>
-      <View style={styles.fieldCardHeader}>
-        <View style={styles.fieldCardTitleBlock}>
-          <Text style={[styles.fieldOverviewName, { color: titleColor }]}>{field.name}</Text>
-          <Text style={[styles.fieldOverviewCrop, { color: secondaryColor }]}>
-            {field.crop_type || 'Καλλιέργεια δεν έχει οριστεί'}
-            {field.seed_variety ? ` · ${field.seed_variety}` : ''}
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.overviewCard, active && styles.overviewCardActive, uncertain && styles.overviewCardWarning, pressed && styles.cardPressed]}>
+      <View style={styles.overviewHeader}>
+        <View style={styles.overviewTitleBlock}>
+          <Text numberOfLines={1} style={[styles.overviewTitle, active && styles.activeText]}>{field.name}</Text>
+          <Text numberOfLines={1} style={[styles.overviewSubtitle, active && styles.activeMutedText]}>
+            {[field.crop_type, field.seed_variety].filter(Boolean).join(' · ') || 'Καλλιέργεια δεν έχει οριστεί'}
           </Text>
         </View>
-        <StatusPill label={statusPill.label} tone={statusPill.tone} active={statusPill.active} inverted={currentIrrigation} />
+        <StatusPill label={statusPill.label} tone={statusPill.tone} active={statusPill.active} inverted={active} />
       </View>
 
-      <View style={styles.fieldInfoPills}>
-        {field.irrigation_type ? <Text style={[styles.fieldInfoPill, infoPillStyle]}>{IRRIGATION_TYPE_LABELS[field.irrigation_type] ?? field.irrigation_type}</Text> : null}
-        {field.area_stremma != null ? <Text style={[styles.fieldInfoPill, infoPillStyle]}>{field.area_stremma} στρ.</Text> : null}
-        <Text style={[styles.fieldInfoPill, infoPillStyle]}>{rented ? 'Ενοικίαση' : field.is_rented === false ? 'Ιδιοκτησία' : 'Ιδιοκτησία άγνωστη'}</Text>
+      <View style={styles.overviewMetaRow}>
+        {field.area_stremma != null ? <Text style={[styles.metaText, active && styles.activeMutedText]}>{field.area_stremma} στρ.</Text> : null}
+        {field.irrigation_type ? <Text style={[styles.metaText, active && styles.activeMutedText]}>{IRRIGATION_TYPE_LABELS[field.irrigation_type] ?? field.irrigation_type}</Text> : null}
+        <Text style={[styles.metaText, active && styles.activeMutedText]}>{stationName ? `Πομόνα: ${stationName}` : 'Χωρίς πομόνα'}</Text>
       </View>
 
-      <View style={styles.fieldCardFooter}>
-        <Text style={[styles.fieldStatusMessage, telemetry.tone === 'good' ? styles.good : telemetry.tone === 'warning' ? styles.warning : styles.offlineText, currentIrrigation && { color: Colors.white }, uncertainOperation && { color: '#805500' }]}>
-          {telemetry.message}
+      <View style={styles.overviewFooter}>
+        <Text numberOfLines={1} style={[styles.footerText, telemetry.tone === 'good' ? styles.good : telemetry.tone === 'warning' ? styles.warning : styles.offlineText, active && styles.activeMutedText]}>
+          {telemetry.tone === 'good' ? 'Αισθητήρες: πρόσφατες ενδείξεις' : telemetry.tone === 'warning' ? telemetry.message : telemetry.message}
         </Text>
-        <Text style={[styles.fieldLastSeen, currentIrrigation && { color: '#e5f2e9' }, uncertainOperation && { color: '#805500' }]}>◷ {telemetry.lastSeen}</Text>
+        <Text style={[styles.footerText, active && styles.activeMutedText]}>◷ {telemetry.lastSeen}</Text>
       </View>
-      {simulation ? (
-        <View style={styles.fieldSimulationBlock}>
-          <Text style={[styles.fieldSimulationTitle, currentIrrigation && { color: Colors.white }, simulatedPaused && { color: '#805500' }]}>{simulatedPaused ? 'Άρδευση σε παύση' : 'Άρδευση σε εξέλιξη'}</Text>
-          <Text style={[styles.fieldIrrigationDetail, currentIrrigation && { color: '#e5f2e9' }, simulatedPaused && { color: '#805500' }]}>
-            Έναρξη: {formatTime(simulation.started_at)} · λήξη: {formatTime(simulation.planned_end_at)}
+
+      {irrigationStatus && !['idle', 'unassigned', 'junction_missing'].includes(irrigationStatus) && irrigationDetail ? (
+        <View style={[styles.statusDetail, active && styles.statusDetailActive]}>
+          <Text numberOfLines={1} style={[styles.statusDetailText, active && styles.activeMutedText]}>
+            {['scheduled', 'pending'].includes(irrigationStatus) ? 'Επόμενο πότισμα'
+              : irrigationStatus === 'held' ? 'Πρόγραμμα σε αναστολή'
+                : irrigationStatus === 'paused' || simulation?.status === 'paused' ? 'Άρδευση σε παύση'
+                  : irrigationStatus === 'preparation_due' ? 'Απαιτείται προετοιμασία βανών'
+                    : irrigationStatus === 'overdue' ? 'Εκπρόθεσμο πρόγραμμα' : 'Άρδευση σε εξέλιξη'}
+            {' · '}{irrigationDetail}
           </Text>
-        </View>
-      ) : null}
-      {field.irrigation?.status && !['idle', 'unassigned', 'junction_missing'].includes(field.irrigation.status) ? (
-        <View style={[styles.fieldIrrigationBlock, currentIrrigation && { borderTopColor: '#ffffff55' }]}>
-          <Text style={[styles.fieldIrrigationHint, currentIrrigation && { color: Colors.white }]}>
-            {['scheduled', 'pending'].includes(field.irrigation.status) ? 'Προγραμματισμένο πότισμα'
-              : field.irrigation.status === 'held' ? 'Πρόγραμμα σε αναστολή'
-                : field.irrigation.status === 'paused' ? 'Πρόγραμμα σε παύση'
-                  : field.irrigation.status === 'preparation_due' ? 'Απαιτείται προετοιμασία βανών'
-                    : field.irrigation.status === 'station_busy' ? 'Η πομόνα απασχολείται'
-                      : field.irrigation.status === 'overdue' ? 'Εκπρόθεσμο πρόγραμμα'
-                        : 'Άρδευση σε εξέλιξη'}
-          </Text>
-          {(field.irrigation.currentSchedule || field.irrigation.nextSchedule) ? (
-            <Text style={[styles.fieldIrrigationDetail, currentIrrigation && { color: '#e5f2e9' }]}>
-              {formatTime((field.irrigation.currentSchedule || field.irrigation.nextSchedule).scheduled_at)}
-              {` · ${formatDuration((field.irrigation.currentSchedule || field.irrigation.nextSchedule).planned_duration_seconds)} · έως ${formatTime((field.irrigation.currentSchedule || field.irrigation.nextSchedule).scheduled_end_at)}`}
-            </Text>
-          ) : field.irrigation.operation?.started_at ? (
-            <Text style={styles.fieldIrrigationDetail}>Έναρξη: {formatTime(field.irrigation.operation.started_at)}</Text>
-          ) : null}
         </View>
       ) : null}
     </Pressable>
@@ -208,75 +191,60 @@ function FieldCard({ field, onPress, simulation }) {
 }
 
 function StationCard({ station, fields, canManageStructure, canManageSafety, onViewStation, onAddJunction, onManageJunctions, onManageSafety, onEditStation }) {
-  const operation = station.operation;
-  const needsAttention = ['starting','stop_pending','state_uncertain','uncertain','start_evidence_stale','interrupted'].includes(operation.status);
-  const operationColor = ['start_confirmed_recent', 'running'].includes(operation.status) ? Colors.success
-    : needsAttention ? Colors.warning
-      : operation.status === 'failed' ? Colors.danger : Colors.subtle;
-  const powerFresh = station.power.freshness === 'fresh';
-  const powerText = powerFresh
-    ? station.power.status === 'available' ? 'Τροφοδοσία διαθέσιμη'
-      : station.power.status === 'unavailable' ? 'Τροφοδοσία μη διαθέσιμη' : 'Τροφοδοσία άγνωστη'
-    : station.power.freshness === 'stale' || station.power.freshness === 'clock_skew'
-      ? 'Η αναφορά τροφοδοσίας έχει παλιώσει'
-      : 'Δεν υπάρχει πρόσφατη αναφορά τροφοδοσίας';
-  const powerColor = powerFresh && station.power.status === 'available' ? Colors.success
-    : powerFresh && station.power.status === 'unavailable' ? Colors.warning : Colors.warning;
+  const status = station.operation?.status ?? 'unknown';
+  const active = ['start_confirmed_recent', 'running'].includes(status);
+  const attention = ['starting', 'stop_pending', 'state_uncertain', 'uncertain', 'start_evidence_stale', 'interrupted'].includes(status);
+  const statusLabels = {
+    none: 'Ανενεργή', idle: 'Ανενεργή', running: 'Λειτουργία', start_confirmed_recent: 'Σε λειτουργία',
+    starting: 'Εκκίνηση', stop_pending: 'Διακοπή', state_uncertain: 'Αβέβαιη κατάσταση',
+    uncertain: 'Αβέβαιη κατάσταση', start_evidence_stale: 'Παλιό στοιχείο', interrupted: 'Διακόπηκε',
+    failed: 'Απέτυχε', unknown: 'Άγνωστη κατάσταση',
+  };
+  const powerFresh = station.power?.freshness === 'fresh';
+  const powerAvailable = powerFresh && station.power?.status === 'available';
+  const powerUnavailable = powerFresh && station.power?.status === 'unavailable';
+  const powerLabel = powerAvailable ? 'Τροφοδοσία διαθέσιμη'
+    : powerUnavailable ? 'Χωρίς τροφοδοσία'
+      : station.power?.freshness === 'stale' || station.power?.freshness === 'clock_skew' ? 'Παλιότερη αναφορά τροφοδοσίας'
+        : 'Τροφοδοσία άγνωστη';
+  const powerTone = powerAvailable ? 'good' : 'warning';
 
   return (
-    <View style={styles.card}>
-      <View style={styles.fieldTitleRow}>
-        <Pressable onPress={onViewStation} style={styles.flex}>
-          <Text style={styles.cardTitle}>{station.name}</Text>
-          <Text style={styles.inlineActionText}>Άνοιγμα πομόνας ›</Text>
-        </Pressable>
-        {canManageStructure ? (
-          <Pressable onPress={onEditStation} style={styles.inlineAction}>
-            <Text style={styles.inlineActionText}>Επεξεργασία</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      <Text style={styles.muted}>{station.location_notes || 'Δεν έχει καταχωριστεί τοποθεσία'}</Text>
-      <View style={styles.pills}>
-        {station.power_source ? <Text style={styles.pill}>{POWER_SOURCE_LABELS[station.power_source] ?? station.power_source}</Text> : null}
-        <Text style={styles.pill}>{fields.length} χωράφια</Text>
-        <Text style={styles.pill}>{station.junctions.length} χειροκίνητες βάνες</Text>
-      </View>
-
-      <View style={styles.networkStatusBlock}>
-        <View style={styles.networkStatusRow}>
-          <Text style={styles.networkStatusLabel}>Λειτουργία</Text>
-          <Text style={[styles.networkStatusValue, { color: operationColor }]}>{OPERATION_LABELS[operation.status] ?? OPERATION_LABELS.unknown}</Text>
+    <View style={[styles.overviewCard, active && styles.overviewCardActive, attention && styles.overviewCardWarning]}>
+      <Pressable onPress={onViewStation} style={({ pressed }) => [styles.stationMain, pressed && styles.cardPressed]}>
+        <View style={styles.overviewHeader}>
+          <View style={styles.overviewTitleBlock}>
+            <Text numberOfLines={1} style={[styles.overviewTitle, active && styles.activeText]}>{station.name}</Text>
+            <Text numberOfLines={1} style={[styles.overviewSubtitle, active && styles.activeMutedText]}>
+              {station.location_notes || (station.power_source ? POWER_SOURCE_LABELS[station.power_source] ?? station.power_source : 'Σταθμός άρδευσης')}
+            </Text>
+          </View>
+          <StatusPill label={statusLabels[status] ?? 'Άγνωστη κατάσταση'} tone={active ? 'good' : attention ? 'warning' : status === 'failed' ? 'danger' : 'neutral'} active={active} inverted={active} />
         </View>
-        {operation.record ? <Text style={styles.muted}>
-          {operation.record.start_received_at
-            ? `Λήψη στοιχείου έναρξης: ${formatTime(operation.record.start_received_at)}`
-            : `Τελευταία ενημέρωση: ${formatTime(operation.record.updated_at)}`}
-        </Text> : null}
-        {station.activeSegments.length ? <Text style={styles.muted}>Ενεργές αναθέσεις: {station.activeSegments.map(segment => segment.field?.name).filter(Boolean).join(', ')}</Text> : null}
-        <View style={styles.networkStatusRow}>
-          <Text style={styles.networkStatusLabel}>Τροφοδοσία</Text>
-          <Text style={[styles.networkStatusValue, { color: powerColor }]}>{powerText}</Text>
+        <View style={styles.overviewMetaRow}>
+          <Text style={[styles.metaText, active && styles.activeMutedText, powerUnavailable && styles.warning]}>{powerLabel}</Text>
+          {station.power?.receivedAt ? <Text style={[styles.metaText, active && styles.activeMutedText]}>Ενημέρωση {formatTime(station.power.receivedAt)}</Text> : null}
         </View>
-        <Text style={styles.muted}>Τελευταία λήψη: {formatTime(station.power.receivedAt)}</Text>
-        <Text style={styles.muted}>Η αναφορά λειτουργίας δεν αποτελεί από μόνη της απόδειξη ροής νερού.</Text>
-        <Text style={[styles.muted, !station.safetySettings && styles.warning]}>Προφίλ ασφαλείας: {station.safetySettings ? 'Καταχωρισμένο' : 'Δεν έχει οριστεί'}</Text>
-      </View>
-
-      <View style={styles.fieldOverviewMeta}>
-        <View style={styles.fieldMetaItem}><Text style={styles.fieldMetaValue}>{fields.length}</Text><Text style={styles.fieldMetaLabel}>Χωράφια</Text></View>
-        <View style={styles.fieldMetaItem}><Text style={styles.fieldMetaValue}>{station.junctions.length}</Text><Text style={styles.fieldMetaLabel}>Βάνες</Text></View>
-        <View style={styles.fieldMetaItem}><Text style={styles.fieldMetaValue}>{station.sensors.length}</Text><Text style={styles.fieldMetaLabel}>Αισθητήρες</Text></View>
-        <View style={styles.fieldMetaItem}><Text style={styles.fieldMetaValue}>{station.devices.length}</Text><Text style={styles.fieldMetaLabel}>Συσκευές</Text></View>
-      </View>
-      {fields.length ? <Text style={styles.muted}>Συνδεδεμένα χωράφια: {fields.map(field => field.name).join(' · ')}</Text> : <Text style={styles.warning}>Δεν έχουν συνδεθεί χωράφια με αυτή την πομόνα.</Text>}
-      <Text style={styles.muted}>Οι χειροκίνητες βάνες δεν διαθέτουν παρακολούθηση φυσικής θέσης.</Text>
-
+        <View style={styles.stationCounts}>
+          {[
+            { value: fields.length, label: 'Χωράφια' },
+            { value: station.junctions?.length ?? 0, label: 'Βάνες' },
+            { value: station.sensors?.length ?? 0, label: 'Αισθητήρες' },
+            { value: station.devices?.length ?? 0, label: 'Συσκευές' },
+          ].map(item => (
+            <View key={item.label} style={styles.stationCount}>
+              <Text style={[styles.stationCountValue, active && styles.activeText]}>{item.value}</Text>
+              <Text style={[styles.stationCountLabel, active && styles.activeMutedText]}>{item.label}</Text>
+            </View>
+          ))}
+        </View>
+      </Pressable>
       {canManageStructure ? (
-        <View style={styles.actionRow}>
-          <Pressable onPress={onAddJunction} style={styles.inlineAction}><Text style={styles.inlineActionText}>+ Νέα βάνα</Text></Pressable>
-          <Pressable onPress={onManageJunctions} style={styles.inlineAction}><Text style={styles.inlineActionText}>Διαχείριση συνδέσεων</Text></Pressable>
-          {canManageSafety ? <Pressable onPress={onManageSafety} style={styles.inlineAction}><Text style={styles.inlineActionText}>Προφίλ ασφαλείας</Text></Pressable> : null}
+        <View style={styles.stationActions}>
+          <Pressable onPress={onEditStation} hitSlop={6}><Text style={styles.stationActionText}>Επεξεργασία</Text></Pressable>
+          <Pressable onPress={onManageJunctions} hitSlop={6}><Text style={styles.stationActionText}>Συνδέσεις βανών</Text></Pressable>
+          <Pressable onPress={onAddJunction} hitSlop={6}><Text style={styles.stationActionText}>+ Βάνα</Text></Pressable>
+          {canManageSafety ? <Pressable onPress={onManageSafety} hitSlop={6}><Text style={styles.stationActionText}>Ασφάλεια</Text></Pressable> : null}
         </View>
       ) : null}
     </View>
@@ -486,21 +454,30 @@ const styles = StyleSheet.create({
   summary: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: Colors.white, borderRadius: 14, paddingVertical: 12, marginBottom: 16 },
   summaryCompact: { flexWrap: 'nowrap', justifyContent: 'space-around', paddingHorizontal: 5, paddingVertical: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   summaryItemCompact: { width: '25%', paddingHorizontal: 1 },
-  fieldOverviewCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
-  fieldOverviewCardIrrigating: { backgroundColor: Colors.primary, borderColor: Colors.primary, borderWidth: 1 },
-  fieldOverviewCardUncertain: { backgroundColor: '#fff7e6', borderColor: '#f59e0b', borderWidth: 1 },
-  fieldCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
-  fieldCardTitleBlock: { flex: 1 },
-  fieldOverviewName: { fontSize: 16, fontWeight: '700', color: Colors.text },
-  fieldOverviewCrop: { fontSize: 13, color: Colors.subtle, marginTop: 2 },
-  fieldInfoPills: { flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' },
-  fieldInfoPill: { backgroundColor: Colors.background, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5, color: Colors.text, fontSize: 12, fontWeight: '500', overflow: 'hidden' },
-  fieldCardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 10, gap: 8 },
-  fieldStatusMessage: { fontSize: 12, fontWeight: '600', flex: 1 },
-  fieldLastSeen: { fontSize: 11, color: Colors.subtle },
-  fieldIrrigationBlock: { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.background },
-  fieldIrrigationHint: { fontSize: 12, color: Colors.primary, fontWeight: '700' },
-  fieldIrrigationDetail: { fontSize: 11, color: Colors.subtle, marginTop: 3 },
+  overviewCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginBottom: 10, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.055, shadowRadius: 7, elevation: 1 },
+  overviewCardActive: { backgroundColor: Colors.primary, borderWidth: 1, borderColor: Colors.primary },
+  overviewCardWarning: { backgroundColor: '#fff7e6', borderWidth: 1, borderColor: '#f0d7a4' },
+  overviewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  overviewTitleBlock: { flex: 1, minWidth: 0 },
+  overviewTitle: { color: Colors.text, fontSize: 16, fontWeight: '700' },
+  overviewSubtitle: { color: Colors.subtle, fontSize: 12, marginTop: 3 },
+  overviewMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  metaText: { color: Colors.subtle, fontSize: 11, backgroundColor: Colors.background, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, overflow: 'hidden' },
+  overviewFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 8, marginTop: 9 },
+  footerText: { color: Colors.subtle, fontSize: 10, flexShrink: 1 },
+  statusDetail: { borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 8, paddingTop: 8 },
+  statusDetailActive: { borderTopColor: '#ffffff55' },
+  statusDetailText: { color: Colors.primary, fontSize: 11, fontWeight: '600' },
+  activeText: { color: Colors.white },
+  activeMutedText: { color: '#e5f2e9' },
+  cardPressed: { opacity: 0.78 },
+  stationMain: {},
+  stationCounts: { flexDirection: 'row', backgroundColor: Colors.background, borderRadius: 10, marginTop: 10, paddingVertical: 8 },
+  stationCount: { flex: 1, alignItems: 'center' },
+  stationCountValue: { color: Colors.text, fontSize: 15, fontWeight: '800' },
+  stationCountLabel: { color: Colors.subtle, fontSize: 10, marginTop: 2 },
+  stationActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 10, paddingTop: 9 },
+  stationActionText: { color: Colors.primary, fontSize: 11, fontWeight: '700' },
   offlineText: { color: Colors.offline },
   summaryItem: { width: '50%', alignItems: 'center', paddingVertical: 7 },
   summaryValue: { fontSize: 26, fontWeight: '700', color: Colors.text },
