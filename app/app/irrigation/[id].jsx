@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
@@ -52,12 +52,23 @@ function Panel({ title, children }) {
 function Info({ label, value }) {
   return <View style={styles.infoRow}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{value || '—'}</Text></View>;
 }
-function TimelineItem({ title, time, detail, last }) {
+function MemberAttribution({ profile }) {
+  if (!profile) return null;
+  const name = profile.display_name || 'Μέλος εκμετάλλευσης';
+  const initials = name.trim().split(/\\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'Μ';
+  return <View style={styles.actorRow}>
+    {profile.avatar_url ? <Image source={{ uri: profile.avatar_url }} style={styles.actorAvatar} />
+      : <View style={styles.actorAvatarFallback}><Text style={styles.actorInitials}>{initials}</Text></View>}
+    <Text style={styles.actorName} numberOfLines={1}>{name}</Text>
+  </View>;
+}
+function TimelineItem({ title, time, detail, actor, last }) {
   return <View style={styles.timelineRow}>
     <View style={styles.timelineRail}><View style={styles.timelineDot} />{!last ? <View style={styles.timelineLine} /> : null}</View>
     <View style={styles.timelineCopy}>
       <Text style={styles.timelineTitle}>{title}</Text>
       <Text style={styles.muted}>{dateTime(time)}</Text>
+      <MemberAttribution profile={actor} />
       {detail ? <Text style={styles.body}>{detail}</Text> : null}
     </View>
   </View>;
@@ -208,6 +219,7 @@ export default function IrrigationDetailScreen() {
         stopped: 'Διακοπή άρδευσης',
       })[item.event_type] ?? String(item.event_type ?? 'Ενημέρωση').replaceAll('_', ' '),
       detail: item.detail,
+      actor: item.actor_profile ?? null,
     }))
     : [
       ...(detail?.history ?? []).map(item => ({
@@ -216,10 +228,11 @@ export default function IrrigationDetailScreen() {
         detail: item.reason || (item.previous_status || item.new_status
           ? [STATUS[item.previous_status] ?? item.previous_status, STATUS[item.new_status] ?? item.new_status].filter(Boolean).join(' → ')
           : null),
+        actor: item.actor_profile ?? null,
       })),
       ...segments.flatMap(segment => [
-        { id: String(segment.id) + '-start', time: segment.started_at, title: 'Έναρξη άρδευσης · ' + (segment.field?.name ?? 'Χωράφι'), detail: SOURCE[segment.start_source] ?? segment.start_source },
-        ...(segment.ended_at ? [{ id: String(segment.id) + '-end', time: segment.ended_at, title: 'Λήξη άρδευσης · ' + (segment.field?.name ?? 'Χωράφι'), detail: END[segment.end_reason] ?? segment.end_reason ?? 'Αιτία μη καταχωρισμένη' }] : []),
+        { id: String(segment.id) + '-start', time: segment.started_at, title: 'Έναρξη άρδευσης · ' + (segment.field?.name ?? 'Χωράφι'), detail: SOURCE[segment.start_source] ?? segment.start_source, actor: segment.started_by_profile ?? null },
+        ...(segment.ended_at ? [{ id: String(segment.id) + '-end', time: segment.ended_at, title: 'Λήξη άρδευσης · ' + (segment.field?.name ?? 'Χωράφι'), detail: END[segment.end_reason] ?? segment.end_reason ?? 'Αιτία μη καταχωρισμένη', actor: segment.ended_by_profile ?? null }] : []),
       ]),
     ]).filter(item => item.time).sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
 
@@ -248,6 +261,22 @@ export default function IrrigationDetailScreen() {
           <Info label="Λήξη" value={dateTime(endAt)} />
           <Info label="Διάρκεια" value={actualSeconds !== null ? duration(actualSeconds) : duration(demo ? simulation?.remaining_duration_seconds ?? simulation?.duration_seconds : operation?.requested_duration_seconds)} />
           <Info label="Προέλευση" value={demo ? 'Χειροκίνητη' : (operation?.source === 'manual' ? 'Χειροκίνητη' : operation?.source === 'scheduled' ? 'Προγραμματισμένη' : operation?.source)} />
+          <View style={styles.initiatorBlock}>
+            <Text style={styles.infoLabel}>Ξεκίνησε από</Text>
+            <MemberAttribution profile={demo ? simulation?.started_by_profile : operation?.requested_by_profile} />
+          </View>
+          {!demo && operation?.stop_requested_by_profile ? <View style={styles.initiatorBlock}>
+            <Text style={styles.infoLabel}>{operation.stop_intent === 'manual_pause' ? 'Παύση από' : 'Αίτημα διακοπής από'}</Text>
+            <MemberAttribution profile={operation.stop_requested_by_profile} />
+          </View> : null}
+          {demo && simulation?.paused_by_profile ? <View style={styles.initiatorBlock}>
+            <Text style={styles.infoLabel}>Τελευταία παύση από</Text>
+            <MemberAttribution profile={simulation.paused_by_profile} />
+          </View> : null}
+          {demo && simulation?.ended_by_profile ? <View style={styles.initiatorBlock}>
+            <Text style={styles.infoLabel}>Διακοπή από</Text>
+            <MemberAttribution profile={simulation.ended_by_profile} />
+          </View> : null}
           {!demo && detail.schedule ? <Info label="Πρόγραμμα" value={`${dateTime(detail.schedule.scheduled_at)} · ${STATUS[detail.schedule.status] ?? detail.schedule.status}`} /> : null}
           {!demo && operation?.end_reason ? <Info label="Αιτία λήξης" value={END[operation.end_reason] ?? operation.end_reason} /> : null}
           {!demo ? <Info label="Λήψη στοιχείου έναρξης" value={dateTime(operation?.start_received_at)} /> : null}
@@ -261,6 +290,7 @@ export default function IrrigationDetailScreen() {
             title={item.title}
             time={item.time}
             detail={item.detail}
+            actor={item.actor}
             last={index === timeline.length - 1}
           />) : <Text style={styles.muted}>Δεν έχουν καταγραφεί επιπλέον συμβάντα.</Text>}
         </Panel>
