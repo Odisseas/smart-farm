@@ -1028,16 +1028,9 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
       onChange={index => {
-        console.log('[IrrigationSheet] snap index changed:', index);
         sheetOpenRef.current = index >= 0;
       }}
       onAnimate={(fromIndex, toIndex, fromPosition, toPosition) => {
-        console.log('[IrrigationSheet] animation:', {
-          fromIndex,
-          toIndex,
-          fromPosition,
-          toPosition,
-        });
       }}
       onClose={() => {
         sheetOpenRef.current = false;
@@ -1047,7 +1040,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       <View
         style={styles.sheetLayout}
         onLayout={event => {
-          console.log('[IrrigationSheet] sheet layout:', event.nativeEvent.layout);
         }}
       >
         <View style={styles.header}>
