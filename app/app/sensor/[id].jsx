@@ -48,6 +48,15 @@ function freshnessLabel(value) {
   })[value] ?? 'Άγνωστη κατάσταση';
 }
 
+function InfoRow({ label, value }) {
+  return (
+    <View style={styles.infoRow}>
+      <Text style={styles.infoLabel}>{label}</Text>
+      <Text style={styles.infoValue}>{value}</Text>
+    </View>
+  );
+}
+
 function Panel({ title, children }) {
   return (
     <View style={styles.panel}>
