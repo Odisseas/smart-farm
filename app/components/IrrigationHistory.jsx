@@ -31,7 +31,7 @@ function getStatus(item, now) {
 function MemberAttribution({ profile }) {
   if (!profile) return null;
   const name = profile.display_name || 'Μέλος εκμετάλλευσης';
-  const initials = name.trim().split(/\\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'Μ';
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'Μ';
   return <View style={styles.attribution}>
     {profile.avatar_url ? <Image source={{ uri: profile.avatar_url }} style={styles.avatar} />
       : <View style={styles.avatarFallback}><Text style={styles.avatarInitials}>{initials}</Text></View>}
