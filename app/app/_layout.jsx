@@ -26,6 +26,7 @@ function RootLayoutNav() {
   const segments = useSegments();
   const handledAuthUrls = useRef(new Set());
   const handledNotificationResponses = useRef(new Set());
+  const invitationOnboardingCheck = useRef(null);
 
   useEffect(() => {
     let mounted = true;
@@ -121,12 +122,50 @@ function RootLayoutNav() {
     const inAuthCallback = segments[0] === 'auth';
     const inPasswordRecovery = segments[0] === 'reset-password';
 
-    if (!user && !inLogin && !inAuthCallback) router.replace('/login');
-    else if (user && inLogin) router.replace(activeFarm ? '/' : '/farms');
-    else if (user && !activeFarm && !inFarmSelection && !inInvitationInbox && !inPasswordRecovery && !inAuthCallback) {
-      router.replace('/farms');
+    if (!user) {
+      invitationOnboardingCheck.current = null;
+      if (!inLogin && !inAuthCallback) router.replace('/login');
+      return;
     }
-  }, [user, loading, farmsLoading, activeFarm?.id, segments[0]]);
+
+    if (inLogin && activeFarm) {
+      router.replace('/');
+      return;
+    }
+
+    const needsFarmDestination = !activeFarm
+      && !inFarmSelection
+      && !inInvitationInbox
+      && !inPasswordRecovery
+      && !inAuthCallback;
+
+    if (!inLogin && !needsFarmDestination) return;
+    if (activeFarm) return;
+
+    const userId = user.id;
+    if (invitationOnboardingCheck.current === userId) return;
+    invitationOnboardingCheck.current = userId;
+
+    let cancelled = false;
+    async function routeFirstRun() {
+      const { data, error } = await supabase.rpc('get_my_pending_farm_invitations');
+      if (cancelled) return;
+
+      const hasPendingInvitations = !error && Array.isArray(data) && data.length > 0;
+      router.replace(hasPendingInvitations ? '/invitations' : '/farms');
+    }
+
+    routeFirstRun().catch(() => {
+      if (!cancelled) router.replace('/farms');
+    });
+
+    return () => {
+      cancelled = true;
+      if (invitationOnboardingCheck.current === userId) {
+        invitationOnboardingCheck.current = null;
+      }
+    };
+  }, [user, loading, farmsLoading, activeFarm?.id, segments[0], router]);
 
   useEffect(() => {
     SplashScreen.hideAsync();
