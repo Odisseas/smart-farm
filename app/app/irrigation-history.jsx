@@ -82,7 +82,7 @@ export default function IrrigationHistoryScreen() {
       if (customTo && /^\d{4}-\d{2}-\d{2}$/.test(customTo)) to = new Date(customTo + 'T23:59:59.999').getTime();
     }
     return items.filter(item => {
-      const started = Date.parse(item.started_at ?? '');
+      const started = Date.parse(item.started_at ?? item.created_at ?? '');
       if (!Number.isFinite(started)) return false;
       if (from != null && started < from) return false;
       if (to != null && started > to) return false;
