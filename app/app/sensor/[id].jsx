@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -134,6 +135,8 @@ export default function SensorDetailScreen() {
   const [station, setStation] = useState(null);
   const [readings, setReadings] = useState([]);
   const [directionReadings, setDirectionReadings] = useState([]);
+  const [directionSensor, setDirectionSensor] = useState(null);
+  const [historyRefresh, setHistoryRefresh] = useState(0);
   const [period, setPeriod] = useState('1d');
   const [customFrom, setCustomFrom] = useState(() => new Date(Date.now() - 7 * 86400000));
   const [customTo, setCustomTo] = useState(() => new Date());
@@ -147,7 +150,10 @@ export default function SensorDetailScreen() {
   const [error, setError] = useState(null);
 
   const load = useCallback(async () => {
-    if (!farmId || !sensorId) { setSensor(null); setReadings([]); setDirectionReadings([]); setLoading(false); return; }
+    if (!farmId || !sensorId) {
+      setSensor(null); setField(null); setStation(null); setDirectionSensor(null);
+      setReadings([]); setDirectionReadings([]); setLoading(false); return;
+    }
     setError(null);
     try {
       const model = await getFarmReadModel(farmId);
@@ -155,29 +161,43 @@ export default function SensorDetailScreen() {
       const stationMatch = model.stations.find(item => item.sensors.some(entry => entry.id === sensorId)) ?? model.stations.find(item => item.id === fieldMatch?.station_id) ?? null;
       const found = fieldMatch?.sensors.find(entry => entry.id === sensorId) ?? stationMatch?.sensors.find(entry => entry.id === sensorId) ?? null;
       const siblings = [...(fieldMatch?.sensors ?? []), ...(stationMatch?.sensors ?? [])];
-      const directionSensor = ['wind', 'wind_speed', 'wind_speed_kmh'].includes(found?.measurement_type) ? siblings.find(item => isWindDirectionType(item.measurement_type)) : null;
-      const now = new Date();
-      const from = period === 'custom' ? new Date(appliedCustomFrom.getFullYear(), appliedCustomFrom.getMonth(), appliedCustomFrom.getDate()) : new Date(now);
-      if (period === '1m') from.setMonth(from.getMonth() - 1);
-      else if (period !== 'custom') from.setTime(now.getTime() - (PERIODS.find(item => item.key === period)?.hours ?? 24) * 3600000);
-      const to = period === 'custom' ? new Date(appliedCustomTo.getFullYear(), appliedCustomTo.getMonth(), appliedCustomTo.getDate(), 23, 59, 59, 999) : now;
-      if (from > to) throw new Error('Η ημερομηνία έναρξης πρέπει να προηγείται της λήξης.');
-      const [history, directionHistory] = await Promise.all([
-        getSensorReadingHistoryBetween(farmId, sensorId, from.toISOString(), to.toISOString()),
-        directionSensor ? getSensorReadingHistoryBetween(farmId, directionSensor.id, from.toISOString(), to.toISOString()) : Promise.resolve([]),
-      ]);
-      setSensor(found); setField(fieldMatch); setStation(stationMatch);
-      setReadings(history); setDirectionReadings(directionHistory);
-      setSelectedId(history[history.length - 1]?.id ?? null);
+      const direction = ['wind', 'wind_speed', 'wind_speed_kmh'].includes(found?.measurement_type) ? siblings.find(item => isWindDirectionType(item.measurement_type)) ?? null : null;
+      setSensor(found); setField(fieldMatch); setStation(stationMatch); setDirectionSensor(direction);
     } catch (loadError) { setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων αισθητήρα.'); }
-    finally { setLoading(false); setRefreshing(false); }
-  }, [farmId, sensorId, period, appliedCustomFrom, appliedCustomTo]);
+    finally { setLoading(false); }
+  }, [farmId, sensorId]);
 
   useFocusEffect(useCallback(() => {
     setLoading(true);
     load();
   }, [load]));
 
+  useEffect(() => {
+    if (!farmId || !sensorId || !sensor) return undefined;
+    let active = true;
+    const fetchHistory = async () => {
+      setError(null);
+      try {
+        const now = new Date();
+        const from = period === 'custom' ? new Date(appliedCustomFrom) : new Date(now);
+        if (period === '1m') from.setMonth(from.getMonth() - 1);
+        else if (period !== 'custom') from.setTime(now.getTime() - (PERIODS.find(item => item.key === period)?.hours ?? 24) * 3600000);
+        const to = period === 'custom' ? new Date(appliedCustomTo) : now;
+        if (period === 'custom') to.setHours(23, 59, 59, 999);
+        if (from > to) throw new Error('Η ημερομηνία έναρξης πρέπει να προηγείται της λήξης.');
+        const [history, directionHistory] = await Promise.all([
+          getSensorReadingHistoryBetween(farmId, sensorId, from.toISOString(), to.toISOString()),
+          directionSensor ? getSensorReadingHistoryBetween(farmId, directionSensor.id, from.toISOString(), to.toISOString()) : Promise.resolve([]),
+        ]);
+        if (!active) return;
+        setReadings(history); setDirectionReadings(directionHistory);
+        setSelectedId(history[history.length - 1]?.id ?? null);
+      } catch (loadError) { if (active) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση του ιστορικού μετρήσεων.'); }
+      finally { if (active) setRefreshing(false); }
+    };
+    fetchHistory();
+    return () => { active = false; };
+  }, [farmId, sensorId, sensor, directionSensor, period, appliedCustomFrom, appliedCustomTo, historyRefresh]);
   const latest = useMemo(() => readings.length ? readings[readings.length - 1] : sensor?.latestReading ?? null, [readings, sensor]);
   const isDirectionSensor = isWindDirectionType(sensor?.measurement_type);
   const average = useMemo(() => {
@@ -185,10 +205,7 @@ export default function SensorDetailScreen() {
     return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
   }, [readings]);
 
-  const refresh = async () => {
-    setRefreshing(true);
-    await load();
-  };
+  const refresh = () => { setRefreshing(true); setHistoryRefresh(value => value + 1); };
 
   if (farmLoading || loading) {
     return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
