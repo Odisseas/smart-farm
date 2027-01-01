@@ -7,6 +7,12 @@ import { useFarm } from '../../context/FarmContext';
 import { getIrrigationDetailData, getDemoIrrigationDetailData } from '../../lib/farmApi';
 import WindDirectionIndicator from '../../components/WindDirectionIndicator';
 
+function kmhToBeaufort(value) {
+  const speed = Math.max(0, Number(value));
+  const limits = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
+  const index = limits.findIndex(limit => speed < limit);
+  return index < 0 ? 12 : index;
+}
 const dateTime = value => {
   if (!value) return '—';
   const date = new Date(value);
@@ -85,7 +91,9 @@ function windDirectionSector(degrees) {
   return Math.floor((bearing + 22.5) / 45) % 8;
 }
 function ReadingChart({ title, unit, readings, directionReadings = [] }) {
-  const plotted = readings.filter(item => item.value != null && Number.isFinite(Number(item.value)));
+  const isWindChart = title === 'Ταχύτητα ανέμου';
+  const plotted = readings.filter(item => item.value != null && Number.isFinite(Number(item.value))).map(item => isWindChart ? { ...item, value: kmhToBeaufort(item.value) } : item);
+  const displayUnit = isWindChart ? 'Bft' : unit;
   const [selectedIndex, setSelectedIndex] = useState(Math.max(0, plotted.length - 1));
   if (!plotted.length) return <View style={styles.chartEmpty}><Text style={styles.muted}>Δεν υπάρχουν μετρήσεις κατά τη διάρκεια αυτής της άρδευσης.</Text></View>;
   const values = plotted.map(item => Number(item.value));
@@ -135,13 +143,12 @@ function ReadingChart({ title, unit, readings, directionReadings = [] }) {
       previous = next;
     }
   }
-  const hasDirectionReadings = directionReadings.some(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)));
   const selected = plotted[Math.min(selectedIndex, plotted.length - 1)];
   const selectedDirection = nearestDirection(selected);
   const qualityLabel = selected.quality === 'suspect' ? ' · Ύποπτη μέτρηση' : selected.quality === 'invalid' ? ' · Μη έγκυρη μέτρηση' : '';
   return <View style={styles.chartPanel}>
     <Text style={styles.chartTitle}>{title}</Text>
-    <View style={styles.chartValues}><Text style={styles.chartAxis}>{max.toFixed(1)} {unit ?? ''}</Text><Text style={styles.chartAxis}>{min.toFixed(1)} {unit ?? ''}</Text></View>
+    <View style={styles.chartValues}><Text style={styles.chartAxis}>{max.toFixed(isWindChart ? 0 : 1)} {displayUnit ?? ''}</Text><Text style={styles.chartAxis}>{min.toFixed(isWindChart ? 0 : 1)} {displayUnit ?? ''}</Text></View>
     <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator contentContainerStyle={styles.chartScrollContent}>
       <View style={[styles.lineChart, { width: chartWidth, height: chartHeight }]}>
         {curveSegments.map(segment => {
@@ -156,8 +163,8 @@ function ReadingChart({ title, unit, readings, directionReadings = [] }) {
         </Pressable>)}
       </View>
     </ScrollView>
-    <View style={styles.chartSelectedRow}><Text style={styles.chartSelected}>{Number(selected.value).toFixed(1)} {unit ?? ''} · {dateTime(selected.recorded_at)}{qualityLabel}</Text>{selectedDirection ? <WindDirectionIndicator value={selectedDirection.value} compact /> : null}</View>
-    {hasDirectionReadings ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
+    <View style={styles.chartSelectedRow}><Text style={styles.chartSelected}>{Number(selected.value).toFixed(isWindChart ? 0 : 1)} {displayUnit ?? ''} · {dateTime(selected.recorded_at)}{qualityLabel}</Text>{selectedDirection ? <WindDirectionIndicator value={selectedDirection.value} compact /> : null}</View>
+    {isWindChart ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
     <Text style={styles.chartFoot}>Από {dateTime(plotted[0].recorded_at)} έως {dateTime(plotted[plotted.length - 1].recorded_at)} · {plotted.length} μετρήσεις · πάτησε σημείο για λεπτομέρειες</Text>
   </View>;
 }

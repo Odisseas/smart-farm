@@ -23,6 +23,15 @@ const PERIODS = [
   { key: 'custom', label: 'Επιλογή περιόδου' },
 ];
 
+function kmhToBeaufort(value) {
+  const speed = Math.max(0, Number(value));
+  const limits = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
+  return limits.findIndex(limit => speed < limit) < 0 ? 12 : limits.findIndex(limit => speed < limit);
+}
+function isWindSpeedType(type) {
+  return ['wind', 'wind_speed', 'wind_speed_kmh'].includes(type);
+}
+
 function formatTime(value) {
   if (!value) return '—';
   const date = new Date(value);
@@ -108,7 +117,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   }
   const hasDirectionReadings = directionReadings.some(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)));
   return <View>
-    {!directionMode ? <View style={styles.chartValueRow}><Text style={styles.chartBound}>Μέγιστο {max.toFixed(1)} {unit ?? ''}</Text><Text style={styles.chartBound}>Ελάχιστο {min.toFixed(1)} {unit ?? ''}</Text></View> : <Text style={styles.chartBound}>Κατεύθυνση ανέμου</Text>}
+    {!directionMode ? <View style={styles.chartValueRow}><Text style={styles.chartBound}>Μέγιστο {max.toFixed(unit === 'Bft' ? 0 : 1)} {unit ?? ''}</Text><Text style={styles.chartBound}>Ελάχιστο {min.toFixed(unit === 'Bft' ? 0 : 1)} {unit ?? ''}</Text></View> : <Text style={styles.chartBound}>Κατεύθυνση ανέμου</Text>}
     <View style={[styles.chartPlot, { width: plotWidth, height: plotHeight }]}>
       {(directionMode ? [1] : [0, 1, 2]).map(index => <View key={index} style={[styles.chartGridLine, { top: directionMode ? plotHeight / 2 : 8 + index * (plotHeight - 22) / 2 }]} />)}
       {curveSegments.map(segment => { const dx = segment.to.x - segment.from.x, dy = segment.to.y - segment.from.y, length = Math.sqrt(dx * dx + dy * dy); return <View key={segment.key} style={[styles.chartSegment, { width: length, left: (segment.to.x + segment.from.x - length) / 2, top: (segment.to.y + segment.from.y) / 2 - 1, backgroundColor: segment.color, transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }] }]} />; })}
@@ -200,10 +209,14 @@ export default function SensorDetailScreen() {
   }, [farmId, sensorId, sensor, directionSensor, period, appliedCustomFrom, appliedCustomTo, historyRefresh]);
   const latest = useMemo(() => readings.length ? readings[readings.length - 1] : sensor?.latestReading ?? null, [readings, sensor]);
   const isDirectionSensor = isWindDirectionType(sensor?.measurement_type);
+  const isWindSpeedSensor = isWindSpeedType(sensor?.measurement_type);
+  const displayReadings = useMemo(() => isWindSpeedSensor ? readings.map(item => ({ ...item, value: kmhToBeaufort(item.value) })) : readings, [readings, isWindSpeedSensor]);
+  const displayLatest = latest && isWindSpeedSensor ? { ...latest, value: kmhToBeaufort(latest.value) } : latest;
+  const displayUnit = isWindSpeedSensor ? 'Bft' : sensor?.unit;
   const average = useMemo(() => {
-    const values = readings.filter(item => item.quality === 'valid' && Number.isFinite(Number(item.value))).map(item => Number(item.value));
+    const values = displayReadings.filter(item => item.quality === 'valid' && Number.isFinite(Number(item.value))).map(item => Number(item.value));
     return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
-  }, [readings]);
+  }, [displayReadings]);
 
   const refresh = () => { setRefreshing(true); setHistoryRefresh(value => value + 1); };
 
@@ -235,7 +248,7 @@ export default function SensorDetailScreen() {
           <>
             <Panel title="Τρέχουσα ένδειξη">
               <View style={styles.currentRow}>
-                {isDirectionSensor && latest ? <WindDirectionIndicator value={latest.value} size={30} /> : <Text style={styles.currentValue}>{latest ? `${latest.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>}
+                {isDirectionSensor && displayLatest ? <WindDirectionIndicator value={displayLatest.value} size={30} /> : <Text style={styles.currentValue}>{displayLatest ? `${displayLatest.value} ${displayUnit ?? ''}`.trim() : '—'}</Text>}
                 <Text style={[styles.status, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>{freshnessLabel(sensor.freshness)}</Text>
               </View>
               <Text style={styles.muted}>Καταγραφή: {formatTime(latest?.recorded_at)}</Text>
@@ -248,8 +261,8 @@ export default function SensorDetailScreen() {
     <View style={styles.periodSummaryCopy}><Text style={styles.periodSummaryLabel}>Χρονικό διάστημα</Text><Text style={styles.periodSummaryValue}>{period === 'custom' ? `${appliedCustomFrom.toLocaleDateString('el-GR')} – ${appliedCustomTo.toLocaleDateString('el-GR')}` : PERIODS.find(item => item.key === period)?.label}</Text></View>
     <Feather name="chevron-down" size={19} color={Colors.subtle} />
   </Pressable>
-  {average !== null && !isDirectionSensor ? <Text style={styles.muted}>Μέσος όρος έγκυρων μετρήσεων: {average.toFixed(2)} {sensor.unit ?? ''}</Text> : null}
-  {readings.length ? <SensorChart readings={readings} directionReadings={directionReadings} unit={sensor.unit} period={period} width={screenWidth - 64} selectedId={selectedId} onSelect={setSelectedId} directionMode={isDirectionSensor} /> : <Text style={styles.muted}>Δεν έχουν καταγραφεί μετρήσεις σε αυτή την περίοδο.</Text>}
+  {average !== null && !isDirectionSensor ? <Text style={styles.muted}>Μέσος όρος έγκυρων μετρήσεων: {average.toFixed(2)} {displayUnit ?? ''}</Text> : null}
+  {displayReadings.length ? <SensorChart readings={displayReadings} directionReadings={directionReadings} unit={displayUnit} period={period} width={screenWidth - 64} selectedId={selectedId} onSelect={setSelectedId} directionMode={isDirectionSensor} /> : <Text style={styles.muted}>Δεν έχουν καταγραφεί μετρήσεις σε αυτή την περίοδο.</Text>}
 </Panel>
             <Panel title="Εγκατάσταση">
   <InfoRow label="Μέτρηση" value={getMeasurementLabel(sensor.measurement_type)} />
@@ -277,7 +290,7 @@ export default function SensorDetailScreen() {
               const icons = { '1h': 'clock', '5h': 'clock', '12h': 'sunset', '1d': 'sun', '1w': 'calendar', '1m': 'calendar' };
               return <Pressable key={item.key} onPress={() => { setPeriod(item.key); periodSheetRef.current?.close(); }} style={({ pressed }) => [styles.periodOption, pressed && styles.periodOptionPressed]}>
                 <View style={styles.periodOptionIcon}><Feather name={icons[item.key]} size={17} color={active ? Colors.primary : Colors.subtle} /></View>
-                <View style={styles.periodOptionCopy}><Text style={styles.periodOptionText}>{item.label}</Text><Text style={styles.periodOptionDescription}>{item.key === '1m' ? 'Τελευταίος ημερολογιακός μήνας' : 'Μέχρι αυτή τη στιγμή'}</Text></View>
+                <View style={styles.periodOptionCopy}><Text style={styles.periodOptionText}>{item.label}</Text></View>
                 <Feather name={active ? 'check-circle' : 'circle'} size={19} color={active ? Colors.primary : Colors.offline} />
               </Pressable>;
             })}
@@ -314,7 +327,7 @@ const styles = StyleSheet.create({
   status: { fontSize: 12, fontWeight: '700' },
   body: { color: Colors.text, fontSize: 13, marginBottom: 7 },
   muted: { color: Colors.subtle, fontSize: 12, marginTop: 4, lineHeight: 17 },
-  periodSummary: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.white, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.045, shadowRadius: 4, elevation: 1 },
+  periodSummary: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.background, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.045, shadowRadius: 4, elevation: 1 },
   periodSummaryPressed: { opacity: 0.7 }, periodSummaryIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' }, periodSummaryCopy: { flex: 1, gap: 1 },
   periodSummaryLabel: { color: Colors.subtle, fontSize: 10 }, periodSummaryValue: { color: Colors.text, fontSize: 13, fontWeight: '700', marginTop: 2 },
   periodOptions: { marginTop: 14 }, periodOption: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: Colors.background }, periodOptionPressed: { opacity: 0.65 },
