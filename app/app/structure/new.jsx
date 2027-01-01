@@ -77,7 +77,7 @@ export default function CreateStructureScreen() {
   const [saving, setSaving] = useState(false);
   const [stationName, setStationName] = useState('');
   const [values, setValues] = useState({
-    name: '', area: '', crop: '', variety: '', irrigation: '', owner: '', rented: 'owned', renter: '', taxRef: '', agrotikoCode: '',
+    name: '', area: '', crop: '', variety: '', irrigation: '', owner: '', declarant: '', rented: 'owned', renter: '', taxRef: '', agrotikoCode: '',
     location: '', latitude: '', longitude: '', power: '', pump: '', reel: '', notes: '',
   });
 
@@ -146,6 +146,7 @@ export default function CreateStructureScreen() {
           p_seed_variety: values.variety.trim() || null,
           p_irrigation_type: values.irrigation || null,
           p_owner_name: values.owner.trim() || null,
+          p_declarant_name: values.declarant.trim() || null,
           p_is_rented: values.rented === 'rented',
           p_renter_name: values.rented === 'rented' ? (values.renter.trim() || null) : null,
           p_tax_declaration_ref: values.taxRef.trim() || null,
@@ -230,6 +231,7 @@ export default function CreateStructureScreen() {
               <Field label="Ποικιλία σπόρου" value={values.variety} onChangeText={v => set('variety', v)} />
               <Choice label="Τύπος άρδευσης" options={IRRIGATION_TYPES} value={values.irrigation} onChange={v => set('irrigation', v)} />
               <Field label="Ιδιοκτήτης" value={values.owner} onChangeText={v => set('owner', v)} />
+              <Field label="Δηλώνων στην ΑΑΔΕ" value={values.declarant} onChangeText={v => set('declarant', v)} />
               <Choice label="Ιδιοκτησιακό καθεστώς" options={[{ label: 'Ιδιόκτητο', value: 'owned' }, { label: 'Μισθωμένο', value: 'rented' }]} value={values.rented} onChange={v => set('rented', v)} />
               {values.rented === 'rented' ? <Field label="Μισθωτής" value={values.renter} onChangeText={v => set('renter', v)} /> : null}
               <Field label="Αναφορά φορολογικής δήλωσης" value={values.taxRef} onChangeText={v => set('taxRef', v)} />
