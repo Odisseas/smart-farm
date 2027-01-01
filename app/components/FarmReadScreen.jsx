@@ -276,6 +276,7 @@ const FIELD_ORGANIZATION_OPTIONS = [
   { key: 'crop', label: 'Ανά καλλιέργεια', description: 'Ομαδοποίηση ανά είδος καλλιέργειας', icon: 'feather' },
   { key: 'irrigation', label: 'Ανά τρόπο άρδευσης', description: 'Ομαδοποίηση ανά μέθοδο άρδευσης', icon: 'droplet' },
   { key: 'owner', label: 'Ανά ιδιοκτήτη', description: 'Μαζί τα χωράφια κάθε ιδιοκτήτη', icon: 'users' },
+  { key: 'declarant', label: 'Ανά δηλούντα στην ΑΑΔΕ', description: 'Μαζί τα χωράφια κάθε δηλούντα', icon: 'file-text' },
 ];
 
 function OrganizationSheet({ visible, selected, onSelect, onClose }) {
@@ -703,6 +704,10 @@ export default function FarmReadScreen({ mode, recordId = null }) {
           const ownerName = field.owner_name?.trim();
           const label = ownerName || 'Χωρίς καταχωρισμένο ιδιοκτήτη';
           addField(ownerName || 'unassigned-owner', label, 'users', field);
+        } else if (organizationMode === 'declarant') {
+          const declarantName = field.declarant_name?.trim();
+          const label = declarantName || 'Χωρίς καταχωρισμένο δηλούντα';
+          addField(declarantName || 'unassigned-declarant', label, 'file-text', field);
         }
       }
 
