@@ -10,6 +10,8 @@ import { useFarm } from '../../context/FarmContext';
 import { getFarmReadModel, getSensorReadingHistoryBetween } from '../../lib/farmApi';
 import WindDirectionIndicator, { getWindDirection, isWindDirectionType, WIND_SECTORS } from '../../components/WindDirectionIndicator';
 
+const PERIOD_SHEET_SNAP_POINTS = ['62%', '82%'];
+
 const PERIODS = [
   { key: '1h', label: '1 ώρα', hours: 1 },
   { key: '5h', label: '5 ώρες', hours: 5 },
@@ -64,7 +66,8 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   const plotWidth = Math.max(220, width), plotHeight = 142;
   const firstAt = Date.parse(valid[0].recorded_at), lastAt = Date.parse(valid[valid.length - 1].recorded_at);
   const points = valid.map(reading => ({ reading, x: 4 + ((Date.parse(reading.recorded_at) - firstAt) / Math.max(1, lastAt - firstAt)) * (plotWidth - 12), y: 8 + ((max - Number(reading.value)) / span) * (plotHeight - 22) }));
-  const displayPoints = points.length > 120 ? Array.from({ length: 120 }, (_, index) => points[Math.round(index * (points.length - 1) / 119)]) : points;
+  const maxDisplayPoints = directionMode ? 24 : 120;
+  const displayPoints = points.length > maxDisplayPoints ? Array.from({ length: maxDisplayPoints }, (_, index) => points[Math.round(index * (points.length - 1) / (maxDisplayPoints - 1))]) : points;
   const selected = valid.find(item => item.id === selectedId) ?? valid[valid.length - 1];
   const selectedPoint = points[valid.findIndex(item => item.id === selected.id)];
   const labels = [0, 1, 2, 3].map(index => formatAxisTime(firstAt + (lastAt - firstAt) * index / 3, period));
@@ -99,7 +102,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     <View style={[styles.chartPlot, { width: plotWidth, height: plotHeight }]}>
       {[0, 1, 2].map(index => <View key={index} style={[styles.chartGridLine, { top: 8 + index * (plotHeight - 22) / 2 }]} />)}
       {curveSegments.map(segment => { const dx = segment.to.x - segment.from.x, dy = segment.to.y - segment.from.y, length = Math.sqrt(dx * dx + dy * dy); return <View key={segment.key} style={[styles.chartSegment, { width: length, left: (segment.to.x + segment.from.x - length) / 2, top: (segment.to.y + segment.from.y) / 2 - 1, backgroundColor: segment.color, transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }] }]} />; })}
-      {displayPoints.map((point, index) => <Pressable key={point.reading.id ?? index} onPress={() => onSelect(point.reading.id)} hitSlop={5} style={[styles.chartPointHit, { left: point.x - 6, top: directionMode ? plotHeight / 2 - 6 : point.y - 6 }]} accessibilityRole="button" accessibilityLabel={`${directionMode ? 'Κατεύθυνση ανέμου' : point.reading.value + ' ' + (unit ?? '')} · ${formatTime(point.reading.recorded_at)}`}>
+      {displayPoints.map((point, index) => <Pressable key={point.reading.id ?? index} onPress={() => onSelect(point.reading.id)} hitSlop={5} style={[styles.chartPointHit, { width: directionMode ? 38 : 12, height: directionMode ? 20 : 12, left: point.x - (directionMode ? 19 : 6), top: directionMode ? plotHeight / 2 - 10 : point.y - 6 }]} accessibilityRole="button" accessibilityLabel={`${directionMode ? 'Κατεύθυνση ανέμου' : point.reading.value + ' ' + (unit ?? '')} · ${formatTime(point.reading.recorded_at)}`}>
         {directionMode ? <WindDirectionIndicator value={point.reading.value} compact size={16} /> : <View style={[styles.chartPoint, point.reading.quality === 'suspect' && styles.chartPointSuspect, { backgroundColor: point.reading.quality === 'suspect' ? Colors.warning : colorFor(point.reading) }, selected.id === point.reading.id && styles.chartPointSelected]} />}
       </Pressable>)}
       {selectedPoint && !directionMode ? <View pointerEvents="none" style={[styles.chartSelectionLine, { left: selectedPoint.x, top: 8, height: plotHeight - 22 }]} /> : null}
@@ -231,7 +234,7 @@ export default function SensorDetailScreen() {
         )}
         <Text style={styles.footer}>Τραβήξτε προς τα κάτω για ανανέωση. Οι μετρήσεις είναι ιστορικές εγγραφές· η επικαιρότητά τους αξιολογείται ξεχωριστά και οι παλιές ενδείξεις δεν παρουσιάζονται ως τρέχουσες.</Text>
       </ScrollView>
-      <BottomSheet ref={periodSheetRef} index={-1} snapPoints={['62%', '82%']} enablePanDownToClose
+      <BottomSheet ref={periodSheetRef} index={-1} snapPoints={PERIOD_SHEET_SNAP_POINTS} enablePanDownToClose
         backdropComponent={props => <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} pressBehavior="close" />}
         backgroundStyle={styles.sheetBackground} handleIndicatorStyle={styles.sheetHandle}>
         <BottomSheetScrollView contentContainerStyle={styles.sheetContent}>
