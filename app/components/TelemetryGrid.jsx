@@ -87,7 +87,7 @@ function SensorCard({ sensor, onPress, compact = false }) {
       onPress={onPress}
       style={({ pressed }) => [styles.sensorCard, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${hasValue ? `${reading.value} ${sensor.unit ?? ''}` : 'χωρίς ένδειξη'}`}
+      accessibilityLabel={`${title}, ${spokenValue}`}
     >
       <View style={styles.sensorCardHeader}>
         <View style={styles.sensorTitleBlock}>
