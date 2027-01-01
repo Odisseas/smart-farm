@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Colors } from '../constants/colors';
-import WindDirectionIndicator, { isWindDirectionType } from './WindDirectionIndicator';
+import WindDirectionIndicator, { getWindDirection, isWindDirectionType } from './WindDirectionIndicator';
 
 const MEASUREMENT_LABELS = {
   temperature: 'Θερμοκρασία',
@@ -61,11 +61,12 @@ function SensorCard({ sensor, onPress, compact = false }) {
   const hasValue = reading?.value !== null && reading?.value !== undefined;
   const statusColor = getStatusColor(sensor);
   const title = getMeasurementLabel(sensor.measurement_type);
+  const spokenValue = hasValue && isWindDirectionType(sensor.measurement_type) ? `Άνεμος από ${getWindDirection(reading.value).label}` : hasValue ? `${reading.value} ${sensor.unit ?? ''}` : 'χωρίς ένδειξη';
 
   if (compact) return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.compactSensorCard, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${hasValue ? `${reading.value} ${sensor.unit ?? ''}` : 'χωρίς ένδειξη'}`}>
+      accessibilityLabel={`${title}, ${spokenValue}`}>
       <View style={styles.compactSensorInfo}>
         <View style={styles.compactSensorTitleRow}>
           <Text style={styles.sensorCardTitle} numberOfLines={1}>{title}</Text>
