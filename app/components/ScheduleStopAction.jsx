@@ -76,7 +76,7 @@ export default function ScheduleStopAction({ farmId, schedule, onComplete, compa
       style={({ pressed }) => [
         menuItem ? styles.menuAction : styles.action,
         compact && styles.compact,
-        (disabled || busy || !permissionChecked) && styles.disabled,
+        (disabled || busy || permissionsLoading) && styles.disabled,
         pressed && styles.pressed,
       ]}
     >
