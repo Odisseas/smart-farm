@@ -1548,8 +1548,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       </BottomSheetScrollView>
       {showMoreActions && mode === 'schedule' ? (
         <View pointerEvents="box-none" style={[styles.moreMenuOverlay, { bottom: Math.max(insets.bottom, 12) + 56 }]}>
-          {showMoreActions && mode === 'schedule' ? (
-            <View style={styles.moreMenu}>
+          <View style={styles.moreMenu}>
               {templatePromptVisible ? (
                 <View style={styles.templateEditor}>
                   <View style={styles.moreMenuHeading}>
@@ -1596,8 +1595,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                   <Feather name="chevron-right" size={17} color={Colors.subtle} />
                 </Pressable>
               </View>
-            </View>
-          ) : null}
+          </View>
         </View>
       ) : null}
       </View>
