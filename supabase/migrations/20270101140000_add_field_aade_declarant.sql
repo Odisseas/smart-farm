@@ -30,3 +30,6 @@ begin
   execute v_definition;
 end;
 $$;
+-- Remove the pre-declarant overloads so PostgREST has one unambiguous RPC signature.
+drop function public.create_farm_field_profile(uuid,text,numeric,text,text,text,text,boolean,text,text,text,text);
+drop function public.update_farm_field_profile(uuid,uuid,text,numeric,text,text,text,text,boolean,text,text,text,text);
