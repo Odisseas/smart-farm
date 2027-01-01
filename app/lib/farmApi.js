@@ -530,7 +530,6 @@ export async function getIrrigationHistoryData(farmId, { fieldId = null, station
       .select('operation_id,field_id')
       .eq('farm_id', farmId)
       .in('operation_id', operations.map(item => item.id));
-    if (fieldId) segmentQuery = segmentQuery.eq('field_id', fieldId);
     const segmentResult = await segmentQuery;
     if (segmentResult.error) throw new Error(`Unable to load irrigation field context: ${segmentResult.error.message}`);
     segments = segmentResult.data ?? [];
