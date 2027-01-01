@@ -306,7 +306,7 @@ function OrganizationSheet({ visible, selected, onSelect, onClose }) {
       <View style={styles.organizationSheetContent}>
         <Text style={styles.quickActionsTitle}>Οργάνωση χωραφιών</Text>
         <Text style={styles.organizationSheetSubtitle}>Επίλεξε πώς θέλεις να εμφανίζονται τα χωράφια.</Text>
-        <BottomSheetScrollView showsVerticalScrollIndicator={false}>
+        <BottomSheetScrollView style={styles.quickActionsList} showsVerticalScrollIndicator={false}>
           {FIELD_ORGANIZATION_OPTIONS.map(option => {
             const active = selected === option.key;
             return (
