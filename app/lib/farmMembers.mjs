@@ -27,8 +27,8 @@ export function buildFarmMembersModel({ members = [], roles = [], profiles = [] 
       const aOwner = a.roles.includes('owner') ? 0 : 1;
       const bOwner = b.roles.includes('owner') ? 0 : 1;
       if (aOwner !== bOwner) return aOwner - bOwner;
-      const aName = a.profile?.full_name?.trim().toLocaleLowerCase() || a.user_id;
-      const bName = b.profile?.full_name?.trim().toLocaleLowerCase() || b.user_id;
+      const aName = (a.profile?.display_name?.trim() || a.profile?.full_name?.trim() || a.user_id).toLocaleLowerCase();
+      const bName = (b.profile?.display_name?.trim() || b.profile?.full_name?.trim() || b.user_id).toLocaleLowerCase();
       return aName.localeCompare(bName);
     });
 }
