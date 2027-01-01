@@ -138,6 +138,15 @@ function getFieldStatusPill(field, simulation) {
   return { label: labels[status] ?? 'Άγνωστη κατάσταση', tone, active: status === 'start_confirmed_recent' };
 }
 
+function FieldMetaChip({ icon, value }) {
+  return (
+    <View style={styles.metaChip}>
+      <Feather name={icon} size={12} color={Colors.subtle} />
+      <Text style={styles.metaChipText}>{value}</Text>
+    </View>
+  );
+}
+
 function FieldCard({ field, onPress, onLongPress, simulation }) {
   const telemetry = getFieldTelemetry(field);
   const statusPill = getFieldStatusPill(field, simulation);
@@ -166,16 +175,19 @@ function FieldCard({ field, onPress, onLongPress, simulation }) {
       </View>
 
       <View style={styles.overviewMetaRow}>
-        {field.area_stremma != null ? <Text style={styles.metaText}>{field.area_stremma} στρ.</Text> : null}
-        {field.irrigation_type ? <Text style={[styles.metaText,]}>{IRRIGATION_TYPE_LABELS[field.irrigation_type] ?? field.irrigation_type}</Text> : null}
-        <Text style={[styles.metaText,]}>{stationName ? `Πομόνα: ${stationName}` : 'Χωρίς πομόνα'}</Text>
+        {field.area_stremma != null ? <FieldMetaChip icon="maximize-2" value={`${field.area_stremma} στρ.`} /> : null}
+        {field.irrigation_type ? <FieldMetaChip icon="droplet" value={IRRIGATION_TYPE_LABELS[field.irrigation_type] ?? field.irrigation_type} /> : null}
+        <FieldMetaChip icon="zap" value={stationName ?? 'Χωρίς πομόνα'} />
       </View>
 
       <View style={styles.overviewFooter}>
         <Text numberOfLines={1} style={[styles.footerText, telemetry.tone === 'good' ? styles.good : telemetry.tone === 'warning' ? styles.warning : styles.offlineText]}>
           {telemetry.tone === 'good' ? 'Αισθητήρες: πρόσφατες ενδείξεις' : telemetry.tone === 'warning' ? telemetry.message : telemetry.message}
         </Text>
-        <Text style={styles.footerText}>◷ {telemetry.lastSeen}</Text>
+        <View style={styles.footerReading}>
+          <Feather name="clock" size={11} color={Colors.subtle} />
+          <Text numberOfLines={1} style={styles.footerText}>{telemetry.lastSeen}</Text>
+        </View>
       </View>
 
       {irrigationStatus && !['idle', 'unassigned', 'junction_missing'].includes(irrigationStatus) && irrigationDetail ? (
@@ -641,9 +653,11 @@ const styles = StyleSheet.create({
   overviewTitleBlock: { flex: 1, minWidth: 0 },
   overviewTitle: { color: Colors.text, fontSize: 16, fontWeight: '700' },
   overviewSubtitle: { color: Colors.subtle, fontSize: 12, marginTop: 3 },
-  overviewMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
-  metaText: { color: Colors.subtle, fontSize: 11, backgroundColor: Colors.background, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, overflow: 'hidden' },
+  overviewMetaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 6, marginTop: 10 },
+  metaChip: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', flexShrink: 1, minWidth: 0, gap: 5, backgroundColor: Colors.background, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
+  metaChipText: { color: Colors.subtle, fontSize: 11, flexShrink: 1 },
   overviewFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 8, marginTop: 9 },
+  footerReading: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
   footerText: { color: Colors.subtle, fontSize: 10, flexShrink: 1 },
   statusDetail: { borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 8, paddingTop: 8 },
   statusDetailText: { color: Colors.primary, fontSize: 11, fontWeight: '600' },
