@@ -1003,11 +1003,14 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
           </View>
   ) : null;
 
+  const footerContentRef = useRef(footerContent);
+  footerContentRef.current = footerContent;
+
   const renderFooter = useCallback(props => (
     <BottomSheetFooter {...props} bottomInset={0}>
-      {footerContent}
+      {footerContentRef.current}
     </BottomSheetFooter>
-  ), [footerContent, insets.bottom]);
+  ), []);
 
   return (
     <BottomSheet
