@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useAppAlert } from '../context/DialogContext';
 import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
+import { useFarmPermissions } from '../context/FarmPermissionsContext';
 
 function makeIdempotencyKey() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
@@ -14,28 +15,13 @@ function makeIdempotencyKey() {
 
 export default function ScheduleStopAction({ farmId, schedule, onComplete, compact = false, disabled = false, menuItem = false }) {
   const appAlert = useAppAlert();
-  const [canManage, setCanManage] = useState(false);
-  const [permissionChecked, setPermissionChecked] = useState(false);
+  const { hasPermission, loading: permissionsLoading } = useFarmPermissions();
+  const canManage = hasPermission('farm.irrigation.schedules.manage');
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    if (!farmId) return () => { active = false; };
-    supabase.rpc('has_farm_permission', {
-      p_farm_id: farmId,
-      p_permission: 'farm.irrigation.schedules.manage',
-    }).then(({ data, error }) => {
-      if (active) {
-        setCanManage(!error && Boolean(data));
-        setPermissionChecked(true);
-      }
-    });
-    return () => { active = false; };
-  }, [farmId]);
 
   const paused = schedule?.status === 'paused';
   const deletable = ['pending', 'held'].includes(schedule?.status);
-  if ((permissionChecked && !canManage) || schedule?.source_kind === 'simulation' || (!paused && !deletable)) return null;
+  if ((!permissionsLoading && !canManage) || schedule?.source_kind === 'simulation' || (!paused && !deletable)) return null;
 
   const runAction = async keepRecord => {
     setBusy(true);
@@ -85,7 +71,7 @@ export default function ScheduleStopAction({ farmId, schedule, onComplete, compa
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Διακοπή προγράμματος"
-      disabled={disabled || busy || !permissionChecked}
+      disabled={disabled || busy || permissionsLoading}
       onPress={confirmStop}
       style={({ pressed }) => [
         menuItem ? styles.menuAction : styles.action,

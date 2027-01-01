@@ -10,6 +10,7 @@ import { DialogProvider, useAppDialog } from '../context/DialogContext';
 import { UserPreferencesProvider } from '../context/UserPreferencesContext';
 import { AppDataProvider } from '../context/AppDataContext';
 import { FarmProvider, useFarm } from '../context/FarmContext';
+import { FarmPermissionsProvider } from '../context/FarmPermissionsContext';
 import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
 import { parseAuthCallbackUrl } from '../lib/auth-callback.mjs';
@@ -158,11 +159,13 @@ export default function RootLayout() {
       <DialogProvider>
       <AuthProvider>
         <FarmProvider>
+          <FarmPermissionsProvider>
           <UserPreferencesProvider>
             <AppDataProvider>
               <RootLayoutNav />
             </AppDataProvider>
           </UserPreferencesProvider>
+          </FarmPermissionsProvider>
         </FarmProvider>
       </AuthProvider>
       </DialogProvider>
