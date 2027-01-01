@@ -19,6 +19,10 @@ import StatusPill from '../../components/StatusPill';
 import IrrigationHistory from '../../components/IrrigationHistory';
 import { ActiveOperationCard, ScheduleCard } from '../../components/IrrigationDashboardCards';
 
+// Module-scoped so separate component mounts (including React Strict Mode's
+// development remount) cannot generate the same Realtime topic.
+let dashboardNotificationChannelSequence = 0;
+
 function getGreeting() {
   const hour = new Date().getHours();
   if (hour >= 5 && hour < 12) return 'Καλημέρα';
@@ -179,7 +183,6 @@ export default function HomeScreen() {
   const [acknowledgingAlertId, setAcknowledgingAlertId] = useState(null);
   const [canResolveAlerts, setCanResolveAlerts] = useState(false);
   const irrigationSheetRef = useRef(null);
-  const notificationChannelSequence = useRef(0);
   const rawSelectedField = dashboard.fields.find(field => field.id === selectedFieldId) ?? null;
   const selectedField = rawSelectedField ? (() => {
     const assignedStation = dashboard.stations.find(station => station.id === rawSelectedField.station_id) ?? null;
@@ -293,9 +296,9 @@ export default function HomeScreen() {
     // React Navigation can reconnect screen effects before the previous async
     // channel removal has completed. Use a fresh topic for every setup so a
     // new listener is never added to an already-subscribed channel.
-    notificationChannelSequence.current += 1;
+    dashboardNotificationChannelSequence += 1;
     const channel = supabase.channel(
-      `dashboard-notifications-${user.id}-${activeFarm.id}-${notificationChannelSequence.current}`
+      `dashboard-notifications-${user.id}-${activeFarm.id}-${Date.now()}-${dashboardNotificationChannelSequence}`
     );
     channel.on('postgres_changes', {
       event: '*',
