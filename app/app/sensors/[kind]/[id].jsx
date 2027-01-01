@@ -100,7 +100,7 @@ export default function SensorOverviewScreen() {
                 <Text style={styles.chevron}>›</Text>
               </View>
               <View style={styles.readingRow}>
-                <>{isWind && hasDirection ? <WindDirectionIndicator value={directionReading.value} size={25} /> : null}<Text style={styles.value}>{isWind ? (speedValue == null ? '—' : `${speedValue} Bft`) : reading && reading.value != null ? `${reading.value}${sensor.unit ? ` ${sensor.unit}` : ''}` : '—'}</Text></>
+                <View style={styles.windReadingGroup}><Text style={styles.value}>{isWind ? (speedValue == null ? '—' : `${speedValue} Bft`) : reading && reading.value != null ? `${reading.value}${sensor.unit ? ` ${sensor.unit}` : ''}` : '—'}</Text>{isWind && hasDirection ? <WindDirectionIndicator value={directionReading.value} size={25} /> : null}</View>
                 <Text style={[styles.freshness, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>{freshnessLabel(sensor.freshness)}</Text>
               </View>
               <Text style={styles.muted}>Καταγραφή: {formatTime(reading?.recorded_at)}</Text>
@@ -134,7 +134,8 @@ const styles = StyleSheet.create({
   sensorName: { color: Colors.text, fontSize: 14, fontWeight: '800' },
   sensorType: { color: Colors.subtle, fontSize: 11, marginTop: 3 },
   chevron: { color: Colors.primary, fontSize: 24 },
-  readingRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 12 },
+  readingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 12 },
+  windReadingGroup: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   value: { color: Colors.text, fontSize: 24, fontWeight: '800' },
   freshness: { fontSize: 11, fontWeight: '700', textAlign: 'right' },
   good: { color: Colors.primary },
