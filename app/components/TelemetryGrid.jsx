@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Colors } from '../constants/colors';
+import WindDirectionIndicator, { isWindDirectionType } from './WindDirectionIndicator';
 
 const MEASUREMENT_LABELS = {
   temperature: 'Θερμοκρασία',
@@ -11,6 +12,9 @@ const MEASUREMENT_LABELS = {
   wind: 'Ταχύτητα ανέμου',
   wind_speed: 'Ταχύτητα ανέμου',
   wind_speed_kmh: 'Ταχύτητα ανέμου',
+  wind_direction: 'Κατεύθυνση ανέμου',
+  wind_direction_deg: 'Κατεύθυνση ανέμου',
+  wind_bearing: 'Κατεύθυνση ανέμου',
   water_pressure: 'Πίεση νερού',
   water_pressure_bar: 'Πίεση νερού',
   soil_moisture: 'Υγρασία εδάφους',
@@ -72,8 +76,7 @@ function SensorCard({ sensor, onPress, compact = false }) {
         </Text>
       </View>
       <View style={styles.sensorValueRow}>
-        <Text style={styles.compactSensorValue} numberOfLines={1}>{hasValue ? String(reading.value) : '—'}</Text>
-        {hasValue && sensor.unit ? <Text style={styles.sensorUnit}>{sensor.unit}</Text> : null}
+        {hasValue && isWindDirectionType(sensor.measurement_type) ? <WindDirectionIndicator value={reading.value} compact size={19} /> : <><Text style={styles.compactSensorValue} numberOfLines={1}>{hasValue ? String(reading.value) : '—'}</Text>{hasValue && sensor.unit ? <Text style={styles.sensorUnit}>{sensor.unit}</Text> : null}</>}
       </View>
     </Pressable>
   );
@@ -93,8 +96,7 @@ function SensorCard({ sensor, onPress, compact = false }) {
         <View style={[styles.sensorDot, { backgroundColor: statusColor }]} />
       </View>
       <View style={styles.sensorValueRow}>
-        <Text style={styles.sensorValue} numberOfLines={1}>{hasValue ? String(reading.value) : '—'}</Text>
-        {hasValue && sensor.unit ? <Text style={styles.sensorUnit}>{sensor.unit}</Text> : null}
+        {hasValue && isWindDirectionType(sensor.measurement_type) ? <WindDirectionIndicator value={reading.value} size={26} /> : <><Text style={styles.sensorValue} numberOfLines={1}>{hasValue ? String(reading.value) : '—'}</Text>{hasValue && sensor.unit ? <Text style={styles.sensorUnit}>{sensor.unit}</Text> : null}</>}
       </View>
       <Text style={styles.sensorFreshness}>{FRESHNESS_LABELS[sensor.freshness] ?? 'Άγνωστη επικαιρότητα'}</Text>
       <Text style={styles.sensorTimestamp}>{reading ? formatTime(reading.recorded_at) : 'Δεν έχει καταγραφεί μέτρηση'}</Text>
