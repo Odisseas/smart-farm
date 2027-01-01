@@ -179,6 +179,7 @@ export default function HomeScreen() {
   const [acknowledgingAlertId, setAcknowledgingAlertId] = useState(null);
   const [canResolveAlerts, setCanResolveAlerts] = useState(false);
   const irrigationSheetRef = useRef(null);
+  const notificationChannelSequence = useRef(0);
   const rawSelectedField = dashboard.fields.find(field => field.id === selectedFieldId) ?? null;
   const selectedField = rawSelectedField ? (() => {
     const assignedStation = dashboard.stations.find(station => station.id === rawSelectedField.station_id) ?? null;
@@ -288,15 +289,25 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!activeFarm?.id || !user?.id) return undefined;
-    const channel = supabase.channel(`dashboard-notifications-${user.id}-${activeFarm.id}`)
-      .on('postgres_changes', {
-        event: '*',
-        schema: 'public',
-        table: 'notifications',
-        filter: `farm_id=eq.${activeFarm.id}`,
-      }, loadUnreadNotificationCount)
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
+
+    // React Navigation can reconnect screen effects before the previous async
+    // channel removal has completed. Use a fresh topic for every setup so a
+    // new listener is never added to an already-subscribed channel.
+    notificationChannelSequence.current += 1;
+    const channel = supabase.channel(
+      `dashboard-notifications-${user.id}-${activeFarm.id}-${notificationChannelSequence.current}`
+    );
+    channel.on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'notifications',
+      filter: `farm_id=eq.${activeFarm.id}`,
+    }, loadUnreadNotificationCount);
+    channel.subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
   }, [activeFarm?.id, user?.id, loadUnreadNotificationCount]);
 
   const acknowledgeAlert = async alert => {
