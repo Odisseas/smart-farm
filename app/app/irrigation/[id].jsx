@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { useFarm } from '../../context/FarmContext';
 import { getIrrigationDetailData, getDemoIrrigationDetailData } from '../../lib/farmApi';
+import WindDirectionIndicator from '../../components/WindDirectionIndicator';
 
 const dateTime = value => {
   if (!value) return '—';
@@ -155,7 +156,7 @@ function ReadingChart({ title, unit, readings, directionReadings = [] }) {
         </Pressable>)}
       </View>
     </ScrollView>
-    <Text style={styles.chartSelected}>{Number(selected.value).toFixed(1)} {unit ?? ''} · {dateTime(selected.recorded_at)}{qualityLabel}{selectedDirection ? ` · Άνεμος ${WIND_SECTORS[windDirectionSector(selectedDirection.value)].label} (${Math.round(Number(selectedDirection.value))}°)` : ''}</Text>
+    <View style={styles.chartSelectedRow}><Text style={styles.chartSelected}>{Number(selected.value).toFixed(1)} {unit ?? ''} · {dateTime(selected.recorded_at)}{qualityLabel}</Text>{selectedDirection ? <WindDirectionIndicator value={selectedDirection.value} compact /> : null}</View>
     {hasDirectionReadings ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
     <Text style={styles.chartFoot}>Από {dateTime(plotted[0].recorded_at)} έως {dateTime(plotted[plotted.length - 1].recorded_at)} · {plotted.length} μετρήσεις · πάτησε σημείο για λεπτομέρειες</Text>
   </View>;
@@ -348,7 +349,8 @@ const styles = StyleSheet.create({
   chartPointHit: { position: 'absolute', width: 12, height: 12, alignItems: 'center', justifyContent: 'center' },
   chartPoint: { width: 6, height: 6, borderRadius: 4, borderWidth: 1, borderColor: Colors.white },
   chartPointSelected: { width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: Colors.text },
-  chartSelected: { color: Colors.text, fontSize: 11, fontWeight: '700', marginTop: 7 },
+  chartSelectedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 7 },
+  chartSelected: { color: Colors.text, fontSize: 11, fontWeight: '700', flex: 1 },
   directionLegendTitle: { color: Colors.subtle, fontSize: 10, fontWeight: '800', marginTop: 8, marginBottom: 4 },
   directionLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   directionLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
