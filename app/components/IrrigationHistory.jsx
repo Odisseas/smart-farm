@@ -47,7 +47,7 @@ export default function IrrigationHistory({ items = [], context = 'field', onIte
         ? item.station?.name ?? item.field?.name ?? 'Άρδευση'
         : context === 'station'
           ? item.field?.name ?? 'Χωράφι'
-          : dateTime(item.started_at);
+          : dateTime(item.started_at ?? item.created_at);
       const subtitle = context === 'dashboard'
         ? item.field?.name ?? dateTime(item.started_at)
         : context === 'station'
