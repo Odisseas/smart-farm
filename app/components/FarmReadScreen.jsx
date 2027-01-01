@@ -270,7 +270,7 @@ function getQuickSensorPriority(sensor) {
 }
 
 const FIELD_ORGANIZATION_OPTIONS = [
-  { key: 'alphabetical', label: 'Αλφαβητικά', description: 'Με βάση το όνομα του χωραφιού', icon: 'arrow-down-a-z' },
+  { key: 'alphabetical', label: 'Αλφαβητικά', description: 'Με βάση το όνομα του χωραφιού', icon: 'list' },
   { key: 'station', label: 'Ανά πομόνα', description: 'Μαζί τα χωράφια κάθε πομόνας', icon: 'zap' },
   { key: 'status', label: 'Ανά κατάσταση άρδευσης', description: 'Ενεργά, σε παύση, προγραμματισμένα και λοιπά', icon: 'activity' },
   { key: 'crop', label: 'Ανά καλλιέργεια', description: 'Ομαδοποίηση ανά είδος καλλιέργειας', icon: 'feather' },
