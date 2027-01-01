@@ -34,7 +34,7 @@ select lives_ok(
  $$select public.create_farm_field_profile(
    '32000000-0000-0000-0000-000000000001','North Orchard',12.5,'Olive','Koroneiki',
    'drip','Eleni Papadopoulou',true,'Nikos Rallis','TAX-REF-01','AGR-001','Old olive grove','Maria Declarant'
- )$,
+ )$$,
  'Manager can create a complete field profile'
 );
 
@@ -55,7 +55,7 @@ select lives_ok(
    (select id from public.fields where farm_id='32000000-0000-0000-0000-000000000001' and name='North Orchard'),
    'North Orchard Updated',14,'Olive','Arbequina','sprinkler',
    'Maria Georgiou',false,null,'TAX-REF-02','AGR-002','Updated parcel notes','Nikos Declarant'
- )$,
+ )$$,
  'Manager can update a complete field profile'
 );
 select is((select name || ' / ' || area_stremma::text || ' / ' || crop_type || ' / ' || seed_variety
