@@ -1,17 +1,23 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { Colors } from '../../constants/colors';
 import { getMeasurementLabel } from '../../components/TelemetryGrid';
 import { useFarm } from '../../context/FarmContext';
 import { getFarmReadModel, getSensorReadingHistoryBetween } from '../../lib/farmApi';
+import WindDirectionIndicator, { getWindDirection, isWindDirectionType } from '../../components/WindDirectionIndicator';
 
 const PERIODS = [
-  { key: '24h', label: '24 ώρες', hours: 24 },
-  { key: '7d', label: '7 ημέρες', hours: 24 * 7 },
-  { key: '30d', label: '30 ημέρες', hours: 24 * 30 },
-  { key: '90d', label: '90 ημέρες', hours: 24 * 90 },
+  { key: '1h', label: '1 ώρα', hours: 1 },
+  { key: '5h', label: '5 ώρες', hours: 5 },
+  { key: '12h', label: '12 ώρες', hours: 12 },
+  { key: '1d', label: '1 ημέρα', hours: 24 },
+  { key: '1w', label: '1 εβδομάδα', hours: 168 },
+  { key: '1m', label: '1 μήνας', hours: 720 },
+  { key: 'custom', label: 'Επιλογή περιόδου' },
 ];
 
 function formatTime(value) {
@@ -133,42 +139,41 @@ export default function SensorDetailScreen() {
   const [field, setField] = useState(null);
   const [station, setStation] = useState(null);
   const [readings, setReadings] = useState([]);
-  const [period, setPeriod] = useState('24h');
+  const [directionReadings, setDirectionReadings] = useState([]);
+  const [period, setPeriod] = useState('1d');
+  const [customFrom, setCustomFrom] = useState(() => new Date(Date.now() - 7 * 86400000));
+  const [customTo, setCustomTo] = useState(() => new Date());
+  const [datePickerTarget, setDatePickerTarget] = useState(null);
+  const periodSheetRef = useRef(null);
   const [selectedId, setSelectedId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
 
   const load = useCallback(async () => {
-    if (!farmId || !sensorId) {
-      setSensor(null);
-      setReadings([]);
-      setLoading(false);
-      return;
-    }
+    if (!farmId || !sensorId) { setSensor(null); setReadings([]); setDirectionReadings([]); setLoading(false); return; }
     setError(null);
     try {
-      const [model, history] = await Promise.all([
-        getFarmReadModel(farmId),
-        getSensorReadingHistoryBetween(farmId, sensorId, new Date(Date.now() - PERIODS.find(item => item.key === period).hours * 60 * 60 * 1000).toISOString(), new Date().toISOString()),
-      ]);
+      const model = await getFarmReadModel(farmId);
       const fieldMatch = model.fields.find(item => item.sensors.some(entry => entry.id === sensorId)) ?? null;
       const stationMatch = model.stations.find(item => item.sensors.some(entry => entry.id === sensorId)) ?? null;
-      const found = fieldMatch?.sensors.find(entry => entry.id === sensorId)
-        ?? stationMatch?.sensors.find(entry => entry.id === sensorId)
-        ?? null;
-      setSensor(found);
-      setField(fieldMatch);
-      setStation(stationMatch);
-      setReadings(history);
+      const found = fieldMatch?.sensors.find(entry => entry.id === sensorId) ?? stationMatch?.sensors.find(entry => entry.id === sensorId) ?? null;
+      const siblings = [...(fieldMatch?.sensors ?? []), ...(stationMatch?.sensors ?? [])];
+      const directionSensor = ['wind', 'wind_speed', 'wind_speed_kmh'].includes(found?.measurement_type) ? siblings.find(item => isWindDirectionType(item.measurement_type)) : null;
+      const now = new Date();
+      const from = period === 'custom' ? new Date(customFrom.getFullYear(), customFrom.getMonth(), customFrom.getDate()) : new Date(now.getTime() - (PERIODS.find(item => item.key === period)?.hours ?? 24) * 3600000);
+      const to = period === 'custom' ? new Date(customTo.getFullYear(), customTo.getMonth(), customTo.getDate(), 23, 59, 59, 999) : now;
+      if (from > to) throw new Error('Η ημερομηνία έναρξης πρέπει να προηγείται της λήξης.');
+      const [history, directionHistory] = await Promise.all([
+        getSensorReadingHistoryBetween(farmId, sensorId, from.toISOString(), to.toISOString()),
+        directionSensor ? getSensorReadingHistoryBetween(farmId, directionSensor.id, from.toISOString(), to.toISOString()) : Promise.resolve([]),
+      ]);
+      setSensor(found); setField(fieldMatch); setStation(stationMatch);
+      setReadings(history); setDirectionReadings(directionHistory);
       setSelectedId(history[history.length - 1]?.id ?? null);
-    } catch (loadError) {
-      setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων αισθητήρα.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [farmId, sensorId, period]);
+    } catch (loadError) { setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων αισθητήρα.'); }
+    finally { setLoading(false); setRefreshing(false); }
+  }, [farmId, sensorId, period, customFrom, customTo]);
 
   useFocusEffect(useCallback(() => {
     setLoading(true);
@@ -176,6 +181,7 @@ export default function SensorDetailScreen() {
   }, [load]));
 
   const latest = useMemo(() => readings.length ? readings[readings.length - 1] : sensor?.latestReading ?? null, [readings, sensor]);
+  const isDirectionSensor = isWindDirectionType(sensor?.measurement_type);
   const average = useMemo(() => {
     const values = readings.filter(item => item.quality === 'valid' && Number.isFinite(Number(item.value))).map(item => Number(item.value));
     return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
@@ -214,7 +220,7 @@ export default function SensorDetailScreen() {
           <>
             <Panel title="Τρέχουσα ένδειξη">
               <View style={styles.currentRow}>
-                <Text style={styles.currentValue}>{latest ? `${latest.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>
+                {isDirectionSensor && latest ? <WindDirectionIndicator value={latest.value} size={30} /> : <Text style={styles.currentValue}>{latest ? `${latest.value} ${sensor.unit ?? ''}`.trim() : '—'}</Text>}
                 <Text style={[styles.status, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>{freshnessLabel(sensor.freshness)}</Text>
               </View>
               <Text style={styles.muted}>Καταγραφή: {formatTime(latest?.recorded_at)}</Text>
@@ -222,32 +228,49 @@ export default function SensorDetailScreen() {
               {latest?.quality && latest.quality !== 'valid' ? <Text style={styles.warning}>Ποιότητα ένδειξης: {latest.quality}</Text> : null}
             </Panel>
             <Panel title="Ιστορικό μετρήσεων">
-              <View style={styles.periodRow}>
-                {PERIODS.map(item => (
-                  <Pressable key={item.key} onPress={() => { setPeriod(item.key); setLoading(true); }} style={[styles.periodButton, period === item.key && styles.periodButtonActive]} accessibilityRole="button" accessibilityState={{ selected: period === item.key }}>
-                    <Text style={[styles.periodText, period === item.key && styles.periodTextActive]}>{item.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              {average !== null ? <Text style={styles.muted}>Μέσος όρος έγκυρων μετρήσεων: {average.toFixed(2)} {sensor.unit ?? ''}</Text> : null}
-              {readings.length
-                ? <SensorChart readings={readings} unit={sensor.unit} period={period} width={screenWidth - 64} selectedId={selectedId} onSelect={setSelectedId} />
-                : <Text style={styles.muted}>Δεν έχουν καταγραφεί μετρήσεις σε αυτή την περίοδο.</Text>}
-            </Panel>
+  <Pressable onPress={() => periodSheetRef.current?.snapToIndex(0)} style={styles.periodSummary} accessibilityRole="button">
+    <View><Text style={styles.periodSummaryLabel}>Χρονικό διάστημα</Text><Text style={styles.periodSummaryValue}>{period === 'custom' ? 'Προσαρμοσμένο διάστημα' : PERIODS.find(item => item.key === period)?.label}</Text></View>
+    <Text style={styles.periodSummaryAction}>Αλλαγή ›</Text>
+  </Pressable>
+  {average !== null && !isDirectionSensor ? <Text style={styles.muted}>Μέσος όρος έγκυρων μετρήσεων: {average.toFixed(2)} {sensor.unit ?? ''}</Text> : null}
+  {readings.length ? <SensorChart readings={readings} directionReadings={directionReadings} unit={sensor.unit} period={period} width={screenWidth - 64} selectedId={selectedId} onSelect={setSelectedId} directionMode={isDirectionSensor} /> : <Text style={styles.muted}>Δεν έχουν καταγραφεί μετρήσεις σε αυτή την περίοδο.</Text>}
+</Panel>
             <Panel title="Εγκατάσταση">
-              <Text style={styles.body}>Μέτρηση: {getMeasurementLabel(sensor.measurement_type)}</Text>
-              <Text style={styles.body}>Μονάδα: {sensor.unit || 'Δεν έχει οριστεί'}</Text>
-              <Text style={styles.body}>Θέση: {sensor.placement || 'Δεν έχει οριστεί'}</Text>
-              <Text style={styles.body}>Κωδικός: {sensor.code || 'Δεν έχει οριστεί'}</Text>
-              <Text style={styles.body}>Χωράφι: {field?.name || 'Δεν έχει συνδεθεί με χωράφι'}</Text>
-              <Text style={styles.body}>Πομόνα: {station?.name || 'Δεν έχει προσδιοριστεί'}</Text>
-              <Text style={styles.body}>Κωδικός συσκευής: {sensor.device_id}</Text>
-              <Text style={styles.muted}>Οι εγγραφές περιγράφουν τη δηλωμένη εγκατάσταση και δεν αποδεικνύουν ότι ο αισθητήρας είναι φυσικά εγκατεστημένος ή επικοινωνεί αυτή τη στιγμή.</Text>
-            </Panel>
+  <InfoRow label="Μέτρηση" value={getMeasurementLabel(sensor.measurement_type)} />
+  <InfoRow label="Μονάδα" value={sensor.unit || 'Δεν έχει οριστεί'} />
+  <InfoRow label="Θέση" value={sensor.placement || 'Δεν έχει οριστεί'} />
+  <InfoRow label="Κωδικός αισθητήρα" value={sensor.code || 'Δεν έχει οριστεί'} />
+  <InfoRow label="Χωράφι" value={field?.name || 'Δεν έχει συνδεθεί με χωράφι'} />
+  <InfoRow label="Πομόνα" value={station?.name || 'Δεν έχει προσδιοριστεί'} />
+  <InfoRow label="Κωδικός συσκευής" value={sensor.device_id || '—'} />
+  <Text style={styles.muted}>Τα στοιχεία περιγράφουν τη δηλωμένη εγκατάσταση· δεν αποδεικνύουν από μόνα τους φυσική εγκατάσταση ή τρέχουσα επικοινωνία.</Text>
+</Panel>
           </>
         )}
         <Text style={styles.footer}>Τραβήξτε προς τα κάτω για ανανέωση. Οι μετρήσεις είναι ιστορικές εγγραφές· η επικαιρότητά τους αξιολογείται ξεχωριστά και οι παλιές ενδείξεις δεν παρουσιάζονται ως τρέχουσες.</Text>
       </ScrollView>
+      <BottomSheet ref={periodSheetRef} index={-1} snapPoints={['62%', '82%']} enablePanDownToClose
+        backdropComponent={props => <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} pressBehavior="close" />}
+        backgroundStyle={styles.sheetBackground} handleIndicatorStyle={styles.sheetHandle}>
+        <BottomSheetScrollView contentContainerStyle={styles.sheetContent}>
+          <Text style={styles.sheetTitle}>Χρονικό διάστημα</Text>
+          <Text style={styles.sheetSubtitle}>Επιλέξτε έτοιμη περίοδο ή ορίστε δικό σας διάστημα.</Text>
+          <View style={styles.periodOptions}>
+            {PERIODS.filter(item => item.key !== 'custom').map(item => <Pressable key={item.key} onPress={() => { setPeriod(item.key); setLoading(true); periodSheetRef.current?.close(); }} style={[styles.periodOption, period === item.key && styles.periodOptionSelected]}>
+              <Text style={[styles.periodOptionText, period === item.key && styles.periodOptionTextSelected]}>{item.label}</Text>{period === item.key ? <Text style={styles.periodCheck}>✓</Text> : null}
+            </Pressable>)}
+          </View>
+          <View style={styles.customPeriod}>
+            <Text style={styles.customTitle}>Προσαρμοσμένο διάστημα</Text>
+            <View style={styles.customDateRow}>
+              <Pressable style={styles.customDateButton} onPress={() => setDatePickerTarget('from')}><Text style={styles.customDateLabel}>ΑΠΟ</Text><Text style={styles.customDateValue}>{customFrom.toLocaleDateString('el-GR')}</Text></Pressable>
+              <Pressable style={styles.customDateButton} onPress={() => setDatePickerTarget('to')}><Text style={styles.customDateLabel}>ΕΩΣ</Text><Text style={styles.customDateValue}>{customTo.toLocaleDateString('el-GR')}</Text></Pressable>
+            </View>
+            {datePickerTarget ? <DateTimePicker value={datePickerTarget === 'from' ? customFrom : customTo} mode="date" display="default" maximumDate={datePickerTarget === 'from' ? customTo : undefined} minimumDate={datePickerTarget === 'to' ? customFrom : undefined} onChange={(event, selectedDate) => { if (event.type === 'set' && selectedDate) { if (datePickerTarget === 'from') setCustomFrom(selectedDate); else setCustomTo(selectedDate); } setDatePickerTarget(null); }} /> : null}
+            <Pressable style={styles.applyPeriodButton} onPress={() => { setPeriod('custom'); setLoading(true); periodSheetRef.current?.close(); }}><Text style={styles.applyPeriodText}>Εφαρμογή περιόδου</Text></Pressable>
+          </View>
+        </BottomSheetScrollView>
+      </BottomSheet>
     </SafeAreaView>
   );
 }
@@ -269,11 +292,19 @@ const styles = StyleSheet.create({
   status: { fontSize: 12, fontWeight: '700' },
   body: { color: Colors.text, fontSize: 13, marginBottom: 7 },
   muted: { color: Colors.subtle, fontSize: 12, marginTop: 4, lineHeight: 17 },
-  periodRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
-  periodButton: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 9, backgroundColor: Colors.background },
-  periodButtonActive: { backgroundColor: Colors.primary },
-  periodText: { color: Colors.subtle, fontSize: 11, fontWeight: '700' },
-  periodTextActive: { color: Colors.white },
+  periodSummary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: Colors.background, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, marginBottom: 12 },
+  periodSummaryLabel: { color: Colors.subtle, fontSize: 10 }, periodSummaryValue: { color: Colors.text, fontSize: 13, fontWeight: '800', marginTop: 3 }, periodSummaryAction: { color: Colors.primary, fontSize: 12, fontWeight: '800' },
+  periodOptions: { gap: 7, marginTop: 16 }, periodOption: { minHeight: 43, borderRadius: 10, backgroundColor: Colors.background, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  periodOptionSelected: { backgroundColor: '#e4f1e8' }, periodOptionText: { color: Colors.text, fontSize: 13, fontWeight: '600' }, periodOptionTextSelected: { color: Colors.primary, fontWeight: '800' }, periodCheck: { color: Colors.primary, fontSize: 16, fontWeight: '800' },
+  sheetBackground: { backgroundColor: Colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20 }, sheetHandle: { backgroundColor: '#b8c5bd', width: 42 }, sheetContent: { paddingHorizontal: 20, paddingBottom: 32 },
+  sheetTitle: { color: Colors.text, fontSize: 20, fontWeight: '800', marginTop: 6 }, sheetSubtitle: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 5 },
+  customPeriod: { marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: Colors.background }, customTitle: { color: Colors.text, fontSize: 13, fontWeight: '800', marginBottom: 10 },
+  customDateRow: { flexDirection: 'row', gap: 10 }, customDateButton: { flex: 1, backgroundColor: Colors.background, borderRadius: 10, padding: 11, gap: 5 },
+  customDateLabel: { color: Colors.subtle, fontSize: 9, fontWeight: '800' }, customDateValue: { color: Colors.text, fontSize: 13, fontWeight: '700' },
+  applyPeriodButton: { backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 12 }, applyPeriodText: { color: Colors.white, fontSize: 13, fontWeight: '800' },
+  infoRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 14, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: Colors.background },
+  infoLabel: { color: Colors.subtle, fontSize: 12, flex: 1 }, infoValue: { color: Colors.text, fontSize: 12, fontWeight: '700', flex: 1.2, textAlign: 'right' },
+  directionNote: { color: Colors.subtle, fontSize: 10, marginTop: 8 },
   chartValueRow: { flexDirection: 'row', justifyContent: 'space-between', height: 20 },
   chartBound: { color: Colors.subtle, fontSize: 10 },
   chartPlot: { position: 'relative', marginTop: 4, overflow: 'hidden' },
