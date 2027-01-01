@@ -88,6 +88,7 @@ export default function MembersScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyKey, setBusyKey] = useState(null);
+  const [expandedMemberId, setExpandedMemberId] = useState(null);
   const [error, setError] = useState(null);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRoles, setInviteRoles] = useState(['viewer']);
@@ -341,43 +342,75 @@ export default function MembersScreen() {
           const displayName = displayMemberName(member);
           return (
             <View key={member.id} style={styles.memberCard}>
-              <Pressable style={styles.memberHeader} onPress={() => router.push({ pathname: '/profile-details', params: { userId: member.user_id } })} accessibilityRole="button">
-                <View style={styles.avatar}>{member.profile?.avatar_url ? <Image source={{ uri: member.profile.avatar_url }} style={styles.avatarImage} /> : <Text style={styles.avatarText}>{getMemberInitials(member)}</Text>}</View>
+              <Pressable
+                style={styles.memberHeader}
+                onPress={() => router.push({ pathname: '/profile-details', params: { userId: member.user_id } })}
+                accessibilityRole="button"
+                accessibilityLabel={`Προφίλ ${displayName}`}
+              >
+                <View style={styles.avatar}>
+                  {member.profile?.avatar_url
+                    ? <Image source={{ uri: member.profile.avatar_url }} style={styles.avatarImage} />
+                    : <Text style={styles.avatarText}>{getMemberInitials(member)}</Text>}
+                </View>
                 <View style={styles.memberIdentity}>
                   <Text style={styles.memberName}>{displayName}{member.user_id === user?.id ? ' (εσύ)' : ''}</Text>
-                  <Text style={styles.muted}>Ένταξη: {formatDate(member.joined_at)}</Text>
+                  <Text style={styles.muted}>Μέλος από {formatDate(member.joined_at)}</Text>
+                  <View style={styles.memberBadges}>
+                    {member.roles.length ? member.roles.map(role => (
+                      <View key={role} style={[styles.memberRoleBadge, role === 'owner' && styles.ownerBadge]}>
+                        <Text style={[styles.memberRoleBadgeText, role === 'owner' && styles.ownerBadgeText]}>{roleLabel(role)}</Text>
+                      </View>
+                    )) : (
+                      <View style={styles.noRoleBadge}><Text style={styles.noRoleText}>Χωρίς ενεργό ρόλο</Text></View>
+                    )}
+                  </View>
                 </View>
+                <Text style={styles.profileChevron}>›</Text>
               </Pressable>
-              <View style={styles.rolesWrap}>
-                {FARM_ROLES.map(role => {
-                  const active = member.roles.includes(role);
-                  const disabled = !canEditMember
-                    || (role === 'owner' && !permissions['farm.owners.manage'])
-                    || busyKey === `${member.id}:${role}`;
-                  return (
-                    <RoleChip
-                      key={role}
-                      role={role}
-                      active={active}
-                      disabled={disabled}
-                      onPress={() => changeRole(member, role)}
-                    />
-                  );
-                })}
-              </View>
-              <Text style={styles.roleDescription}>
-                {member.roles.length
-                  ? member.roles.map(role => ROLE_DESCRIPTIONS[role]).join(' ')
-                  : 'Δεν υπάρχει ενεργή ανάθεση ρόλου.'}
-              </Text>
-              {permissions['farm.owners.manage'] && !member.roles.includes('owner') ? (
-                <Pressable
-                  style={styles.transferButton}
-                  disabled={Boolean(busyKey)}
-                  onPress={() => transferOwnership(member)}
-                >
-                  <Text style={styles.transferText}>Μεταβίβαση ιδιοκτησίας σε αυτό το μέλος</Text>
-                </Pressable>
+              {(canEditMember || permissions['farm.owners.manage']) ? (
+                <>
+                  <Pressable
+                    style={styles.manageRolesToggle}
+                    onPress={() => setExpandedMemberId(current => current === member.id ? null : member.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: expandedMemberId === member.id }}
+                  >
+                    <Text style={styles.manageRolesText}>Ρόλοι & δικαιώματα</Text>
+                    <Text style={styles.manageRolesAction}>{expandedMemberId === member.id ? 'Απόκρυψη −' : 'Διαχείριση +'}</Text>
+                  </Pressable>
+                  {expandedMemberId === member.id ? (
+                    <View style={styles.roleManagement}>
+                      <Text style={styles.muted}>Οι ρόλοι είναι ανεξάρτητοι. Μπορείς να προσθέσεις ή να αφαιρέσεις κάθε ρόλο ξεχωριστά.</Text>
+                      <View style={styles.rolesWrap}>
+                        {FARM_ROLES.map(role => {
+                          const active = member.roles.includes(role);
+                          const disabled = !canEditMember
+                            || (role === 'owner' && !permissions['farm.owners.manage'])
+                            || busyKey === `${member.id}:${role}`;
+                          return (
+                            <RoleChip
+                              key={role}
+                              role={role}
+                              active={active}
+                              disabled={disabled}
+                              onPress={() => changeRole(member, role)}
+                            />
+                          );
+                        })}
+                      </View>
+                      {permissions['farm.owners.manage'] && !member.roles.includes('owner') ? (
+                        <Pressable
+                          style={styles.transferButton}
+                          disabled={Boolean(busyKey)}
+                          onPress={() => transferOwnership(member)}
+                        >
+                          <Text style={styles.transferText}>Μεταβίβαση ιδιοκτησίας σε αυτό το μέλος</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </>
               ) : null}
             </View>
           );
@@ -481,6 +514,18 @@ const styles = StyleSheet.create({
   muted: { color: Colors.subtle, fontSize: 12, lineHeight: 18 },
   memberCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginBottom: 12, elevation: 1 },
   memberHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  memberBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 7 },
+  memberRoleBadge: { backgroundColor: Colors.primary + '12', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
+  memberRoleBadgeText: { color: Colors.primary, fontSize: 10, fontWeight: '700' },
+  ownerBadge: { backgroundColor: '#e8f1eb' },
+  ownerBadgeText: { color: Colors.text },
+  noRoleBadge: { backgroundColor: Colors.background, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
+  noRoleText: { color: Colors.subtle, fontSize: 10, fontWeight: '600' },
+  profileChevron: { color: Colors.subtle, fontSize: 25, fontWeight: '300', paddingLeft: 4 },
+  manageRolesToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 12, paddingTop: 11 },
+  manageRolesText: { color: Colors.text, fontSize: 11, fontWeight: '700' },
+  manageRolesAction: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
+  roleManagement: { paddingTop: 10 },
   avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: Colors.primary, fontWeight: '800', fontSize: 15 },
   avatarImage: { width: 42, height: 42, borderRadius: 21 },
