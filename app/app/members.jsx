@@ -184,7 +184,6 @@ export default function MembersScreen() {
             });
             if (rpcError) throw rpcError;
             await refreshPermissions();
-            await load(true);
             showDialog({ title: 'Ο ρόλος ενημερώθηκε', message: 'Οι αλλαγές στα δικαιώματα αποθηκεύτηκαν.' });
           } catch (actionError) {
             showDialog({ title: 'Η ενημέρωση ρόλου απέτυχε', message: actionError.message || 'Δεν ήταν δυνατή η ενημέρωση του ρόλου.' });
