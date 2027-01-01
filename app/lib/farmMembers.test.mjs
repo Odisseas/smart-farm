@@ -23,7 +23,7 @@ test('builds active member rows with independent, ordered role assignments', () 
       { farm_member_id: 'm3', role: 'owner' },
     ],
     profiles: [
-      { user_id: 'user-a', full_name: 'Alex' },
+      { user_id: 'user-a', display_name: 'Alex A.', full_name: 'Alex' },
       { user_id: 'user-b', full_name: 'Sam' },
     ],
   });
@@ -31,6 +31,7 @@ test('builds active member rows with independent, ordered role assignments', () 
   assert.equal(result.length, 2);
   assert.deepEqual(result.map(member => member.user_id), ['user-a', 'user-b']);
   assert.deepEqual(result[0].roles, ['owner', 'manager']);
+  assert.equal(getMemberDisplayName(result[0]), 'Alex A.');
   assert.deepEqual(result[1].roles, ['manager', 'operator']);
 });
 
@@ -47,5 +48,8 @@ test('formats names, initials and role labels', () => {
   const member = { user_id: 'id', profile: { full_name: 'Alex Morgan' } };
   assert.equal(getMemberDisplayName(member), 'Alex Morgan');
   assert.equal(getMemberInitials(member), 'AM');
+  const displayNameMember = { user_id: 'id-2', profile: { display_name: 'Alex A.', full_name: 'Alex Morgan' } };
+  assert.equal(getMemberDisplayName(displayNameMember), 'Alex A.');
+  assert.equal(getMemberInitials(displayNameMember), 'AA');
   assert.equal(getRoleLabel('manager'), 'Manager');
 });

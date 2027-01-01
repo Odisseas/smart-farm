@@ -45,7 +45,7 @@ export default function AccountScreen() {
   const { user } = useAuth();
   const { activeFarm } = useFarm();
   const { showDialog } = useAppDialog();
-  const [fullName, setFullName] = useState('');
+  const [profileDisplayName, setProfileDisplayName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState(null);
 
   useFocusEffect(useCallback(() => {
@@ -55,11 +55,11 @@ export default function AccountScreen() {
       try {
         const profile = await getCachedProfile(user.id);
         if (cancelled) return;
-        setFullName(profile.fullName);
+        setProfileDisplayName(profile.displayName || profile.fullName);
         setAvatarUrl(profile.avatarUrl);
       } catch {
         if (!cancelled) {
-          setFullName(user?.user_metadata?.full_name || '');
+          setProfileDisplayName(user?.user_metadata?.full_name || '');
           setAvatarUrl(null);
         }
       }
@@ -83,7 +83,7 @@ export default function AccountScreen() {
     });
   }
 
-  const displayName = fullName || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Ο λογαριασμός μου';
+  const displayName = profileDisplayName || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Ο λογαριασμός μου';
   const initial = displayName?.[0]?.toLocaleUpperCase('el-GR') || '?';
 
   return (

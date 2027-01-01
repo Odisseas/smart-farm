@@ -36,7 +36,7 @@ function roleLabel(role) {
 }
 
 function displayMemberName(member) {
-  const name = member?.profile?.full_name?.trim();
+  const name = member?.profile?.display_name?.trim() || member?.profile?.full_name?.trim();
   return name || `Μέλος ${String(member?.user_id ?? '').slice(0, 8)}`;
 }
 
@@ -123,14 +123,14 @@ export default function MembersScreen() {
               .in('farm_member_id', memberIds)
           : Promise.resolve({ data: [], error: null }),
         userIds.length
-          ? supabase.from('profiles').select('user_id,full_name,avatar_path').in('user_id', userIds)
+          ? supabase.from('profiles').select('user_id,display_name,full_name,avatar_path').in('user_id', userIds)
           : Promise.resolve({ data: [], error: null }),
       ]);
       if (roleResult.error) throw roleResult.error;
       if (profileResult.error) throw profileResult.error;
       const memberProfiles = await Promise.all((profileResult.data ?? []).map(async row => {
         const profile = await getCachedProfile(row.user_id, { profileData: row });
-        return { user_id: row.user_id, full_name: profile.fullName, avatar_url: profile.avatarUrl };
+        return { user_id: row.user_id, display_name: profile.displayName, full_name: profile.fullName, avatar_url: profile.avatarUrl };
       }));
 
       setMembers(buildFarmMembersModel({
@@ -139,7 +139,7 @@ export default function MembersScreen() {
         profiles: memberProfiles,
       }));
 
-      if (nextPermissions['farm.invitations.read']) {
+      if (permissions['farm.invitations.read']) {
         const { data: history, error: historyError } = await supabase.rpc(
           'get_farm_invitation_history',
           { p_farm_id: activeFarm.id },
@@ -298,13 +298,13 @@ export default function MembersScreen() {
           const displayName = displayMemberName(member);
           return (
             <View key={member.id} style={styles.memberCard}>
-              <View style={styles.memberHeader}>
+              <Pressable style={styles.memberHeader} onPress={() => router.push({ pathname: '/profile-details', params: { userId: member.user_id } })} accessibilityRole="button">
                 <View style={styles.avatar}>{member.profile?.avatar_url ? <Image source={{ uri: member.profile.avatar_url }} style={styles.avatarImage} /> : <Text style={styles.avatarText}>{getMemberInitials(member)}</Text>}</View>
                 <View style={styles.memberIdentity}>
                   <Text style={styles.memberName}>{displayName}{member.user_id === user?.id ? ' (εσύ)' : ''}</Text>
                   <Text style={styles.muted}>Ένταξη: {formatDate(member.joined_at)}</Text>
                 </View>
-              </View>
+              </Pressable>
               <View style={styles.rolesWrap}>
                 {FARM_ROLES.map(role => {
                   const active = member.roles.includes(role);

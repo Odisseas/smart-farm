@@ -27,19 +27,19 @@ export function buildFarmMembersModel({ members = [], roles = [], profiles = [] 
       const aOwner = a.roles.includes('owner') ? 0 : 1;
       const bOwner = b.roles.includes('owner') ? 0 : 1;
       if (aOwner !== bOwner) return aOwner - bOwner;
-      const aName = a.profile?.full_name?.trim().toLocaleLowerCase() || a.user_id;
-      const bName = b.profile?.full_name?.trim().toLocaleLowerCase() || b.user_id;
+      const aName = (a.profile?.display_name?.trim() || a.profile?.full_name?.trim() || a.user_id).toLocaleLowerCase();
+      const bName = (b.profile?.display_name?.trim() || b.profile?.full_name?.trim() || b.user_id).toLocaleLowerCase();
       return aName.localeCompare(bName);
     });
 }
 
 export function getMemberDisplayName(member) {
-  const name = member?.profile?.full_name?.trim();
+  const name = member?.profile?.display_name?.trim() || member?.profile?.full_name?.trim();
   return name || `Member ${String(member?.user_id ?? '').slice(0, 8)}`;
 }
 
 export function getMemberInitials(member) {
-  const name = member?.profile?.full_name?.trim();
+  const name = member?.profile?.display_name?.trim() || member?.profile?.full_name?.trim();
   if (!name) return '?';
   return name.split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('');
 }

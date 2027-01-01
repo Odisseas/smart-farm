@@ -10,12 +10,13 @@ export async function getCachedProfile(userId, { forceRefresh = false, profileDa
   const cached = profileCache.get(userId);
   if (!forceRefresh && cached && cached.expiresAt > Date.now() + REFRESH_BUFFER_MS
     && (!profileData || (cached.profile.fullName === (profileData.full_name ?? '')
+      && cached.profile.displayName === (profileData.display_name ?? profileData.full_name ?? '')
       && cached.profile.avatarPath === (profileData.avatar_path ?? null)))) return cached.profile;
 
   let data = profileData;
   if (!data) {
     const result = await supabase.from('profiles')
-      .select('full_name,avatar_path').eq('user_id', userId).single();
+      .select('display_name,full_name,avatar_path').eq('user_id', userId).single();
     if (result.error) throw result.error;
     data = result.data;
   }
@@ -35,7 +36,12 @@ export async function getCachedProfile(userId, { forceRefresh = false, profileDa
     }
   }
   if (avatarUrl) await Image.prefetch(avatarUrl).catch(() => false);
-  const profile = { fullName: data.full_name ?? '', avatarPath: data.avatar_path ?? null, avatarUrl };
+  const profile = {
+    fullName: data.full_name ?? '',
+    displayName: data.display_name ?? data.full_name ?? '',
+    avatarPath: data.avatar_path ?? null,
+    avatarUrl,
+  };
   profileCache.set(userId, { profile, avatarUrl, expiresAt });
   return profile;
 }
