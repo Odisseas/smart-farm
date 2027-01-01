@@ -25,8 +25,8 @@ insert into public.farm_member_roles (farm_member_id,role,assigned_by) values
 
 select ok(has_function_privilege('authenticated','public.create_farm_field_profile(uuid,text,numeric,text,text,text,text,boolean,text,text,text,text,text)','EXECUTE'),'authenticated can call complete field creation');
 select ok(has_function_privilege('authenticated','public.update_farm_field_profile(uuid,uuid,text,numeric,text,text,text,text,boolean,text,text,text,text,text)','EXECUTE'),'authenticated can update complete field profiles');
-select ok(not has_function_privilege('anon','public.create_farm_field_profile(uuid,text,numeric,text,text,text,text,boolean,text,text,text,text)','EXECUTE'),'anon cannot create field profiles');
-select ok(not has_function_privilege('anon','public.update_farm_field_profile(uuid,uuid,text,numeric,text,text,text,text,boolean,text,text,text,text)','EXECUTE'),'anon cannot update field profiles');
+select ok(not has_function_privilege('anon','public.create_farm_field_profile(uuid,text,numeric,text,text,text,text,boolean,text,text,text,text,text)','EXECUTE'),'anon cannot create field profiles');
+select ok(not has_function_privilege('anon','public.update_farm_field_profile(uuid,uuid,text,numeric,text,text,text,text,boolean,text,text,text,text,text)','EXECUTE'),'anon cannot update field profiles');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000002',true);
