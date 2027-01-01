@@ -94,7 +94,7 @@ export default function SensorOverviewScreen() {
             <Pressable key={sensor.id} onPress={() => router.push(`/sensor/${sensor.id}`)} style={({ pressed }) => [styles.sensorCard, pressed && styles.pressed]}>
               <View style={styles.sensorHeader}>
                 <View style={styles.sensorCopy}>
-                  <Text style={styles.sensorName}>{sensor.name || getMeasurementLabel(sensor.measurement_type)}</Text>
+                  <Text style={styles.sensorName}>{isWind ? 'Άνεμος' : sensor.name || getMeasurementLabel(sensor.measurement_type)}</Text>
                   <Text style={styles.sensorType}>{isWind ? 'Άνεμος' : getMeasurementLabel(sensor.measurement_type)}{sensor.code ? ` · ${sensor.code}` : ''}</Text>
                 </View>
                 <Text style={styles.chevron}>›</Text>
