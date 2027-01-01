@@ -108,7 +108,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
       {selectedPoint && !directionMode ? <View pointerEvents="none" style={[styles.chartSelectionLine, { left: selectedPoint.x, top: 8, height: plotHeight - 22 }]} /> : null}
     </View>
     <View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View>
-    <View style={styles.chartSelected}>{directionMode ? <WindDirectionIndicator value={selected.value} size={25} /> : <Text style={styles.chartSelectedValue}>{selected.value} {unit ?? ''}</Text>}<Text style={styles.muted}>{formatTime(selected.recorded_at)} · {selected.quality || 'Ποιότητα άγνωστη'}</Text></View>
+    <View style={styles.chartSelected}><View style={styles.chartSelectedHeader}>{directionMode ? <WindDirectionIndicator value={selected.value} size={25} /> : <Text style={styles.chartSelectedValue}>{selected.value} {unit ?? ''}</Text>}{!directionMode && nearestDirection(selected) ? <WindDirectionIndicator value={nearestDirection(selected).value} compact /> : null}</View><Text style={styles.muted}>{formatTime(selected.recorded_at)} · {selected.quality || 'Ποιότητα άγνωστη'}</Text></View>
     {hasDirectionReadings ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
     <Text style={styles.chartFoot}>{valid.length} μετρήσεις · από {formatTime(valid[0].recorded_at)} έως {formatTime(valid[valid.length - 1].recorded_at)}</Text>
   </View>;
@@ -313,6 +313,7 @@ const styles = StyleSheet.create({
   axisFirst: { textAlign: 'left' },
   axisLast: { textAlign: 'right' },
   chartSelected: { marginTop: 12, padding: 10, borderRadius: 10, backgroundColor: Colors.background },
+  chartSelectedHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   chartSelectedValue: { color: Colors.text, fontSize: 17, fontWeight: '800' },
   chartFoot: { color: Colors.subtle, fontSize: 10, marginTop: 8 },
   good: { color: Colors.success },
