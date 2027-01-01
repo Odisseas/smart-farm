@@ -66,7 +66,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   const plotWidth = Math.max(220, width), plotHeight = 142;
   const firstAt = Date.parse(valid[0].recorded_at), lastAt = Date.parse(valid[valid.length - 1].recorded_at);
   const points = valid.map(reading => ({ reading, x: 4 + ((Date.parse(reading.recorded_at) - firstAt) / Math.max(1, lastAt - firstAt)) * (plotWidth - 12), y: 8 + ((max - Number(reading.value)) / span) * (plotHeight - 22) }));
-  const maxDisplayPoints = directionMode ? 24 : 120;
+  const maxDisplayPoints = directionMode ? 8 : 120;
   const displayPoints = points.length > maxDisplayPoints ? Array.from({ length: maxDisplayPoints }, (_, index) => points[Math.round(index * (points.length - 1) / (maxDisplayPoints - 1))]) : points;
   const selected = valid.find(item => item.id === selectedId) ?? valid[valid.length - 1];
   const selectedPoint = points[valid.findIndex(item => item.id === selected.id)];
@@ -100,9 +100,9 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   return <View>
     {!directionMode ? <View style={styles.chartValueRow}><Text style={styles.chartBound}>Μέγιστο {max.toFixed(1)} {unit ?? ''}</Text><Text style={styles.chartBound}>Ελάχιστο {min.toFixed(1)} {unit ?? ''}</Text></View> : <Text style={styles.chartBound}>Κατεύθυνση ανέμου</Text>}
     <View style={[styles.chartPlot, { width: plotWidth, height: plotHeight }]}>
-      {[0, 1, 2].map(index => <View key={index} style={[styles.chartGridLine, { top: 8 + index * (plotHeight - 22) / 2 }]} />)}
+      {(directionMode ? [1] : [0, 1, 2]).map(index => <View key={index} style={[styles.chartGridLine, { top: directionMode ? plotHeight / 2 : 8 + index * (plotHeight - 22) / 2 }]} />)}
       {curveSegments.map(segment => { const dx = segment.to.x - segment.from.x, dy = segment.to.y - segment.from.y, length = Math.sqrt(dx * dx + dy * dy); return <View key={segment.key} style={[styles.chartSegment, { width: length, left: (segment.to.x + segment.from.x - length) / 2, top: (segment.to.y + segment.from.y) / 2 - 1, backgroundColor: segment.color, transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }] }]} />; })}
-      {displayPoints.map((point, index) => <Pressable key={point.reading.id ?? index} onPress={() => onSelect(point.reading.id)} hitSlop={5} style={[styles.chartPointHit, { width: directionMode ? 38 : 12, height: directionMode ? 20 : 12, left: point.x - (directionMode ? 19 : 6), top: directionMode ? plotHeight / 2 - 10 : point.y - 6 }]} accessibilityRole="button" accessibilityLabel={`${directionMode ? 'Κατεύθυνση ανέμου' : point.reading.value + ' ' + (unit ?? '')} · ${formatTime(point.reading.recorded_at)}`}>
+      {displayPoints.map((point, index) => <Pressable key={point.reading.id ?? index} onPress={() => onSelect(point.reading.id)} hitSlop={5} style={[styles.chartPointHit, { width: directionMode ? 38 : 12, height: directionMode ? 20 : 12, left: directionMode ? Math.max(0, Math.min(plotWidth - 38, point.x - 19)) : point.x - 6, top: directionMode ? plotHeight / 2 - 10 : point.y - 6 }]} accessibilityRole="button" accessibilityLabel={`${directionMode ? 'Κατεύθυνση ανέμου' : point.reading.value + ' ' + (unit ?? '')} · ${formatTime(point.reading.recorded_at)}`}>
         {directionMode ? <WindDirectionIndicator value={point.reading.value} compact size={16} /> : <View style={[styles.chartPoint, point.reading.quality === 'suspect' && styles.chartPointSuspect, { backgroundColor: point.reading.quality === 'suspect' ? Colors.warning : colorFor(point.reading) }, selected.id === point.reading.id && styles.chartPointSelected]} />}
       </Pressable>)}
       {selectedPoint && !directionMode ? <View pointerEvents="none" style={[styles.chartSelectionLine, { left: selectedPoint.x, top: 8, height: plotHeight - 22 }]} /> : null}
