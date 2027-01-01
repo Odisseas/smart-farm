@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Image,
   Pressable,
+  TextInput,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -88,6 +89,8 @@ export default function MembersScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [busyKey, setBusyKey] = useState(null);
   const [error, setError] = useState(null);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRoles, setInviteRoles] = useState(['viewer']);
 
   const load = useCallback(async (quiet = false) => {
     if (!activeFarm?.id) {
@@ -192,6 +195,46 @@ export default function MembersScreen() {
       ],
     });
   }, [activeFarm?.id, load, permissions, refreshPermissions, showDialog]);
+
+  const toggleInviteRole = useCallback((role) => {
+    setInviteRoles(current => current.includes(role)
+      ? current.filter(item => item !== role)
+      : [...current, role]);
+  }, []);
+
+  const createInvitation = useCallback(async () => {
+    const email = inviteEmail.trim().toLowerCase();
+    if (!permissions['farm.invitations.manage'] || !activeFarm?.id) return;
+    if (!email || inviteRoles.length === 0) {
+      showDialog({ title: 'Συμπλήρωσε τα στοιχεία', message: 'Χρειάζεται email και τουλάχιστον ένας ρόλος για τη νέα πρόσκληση.' });
+      return;
+    }
+
+    setBusyKey('create-invitation');
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('create-farm-invitation', {
+        body: { farmId: activeFarm.id, email, roles: inviteRoles },
+      });
+      if (invokeError) throw invokeError;
+      if (data?.error) throw new Error(data.error);
+      if (!data?.invitationId) throw new Error('Ο διακομιστής δεν επιβεβαίωσε τη δημιουργία της πρόσκλησης.');
+
+      setInviteEmail('');
+      setInviteRoles(['viewer']);
+      await load(true);
+      showDialog({
+        title: 'Η πρόσκληση δημιουργήθηκε',
+        message: `Η πρόσκληση για ${email} ισχύει έως ${formatDate(data.expiresAt)}. Προς το παρόν δεν αποστέλλεται email: ενημέρωσε το άτομο να δημιουργήσει λογαριασμό ή να συνδεθεί με αυτήν ακριβώς τη διεύθυνση email. Η πρόσκληση θα εμφανιστεί μέσα στην εφαρμογή.`,
+      });
+    } catch (actionError) {
+      showDialog({
+        title: 'Δεν ήταν δυνατή η δημιουργία πρόσκλησης',
+        message: actionError?.message || 'Έλεγξε τα στοιχεία και δοκίμασε ξανά.',
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }, [activeFarm?.id, inviteEmail, inviteRoles, load, permissions, showDialog]);
 
   const revokeInvitation = useCallback((invitation) => {
     if (!permissions['farm.invitations.manage'] || invitation.invitation_status !== 'pending') return;
@@ -377,12 +420,48 @@ export default function MembersScreen() {
           </>
         ) : null}
 
-        <View style={styles.noticeCard}>
-          <Text style={styles.noticeTitle}>Πρόσκληση νέου μέλους</Text>
-          <Text style={styles.muted}>
-            Η αποστολή νέων προσκλήσεων δεν είναι ακόμη ενεργοποιημένη. Απαιτείται έμπιστο endpoint στον διακομιστή και πάροχος email. Τα διακριτικά πρόσκλησης δεν εκτίθενται ποτέ στην εφαρμογή.
-          </Text>
-        </View>
+        {permissions['farm.invitations.manage'] ? (
+          <View style={styles.inviteCard}>
+            <Text style={styles.noticeTitle}>Πρόσκληση νέου μέλους</Text>
+            <Text style={styles.muted}>
+              Δημιούργησε πρόσκληση για συγκεκριμένη διεύθυνση email. Δεν αποστέλλεται ακόμη email· το άτομο θα πρέπει να συνδεθεί στην εφαρμογή με αυτήν τη διεύθυνση για να δει και να αποδεχτεί την πρόσκληση.
+            </Text>
+            <Text style={styles.inputLabel}>Διεύθυνση email</Text>
+            <TextInput
+              value={inviteEmail}
+              onChangeText={setInviteEmail}
+              placeholder="name@example.com"
+              placeholderTextColor={Colors.subtle}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={busyKey !== 'create-invitation'}
+              style={styles.inviteInput}
+              accessibilityLabel="Email νέου μέλους"
+            />
+            <Text style={styles.inputLabel}>Ρόλοι πρόσβασης</Text>
+            <View style={styles.rolesWrap}>
+              {FARM_ROLES.filter(role => role !== 'owner' || permissions['farm.owners.manage']).map(role => (
+                <RoleChip
+                  key={role}
+                  role={role}
+                  active={inviteRoles.includes(role)}
+                  disabled={busyKey === 'create-invitation'}
+                  onPress={() => toggleInviteRole(role)}
+                />
+              ))}
+            </View>
+            <Pressable
+              style={[styles.createInviteButton, (busyKey === 'create-invitation' || !inviteEmail.trim() || inviteRoles.length === 0) && styles.createInviteButtonDisabled]}
+              disabled={busyKey === 'create-invitation' || !inviteEmail.trim() || inviteRoles.length === 0}
+              onPress={createInvitation}
+            >
+              {busyKey === 'create-invitation'
+                ? <ActivityIndicator color={Colors.white} />
+                : <Text style={styles.createInviteText}>Δημιουργία πρόσκλησης</Text>}
+            </Pressable>
+          </View>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -427,6 +506,12 @@ const styles = StyleSheet.create({
   emptyCard: { backgroundColor: Colors.white, padding: 16, borderRadius: 12, marginBottom: 12 },
   cardTitle: { color: Colors.text, fontSize: 15, fontWeight: '700', marginBottom: 5 },
   noticeCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginTop: 18, gap: 5 },
+  inviteCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginTop: 22, gap: 8, elevation: 1 },
+  inputLabel: { color: Colors.text, fontSize: 12, fontWeight: '700', marginTop: 5 },
+  inviteInput: { borderWidth: 1, borderColor: Colors.offline, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, color: Colors.text, fontSize: 14, backgroundColor: Colors.background },
+  createInviteButton: { backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', marginTop: 8, minHeight: 43 },
+  createInviteButtonDisabled: { opacity: 0.5 },
+  createInviteText: { color: Colors.white, fontSize: 13, fontWeight: '800' },
   noticeTitle: { color: Colors.text, fontWeight: '800', fontSize: 14 },
   errorCard: { padding: 14, backgroundColor: '#FCE8E8', borderRadius: 12, marginBottom: 12 },
   errorText: { color: '#9B2020', fontSize: 13 },
