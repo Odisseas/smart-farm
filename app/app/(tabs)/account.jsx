@@ -118,7 +118,8 @@ export default function AccountScreen() {
 
         <Section title="ΕΚΜΕΤΑΛΛΕΥΣΗ">
           <MenuRow icon="layers" title="Στοιχεία εκμετάλλευσης" description="Χωράφια, πομόνες και δομή" onPress={() => router.push('/farm-management')} />
-          <MenuRow icon="users" title="Μέλη & δικαιώματα" description="Μέλη, ρόλοι και προσκλήσεις" onPress={() => router.push('/members')} last />
+          <MenuRow icon="users" title="Μέλη & δικαιώματα" description="Μέλη, ρόλοι και προσκλήσεις" onPress={() => router.push('/members')} />
+          <MenuRow icon="mail" title="Προσκλήσεις εκμετάλλευσης" description="Προσκλήσεις που έχουν σταλεί σε αυτό το email" onPress={() => router.push('/invitations')} last />
         </Section>
 
         <Section title="ΡΥΘΜΙΣΕΙΣ ΕΦΑΡΜΟΓΗΣ">

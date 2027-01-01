@@ -78,6 +78,9 @@ export default function FarmsScreen() {
               Επιλέξτε την εκμετάλλευση που θέλετε να διαχειριστείτε ή δημιουργήστε μία νέα.
             </Text>
           </View>
+          <Pressable style={styles.invitationLink} onPress={() => router.push('/invitations')}>
+            <Text style={styles.invitationLinkText}>Έχεις πρόσκληση σε εκμετάλλευση; Δες τις προσκλήσεις σου ›</Text>
+          </Pressable>
 
           {loading ? (
             <View style={styles.loading}>
@@ -187,6 +190,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: 20, paddingBottom: 36 },
   header: { marginTop: 20, marginBottom: 28 },
+  invitationLink: { backgroundColor: Colors.primary + '10', borderRadius: 12, padding: 14, marginBottom: 16 },
+  invitationLinkText: { color: Colors.primary, fontSize: 13, fontWeight: '700' },
   eyebrow: { color: Colors.primary, fontSize: 12, fontWeight: '800', letterSpacing: 2, marginBottom: 8 },
   title: { color: Colors.text, fontSize: 28, fontWeight: '800', marginBottom: 8 },
   subtitle: { color: Colors.subtle, fontSize: 14, lineHeight: 21 },
