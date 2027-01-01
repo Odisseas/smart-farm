@@ -300,6 +300,7 @@ function QuickActionsSheet({ visible, title, summary = null, actions, sensors = 
             ) : null}
           </View>
         ) : null}
+        <BottomSheetScrollView style={styles.quickActionsList} showsVerticalScrollIndicator={false}>
         <View style={styles.quickSensorSection}>
           <Text style={styles.quickSensorSectionTitle}>Αισθητήρες</Text>
           {sensors.length ? (
@@ -335,7 +336,6 @@ function QuickActionsSheet({ visible, title, summary = null, actions, sensors = 
             <Feather name="chevron-right" size={20} color={Colors.primary} />
           </Pressable>
         ) : null}
-        <BottomSheetScrollView style={styles.quickActionsList} showsVerticalScrollIndicator={false}>
           {actions.map(action => (
             <Pressable key={action.key} onPress={action.onPress} accessibilityRole="button" style={({ pressed }) => [styles.quickAction, pressed && styles.quickActionPressed]}>
               <View style={styles.quickActionIcon}><Feather name={action.icon ?? 'chevron-right'} size={18} color={Colors.subtle} /></View>
