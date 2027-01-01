@@ -543,10 +543,14 @@ export default function StationDetailScreen() {
       </Section>
 
       <Section title={`Ιστορικό άρδευσης · ${irrigationHistory.length}`}>
-        <IrrigationHistory context="station" items={irrigationHistory} now={clockNow}
+        <IrrigationHistory context="station" items={irrigationHistory.slice(0, 10)} now={clockNow}
           emptyMessage="Δεν υπάρχουν καταγεγραμμένες λειτουργίες άρδευσης για αυτή την πομόνα."
-          onItemPress={item => router.push({ pathname: '/irrigation/[id]', params: { id: item.source_kind === 'simulation' ? item.id : item.id, kind: item.source_kind === 'simulation' ? 'demo' : 'operation' } })}
+          onItemPress={item => router.push({ pathname: '/irrigation/[id]', params: { id: item.id, kind: item.source_kind === 'simulation' ? 'demo' : 'operation' } })}
         />
+        <Pressable onPress={() => router.push({ pathname: '/irrigation-history', params: { stationId: station.id } })} accessibilityRole="button" style={({ pressed }) => [styles.historyShowAll, pressed && styles.pressed]}>
+          <Text style={styles.historyShowAllText}>Εμφάνιση όλου του ιστορικού</Text>
+          <Text style={styles.historyShowAllChevron}>›</Text>
+        </Pressable>
       </Section>
 
       <Section title="Στοιχεία πομόνας">
@@ -615,6 +619,7 @@ const styles = StyleSheet.create({
   rowMain: { flex: 1 }, rowTitle: { color: Colors.text, fontSize: 13, fontWeight: '700' }, mutedSmall: { color: Colors.subtle, fontSize: 10 },
   listRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.background },
   right: { alignItems: 'flex-end', gap: 6, maxWidth: '46%' }, value: { color: Colors.text, fontSize: 15, fontWeight: '800' },
+  historyShowAll: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: '#edf4fb' }, historyShowAllText: { color: '#245b9e', fontSize: 12, fontWeight: '800' }, historyShowAllChevron: { color: '#245b9e', fontSize: 19 },
   fieldPickerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.48)', justifyContent: 'center', padding: 22 },
   fieldPickerCard: { backgroundColor: Colors.white, borderRadius: 18, padding: 18, gap: 12 },
   fieldPickerTitle: { color: Colors.text, fontSize: 19, fontWeight: '800' },
