@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Colors } from '../constants/colors';
 
 function dateTime(value) {
@@ -27,6 +27,16 @@ function getStatus(item, now) {
     : { label: 'Μη επιβεβαιωμένη διακοπή', tone: 'warning' };
   if (item.status === 'failed') return { label: 'Απέτυχε', tone: 'danger' };
   return item.start_received_at ? { label: 'Με στοιχείο έναρξης', tone: 'good' } : { label: 'Μη επιβεβαιωμένο', tone: 'warning' };
+}
+function MemberAttribution({ profile }) {
+  if (!profile) return null;
+  const name = profile.display_name || 'Μέλος εκμετάλλευσης';
+  const initials = name.trim().split(/\\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'Μ';
+  return <View style={styles.attribution}>
+    {profile.avatar_url ? <Image source={{ uri: profile.avatar_url }} style={styles.avatar} />
+      : <View style={styles.avatarFallback}><Text style={styles.avatarInitials}>{initials}</Text></View>}
+    <Text style={styles.attributionText} numberOfLines={1}>{name}</Text>
+  </View>;
 }
 function StatusPill({ label, tone }) {
   return <View style={[styles.pill, tone === 'good' && styles.good, tone === 'warning' && styles.warning, tone === 'danger' && styles.danger, tone === 'info' && styles.info]}>
@@ -59,6 +69,7 @@ export default function IrrigationHistory({ items = [], context = 'field', onIte
           <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>
           {context !== 'dashboard' ? <Text style={styles.meta}>{hasDuration ? 'Διάρκεια' : 'Διάρκεια αιτήματος'}: {duration(seconds)}</Text> : null}
           {context === 'dashboard' ? <Text style={styles.meta}>{hasDuration ? 'Διάρκεια' : 'Διάρκεια αιτήματος'}: {duration(seconds)}</Text> : null}
+          <MemberAttribution profile={item.initiator_profile} />
         </View>
         <View style={styles.trailing}><StatusPill label={status.label} tone={status.tone} /><Text style={styles.chevron}>›</Text></View>
       </Pressable>;
@@ -73,6 +84,11 @@ const styles = StyleSheet.create({
   title: { color: Colors.text, fontSize: 13, fontWeight: '700' },
   subtitle: { color: Colors.subtle, fontSize: 11 },
   meta: { color: Colors.subtle, fontSize: 10 },
+  attribution: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, maxWidth: '100%' },
+  avatar: { width: 18, height: 18, borderRadius: 9, backgroundColor: Colors.background },
+  avatarFallback: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#e5eee8', alignItems: 'center', justifyContent: 'center' },
+  avatarInitials: { color: Colors.primary, fontSize: 8, fontWeight: '800' },
+  attributionText: { color: Colors.subtle, fontSize: 10, flexShrink: 1 },
   trailing: { alignItems: 'flex-end', gap: 4, maxWidth: '46%' },
   pill: { borderRadius: 18, paddingHorizontal: 9, paddingVertical: 5, backgroundColor: Colors.background },
   pillText: { color: Colors.subtle, fontSize: 10, fontWeight: '800', textAlign: 'center' },
