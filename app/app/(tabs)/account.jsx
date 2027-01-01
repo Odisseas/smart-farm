@@ -120,7 +120,7 @@ export default function AccountScreen() {
         </View>
 
         <View style={styles.farmCard}>
-          <Pressable style={styles.farmHeader} onPress={() => router.push('/farms')}>
+          <Pressable style={styles.farmHeader} onPress={() => router.push('/farm-hub')}>
             <View style={styles.farmIcon}>
               <Feather name="home" size={21} color={Colors.primary} />
             </View>
