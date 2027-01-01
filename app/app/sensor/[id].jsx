@@ -25,7 +25,7 @@ const PERIODS = [
 
 function kmhToBeaufort(value) {
   const speed = Math.max(0, Number(value));
-  const limits = [1, 5, 11, 19, 28, 38, 49, 61, 74, 88, 102, 117];
+  const limits = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
   return limits.findIndex(limit => speed < limit) < 0 ? 12 : limits.findIndex(limit => speed < limit);
 }
 function isWindSpeedType(type) {
@@ -261,7 +261,7 @@ export default function SensorDetailScreen() {
     <View style={styles.periodSummaryCopy}><Text style={styles.periodSummaryLabel}>Χρονικό διάστημα</Text><Text style={styles.periodSummaryValue}>{period === 'custom' ? `${appliedCustomFrom.toLocaleDateString('el-GR')} – ${appliedCustomTo.toLocaleDateString('el-GR')}` : PERIODS.find(item => item.key === period)?.label}</Text></View>
     <Feather name="chevron-down" size={19} color={Colors.subtle} />
   </Pressable>
-  {average !== null && !isDirectionSensor ? <Text style={styles.muted}>Μέσος όρος έγκυρων μετρήσεων: {average.toFixed(2)} {sensor.unit ?? ''}</Text> : null}
+  {average !== null && !isDirectionSensor ? <Text style={styles.muted}>Μέσος όρος έγκυρων μετρήσεων: {average.toFixed(2)} {displayUnit ?? ''}</Text> : null}
   {displayReadings.length ? <SensorChart readings={displayReadings} directionReadings={directionReadings} unit={displayUnit} period={period} width={screenWidth - 64} selectedId={selectedId} onSelect={setSelectedId} directionMode={isDirectionSensor} /> : <Text style={styles.muted}>Δεν έχουν καταγραφεί μετρήσεις σε αυτή την περίοδο.</Text>}
 </Panel>
             <Panel title="Εγκατάσταση">
