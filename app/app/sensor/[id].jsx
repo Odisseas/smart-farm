@@ -141,7 +141,7 @@ export default function SensorDetailScreen() {
     try {
       const model = await getFarmReadModel(farmId);
       const fieldMatch = model.fields.find(item => item.sensors.some(entry => entry.id === sensorId)) ?? null;
-      const stationMatch = model.stations.find(item => item.sensors.some(entry => entry.id === sensorId)) ?? null;
+      const stationMatch = model.stations.find(item => item.sensors.some(entry => entry.id === sensorId)) ?? model.stations.find(item => item.id === fieldMatch?.station_id) ?? null;
       const found = fieldMatch?.sensors.find(entry => entry.id === sensorId) ?? stationMatch?.sensors.find(entry => entry.id === sensorId) ?? null;
       const siblings = [...(fieldMatch?.sensors ?? []), ...(stationMatch?.sensors ?? [])];
       const directionSensor = ['wind', 'wind_speed', 'wind_speed_kmh'].includes(found?.measurement_type) ? siblings.find(item => isWindDirectionType(item.measurement_type)) : null;
