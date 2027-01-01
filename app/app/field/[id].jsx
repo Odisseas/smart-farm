@@ -411,7 +411,7 @@ export default function FieldDetailScreen() {
         <InfoRow label="Έκταση" value={field.area_stremma != null ? `${field.area_stremma} στρέμματα` : null} />
         <InfoRow label="Τύπος άρδευσης" value={field.irrigation_type} />
         <InfoRow label="Ιδιοκτησία" value={field.is_rented === true ? 'Ενοικιαζόμενο' : field.is_rented === false ? 'Ιδιόκτητο' : 'Δεν έχει καταχωριστεί'} />
-        <InfoRow label="Ιδιοκτήτης" value={field.owner_name} /><InfoRow label="Ενοικιαστής" value={field.is_rented ? field.renter_name : null} />
+        <InfoRow label="Ιδιοκτήτης" value={field.owner_name} /><InfoRow label="Δηλώνων στην ΑΑΔΕ" value={field.declarant_name || "Δεν έχει οριστεί"} /><InfoRow label="Ενοικιαστής" value={field.is_rented ? field.renter_name : null} />
         <InfoRow label="Αναφορά δήλωσης" value={field.tax_declaration_ref} /><InfoRow label="Αγροτικός κωδικός" value={field.agrotiko_code} />
         <InfoRow label="Σημειώσεις" value={field.notes} last />
       </View></Section>
