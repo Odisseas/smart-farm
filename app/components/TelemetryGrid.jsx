@@ -119,10 +119,14 @@ function SensorCard({ sensor, onPress, compact = false }) {
 }
 
 export default function TelemetryGrid({ sensors = [], onSensorPress, compact = false }) {
-  const visibleSensors = sensors.filter(sensor => !isWindDirectionType(sensor.measurement_type) || !sensors.some(candidate => isWindSpeedType(candidate.measurement_type) && candidate.device_id && candidate.device_id === sensor.device_id));
+  const sameWindSource = (a, b) => (a.device_id && b.device_id && a.device_id === b.device_id)
+    || (a.field_id && b.field_id && a.field_id === b.field_id);
+  const windSpeedSensors = sensors.filter(sensor => isWindSpeedType(sensor.measurement_type));
+  const visibleSensors = sensors.filter(sensor => !isWindDirectionType(sensor.measurement_type)
+    || !windSpeedSensors.some(candidate => sameWindSource(candidate, sensor)));
   const combinedSensors = visibleSensors.map(sensor => {
     if (!isWindSpeedType(sensor.measurement_type)) return sensor;
-    const direction = sensors.find(candidate => isWindDirectionType(candidate.measurement_type) && candidate.device_id && candidate.device_id === sensor.device_id);
+    const direction = sensors.find(candidate => isWindDirectionType(candidate.measurement_type) && sameWindSource(candidate, sensor));
     return direction ? { ...sensor, windDirectionSensor: direction } : sensor;
   });
   return (
