@@ -139,8 +139,6 @@ export default function ProfileDetailsScreen() {
             <View style={styles.infoRow}><Text style={styles.infoLabel}>Email</Text><Text style={styles.infoValue}>{user?.email || '—'}</Text></View>
             <Text style={styles.note}>Η αλλαγή email και κωδικού δεν υποστηρίζεται ακόμη από αυτή την οθόνη.</Text>
           </View>
-        </View>
-
         </View> : null}
 
         {isOwnProfile ? <View style={styles.section}>
