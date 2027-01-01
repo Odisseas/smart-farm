@@ -137,7 +137,6 @@ function FieldCard({ field, onPress, simulation }) {
   const telemetry = getFieldTelemetry(field);
   const statusPill = getFieldStatusPill(field, simulation);
   const active = statusPill.active;
-  const uncertain = statusPill.tone === 'warning';
   const stationName = field.station?.name ?? null;
   const irrigationStatus = field.irrigation?.status;
   const schedule = field.irrigation?.currentSchedule ?? field.irrigation?.nextSchedule ?? null;
@@ -150,11 +149,11 @@ function FieldCard({ field, onPress, simulation }) {
         : null;
 
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.overviewCard, active && styles.overviewCardActive, uncertain && styles.overviewCardWarning, pressed && styles.cardPressed]}>
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.overviewCard, pressed && styles.cardPressed]}>
       <View style={styles.overviewHeader}>
         <View style={styles.overviewTitleBlock}>
-          <Text numberOfLines={1} style={[styles.overviewTitle, active && styles.activeText]}>{field.name}</Text>
-          <Text numberOfLines={1} style={[styles.overviewSubtitle, active && styles.activeMutedText]}>
+          <Text numberOfLines={1} style={[styles.overviewTitle,]}>{field.name}</Text>
+          <Text numberOfLines={1} style={[styles.overviewSubtitle,]}>
             {[field.crop_type, field.seed_variety].filter(Boolean).join(' · ') || 'Καλλιέργεια δεν έχει οριστεί'}
           </Text>
         </View>
@@ -162,21 +161,21 @@ function FieldCard({ field, onPress, simulation }) {
       </View>
 
       <View style={styles.overviewMetaRow}>
-        {field.area_stremma != null ? <Text style={[styles.metaText, active && styles.activeMutedText]}>{field.area_stremma} στρ.</Text> : null}
-        {field.irrigation_type ? <Text style={[styles.metaText, active && styles.activeMutedText]}>{IRRIGATION_TYPE_LABELS[field.irrigation_type] ?? field.irrigation_type}</Text> : null}
-        <Text style={[styles.metaText, active && styles.activeMutedText]}>{stationName ? `Πομόνα: ${stationName}` : 'Χωρίς πομόνα'}</Text>
+        {field.area_stremma != null ? <Text style={[styles.metaText,]}>{field.area_stremma} στρ.</Text> : null}
+        {field.irrigation_type ? <Text style={[styles.metaText,]}>{IRRIGATION_TYPE_LABELS[field.irrigation_type] ?? field.irrigation_type}</Text> : null}
+        <Text style={[styles.metaText,]}>{stationName ? `Πομόνα: ${stationName}` : 'Χωρίς πομόνα'}</Text>
       </View>
 
       <View style={styles.overviewFooter}>
-        <Text numberOfLines={1} style={[styles.footerText, telemetry.tone === 'good' ? styles.good : telemetry.tone === 'warning' ? styles.warning : styles.offlineText, active && styles.activeMutedText]}>
+        <Text numberOfLines={1} style={[styles.footerText, telemetry.tone === 'good' ? styles.good : telemetry.tone === 'warning' ? styles.warning : styles.offlineText,]}>
           {telemetry.tone === 'good' ? 'Αισθητήρες: πρόσφατες ενδείξεις' : telemetry.tone === 'warning' ? telemetry.message : telemetry.message}
         </Text>
-        <Text style={[styles.footerText, active && styles.activeMutedText]}>◷ {telemetry.lastSeen}</Text>
+        <Text style={[styles.footerText,]}>◷ {telemetry.lastSeen}</Text>
       </View>
 
       {irrigationStatus && !['idle', 'unassigned', 'junction_missing'].includes(irrigationStatus) && irrigationDetail ? (
         <View style={[styles.statusDetail, active && styles.statusDetailActive]}>
-          <Text numberOfLines={1} style={[styles.statusDetailText, active && styles.activeMutedText]}>
+          <Text numberOfLines={1} style={[styles.statusDetailText,]}>
             {['scheduled', 'pending'].includes(irrigationStatus) ? 'Επόμενο πότισμα'
               : irrigationStatus === 'held' ? 'Πρόγραμμα σε αναστολή'
                 : irrigationStatus === 'paused' || simulation?.status === 'paused' ? 'Άρδευση σε παύση'
@@ -190,7 +189,7 @@ function FieldCard({ field, onPress, simulation }) {
   );
 }
 
-function StationCard({ station, fields, canManageStructure, canManageSafety, onViewStation, onAddJunction, onManageJunctions, onManageSafety, onEditStation }) {
+function StationCard({ station, fields, onViewStation }) {
   const status = station.operation?.status ?? 'unknown';
   const active = ['start_confirmed_recent', 'running'].includes(status);
   const attention = ['starting', 'stop_pending', 'state_uncertain', 'uncertain', 'start_evidence_stale', 'interrupted'].includes(status);
@@ -210,20 +209,20 @@ function StationCard({ station, fields, canManageStructure, canManageSafety, onV
   const powerTone = powerAvailable ? 'good' : 'warning';
 
   return (
-    <View style={[styles.overviewCard, active && styles.overviewCardActive, attention && styles.overviewCardWarning]}>
+    <View style={styles.overviewCard}>
       <Pressable onPress={onViewStation} style={({ pressed }) => [styles.stationMain, pressed && styles.cardPressed]}>
         <View style={styles.overviewHeader}>
           <View style={styles.overviewTitleBlock}>
-            <Text numberOfLines={1} style={[styles.overviewTitle, active && styles.activeText]}>{station.name}</Text>
-            <Text numberOfLines={1} style={[styles.overviewSubtitle, active && styles.activeMutedText]}>
+            <Text numberOfLines={1} style={[styles.overviewTitle,]}>{station.name}</Text>
+            <Text numberOfLines={1} style={[styles.overviewSubtitle,]}>
               {station.location_notes || (station.power_source ? POWER_SOURCE_LABELS[station.power_source] ?? station.power_source : 'Σταθμός άρδευσης')}
             </Text>
           </View>
           <StatusPill label={statusLabels[status] ?? 'Άγνωστη κατάσταση'} tone={active ? 'good' : attention ? 'warning' : status === 'failed' ? 'danger' : 'neutral'} active={active} inverted={active} />
         </View>
         <View style={styles.overviewMetaRow}>
-          <Text style={[styles.metaText, active && styles.activeMutedText, powerUnavailable && styles.warning]}>{powerLabel}</Text>
-          {station.power?.receivedAt ? <Text style={[styles.metaText, active && styles.activeMutedText]}>Ενημέρωση {formatTime(station.power.receivedAt)}</Text> : null}
+          <Text style={[styles.metaText,, powerUnavailable && styles.warning]}>{powerLabel}</Text>
+          {station.power?.receivedAt ? <Text style={[styles.metaText,]}>Ενημέρωση {formatTime(station.power.receivedAt)}</Text> : null}
         </View>
         <View style={styles.stationCounts}>
           {[
@@ -233,20 +232,12 @@ function StationCard({ station, fields, canManageStructure, canManageSafety, onV
             { value: station.devices?.length ?? 0, label: 'Συσκευές' },
           ].map(item => (
             <View key={item.label} style={styles.stationCount}>
-              <Text style={[styles.stationCountValue, active && styles.activeText]}>{item.value}</Text>
-              <Text style={[styles.stationCountLabel, active && styles.activeMutedText]}>{item.label}</Text>
+              <Text style={[styles.stationCountValue,]}>{item.value}</Text>
+              <Text style={[styles.stationCountLabel,]}>{item.label}</Text>
             </View>
           ))}
         </View>
       </Pressable>
-      {canManageStructure ? (
-        <View style={styles.stationActions}>
-          <Pressable onPress={onEditStation} hitSlop={6}><Text style={styles.stationActionText}>Επεξεργασία</Text></Pressable>
-          <Pressable onPress={onManageJunctions} hitSlop={6}><Text style={styles.stationActionText}>Συνδέσεις βανών</Text></Pressable>
-          <Pressable onPress={onAddJunction} hitSlop={6}><Text style={styles.stationActionText}>+ Βάνα</Text></Pressable>
-          {canManageSafety ? <Pressable onPress={onManageSafety} hitSlop={6}><Text style={styles.stationActionText}>Ασφάλεια</Text></Pressable> : null}
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -426,7 +417,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         {collection.length
           ? (mode === 'fields'
             ? orderedCollection.map(field => <FieldCard key={field.id} field={field} simulation={simulationForField(field.id)} onPress={() => router.push(`/field/${field.id}`)} />)
-            : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} canManageStructure={canManageStructure} canManageSafety={canManageSafety} onViewStation={() => router.push(`/station/${station.id}`)} onAddJunction={() => router.push(`/structure/new?kind=junction&stationId=${station.id}`)} onManageJunctions={() => router.push(`/structure/link?stationId=${station.id}`)} onManageSafety={() => router.push(`/station-safety/${station.id}`)} onEditStation={() => router.push(`/structure/edit?kind=station&id=${station.id}`)} />))
+            : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} onViewStation={() => router.push(`/station/${station.id}`)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Η εγγραφή δεν βρέθηκε' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'Δεν υπάρχουν πομόνες ακόμη'}</Text>
             <Text style={styles.muted}>{recordId ? 'Η εγγραφή δεν είναι διαθέσιμη στην ενεργή εκμετάλλευση.' : mode === 'fields' ? 'Τα χωράφια της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.' : 'Οι πομόνες της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.'}</Text>
@@ -455,8 +446,6 @@ const styles = StyleSheet.create({
   summaryCompact: { flexWrap: 'nowrap', justifyContent: 'space-around', paddingHorizontal: 5, paddingVertical: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   summaryItemCompact: { width: '25%', paddingHorizontal: 1 },
   overviewCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginBottom: 10, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.055, shadowRadius: 7, elevation: 1 },
-  overviewCardActive: { backgroundColor: Colors.primary, borderWidth: 1, borderColor: Colors.primary },
-  overviewCardWarning: { backgroundColor: '#fff7e6', borderWidth: 1, borderColor: '#f0d7a4' },
   overviewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   overviewTitleBlock: { flex: 1, minWidth: 0 },
   overviewTitle: { color: Colors.text, fontSize: 16, fontWeight: '700' },
@@ -476,8 +465,6 @@ const styles = StyleSheet.create({
   stationCount: { flex: 1, alignItems: 'center' },
   stationCountValue: { color: Colors.text, fontSize: 15, fontWeight: '800' },
   stationCountLabel: { color: Colors.subtle, fontSize: 10, marginTop: 2 },
-  stationActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 10, paddingTop: 9 },
-  stationActionText: { color: Colors.primary, fontSize: 11, fontWeight: '700' },
   offlineText: { color: Colors.offline },
   summaryItem: { width: '50%', alignItems: 'center', paddingVertical: 7 },
   summaryValue: { fontSize: 26, fontWeight: '700', color: Colors.text },
