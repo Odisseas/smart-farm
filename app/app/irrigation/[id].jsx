@@ -55,7 +55,7 @@ function Info({ label, value }) {
 function MemberAttribution({ profile }) {
   if (!profile) return null;
   const name = profile.display_name || 'Μέλος εκμετάλλευσης';
-  const initials = name.trim().split(/\\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'Μ';
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'Μ';
   return <View style={styles.actorRow}>
     {profile.avatar_url ? <Image source={{ uri: profile.avatar_url }} style={styles.actorAvatar} />
       : <View style={styles.actorAvatarFallback}><Text style={styles.actorInitials}>{initials}</Text></View>}
