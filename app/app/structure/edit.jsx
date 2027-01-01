@@ -86,7 +86,7 @@ function Choice({ label, options, value, onChange }) {
 }
 
 const EMPTY = {
-  name: '', area: '', crop: '', variety: '', irrigation: '', owner: '', rented: 'owned',
+  name: '', area: '', crop: '', variety: '', irrigation: '', owner: '', declarant: '', rented: 'owned',
   renter: '', taxRef: '', agrotikoCode: '', location: '', latitude: '', longitude: '',
   power: '', pump: '', reel: '', notes: '',
 };
@@ -146,7 +146,7 @@ export default function EditStructureProfileScreen() {
             .is('retired_at', null)
             .maybeSingle()
           : supabase.from('fields')
-            .select('id,name,area_stremma,crop_type,seed_variety,irrigation_type,image_path,owner_name,is_rented,renter_name,tax_declaration_ref,agrotiko_code,notes')
+            .select('id,name,area_stremma,crop_type,seed_variety,irrigation_type,image_path,owner_name,declarant_name,is_rented,renter_name,tax_declaration_ref,agrotiko_code,notes')
             .eq('farm_id', activeFarm.id)
             .eq('id', recordId)
             .is('archived_at', null)
@@ -202,6 +202,7 @@ export default function EditStructureProfileScreen() {
           variety: field.seed_variety ?? '',
           irrigation: field.irrigation_type ?? '',
           owner: field.owner_name ?? '',
+          declarant: field.declarant_name ?? '',
           rented: field.is_rented ? 'rented' : 'owned',
           renter: field.renter_name ?? '',
           taxRef: field.tax_declaration_ref ?? '',
@@ -267,6 +268,7 @@ export default function EditStructureProfileScreen() {
           p_seed_variety: values.variety.trim() || null,
           p_irrigation_type: values.irrigation || null,
           p_owner_name: values.owner.trim() || null,
+          p_declarant_name: values.declarant.trim() || null,
           p_is_rented: values.rented === 'rented',
           p_renter_name: values.rented === 'rented' ? (values.renter.trim() || null) : null,
           p_tax_declaration_ref: values.taxRef.trim() || null,
@@ -384,6 +386,7 @@ export default function EditStructureProfileScreen() {
               <Field label="Ποικιλία σπόρου" value={values.variety} onChangeText={v => set('variety', v)} />
               <Choice label="Τύπος άρδευσης" options={[{ label: 'Στάγδην', value: 'drip' }, { label: 'Καταιονισμός', value: 'sprinkler' }, { label: 'Κανόνι νερού', value: 'water_gun' }, { label: 'Άλλο', value: 'other' }]} value={values.irrigation} onChange={v => set('irrigation', v)} />
               <Field label="Ιδιοκτήτης" value={values.owner} onChangeText={v => set('owner', v)} />
+              <Field label="Δηλώνων στην ΑΑΔΕ" value={values.declarant} onChangeText={v => set('declarant', v)} />
               <Choice label="Ιδιοκτησιακό καθεστώς" options={[{ label: 'Ιδιόκτητο', value: 'owned' }, { label: 'Μισθωμένο', value: 'rented' }]} value={values.rented} onChange={v => set('rented', v)} />
               {values.rented === 'rented' ? <Field label="Μισθωτής" value={values.renter} onChangeText={v => set('renter', v)} /> : null}
               <Field label="Αναφορά φορολογικής δήλωσης" value={values.taxRef} onChangeText={v => set('taxRef', v)} />
