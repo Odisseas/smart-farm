@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../constants/colors';
 import { supabase } from '../lib/supabase';
@@ -11,9 +11,12 @@ import { useAppDialog } from '../context/DialogContext';
 
 export default function ProfileDetailsScreen() {
   const router = useRouter();
+  const { userId: routeUserId } = useLocalSearchParams();
   const { user } = useAuth();
   const { showDialog } = useAppDialog();
-  const [fullName, setFullName] = useState('');
+  const profileUserId = Array.isArray(routeUserId) ? routeUserId[0] : routeUserId || user?.id;
+  const isOwnProfile = Boolean(user?.id && profileUserId === user.id);
+  const [displayName, setDisplayName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -22,11 +25,11 @@ export default function ProfileDetailsScreen() {
   useEffect(() => {
     let cancelled = false;
     async function loadProfile() {
-      if (!user?.id) { setLoading(false); return; }
+      if (!profileUserId) { setLoading(false); return; }
       try {
-        const profile = await getCachedProfile(user.id);
+        const profile = await getCachedProfile(profileUserId);
         if (cancelled) return;
-        setFullName(profile.fullName);
+        setDisplayName(profile.displayName || profile.fullName);
         setAvatarUrl(profile.avatarUrl);
       } catch (error) {
         if (!cancelled) showDialog({ title: 'Το προφίλ δεν είναι διαθέσιμο', message: error.message || 'Δεν ήταν δυνατή η φόρτωση του προφίλ.' });
@@ -36,16 +39,16 @@ export default function ProfileDetailsScreen() {
     }
     loadProfile();
     return () => { cancelled = true; };
-  }, [user?.id]);
+  }, [profileUserId]);
 
   async function saveProfile() {
-    if (!user?.id || saving) return;
+    if (!isOwnProfile || !user?.id || saving) return;
     setSaving(true);
     try {
       const { error } = await supabase.from('profiles')
-        .update({ full_name: fullName.trim() || null }).eq('user_id', user.id);
+        .update({ display_name: displayName.trim() || null }).eq('user_id', user.id);
       if (error) throw error;
-      updateCachedProfile(user.id, { fullName: fullName.trim() });
+      updateCachedProfile(user.id, { displayName: displayName.trim() });
       setEditing(false);
     } catch (error) {
       showDialog({ title: 'Η ενημέρωση προφίλ απέτυχε', message: error.message || 'Δεν ήταν δυνατή η αποθήκευση του προφίλ.' });
@@ -53,7 +56,7 @@ export default function ProfileDetailsScreen() {
   }
 
   async function uploadAvatar(asset) {
-    if (!user?.id) return;
+    if (!isOwnProfile || !user?.id) return;
     const mimeType = asset.mimeType?.toLowerCase();
     const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
     const fileExt = extensions[mimeType];
@@ -82,6 +85,7 @@ export default function ProfileDetailsScreen() {
   }
 
   async function pickImage() {
+    if (!isOwnProfile) return;
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
@@ -103,31 +107,33 @@ export default function ProfileDetailsScreen() {
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Πίσω</Text></Pressable>
-        <Text style={styles.title}>Προφίλ & στοιχεία λογαριασμού</Text>
-        <Text style={styles.subtitle}>Τα προσωπικά σου στοιχεία παραμένουν συνδεδεμένα με τον λογαριασμό σου, ανεξάρτητα από την εκμετάλλευση που χρησιμοποιείς.</Text>
+        <Text style={styles.title}>{isOwnProfile ? 'Προφίλ & στοιχεία λογαριασμού' : 'Προφίλ μέλους'}</Text>
+        <Text style={styles.subtitle}>{isOwnProfile ? 'Τα προσωπικά σου στοιχεία παραμένουν συνδεδεμένα με τον λογαριασμό σου, ανεξάρτητα από την εκμετάλλευση που χρησιμοποιείς.' : 'Στοιχεία προφίλ μέλους της ενεργής εκμετάλλευσης.'}</Text>
 
         <View style={styles.card}>
           <View style={styles.profileRow}>
-            <Pressable onPress={pickImage} disabled={saving} style={styles.avatarWrap}>
+            <Pressable onPress={pickImage} disabled={!isOwnProfile || saving} style={styles.avatarWrap}>
               {avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatar} /> : (
-                <View style={styles.avatarFallback}><Text style={styles.avatarText}>{(fullName || user?.email || '?')[0].toUpperCase()}</Text></View>
+                <View style={styles.avatarFallback}><Text style={styles.avatarText}>{(displayName || (isOwnProfile ? user?.email : '') || '?')[0].toUpperCase()}</Text></View>
               )}
-              <Text style={styles.changePhoto}>Αλλαγή</Text>
+              {isOwnProfile ? <Text style={styles.changePhoto}>Αλλαγή</Text> : null}
             </Pressable>
             <View style={styles.profileCopy}>
               {editing ? (
-                <TextInput value={fullName} onChangeText={setFullName} placeholder="Το όνομά σου" placeholderTextColor={Colors.subtle} style={styles.nameInput} autoFocus />
-              ) : <Text style={styles.name}>{fullName || 'Πρόσθεσε το όνομά σου'}</Text>}
-              <Text style={styles.email}>{user?.email}</Text>
-              <Text style={styles.muted}>Μέλος από {user?.created_at ? new Date(user.created_at).getFullYear() : '—'}</Text>
+                <TextInput value={displayName} onChangeText={setDisplayName} placeholder="Όνομα εμφάνισης" placeholderTextColor={Colors.subtle} style={styles.nameInput} autoFocus maxLength={80} />
+              ) : <Text style={styles.name}>{displayName || (isOwnProfile ? 'Πρόσθεσε το όνομα εμφάνισης' : 'Όνομα μη διαθέσιμο')}</Text>}
+              {isOwnProfile ? <Text style={styles.email}>{user?.email}</Text> : <Text style={styles.muted}>Μέλος της εκμετάλλευσης</Text>}
+              {isOwnProfile ? <Text style={styles.muted}>Μέλος από {user?.created_at ? new Date(user.created_at).getFullYear() : '—'}</Text> : null}
             </View>
           </View>
-          <Pressable style={styles.saveButton} onPress={editing ? saveProfile : () => setEditing(true)} disabled={saving}>
-            <Text style={styles.saveButtonText}>{saving ? 'Αποθήκευση…' : editing ? 'Αποθήκευση στοιχείων' : 'Επεξεργασία ονόματος'}</Text>
-          </Pressable>
+          {isOwnProfile ? (
+            <Pressable style={styles.saveButton} onPress={editing ? saveProfile : () => setEditing(true)} disabled={saving}>
+              <Text style={styles.saveButtonText}>{saving ? 'Αποθήκευση…' : editing ? 'Αποθήκευση ονόματος εμφάνισης' : 'Επεξεργασία ονόματος εμφάνισης'}</Text>
+            </Pressable>
+          ) : null}
         </View>
 
-        <View style={styles.section}>
+        {isOwnProfile ? <View style={styles.section}>
           <Text style={styles.sectionTitle}>ΣΤΟΙΧΕΙΑ ΣΥΝΔΕΣΗΣ</Text>
           <View style={styles.card}>
             <View style={styles.infoRow}><Text style={styles.infoLabel}>Email</Text><Text style={styles.infoValue}>{user?.email || '—'}</Text></View>
@@ -135,7 +141,9 @@ export default function ProfileDetailsScreen() {
           </View>
         </View>
 
-        <View style={styles.section}>
+        </View> : null}
+
+        {isOwnProfile ? <View style={styles.section}>
           <Text style={styles.sectionTitle}>TAXIS / ΑΑΔΕ</Text>
           <View style={styles.card}>
             <Text style={styles.taxisTitle}>Σύνδεση με TAXIS</Text>
@@ -144,7 +152,7 @@ export default function ProfileDetailsScreen() {
               <Text style={styles.taxisButtonText}>Σύνδεση με TAXIS — σύντομα</Text>
             </Pressable>
           </View>
-        </View>
+        </View> : null}
       </ScrollView>
     </SafeAreaView>
   );
