@@ -211,7 +211,7 @@ export default function SensorDetailScreen() {
   const isWindSpeedSensor = isWindSpeedType(sensor?.measurement_type);
   const displayReadings = useMemo(() => isWindSpeedSensor ? readings.map(item => ({ ...item, value: kmhToBeaufort(item.value) })) : readings, [readings, isWindSpeedSensor]);
   const displayLatest = latest && isWindSpeedSensor ? { ...latest, value: kmhToBeaufort(latest.value) } : latest;
-  const latestDirection = directionReadings.filter(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value))).slice(-1)[0] ?? null;
+  const latestDirection = directionReadings.filter(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value))).slice(-1)[0] ?? directionSensor?.latestReading ?? null;
   const displayUnit = isWindSpeedSensor ? 'Bft' : sensor?.unit;
   const average = useMemo(() => {
     const values = displayReadings.filter(item => item.quality === 'valid' && Number.isFinite(Number(item.value))).map(item => Number(item.value));
