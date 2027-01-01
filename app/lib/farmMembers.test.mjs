@@ -31,6 +31,7 @@ test('builds active member rows with independent, ordered role assignments', () 
   assert.equal(result.length, 2);
   assert.deepEqual(result.map(member => member.user_id), ['user-a', 'user-b']);
   assert.deepEqual(result[0].roles, ['owner', 'manager']);
+  assert.equal(getMemberDisplayName(result[0]), 'Alex A.');
   assert.deepEqual(result[1].roles, ['manager', 'operator']);
 });
 
