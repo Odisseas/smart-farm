@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useRootNavigationState } from 'expo-router';
+import { useRouter, useRootNavigationState, useLocalSearchParams } from 'expo-router';
 import { Colors } from '../constants/colors';
 import { useFarm } from '../context/FarmContext';
 
@@ -21,15 +21,20 @@ function getDeviceTimezone() {
 
 export default function FarmsScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams();
   const rootNavigationState = useRootNavigationState();
   const { farms, activeFarm, loading, error, refreshFarms, selectFarm, createFarm } = useFarm();
   const [pendingFarmId, setPendingFarmId] = useState(null);
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(params.create === '1');
   const [name, setName] = useState('');
   const [timezone, setTimezone] = useState(getDeviceTimezone());
   const [countryCode, setCountryCode] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
+
+  useEffect(() => {
+    if (params.create === '1') setShowCreate(true);
+  }, [params.create]);
 
   useEffect(() => {
     if (!loading && !error && farms.length === 0) setShowCreate(true);

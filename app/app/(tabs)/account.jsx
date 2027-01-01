@@ -14,7 +14,7 @@ function Section({ title, children }) {
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
-      <View style={styles.card}>{children}</View>
+      <View style={styles.sectionCard}>{children}</View>
     </View>
   );
 }
@@ -27,7 +27,7 @@ function MenuIcon({ name }) {
   );
 }
 
-function MenuRow({ icon, title, description, onPress, last = false, action = '›' }) {
+function MenuRow({ icon, title, description, onPress, last = false }) {
   return (
     <Pressable onPress={onPress} style={[styles.menuRow, !last && styles.rowBorder]}>
       <MenuIcon name={icon} />
@@ -35,7 +35,16 @@ function MenuRow({ icon, title, description, onPress, last = false, action = '�
         <Text style={styles.menuTitle}>{title}</Text>
         {description ? <Text style={styles.description}>{description}</Text> : null}
       </View>
-      <Text style={styles.action}>{action}</Text>
+      <Feather name="chevron-right" size={20} color={Colors.subtle} />
+    </Pressable>
+  );
+}
+
+function FarmAction({ icon, label, onPress, last = false }) {
+  return (
+    <Pressable onPress={onPress} style={[styles.farmAction, last && styles.farmActionBorder]}>
+      <Feather name={icon} size={15} color={Colors.primary} />
+      <Text style={styles.farmActionText}>{label}</Text>
     </Pressable>
   );
 }
@@ -91,34 +100,50 @@ export default function AccountScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Text style={styles.title}>Λογαριασμός</Text>
-          <Text style={styles.subtitle}>Προσωπικά στοιχεία και ρυθμίσεις</Text>
+          <Text style={styles.subtitle}>Ο προσωπικός σου λογαριασμός και οι εκμεταλλεύσεις σου</Text>
         </View>
 
-        <View style={styles.identityCard}>
-          <Pressable style={styles.identityRow} onPress={() => router.push('/profile-details')}>
-            {avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatar} /> : <View style={styles.avatar}><Text style={styles.avatarText}>{initial}</Text></View>}
-            <View style={styles.identityCopy}>
-              <Text style={styles.identityName}>{displayName}</Text>
-              <Text style={styles.identityEmail}>{user?.email}</Text>
-              <Text style={styles.identityHint}>Προσωπικός λογαριασμός</Text>
+        <View style={styles.profileCard}>
+          <Pressable style={styles.profileRow} onPress={() => router.push('/profile-details')}>
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={styles.avatar} />
+            ) : (
+              <View style={styles.avatarFallback}><Text style={styles.avatarText}>{initial}</Text></View>
+            )}
+            <View style={styles.profileCopy}>
+              <Text style={styles.cardEyebrow}>ΠΡΟΣΩΠΙΚΟΣ ΛΟΓΑΡΙΑΣΜΟΣ</Text>
+              <Text style={styles.profileName} numberOfLines={1}>{displayName}</Text>
+              <Text style={styles.profileEmail} numberOfLines={1}>{user?.email}</Text>
             </View>
-            <Text style={styles.chevron}>›</Text>
-          </Pressable>
-          <View style={styles.identityDivider} />
-          <Pressable style={styles.farmRow} onPress={() => router.push('/farms')}>
-            <View style={styles.farmMark}><Text style={styles.farmMarkText}>⌂</Text></View>
-            <View style={styles.identityCopy}>
-              <Text style={styles.farmLabel}>ΕΝΕΡΓΗ ΕΚΜΕΤΑΛΛΕΥΣΗ</Text>
-              <Text style={styles.farmName}>{activeFarm?.name ?? 'Δεν έχει επιλεγεί εκμετάλλευση'}</Text>
-              <Text style={styles.identityHint}>{activeFarm ? 'Αλλαγή εκμετάλλευσης' : 'Επίλεξε ή δημιούργησε εκμετάλλευση'}</Text>
-            </View>
-            <Text style={styles.chevron}>›</Text>
+            <Feather name="chevron-right" size={21} color={Colors.subtle} />
           </Pressable>
         </View>
 
-        <Section title="ΕΚΜΕΤΑΛΛΕΥΣΗ">
+        <View style={styles.farmCard}>
+          <Pressable style={styles.farmHeader} onPress={() => router.push('/farms')}>
+            <View style={styles.farmIcon}>
+              <Feather name="home" size={21} color={Colors.primary} />
+            </View>
+            <View style={styles.farmCopy}>
+              <Text style={styles.cardEyebrow}>ΕΝΕΡΓΗ ΕΚΜΕΤΑΛΛΕΥΣΗ</Text>
+              <Text style={styles.farmName} numberOfLines={2}>
+                {activeFarm?.name ?? 'Δεν έχει επιλεγεί εκμετάλλευση'}
+              </Text>
+              <Text style={styles.farmHint}>
+                {activeFarm ? 'Δες τις εκμεταλλεύσεις του λογαριασμού σου' : 'Επίλεξε ή δημιούργησε την πρώτη σου εκμετάλλευση'}
+              </Text>
+            </View>
+            <Feather name="chevron-right" size={21} color={Colors.subtle} />
+          </Pressable>
+          <View style={styles.farmActions}>
+            <FarmAction icon="repeat" label="Αλλαγή" onPress={() => router.push('/farms')} />
+            <FarmAction icon="plus" label="Νέα εκμετάλλευση" onPress={() => router.push('/farms?create=1')} last />
+          </View>
+        </View>
+
+        <Section title="ΔΙΑΧΕΙΡΙΣΗ ΕΚΜΕΤΑΛΛΕΥΣΗΣ">
           <MenuRow icon="layers" title="Στοιχεία εκμετάλλευσης" description="Χωράφια, πομόνες και δομή" onPress={() => router.push('/farm-management')} />
-          <MenuRow icon="users" title="Μέλη & δικαιώματα" description="Μέλη, ρόλοι και προσκλήσεις" onPress={() => router.push('/members')} />
+          <MenuRow icon="users" title="Μέλη & δικαιώματα" description="Μέλη, ρόλοι και διαχείριση πρόσβασης" onPress={() => router.push('/members')} />
           <MenuRow icon="mail" title="Προσκλήσεις εκμετάλλευσης" description="Προσκλήσεις που έχουν σταλεί σε αυτό το email" onPress={() => router.push('/invitations')} last />
         </Section>
 
@@ -140,6 +165,7 @@ export default function AccountScreen() {
         </Section>
 
         <Pressable style={styles.signOutButton} onPress={handleSignOut}>
+          <Feather name="log-out" size={16} color={Colors.danger} />
           <Text style={styles.signOutText}>Αποσύνδεση</Text>
         </Pressable>
       </ScrollView>
@@ -152,34 +178,37 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 48 },
   header: { marginTop: 8, marginBottom: 18 },
   title: { color: Colors.text, fontSize: 25, fontWeight: '800' },
-  subtitle: { color: Colors.subtle, fontSize: 12, marginTop: 4 },
-  identityCard: { backgroundColor: Colors.white, borderRadius: 16, paddingHorizontal: 15, marginBottom: 25, elevation: 2 },
-  identityRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, gap: 12 },
-  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: Colors.white, fontSize: 20, fontWeight: '800' },
-  identityCopy: { flex: 1, gap: 2 },
-  identityName: { color: Colors.text, fontSize: 15, fontWeight: '800' },
-  identityEmail: { color: Colors.text, fontSize: 12, fontWeight: '600' },
-  identityHint: { color: Colors.subtle, fontSize: 10, marginTop: 2 },
-  chevron: { color: Colors.subtle, fontSize: 25, paddingHorizontal: 3 },
-  identityDivider: { height: 1, backgroundColor: Colors.background },
-  farmRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12 },
-  farmMark: { width: 42, height: 42, borderRadius: 12, backgroundColor: Colors.primary + '12', alignItems: 'center', justifyContent: 'center' },
-  farmMarkText: { color: Colors.primary, fontSize: 24, fontWeight: '700' },
-  farmLabel: { color: Colors.subtle, fontSize: 9, fontWeight: '800', letterSpacing: 0.7 },
-  farmName: { color: Colors.text, fontSize: 14, fontWeight: '800', marginTop: 2 },
+  subtitle: { color: Colors.subtle, fontSize: 12, marginTop: 4, lineHeight: 18 },
+  profileCard: { backgroundColor: Colors.white, borderRadius: 16, paddingHorizontal: 15, marginBottom: 12, elevation: 2 },
+  profileRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, gap: 12 },
+  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: Colors.background },
+  avatarFallback: { width: 52, height: 52, borderRadius: 26, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: Colors.white, fontSize: 21, fontWeight: '800' },
+  profileCopy: { flex: 1, gap: 3 },
+  cardEyebrow: { color: Colors.subtle, fontSize: 9, fontWeight: '800', letterSpacing: 0.75 },
+  profileName: { color: Colors.text, fontSize: 15, fontWeight: '800' },
+  profileEmail: { color: Colors.subtle, fontSize: 11 },
+  farmCard: { backgroundColor: Colors.white, borderRadius: 16, marginBottom: 25, elevation: 2, overflow: 'hidden' },
+  farmHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15, paddingTop: 16, paddingBottom: 14, gap: 12 },
+  farmIcon: { width: 46, height: 46, borderRadius: 13, backgroundColor: Colors.primary + '12', alignItems: 'center', justifyContent: 'center' },
+  farmCopy: { flex: 1, gap: 3 },
+  farmName: { color: Colors.text, fontSize: 16, fontWeight: '800' },
+  farmHint: { color: Colors.subtle, fontSize: 10, lineHeight: 15 },
+  farmActions: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: Colors.background },
+  farmAction: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, minHeight: 43 },
+  farmActionBorder: { borderLeftWidth: 1, borderLeftColor: Colors.background },
+  farmActionText: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
   section: { marginBottom: 21 },
   sectionTitle: { color: Colors.subtle, fontSize: 11, fontWeight: '800', letterSpacing: 0.8, marginLeft: 4, marginBottom: 8 },
-  card: { backgroundColor: Colors.white, borderRadius: 14, paddingHorizontal: 15, elevation: 1 },
+  sectionCard: { backgroundColor: Colors.white, borderRadius: 14, paddingHorizontal: 15, elevation: 1 },
   menuRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 12 },
   menuIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
   rowBorder: { borderBottomWidth: 1, borderBottomColor: Colors.background },
   menuCopy: { flex: 1, gap: 3 },
   menuTitle: { color: Colors.text, fontSize: 13, fontWeight: '700' },
   description: { color: Colors.subtle, fontSize: 11, lineHeight: 16 },
-  action: { color: Colors.primary, fontSize: 22, fontWeight: '500' },
   aboutRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 12 },
   aboutValue: { color: Colors.subtle, fontSize: 11, fontWeight: '600' },
-  signOutButton: { backgroundColor: Colors.danger, borderRadius: 12, padding: 15, alignItems: 'center', marginTop: 2 },
-  signOutText: { color: Colors.white, fontWeight: '800', fontSize: 14 },
+  signOutButton: { backgroundColor: Colors.white, borderRadius: 12, padding: 14, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, marginTop: 2 },
+  signOutText: { color: Colors.danger, fontWeight: '800', fontSize: 13 },
 });
