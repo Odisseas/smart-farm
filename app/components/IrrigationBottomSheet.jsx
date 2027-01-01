@@ -1030,18 +1030,12 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
       onChange={index => {
         sheetOpenRef.current = index >= 0;
       }}
-      onAnimate={(fromIndex, toIndex, fromPosition, toPosition) => {
-      }}
       onClose={() => {
         sheetOpenRef.current = false;
         onClose?.();
       }}
     >
-      <View
-        style={styles.sheetLayout}
-        onLayout={event => {
-        }}
-      >
+      <View style={styles.sheetLayout}>
         <View style={styles.header}>
           <View style={styles.headerText}>
             <Text style={styles.title}>Άρδευση · {field?.name ?? ''}</Text>
