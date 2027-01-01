@@ -281,7 +281,9 @@ function QuickActionsSheet({ visible, title, summary = null, actions, sensors = 
             ))}
             {summary.status ? (
               <View style={[styles.quickStatusPill, { backgroundColor: (summary.status.tone === 'good' ? Colors.success : summary.status.tone === 'warning' ? Colors.warning : summary.status.tone === 'danger' ? Colors.danger : Colors.subtle) + '18' }]}>
-                <View style={[styles.quickStatusDot, { backgroundColor: summary.status.tone === 'good' ? Colors.success : summary.status.tone === 'warning' ? Colors.warning : summary.status.tone === 'danger' ? Colors.danger : Colors.subtle }]} />
+                {summary.status.active
+                  ? <ActivityIndicator size={8} color={summary.status.tone === 'good' ? Colors.success : Colors.warning} />
+                  : <View style={[styles.quickStatusDot, { backgroundColor: summary.status.tone === 'good' ? Colors.success : summary.status.tone === 'warning' ? Colors.warning : summary.status.tone === 'danger' ? Colors.danger : Colors.subtle }]} />}
                 <Text style={[styles.quickStatusText, { color: summary.status.tone === 'good' ? Colors.success : summary.status.tone === 'warning' ? Colors.warning : summary.status.tone === 'danger' ? Colors.danger : Colors.subtle }]} numberOfLines={1}>{summary.status.label}</Text>
               </View>
             ) : null}
