@@ -57,7 +57,7 @@ function SensorChart({ readings, unit, period, width, selectedId, onSelect }) {
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = max - min || Math.max(Math.abs(max) * 0.05, 1);
-  const plotWidth = Math.max(220, width - 42);
+  const plotWidth = Math.max(220, width);
   const plotHeight = 142;
   const left = 4;
   const top = 8;
