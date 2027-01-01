@@ -76,7 +76,7 @@ function Panel({ title, children }) {
   );
 }
 
-function SensorChart({ readings, directionReadings = [], unit, period, width, selectedId, onSelect, directionMode = false }) {
+function SensorChart({ readings, directionReadings = [], unit, period, width, selectedId, onSelect, directionMode = false, windSensor = false }) {
   const valid = readings.filter(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)) && Number.isFinite(Date.parse(item.recorded_at)));
   if (!valid.length) return <Text style={styles.muted}>Δεν υπάρχουν έγκυρες αριθμητικές μετρήσεις σε αυτή την περίοδο.</Text>;
   const values = valid.map(item => Number(item.value));
@@ -128,7 +128,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     </View>
     <View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View>
     <View style={styles.chartSelected}><View style={styles.chartSelectedHeader}>{directionMode ? <WindDirectionIndicator value={selected.value} size={25} /> : <Text style={styles.chartSelectedValue}>{selected.value} {unit ?? ''}</Text>}{!directionMode && nearestDirection(selected) ? <WindDirectionIndicator value={nearestDirection(selected).value} compact /> : null}</View><Text style={styles.muted}>{formatTime(selected.recorded_at)} · {selected.quality || 'Ποιότητα άγνωστη'}</Text></View>
-    {directionMode || hasDirectionReadings ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
+    {windSensor || directionMode || hasDirectionReadings ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
     <Text style={styles.chartFoot}>{valid.length} μετρήσεις · από {formatTime(valid[0].recorded_at)} έως {formatTime(valid[valid.length - 1].recorded_at)}</Text>
   </View>;
 }
@@ -212,6 +212,7 @@ export default function SensorDetailScreen() {
   const isWindSpeedSensor = isWindSpeedType(sensor?.measurement_type);
   const displayReadings = useMemo(() => isWindSpeedSensor ? readings.map(item => ({ ...item, value: kmhToBeaufort(item.value) })) : readings, [readings, isWindSpeedSensor]);
   const displayLatest = latest && isWindSpeedSensor ? { ...latest, value: kmhToBeaufort(latest.value) } : latest;
+  const latestDirection = directionReadings.filter(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value))).slice(-1)[0] ?? null;
   const displayUnit = isWindSpeedSensor ? 'Bft' : sensor?.unit;
   const average = useMemo(() => {
     const values = displayReadings.filter(item => item.quality === 'valid' && Number.isFinite(Number(item.value))).map(item => Number(item.value));
@@ -248,7 +249,7 @@ export default function SensorDetailScreen() {
           <>
             <Panel title="Τρέχουσα ένδειξη">
               <View style={styles.currentRow}>
-                {isDirectionSensor && displayLatest ? <WindDirectionIndicator value={displayLatest.value} size={30} /> : <Text style={styles.currentValue}>{displayLatest ? `${displayLatest.value} ${displayUnit ?? ''}`.trim() : '—'}</Text>}
+                {isDirectionSensor && displayLatest ? <WindDirectionIndicator value={displayLatest.value} size={30} /> : <Text style={styles.currentValue}>{displayLatest ? `${displayLatest.value} ${displayUnit ?? ''}`.trim() : '—'}</Text>}{isWindSpeedSensor && latestDirection ? <WindDirectionIndicator value={latestDirection.value} size={26} /> : null}
                 <Text style={[styles.status, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>{freshnessLabel(sensor.freshness)}</Text>
               </View>
               <Text style={styles.muted}>Καταγραφή: {formatTime(latest?.recorded_at)}</Text>
@@ -262,7 +263,7 @@ export default function SensorDetailScreen() {
     <Feather name="chevron-down" size={19} color={Colors.subtle} />
   </Pressable>
   {average !== null && !isDirectionSensor ? <Text style={styles.muted}>Μέσος όρος έγκυρων μετρήσεων: {average.toFixed(2)} {displayUnit ?? ''}</Text> : null}
-  {displayReadings.length ? <SensorChart readings={displayReadings} directionReadings={directionReadings} unit={displayUnit} period={period} width={screenWidth - 64} selectedId={selectedId} onSelect={setSelectedId} directionMode={isDirectionSensor} /> : <Text style={styles.muted}>Δεν έχουν καταγραφεί μετρήσεις σε αυτή την περίοδο.</Text>}
+  {displayReadings.length ? <SensorChart readings={displayReadings} directionReadings={directionReadings} unit={displayUnit} period={period} width={screenWidth - 64} selectedId={selectedId} onSelect={setSelectedId} directionMode={isDirectionSensor} windSensor={isWindSpeedSensor || isDirectionSensor} /> : <Text style={styles.muted}>Δεν έχουν καταγραφεί μετρήσεις σε αυτή την περίοδο.</Text>}
 </Panel>
             <Panel title="Εγκατάσταση">
   <InfoRow label="Μέτρηση" value={getMeasurementLabel(sensor.measurement_type)} />
