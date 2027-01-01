@@ -9,9 +9,9 @@ const MEASUREMENT_LABELS = {
   humidity: 'Υγρασία αέρα',
   humidity_pct: 'Υγρασία αέρα',
   relative_humidity_pct: 'Υγρασία αέρα',
-  wind: 'Ταχύτητα ανέμου',
-  wind_speed: 'Ταχύτητα ανέμου',
-  wind_speed_kmh: 'Ταχύτητα ανέμου',
+  wind: 'Άνεμος',
+  wind_speed: 'Άνεμος',
+  wind_speed_kmh: 'Άνεμος',
   wind_direction: 'Κατεύθυνση ανέμου',
   wind_direction_deg: 'Κατεύθυνση ανέμου',
   wind_bearing: 'Κατεύθυνση ανέμου',
@@ -48,6 +48,14 @@ export function getMeasurementLabel(value) {
   return MEASUREMENT_LABELS[value] ?? String(value).replaceAll('_', ' ');
 }
 
+function isWindSpeedType(type) { return ['wind', 'wind_speed', 'wind_speed_kmh'].includes(type); }
+function toBeaufort(value) {
+  const speed = Math.max(0, Number(value));
+  const limits = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
+  const index = limits.findIndex(limit => speed < limit);
+  return index < 0 ? 12 : index;
+}
+
 function getStatusColor(sensor) {
   if (sensor.latestReading?.quality && sensor.latestReading.quality !== 'valid') return Colors.warning;
   if (sensor.freshness === 'fresh') return Colors.success;
@@ -59,9 +67,13 @@ function getStatusColor(sensor) {
 function SensorCard({ sensor, onPress, compact = false }) {
   const reading = sensor.latestReading;
   const hasValue = reading?.value !== null && reading?.value !== undefined;
+  const windSpeed = isWindSpeedType(sensor.measurement_type);
+  const directionReading = sensor.windDirectionSensor?.latestReading;
+  const hasDirection = directionReading?.value !== null && directionReading?.value !== undefined;
+  const displayedValue = windSpeed && hasValue ? toBeaufort(reading.value) : reading?.value;
   const statusColor = getStatusColor(sensor);
-  const title = getMeasurementLabel(sensor.measurement_type);
-  const spokenValue = hasValue && isWindDirectionType(sensor.measurement_type) ? `Άνεμος από ${getWindDirection(reading.value).label}` : hasValue ? `${reading.value} ${sensor.unit ?? ''}` : 'χωρίς ένδειξη';
+  const title = windSpeed ? 'Άνεμος' : getMeasurementLabel(sensor.measurement_type);
+  const spokenValue = windSpeed && hasValue ? `Ένταση ${displayedValue} μποφόρ${hasDirection ? `, από ${getWindDirection(directionReading.value).label}` : ''}` : hasValue && isWindDirectionType(sensor.measurement_type) ? `Άνεμος από ${getWindDirection(reading.value).label}` : hasValue ? `${reading.value} ${sensor.unit ?? ''}` : 'χωρίς ένδειξη';
 
   if (compact) return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.compactSensorCard, pressed && styles.pressed]}
@@ -107,9 +119,15 @@ function SensorCard({ sensor, onPress, compact = false }) {
 }
 
 export default function TelemetryGrid({ sensors = [], onSensorPress, compact = false }) {
+  const visibleSensors = sensors.filter(sensor => !isWindDirectionType(sensor.measurement_type) || !sensors.some(candidate => isWindSpeedType(candidate.measurement_type) && candidate.device_id && candidate.device_id === sensor.device_id));
+  const combinedSensors = visibleSensors.map(sensor => {
+    if (!isWindSpeedType(sensor.measurement_type)) return sensor;
+    const direction = sensors.find(candidate => isWindDirectionType(candidate.measurement_type) && candidate.device_id && candidate.device_id === sensor.device_id);
+    return direction ? { ...sensor, windDirectionSensor: direction } : sensor;
+  });
   return (
     <View style={compact ? styles.compactSensorGrid : styles.sensorGrid}>
-      {sensors.map(sensor => (
+      {combinedSensors.map(sensor => (
         <SensorCard key={sensor.id} sensor={sensor} compact={compact} onPress={() => onSensorPress?.(sensor)} />
       ))}
     </View>
