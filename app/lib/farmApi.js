@@ -1,6 +1,24 @@
 import { supabase } from './supabase';
 import { buildFarmReadModel } from './farmReadModel.mjs';
 import { buildFarmDashboardModel } from './farmDashboard.mjs';
+import { getCachedProfile } from './profileCache';
+
+async function loadIrrigationActorProfiles(userIds) {
+  const ids = [...new Set((userIds ?? []).filter(Boolean))];
+  if (!ids.length) return {};
+  const { data, error } = await supabase.from('profiles')
+    .select('user_id,display_name,full_name,avatar_path').in('user_id', ids);
+  if (error) throw new Error(`Unable to load irrigation action profiles: ${error.message}`);
+  const profiles = await Promise.all((data ?? []).map(async row => {
+    try {
+      const profile = await getCachedProfile(row.user_id, { profileData: row });
+      return [row.user_id, { user_id: row.user_id, display_name: profile.displayName || profile.fullName || 'Μέλος εκμετάλλευσης', avatar_url: profile.avatarUrl ?? null }];
+    } catch {
+      return [row.user_id, { user_id: row.user_id, display_name: row.display_name || row.full_name || 'Μέλος εκμετάλλευσης', avatar_url: null }];
+    }
+  }));
+  return Object.fromEntries(profiles);
+}
 
 const queries = {
   fields: () => supabase.from('fields').select('id,farm_id,name,station_id,area_stremma,crop_type,seed_variety,irrigation_type,image_path,owner_name,declarant_name,is_rented,renter_name,tax_declaration_ref,agrotiko_code,notes,created_at,updated_at,archived_at').is('archived_at', null),
@@ -347,19 +365,19 @@ export async function getIrrigationDetailData(farmId, operationId) {
   const [operationResult, historyResult, segmentResult, model] = await Promise.all([
     supabase
       .from('station_operations')
-      .select('id,farm_id,station_id,schedule_id,source,status,requested_duration_seconds,remaining_duration_seconds,stop_deadline_at,stop_intent,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at,updated_at')
+      .select('id,farm_id,station_id,schedule_id,source,status,requested_duration_seconds,remaining_duration_seconds,stop_deadline_at,stop_intent,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at,updated_at,requested_by_user_id,stop_requested_by')
       .eq('farm_id', farmId)
       .eq('id', operationId)
       .maybeSingle(),
     supabase
       .from('station_operation_history')
-      .select('id,event_type,previous_status,new_status,actor_type,reason,metadata,occurred_at,received_at')
+      .select('id,event_type,previous_status,new_status,actor_type,actor_user_id,reason,metadata,occurred_at,received_at')
       .eq('farm_id', farmId)
       .eq('operation_id', operationId)
       .order('occurred_at', { ascending: true }),
     supabase
       .from('field_irrigation_segments')
-      .select('id,field_id,started_at,start_received_at,ended_at,end_received_at,start_source,start_reason,end_source,end_reason')
+      .select('id,field_id,started_at,start_received_at,ended_at,end_received_at,start_source,start_reason,end_source,end_reason,started_by_user_id,ended_by_user_id')
       .eq('farm_id', farmId)
       .eq('operation_id', operationId)
       .order('started_at', { ascending: true }),
@@ -372,8 +390,15 @@ export async function getIrrigationDetailData(farmId, operationId) {
   if (!operation) throw new Error('Η λειτουργία άρδευσης δεν βρέθηκε.');
   const station = model.stations.find(item => item.id === operation.station_id) ?? null;
   const segments = segmentResult.data ?? [];
+  const actorProfiles = await loadIrrigationActorProfiles([
+    operation.requested_by_user_id, operation.stop_requested_by,
+    ...((historyResult.data ?? []).map(item => item.actor_user_id)),
+    ...segments.flatMap(item => [item.started_by_user_id, item.ended_by_user_id]),
+  ]);
   const fields = segments.map(segment => ({
     ...segment,
+    started_by_profile: actorProfiles[segment.started_by_user_id] ?? null,
+    ended_by_profile: actorProfiles[segment.ended_by_user_id] ?? null,
     field: model.fields.find(item => item.id === segment.field_id) ?? null,
   }));
   const schedule = operation.schedule_id
@@ -400,10 +425,13 @@ export async function getIrrigationDetailData(farmId, operationId) {
     readings: item.readings.sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at)),
   }));
   return {
-    operation,
+    operation: { ...operation,
+      requested_by_profile: actorProfiles[operation.requested_by_user_id] ?? null,
+      stop_requested_by_profile: actorProfiles[operation.stop_requested_by] ?? null,
+    },
     station,
     fields,
-    history: historyResult.data ?? [],
+    history: (historyResult.data ?? []).map(item => ({ ...item, actor_profile: actorProfiles[item.actor_user_id] ?? null })),
     schedule: schedule.data ?? null,
     telemetry,
   };
@@ -440,7 +468,7 @@ export async function getDemoIrrigationDetailData(farmId, simulationId) {
   if (!farmId || !simulationId) throw new Error('An active farm and demo irrigation are required.');
   const { data, error } = await supabase
     .from('demo_irrigation_simulations')
-    .select('id,farm_id,station_id,field_id,duration_seconds,remaining_duration_seconds,status,started_at,planned_end_at,paused_at,ended_at,end_reason')
+    .select('id,farm_id,station_id,field_id,duration_seconds,remaining_duration_seconds,status,started_at,planned_end_at,paused_at,ended_at,end_reason,started_by_user_id,paused_by_user_id,ended_by_user_id')
     .eq('farm_id', farmId)
     .eq('id', simulationId)
     .maybeSingle();
@@ -475,8 +503,14 @@ export async function getDemoIrrigationDetailData(farmId, simulationId) {
       readings,
     };
   });
+  const actorProfiles = await loadIrrigationActorProfiles([data.started_by_user_id, data.paused_by_user_id, data.ended_by_user_id]);
   return {
-    simulation: data,
+    simulation: {
+      ...data,
+      started_by_profile: actorProfiles[data.started_by_user_id] ?? null,
+      paused_by_profile: actorProfiles[data.paused_by_user_id] ?? null,
+      ended_by_profile: actorProfiles[data.ended_by_user_id] ?? null,
+    },
     station: model.stations.find(item => item.id === data.station_id) ?? null,
     field: model.fields.find(item => item.id === data.field_id) ?? null,
     history: eventResult.data ?? [],
@@ -491,7 +525,7 @@ export async function getIrrigationHistoryData(farmId, { fieldId = null, station
 
   let operationQuery = supabase
     .from('station_operations')
-    .select('id,farm_id,station_id,schedule_id,status,requested_duration_seconds,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at')
+    .select('id,farm_id,station_id,schedule_id,status,requested_duration_seconds,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at,requested_by_user_id')
     .eq('farm_id', farmId)
     .or('ended_at.not.is.null,status.in.(failed,interrupted)')
     .order('started_at', { ascending: false })
@@ -502,7 +536,7 @@ export async function getIrrigationHistoryData(farmId, { fieldId = null, station
     demoMode
       ? (() => {
           let query = supabase.from('demo_irrigation_simulations')
-            .select('id,farm_id,station_id,field_id,duration_seconds,status,started_at,planned_end_at,ended_at,end_reason')
+            .select('id,farm_id,station_id,field_id,duration_seconds,status,started_at,planned_end_at,ended_at,end_reason,started_by_user_id')
             .eq('farm_id', farmId)
             .or(`status.in.(completed,stopped,cancelled,failed,interrupted),and(status.eq.running,planned_end_at.lte.${new Date().toISOString()})`)
             .order('started_at', { ascending: false })
@@ -553,11 +587,16 @@ export async function getIrrigationHistoryData(farmId, { fieldId = null, station
   }
   const fields = fieldResult.data ?? [];
   const stations = stationResult.data ?? [];
+  const actorProfiles = await loadIrrigationActorProfiles([
+    ...operations.map(item => item.requested_by_user_id),
+    ...(simulationResult.data ?? []).map(item => item.started_by_user_id),
+  ]);
   const operationItems = operations
     .filter(item => !fieldId || fieldByOperation.get(item.id) === fieldId)
     .map(item => ({
       ...item,
       field_id: fieldByOperation.get(item.id) ?? null,
+      initiator_profile: actorProfiles[item.requested_by_user_id] ?? null,
       field: fields.find(field => field.id === fieldByOperation.get(item.id)) ?? null,
       station: stations.find(station => station.id === item.station_id) ?? null,
       source_kind: 'operation',
@@ -565,6 +604,7 @@ export async function getIrrigationHistoryData(farmId, { fieldId = null, station
   const simulationItems = (simulationResult.data ?? []).map(item => ({
     ...item,
     status: item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now() ? 'completed' : item.status,
+    initiator_profile: actorProfiles[item.started_by_user_id] ?? null,
     field: fields.find(field => field.id === item.field_id) ?? null,
     station: stations.find(station => station.id === item.station_id) ?? null,
     source_kind: 'simulation',
