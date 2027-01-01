@@ -93,7 +93,7 @@ export async function getFarmReadModel(farmId) {
 }
 
 
-async function getSensorReadingHistoryBetween(farmId, sensorId, startAt, endAt) {
+export async function getSensorReadingHistoryBetween(farmId, sensorId, startAt, endAt) {
   if (!farmId || !sensorId || !startAt || !endAt) throw new Error('A farm, sensor and time range are required.');
   const pageSize = 500;
   const readings = [];
