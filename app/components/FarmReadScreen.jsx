@@ -20,6 +20,7 @@ import { useFarm } from '../context/FarmContext';
 import { useAppData } from '../context/AppDataContext';
 import { getDemoIrrigationSimulations } from '../lib/farmApi';
 import StatusPill from './StatusPill';
+import { getMeasurementLabel } from './TelemetryGrid';
 
 const POWER_SOURCE_LABELS = { grid: 'Δίκτυο', generator: 'Γεννήτρια', solar: 'Ηλιακή ενέργεια', other: 'Άλλο' };
 const IRRIGATION_TYPE_LABELS = {
@@ -245,6 +246,16 @@ function StationCard({ station, fields, onViewStation, onLongPress }) {
   );
 }
 
+const QUICK_SENSOR_PRIORITY = {
+  wind: 0, wind_speed: 0, wind_speed_kmh: 0,
+  temperature: 1, temperature_c: 1, air_temperature_c: 1,
+  rain: 2, rainfall: 2, rain_mm: 2,
+};
+
+function getQuickSensorPriority(sensor) {
+  return QUICK_SENSOR_PRIORITY[sensor.measurement_type] ?? 10;
+}
+
 function QuickActionsSheet({ visible, title, summary = null, actions, sensors = [], sensorRoute, onClose }) {
   const sheetRef = useRef(null);
   const snapPoints = useMemo(() => ['68%'], []);
@@ -293,12 +304,12 @@ function QuickActionsSheet({ visible, title, summary = null, actions, sensors = 
           <Text style={styles.quickSensorSectionTitle}>Αισθητήρες</Text>
           {sensors.length ? (
             <View style={styles.quickSensorPreview}>
-            {sensors.slice(0, 3).map(sensor => {
+            {[...sensors].sort((a, b) => getQuickSensorPriority(a) - getQuickSensorPriority(b)).slice(0, 3).map(sensor => {
               const reading = sensor.latestReading;
               const value = reading && reading.value != null ? `${reading.value}${sensor.unit ? ` ${sensor.unit}` : ''}` : '—';
               return (
                 <View key={sensor.id} style={styles.quickSensorItem}>
-                  <Text numberOfLines={1} style={styles.quickSensorName}>{sensor.name || sensor.sensor_type || 'Αισθητήρας'}</Text>
+                  <Text numberOfLines={1} style={styles.quickSensorName}>{sensor.measurement_type ? getMeasurementLabel(sensor.measurement_type) : sensor.name || 'Αισθητήρας'}</Text>
                   <Text numberOfLines={1} style={styles.quickSensorValue}>{value}</Text>
                   <Text style={[styles.quickSensorFreshness, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>
                     {sensor.freshness === 'fresh' ? 'Πρόσφατη' : sensor.freshness === 'missing' ? 'Χωρίς ένδειξη' : 'Παλιότερη'}
@@ -308,7 +319,10 @@ function QuickActionsSheet({ visible, title, summary = null, actions, sensors = 
             })}
             </View>
           ) : (
-            <Text style={styles.quickSensorEmpty}>Δεν έχουν συνδεθεί αισθητήρες με αυτό το στοιχείο.</Text>
+            <View style={styles.quickSensorEmptyRow}>
+              <Feather name="alert-triangle" size={13} color={Colors.warning} />
+              <Text style={styles.quickSensorEmpty}>Δεν έχουν συνδεθεί αισθητήρες.</Text>
+            </View>
           )}
         </View>
         {sensorRoute ? (
@@ -608,7 +622,8 @@ const styles = StyleSheet.create({
   quickStatusText: { fontSize: 9, fontWeight: '800', flexShrink: 1 },
   quickSensorSection: { borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 10, marginBottom: 5 },
   quickSensorSectionTitle: { color: Colors.text, fontSize: 11, fontWeight: '800', marginBottom: 7 },
-  quickSensorEmpty: { color: Colors.subtle, fontSize: 11, paddingVertical: 5 },
+  quickSensorEmptyRow: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 5 },
+  quickSensorEmpty: { color: Colors.subtle, fontSize: 11 },
   quickActionsList: { flex: 1 },
   quickSensorPreview: { flexDirection: 'row', gap: 8, marginBottom: 8 },
   quickSensorItem: { flex: 1, minWidth: 0, backgroundColor: Colors.background, borderRadius: 10, padding: 9 },
