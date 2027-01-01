@@ -100,7 +100,7 @@ export default function SensorOverviewScreen() {
                 <Text style={styles.chevron}>›</Text>
               </View>
               <View style={styles.readingRow}>
-                <>{isWind && hasDirection ? <WindDirectionIndicator value={directionReading.value} size={25} /> : null}<Text style={styles.value}>{isWind ? (speedValue == null ? '—' : `${speedValue} Bft`) : reading && reading.value != null ? `${reading.value}${sensor.unit ? ` ${sensor.unit}` : ''}` : '—'}</Text></>
+                <View style={styles.windReadingGroup}><Text style={styles.value}>{isWind ? (speedValue == null ? '—' : `${speedValue} Bft`) : reading && reading.value != null ? `${reading.value}${sensor.unit ? ` ${sensor.unit}` : ''}` : '—'}</Text>{isWind && hasDirection ? <WindDirectionIndicator value={directionReading.value} size={25} /> : null}</View>
                 <Text style={[styles.freshness, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>{freshnessLabel(sensor.freshness)}</Text>
               </View>
               <Text style={styles.muted}>Καταγραφή: {formatTime(reading?.recorded_at)}</Text>
