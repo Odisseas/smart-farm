@@ -328,6 +328,12 @@ export default function MembersScreen() {
           <Text style={styles.sectionTitle}>Άτομα με πρόσβαση</Text>
           <Text style={styles.muted}>Οι ρόλοι είναι ανεξάρτητοι. Η ανάθεση ενός ρόλου δεν συνεπάγεται την ανάθεση άλλου.</Text>
         </View>
+        {permissions['farm.invitations.manage'] ? (
+          <Pressable style={styles.addMemberButton} onPress={() => { setInviteError(''); inviteSheetRef.current?.snapToIndex(0); }}>
+            <Feather name="user-plus" size={16} color={Colors.white} />
+            <Text style={styles.addMemberButtonText}>Προσθήκη μέλους</Text>
+          </Pressable>
+        ) : null}
 
         {members.map(member => {
           const canEditMember = permissions['farm.members.manage_non_owner']
@@ -430,21 +436,7 @@ export default function MembersScreen() {
                 {invitation.invitation_status === 'pending' ? (
                   <>
                     <Text style={styles.muted}>Λήγει: {formatDate(invitation.invitation_expires_at)}</Text>
-                    {permissions['farm.invitations.manage'] ? (
-                      <Pressable
-                        style={styles.revokeButton}
-                        disabled={busyKey === invitation.invitation_id}
-                        onPress={() => revokeInvitation(invitation)}
-                      >
-                        <Text style={styles.revokeText}>Ανάκληση πρόσκλησης</Text>
-                      </Pressable>
-                    ) : null}
-                  </>
-                ) : null}
-              </View>
-            ))}
-          </>
-        ) : null}
+            
 
         {permissions['farm.invitations.manage'] ? (
           <View style={styles.inviteCard}>
@@ -489,6 +481,58 @@ export default function MembersScreen() {
           </View>
         ) : null}
       </ScrollView>
+      {permissions['farm.invitations.manage'] ? (
+        <BottomSheet
+          ref={inviteSheetRef}
+          index={-1}
+          snapPoints={inviteSnapPoints}
+          enablePanDownToClose
+          enableDynamicSizing={false}
+          backdropComponent={props => <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} pressBehavior="close" />}
+          backgroundStyle={styles.sheetBackground}
+          handleIndicatorStyle={styles.sheetHandle}
+          keyboardBehavior="interactive"
+          keyboardBlurBehavior="restore"
+        >
+          <BottomSheetScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
+            <View style={styles.sheetHeading}>
+              <View style={styles.sheetHeadingIcon}><Feather name="user-plus" size={18} color={Colors.primary} /></View>
+              <View style={styles.sheetHeadingCopy}>
+                <Text style={styles.sheetTitle}>Πρόσκληση νέου μέλους</Text>
+                <Text style={styles.muted}>Η πρόσκληση συνδέεται με τη διεύθυνση email του ατόμου.</Text>
+              </View>
+            </View>
+            <Text style={styles.sheetNotice}>Δεν αποστέλλεται ακόμη email. Το άτομο θα πρέπει να συνδεθεί στην εφαρμογή με αυτήν ακριβώς τη διεύθυνση για να δει και να αποδεχτεί την πρόσκληση.</Text>
+            <Text style={styles.inputLabel}>Διεύθυνση email</Text>
+            <BottomSheetTextInput
+              value={inviteEmail}
+              onChangeText={value => { setInviteEmail(value); if (inviteError) setInviteError(''); }}
+              placeholder="name@example.com"
+              placeholderTextColor={Colors.subtle}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={busyKey !== 'create-invitation'}
+              style={styles.inviteInput}
+              accessibilityLabel="Email νέου μέλους"
+            />
+            <Text style={styles.inputLabel}>Ρόλοι πρόσβασης</Text>
+            <View style={styles.rolesWrap}>
+              {FARM_ROLES.filter(role => role !== 'owner' || permissions['farm.owners.manage']).map(role => (
+                <RoleChip key={role} role={role} active={inviteRoles.includes(role)} disabled={busyKey === 'create-invitation'} onPress={() => { setInviteError(''); toggleInviteRole(role); }} />
+              ))}
+            </View>
+            {inviteError ? <View style={styles.inviteErrorBox}><Feather name="alert-circle" size={15} color={Colors.danger} /><Text style={styles.inviteErrorText}>{inviteError}</Text></View> : null}
+            <Pressable
+              style={[styles.createInviteButton, (busyKey === 'create-invitation' || !inviteEmail.trim() || inviteRoles.length === 0) && styles.createInviteButtonDisabled]}
+              disabled={busyKey === 'create-invitation' || !inviteEmail.trim() || inviteRoles.length === 0}
+              onPress={createInvitation}
+            >
+              {busyKey === 'create-invitation' ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.createInviteText}>Δημιουργία πρόσκλησης</Text>}
+            </Pressable>
+          </BottomSheetScrollView>
+        </BottomSheet>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -506,7 +550,7 @@ const styles = StyleSheet.create({
   sectionTitle: { color: Colors.text, fontSize: 17, fontWeight: '800', marginBottom: 4 },
   muted: { color: Colors.subtle, fontSize: 12, lineHeight: 18 },
   memberCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginBottom: 12, elevation: 1 },
-  memberHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  memberHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   memberBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 7 },
   memberRoleBadge: { backgroundColor: Colors.primary + '12', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
   memberRoleBadgeText: { color: Colors.primary, fontSize: 10, fontWeight: '700' },
@@ -514,12 +558,12 @@ const styles = StyleSheet.create({
   ownerBadgeText: { color: Colors.text },
   noRoleBadge: { backgroundColor: Colors.background, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
   noRoleText: { color: Colors.subtle, fontSize: 10, fontWeight: '600' },
-  profileChevron: { color: Colors.subtle, fontSize: 25, fontWeight: '300', paddingLeft: 4 },
+  profileChevron: { color: Colors.subtle, fontSize: 25, fontWeight: '300', paddingLeft: 4, marginTop: -5 },
   manageRolesToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 12, paddingTop: 11 },
   manageRolesText: { color: Colors.text, fontSize: 11, fontWeight: '700' },
   manageRolesAction: { color: Colors.primary, fontSize: 11, fontWeight: '800' },
   roleManagement: { paddingTop: 10 },
-  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   avatarText: { color: Colors.primary, fontWeight: '800', fontSize: 15 },
   avatarImage: { width: 42, height: 42, borderRadius: 21 },
   memberIdentity: { flex: 1 },
@@ -543,7 +587,19 @@ const styles = StyleSheet.create({
   emptyCard: { backgroundColor: Colors.white, padding: 16, borderRadius: 12, marginBottom: 12 },
   cardTitle: { color: Colors.text, fontSize: 15, fontWeight: '700', marginBottom: 5 },
   noticeCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginTop: 18, gap: 5 },
-  inviteCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginTop: 22, gap: 8, elevation: 1 },
+  addMemberButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 13, paddingHorizontal: 15, marginBottom: 16 },
+  addMemberButtonText: { color: Colors.white, fontSize: 13, fontWeight: '800' },
+  sheetBackground: { backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  sheetHandle: { backgroundColor: Colors.offline, width: 38 },
+  sheetContent: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 34 },
+  sheetHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 14 },
+  sheetHeadingIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.primary + '12', alignItems: 'center', justifyContent: 'center' },
+  sheetHeadingCopy: { flex: 1 },
+  sheetTitle: { color: Colors.text, fontSize: 18, fontWeight: '800', marginBottom: 2 },
+  sheetNotice: { color: Colors.subtle, backgroundColor: Colors.background, borderRadius: 11, padding: 12, fontSize: 11, lineHeight: 17, marginBottom: 10 },
+  inviteErrorBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: '#FCE8E8', borderRadius: 10, padding: 11, marginTop: 14 },
+  inviteErrorText: { flex: 1, color: Colors.danger, fontSize: 12, lineHeight: 17 },
+  inputLabel: { color: Colors.text, fontSize: 12, fontWeight: '700', marginTop: 5 },
   inputLabel: { color: Colors.text, fontSize: 12, fontWeight: '700', marginTop: 5 },
   inviteInput: { borderWidth: 1, borderColor: Colors.offline, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, color: Colors.text, fontSize: 14, backgroundColor: Colors.background },
   createInviteButton: { backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', marginTop: 8, minHeight: 43 },
