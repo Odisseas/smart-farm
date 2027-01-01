@@ -128,6 +128,8 @@ export default function SensorDetailScreen() {
   const [period, setPeriod] = useState('1d');
   const [customFrom, setCustomFrom] = useState(() => new Date(Date.now() - 7 * 86400000));
   const [customTo, setCustomTo] = useState(() => new Date());
+  const [appliedCustomFrom, setAppliedCustomFrom] = useState(() => new Date(Date.now() - 7 * 86400000));
+  const [appliedCustomTo, setAppliedCustomTo] = useState(() => new Date());
   const [datePickerTarget, setDatePickerTarget] = useState(null);
   const periodSheetRef = useRef(null);
   const [selectedId, setSelectedId] = useState(null);
@@ -146,8 +148,8 @@ export default function SensorDetailScreen() {
       const siblings = [...(fieldMatch?.sensors ?? []), ...(stationMatch?.sensors ?? [])];
       const directionSensor = ['wind', 'wind_speed', 'wind_speed_kmh'].includes(found?.measurement_type) ? siblings.find(item => isWindDirectionType(item.measurement_type)) : null;
       const now = new Date();
-      const from = period === 'custom' ? new Date(customFrom.getFullYear(), customFrom.getMonth(), customFrom.getDate()) : new Date(now.getTime() - (PERIODS.find(item => item.key === period)?.hours ?? 24) * 3600000);
-      const to = period === 'custom' ? new Date(customTo.getFullYear(), customTo.getMonth(), customTo.getDate(), 23, 59, 59, 999) : now;
+      const from = period === 'custom' ? new Date(appliedCustomFrom.getFullYear(), appliedCustomFrom.getMonth(), appliedCustomFrom.getDate()) : new Date(now.getTime() - (PERIODS.find(item => item.key === period)?.hours ?? 24) * 3600000);
+      const to = period === 'custom' ? new Date(appliedCustomTo.getFullYear(), appliedCustomTo.getMonth(), appliedCustomTo.getDate(), 23, 59, 59, 999) : now;
       if (from > to) throw new Error('Η ημερομηνία έναρξης πρέπει να προηγείται της λήξης.');
       const [history, directionHistory] = await Promise.all([
         getSensorReadingHistoryBetween(farmId, sensorId, from.toISOString(), to.toISOString()),
@@ -158,7 +160,7 @@ export default function SensorDetailScreen() {
       setSelectedId(history[history.length - 1]?.id ?? null);
     } catch (loadError) { setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων αισθητήρα.'); }
     finally { setLoading(false); setRefreshing(false); }
-  }, [farmId, sensorId, period, customFrom, customTo]);
+  }, [farmId, sensorId, period, appliedCustomFrom, appliedCustomTo]);
 
   useFocusEffect(useCallback(() => {
     setLoading(true);
@@ -214,7 +216,7 @@ export default function SensorDetailScreen() {
             </Panel>
             <Panel title="Ιστορικό μετρήσεων">
   <Pressable onPress={() => periodSheetRef.current?.snapToIndex(0)} style={styles.periodSummary} accessibilityRole="button">
-    <View><Text style={styles.periodSummaryLabel}>Χρονικό διάστημα</Text><Text style={styles.periodSummaryValue}>{period === 'custom' ? `${customFrom.toLocaleDateString('el-GR')} – ${customTo.toLocaleDateString('el-GR')}` : PERIODS.find(item => item.key === period)?.label}</Text></View>
+    <View><Text style={styles.periodSummaryLabel}>Χρονικό διάστημα</Text><Text style={styles.periodSummaryValue}>{period === 'custom' ? `${appliedCustomFrom.toLocaleDateString('el-GR')} – ${appliedCustomTo.toLocaleDateString('el-GR')}` : PERIODS.find(item => item.key === period)?.label}</Text></View>
     <Text style={styles.periodSummaryAction}>Αλλαγή ›</Text>
   </Pressable>
   {average !== null && !isDirectionSensor ? <Text style={styles.muted}>Μέσος όρος έγκυρων μετρήσεων: {average.toFixed(2)} {sensor.unit ?? ''}</Text> : null}
@@ -252,7 +254,7 @@ export default function SensorDetailScreen() {
               <Pressable style={styles.customDateButton} onPress={() => setDatePickerTarget('to')}><Text style={styles.customDateLabel}>ΕΩΣ</Text><Text style={styles.customDateValue}>{customTo.toLocaleDateString('el-GR')}</Text></Pressable>
             </View>
             {datePickerTarget ? <DateTimePicker value={datePickerTarget === 'from' ? customFrom : customTo} mode="date" display="default" maximumDate={datePickerTarget === 'from' ? customTo : undefined} minimumDate={datePickerTarget === 'to' ? customFrom : undefined} onChange={(event, selectedDate) => { if (event.type === 'set' && selectedDate) { if (datePickerTarget === 'from') setCustomFrom(selectedDate); else setCustomTo(selectedDate); } setDatePickerTarget(null); }} /> : null}
-            <Pressable style={styles.applyPeriodButton} onPress={() => { setPeriod('custom'); setLoading(true); periodSheetRef.current?.close(); }}><Text style={styles.applyPeriodText}>Εφαρμογή περιόδου</Text></Pressable>
+            <Pressable style={styles.applyPeriodButton} onPress={() => { setAppliedCustomFrom(customFrom); setAppliedCustomTo(customTo); setPeriod('custom'); setLoading(true); periodSheetRef.current?.close(); }}><Text style={styles.applyPeriodText}>Εφαρμογή περιόδου</Text></Pressable>
           </View>
         </BottomSheetScrollView>
       </BottomSheet>
