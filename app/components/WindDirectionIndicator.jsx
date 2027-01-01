@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 
-const SECTORS = [
+export const WIND_SECTORS = [
   { label: 'Β', color: '#d65a4a' }, { label: 'ΒΑ', color: '#df873d' },
   { label: 'Α', color: '#c4a735' }, { label: 'ΝΑ', color: '#4d9b70' },
   { label: 'Ν', color: '#328b9b' }, { label: 'ΝΔ', color: '#4778b8' },
@@ -15,7 +15,7 @@ export function isWindDirectionType(type) {
 export function getWindDirection(value) {
   const bearing = ((Number(value) % 360) + 360) % 360;
   const index = Math.floor((bearing + 22.5) / 45) % 8;
-  return { bearing, ...SECTORS[index] };
+  return { bearing, ...WIND_SECTORS[index] };
 }
 
 export default function WindDirectionIndicator({ value, compact = false, size = 22 }) {
