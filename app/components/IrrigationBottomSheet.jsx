@@ -1597,6 +1597,7 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
         ) : null}
 
       </BottomSheetScrollView>
+      </View>
     </BottomSheet>
   );
 }
