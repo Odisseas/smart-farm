@@ -18,6 +18,7 @@ import { supabase } from '../lib/supabase';
 import { Colors } from '../constants/colors';
 import { useFarm } from '../context/FarmContext';
 import { useAppData } from '../context/AppDataContext';
+import { useUserPreferences } from '../context/UserPreferencesContext';
 import { getDemoIrrigationSimulations } from '../lib/farmApi';
 import StatusPill from './StatusPill';
 import { getMeasurementLabel } from './TelemetryGrid';
@@ -268,6 +269,83 @@ function getQuickSensorPriority(sensor) {
   return QUICK_SENSOR_PRIORITY[sensor.measurement_type] ?? 10;
 }
 
+const FIELD_ORGANIZATION_OPTIONS = [
+  { key: 'alphabetical', label: 'Αλφαβητικά', description: 'Με βάση το όνομα του χωραφιού', icon: 'list' },
+  { key: 'station', label: 'Ανά πομόνα', description: 'Μαζί τα χωράφια κάθε πομόνας', icon: 'zap' },
+  { key: 'status', label: 'Ανά κατάσταση άρδευσης', description: 'Ενεργά, σε παύση, προγραμματισμένα και λοιπά', icon: 'activity' },
+  { key: 'crop', label: 'Ανά καλλιέργεια', description: 'Ομαδοποίηση ανά είδος καλλιέργειας', icon: 'feather' },
+  { key: 'irrigation', label: 'Ανά τρόπο άρδευσης', description: 'Ομαδοποίηση ανά μέθοδο άρδευσης', icon: 'droplet' },
+];
+
+function OrganizationSheet({ visible, selected, onSelect, onClose }) {
+  const sheetRef = useRef(null);
+  const snapPoints = useMemo(() => ['58%'], []);
+  useEffect(() => {
+    if (visible) sheetRef.current?.snapToIndex(0);
+    else sheetRef.current?.close();
+  }, [visible]);
+
+  const renderBackdrop = useCallback(props => (
+    <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} pressBehavior="close" />
+  ), []);
+
+  return (
+    <BottomSheet
+      ref={sheetRef}
+      index={visible ? 0 : -1}
+      snapPoints={snapPoints}
+      enablePanDownToClose
+      onClose={onClose}
+      backdropComponent={renderBackdrop}
+      backgroundStyle={styles.quickActionsSheet}
+      handleIndicatorStyle={styles.quickActionsHandle}
+      enableDynamicSizing={false}
+    >
+      <View style={styles.organizationSheetContent}>
+        <Text style={styles.quickActionsTitle}>Οργάνωση χωραφιών</Text>
+        <Text style={styles.organizationSheetSubtitle}>Επίλεξε πώς θέλεις να εμφανίζονται τα χωράφια.</Text>
+        <BottomSheetScrollView showsVerticalScrollIndicator={false}>
+          {FIELD_ORGANIZATION_OPTIONS.map(option => {
+            const active = selected === option.key;
+            return (
+              <Pressable
+                key={option.key}
+                onPress={() => onSelect(option.key)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                style={({ pressed }) => [styles.organizationOption, pressed && styles.quickActionPressed]}
+              >
+                <View style={styles.quickActionIcon}>
+                  <Feather name={option.icon} size={18} color={active ? Colors.primary : Colors.subtle} />
+                </View>
+                <View style={styles.quickActionCopy}>
+                  <Text style={styles.quickActionLabel}>{option.label}</Text>
+                  <Text style={styles.quickActionDescription}>{option.description}</Text>
+                </View>
+                <Feather name={active ? 'check-circle' : 'circle'} size={19} color={active ? Colors.primary : Colors.offline} />
+              </Pressable>
+            );
+          })}
+        </BottomSheetScrollView>
+      </View>
+    </BottomSheet>
+  );
+}
+
+function FieldGroupHeader({ title, count, icon }) {
+  return (
+    <View style={styles.fieldGroupHeader}>
+      <View style={styles.fieldGroupTitle}>
+        <View style={styles.fieldGroupIcon}>
+          <Feather name={icon} size={15} color={Colors.primary} />
+        </View>
+        <Text numberOfLines={1} style={styles.fieldGroupName}>{title}</Text>
+      </View>
+      <Text style={styles.fieldGroupCount}>{count} {count === 1 ? 'χωράφι' : 'χωράφια'}</Text>
+    </View>
+  );
+}
+
 function QuickActionsSheet({ visible, title, summary = null, actions, sensors = [], sensorRoute, onClose }) {
   const sheetRef = useRef(null);
   const snapPoints = useMemo(() => ['68%'], []);
@@ -367,11 +445,21 @@ function QuickActionsSheet({ visible, title, summary = null, actions, sensors = 
 export default function FarmReadScreen({ mode, recordId = null }) {
   const { activeFarm, loading: farmLoading } = useFarm();
   const { dashboard, loading: dashboardLoading, error: dashboardError, loadAll } = useAppData();
+  const { preferences, updatePreference } = useUserPreferences();
   const router = useRouter();
   const [canManageStructure, setCanManageStructure] = useState(false);
   const [canManageSafety, setCanManageSafety] = useState(false);
   const [quickActions, setQuickActions] = useState(null);
+  const [organizationVisible, setOrganizationVisible] = useState(false);
+  const [organizationMode, setOrganizationMode] = useState('alphabetical');
   const farmId = activeFarm?.id ?? null;
+
+  useEffect(() => {
+    const storedMode = preferences?.field_list_organization;
+    if (FIELD_ORGANIZATION_OPTIONS.some(option => option.key === storedMode)) {
+      setOrganizationMode(storedMode);
+    }
+  }, [preferences?.field_list_organization]);
   const [demoSimulations, setDemoSimulations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -552,9 +640,69 @@ export default function FarmReadScreen({ mode, recordId = null }) {
     return 5;
   };
   const orderedCollection = [...collection].sort((a, b) => {
+    if (mode === 'fields' && organizationMode === 'alphabetical') {
+      return String(a.name ?? '').localeCompare(String(b.name ?? ''), 'el');
+    }
     const priority = mode === 'fields' ? fieldPriority(a) - fieldPriority(b) : stationPriority(a) - stationPriority(b);
     return priority || String(a.name ?? '').localeCompare(String(b.name ?? ''), 'el');
   });
+
+  const fieldGroups = mode !== 'fields' || organizationMode === 'alphabetical'
+    ? [{ key: 'all', title: null, icon: null, fields: orderedCollection }]
+    : (() => {
+      const groups = new Map();
+      const addField = (key, title, icon, field) => {
+        if (!groups.has(key)) groups.set(key, { key, title, icon, fields: [] });
+        groups.get(key).fields.push(field);
+      };
+
+      for (const field of orderedCollection) {
+        if (organizationMode === 'station') {
+          const station = displayModel.stations.find(item => item.id === field.station_id);
+          addField(field.station_id || 'unassigned', station?.name ?? 'Χωρίς πομόνα', 'zap', field);
+        } else if (organizationMode === 'status') {
+          const status = field.irrigation?.status ?? 'unknown';
+          const simulation = simulationForField(field.id);
+          const group = simulation?.status === 'running' || ['starting', 'running', 'start_confirmed_recent', 'start_evidence_stale', 'stop_pending', 'cancelling', 'state_uncertain', 'uncertain'].includes(status)
+            ? ['Ενεργά', 'activity', 0]
+            : simulation?.status === 'paused' || status === 'paused'
+              ? ['Σε παύση', 'pause-circle', 1]
+              : ['scheduled', 'pending'].includes(status)
+                ? ['Προγραμματισμένα', 'calendar', 2]
+                : ['held', 'overdue', 'preparation_due', 'interrupted', 'failed'].includes(status)
+                  ? ['Χρειάζονται προσοχή', 'alert-triangle', 3]
+                  : ['Ανενεργά', 'minus-circle', 4];
+          addField(group[0], group[0], group[1], field);
+        } else if (organizationMode === 'crop') {
+          const crop = field.crop_type?.trim() || 'Χωρίς καλλιέργεια';
+          addField(crop, crop, 'feather', field);
+        } else if (organizationMode === 'irrigation') {
+          const irrigationType = field.irrigation_type;
+          const label = irrigationType ? IRRIGATION_TYPE_LABELS[irrigationType] ?? irrigationType : 'Δεν έχει οριστεί';
+          addField(label, label, 'droplet', field);
+        }
+      }
+
+      const result = [...groups.values()];
+      if (organizationMode === 'station') {
+        result.sort((a, b) => {
+          if (a.key === 'unassigned') return 1;
+          if (b.key === 'unassigned') return -1;
+          return a.title.localeCompare(b.title, 'el');
+        });
+      } else if (organizationMode === 'status') {
+        const order = ['Ενεργά', 'Σε παύση', 'Προγραμματισμένα', 'Χρειάζονται προσοχή', 'Ανενεργά'];
+        result.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+      } else {
+        result.sort((a, b) => a.title.localeCompare(b.title, 'el'));
+      }
+      return result.map(group => ({
+        ...group,
+        fields: group.fields.sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), 'el')),
+      }));
+    })();
+
+  const selectedOrganization = FIELD_ORGANIZATION_OPTIONS.find(option => option.key === organizationMode) ?? FIELD_ORGANIZATION_OPTIONS[0];
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -589,9 +737,29 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         </View> : null}
         {error || dashboardError ? <Text style={styles.error}>{error || dashboardError}</Text> : null}
         <Summary items={summary} compact />
+        {mode === 'fields' && !recordId && collection.length ? (
+          <Pressable
+            onPress={() => setOrganizationVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Οργάνωση χωραφιών: ${selectedOrganization.label}`}
+            style={({ pressed }) => [styles.organizationTrigger, pressed && styles.cardPressed]}
+          >
+            <View style={styles.organizationTriggerIcon}>
+              <Feather name="sliders" size={16} color={Colors.primary} />
+            </View>
+            <View style={styles.organizationTriggerCopy}>
+              <Text style={styles.organizationTriggerEyebrow}>Οργάνωση</Text>
+              <Text style={styles.organizationTriggerValue}>{selectedOrganization.label}</Text>
+            </View>
+            <Feather name="chevron-down" size={19} color={Colors.subtle} />
+          </Pressable>
+        ) : null}
         {collection.length
           ? (mode === 'fields'
-            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} simulation={simulationForField(field.id)} onPress={() => router.push(`/field/${field.id}`)} onLongPress={() => openFieldActions(field)} />)
+            ? fieldGroups.flatMap(group => [
+              ...(group.title ? [<FieldGroupHeader key={`group-${group.key}`} title={group.title} count={group.fields.length} icon={group.icon} />] : []),
+              ...group.fields.map(field => <FieldCard key={field.id} field={field} simulation={simulationForField(field.id)} onPress={() => router.push(`/field/${field.id}`)} onLongPress={() => openFieldActions(field)} />),
+            ])
             : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} onViewStation={() => router.push(`/station/${station.id}`)} onLongPress={() => openStationActions(station)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Η εγγραφή δεν βρέθηκε' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'Δεν υπάρχουν πομόνες ακόμη'}</Text>
@@ -599,6 +767,17 @@ export default function FarmReadScreen({ mode, recordId = null }) {
           </View>}
       </ScrollView>
       <QuickActionsSheet visible={Boolean(quickActions)} title={quickActions?.title ?? ''} summary={quickActions?.summary} actions={quickActions?.actions ?? []} sensors={quickActions?.sensors ?? []} sensorRoute={quickActions?.sensorRoute} onClose={() => setQuickActions(null)} />
+      <OrganizationSheet
+        visible={organizationVisible}
+        selected={organizationMode}
+        onClose={() => setOrganizationVisible(false)}
+        onSelect={key => {
+          setOrganizationMode(key);
+          setOrganizationVisible(false);
+          updatePreference('field_list_organization', key);
+          Haptics.selectionAsync().catch(() => {});
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -624,6 +803,19 @@ const styles = StyleSheet.create({
   quickActionsSheet: { backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
   quickActionsHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: Colors.offline },
   quickActionsContent: { flex: 1, paddingHorizontal: 18, paddingBottom: 24 },
+  organizationSheetContent: { flex: 1, paddingHorizontal: 18, paddingBottom: 24 },
+  organizationSheetSubtitle: { color: Colors.subtle, fontSize: 12, marginTop: -3, marginBottom: 12 },
+  organizationOption: { minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: Colors.background },
+  organizationTrigger: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.white, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 13, shadowColor: Colors.text, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.045, shadowRadius: 4, elevation: 1 },
+  organizationTriggerIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
+  organizationTriggerCopy: { flex: 1, gap: 1 },
+  organizationTriggerEyebrow: { color: Colors.subtle, fontSize: 10 },
+  organizationTriggerValue: { color: Colors.text, fontSize: 13, fontWeight: '700' },
+  fieldGroupHeader: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 3, marginTop: 7, marginBottom: 7 },
+  fieldGroupTitle: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fieldGroupIcon: { width: 28, height: 28, borderRadius: 9, backgroundColor: Colors.pastelGreen, alignItems: 'center', justifyContent: 'center' },
+  fieldGroupName: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '800' },
+  fieldGroupCount: { color: Colors.subtle, fontSize: 10, fontWeight: '600' },
   quickActionsTitle: { color: Colors.text, fontSize: 17, fontWeight: '800', marginBottom: 8 },
   quickActionsSummary: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 12 },
   quickSummaryItem: { gap: 1 },
