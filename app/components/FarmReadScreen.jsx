@@ -275,6 +275,7 @@ const FIELD_ORGANIZATION_OPTIONS = [
   { key: 'status', label: 'Ανά κατάσταση άρδευσης', description: 'Ενεργά, σε παύση, προγραμματισμένα και λοιπά', icon: 'activity' },
   { key: 'crop', label: 'Ανά καλλιέργεια', description: 'Ομαδοποίηση ανά είδος καλλιέργειας', icon: 'feather' },
   { key: 'irrigation', label: 'Ανά τρόπο άρδευσης', description: 'Ομαδοποίηση ανά μέθοδο άρδευσης', icon: 'droplet' },
+  { key: 'owner', label: 'Ανά ιδιοκτήτη', description: 'Μαζί τα χωράφια κάθε ιδιοκτήτη', icon: 'users' },
 ];
 
 function OrganizationSheet({ visible, selected, onSelect, onClose }) {
@@ -698,6 +699,10 @@ export default function FarmReadScreen({ mode, recordId = null }) {
           const irrigationType = field.irrigation_type;
           const label = irrigationType ? IRRIGATION_TYPE_LABELS[irrigationType] ?? irrigationType : 'Δεν έχει οριστεί';
           addField(label, label, 'droplet', field);
+        } else if (organizationMode === 'owner') {
+          const ownerName = field.owner_name?.trim();
+          const label = ownerName || 'Χωρίς καταχωρισμένο ιδιοκτήτη';
+          addField(ownerName || 'unassigned-owner', label, 'users', field);
         }
       }
 
