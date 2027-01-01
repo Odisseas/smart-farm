@@ -491,7 +491,7 @@ export async function getIrrigationHistoryData(farmId, { fieldId = null, station
 
   let operationQuery = supabase
     .from('station_operations')
-    .select('id,farm_id,station_id,schedule_id,status,requested_duration_seconds,started_at,start_received_at,ended_at,end_received_at,end_reason')
+    .select('id,farm_id,station_id,schedule_id,status,requested_duration_seconds,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at')
     .eq('farm_id', farmId)
     .or('ended_at.not.is.null,status.in.(failed,interrupted)')
     .order('started_at', { ascending: false })
