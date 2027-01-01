@@ -559,7 +559,7 @@ export default function HomeScreen() {
           <Section title="Πρόσφατα ποτίσματα" count={recentIrrigationItems.length}>
             <IrrigationHistory
               context="dashboard"
-              items={recentIrrigationItems.map(operation => ({
+              items={recentIrrigationItems.slice(0, 10).map(operation => ({
                 ...operation,
                 station: operation.station ?? dashboard.stations.find(item => item.id === operation.station_id) ?? null,
                 field: dashboard.fields.find(item => item.id === operation.field_id) ?? null,
@@ -568,6 +568,10 @@ export default function HomeScreen() {
                 ? router.push({ pathname: '/irrigation/[id]', params: { id: operation.id, kind: 'demo' } })
                 : operation.field_id ? openIrrigationSheet(operation.field_id) : router.push('/station/' + operation.station_id)}
             />
+            <Pressable onPress={() => router.push('/irrigation-history')} accessibilityRole="button" style={({ pressed }) => [styles.historyShowAll, pressed && { opacity: 0.75 }]}>
+              <Text style={styles.historyShowAllText}>Εμφάνιση όλου του ιστορικού</Text>
+              <Text style={styles.historyShowAllChevron}>›</Text>
+            </Pressable>
           </Section>
         ) : null}
 
@@ -631,6 +635,7 @@ const styles = StyleSheet.create({
   rainBadgeText: { color: Colors.info, fontSize: 12, fontWeight: '700' },
   weatherWarnings: { borderTopWidth: 1, borderTopColor: '#edf0ef', marginTop: 12, paddingTop: 10, gap: 6 },
   weatherWarning: { fontSize: 12, lineHeight: 18 },
+  historyShowAll: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: '#edf4fb' }, historyShowAllText: { color: '#245b9e', fontSize: 12, fontWeight: '800' }, historyShowAllChevron: { color: '#245b9e', fontSize: 19 },
   section: { marginBottom: 20 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '700' },
