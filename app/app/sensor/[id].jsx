@@ -8,7 +8,7 @@ import { Colors } from '../../constants/colors';
 import { getMeasurementLabel } from '../../components/TelemetryGrid';
 import { useFarm } from '../../context/FarmContext';
 import { getFarmReadModel, getSensorReadingHistoryBetween } from '../../lib/farmApi';
-import WindDirectionIndicator, { getWindDirection, isWindDirectionType } from '../../components/WindDirectionIndicator';
+import WindDirectionIndicator, { getWindDirection, isWindDirectionType, WIND_SECTORS } from '../../components/WindDirectionIndicator';
 
 const PERIODS = [
   { key: '1h', label: '1 ώρα', hours: 1 },
@@ -106,7 +106,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     </View>
     <View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View>
     <View style={styles.chartSelected}>{directionMode ? <WindDirectionIndicator value={selected.value} size={25} /> : <Text style={styles.chartSelectedValue}>{selected.value} {unit ?? ''}</Text>}<Text style={styles.muted}>{formatTime(selected.recorded_at)} · {selected.quality || 'Ποιότητα άγνωστη'}</Text></View>
-    {hasDirectionReadings ? <Text style={styles.directionNote}>Το χρώμα της καμπύλης ακολουθεί τον αντίστοιχο τομέα ανέμου.</Text> : null}
+    {hasDirectionReadings ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
     <Text style={styles.chartFoot}>{valid.length} μετρήσεις · από {formatTime(valid[0].recorded_at)} έως {formatTime(valid[valid.length - 1].recorded_at)}</Text>
   </View>;
 }
@@ -286,7 +286,11 @@ const styles = StyleSheet.create({
   applyPeriodButton: { backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 12 }, applyPeriodText: { color: Colors.white, fontSize: 13, fontWeight: '800' },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 14, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: Colors.background },
   infoLabel: { color: Colors.subtle, fontSize: 12, flex: 1 }, infoValue: { color: Colors.text, fontSize: 12, fontWeight: '700', flex: 1.2, textAlign: 'right' },
-  directionNote: { color: Colors.subtle, fontSize: 10, marginTop: 8 },
+  directionLegendTitle: { color: Colors.subtle, fontSize: 10, fontWeight: '800', marginTop: 8, marginBottom: 4 },
+  directionLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  directionLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  directionSwatch: { width: 8, height: 8, borderRadius: 4 },
+  directionLegendText: { color: Colors.subtle, fontSize: 10, fontWeight: '700' },
   chartValueRow: { flexDirection: 'row', justifyContent: 'space-between', height: 20 },
   chartBound: { color: Colors.subtle, fontSize: 10 },
   chartPlot: { position: 'relative', marginTop: 4, overflow: 'hidden' },
