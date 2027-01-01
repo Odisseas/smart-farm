@@ -25,13 +25,6 @@ import {
   getMemberInitials,
 } from '../lib/farmMembers.mjs';
 
-const ROLE_DESCRIPTIONS = {
-  owner: 'Διαχείριση μελών και προσκλήσεων, ανάθεση ρόλων Ιδιοκτήτη, μεταβίβαση ιδιοκτησίας και αποφάσεις για την εκμετάλλευση.',
-  manager: 'Διαχείριση μελών και προσκλήσεων, ρυθμίσεων εκμετάλλευσης, δομής, εξοπλισμού, ασφάλειας και κανόνων ειδοποιήσεων.',
-  operator: 'Εκτέλεση λειτουργιών άρδευσης και διαχείριση προγραμμάτων.',
-  viewer: 'Πρόσβαση μόνο για ανάγνωση στις πληροφορίες της εκμετάλλευσης.',
-};
-
 function roleLabel(role) {
   return ({ owner: 'Ιδιοκτήτης', manager: 'Διαχειριστής', operator: 'Χειριστής', viewer: 'Παρατηρητής' })[role] ?? role;
 }
@@ -532,7 +525,6 @@ const styles = StyleSheet.create({
   memberIdentity: { flex: 1 },
   memberName: { color: Colors.text, fontSize: 15, fontWeight: '700', marginBottom: 2 },
   rolesWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 14 },
-  roleDescription: { color: Colors.subtle, fontSize: 11, lineHeight: 16, marginTop: 8 },
   roleChip: { borderWidth: 1, borderColor: Colors.offline, borderRadius: 18, paddingHorizontal: 11, paddingVertical: 7, backgroundColor: Colors.background },
   roleChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   roleChipDisabled: { opacity: 0.9 },
