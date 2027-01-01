@@ -89,7 +89,7 @@ function SensorCard({ sensor, onPress, compact = false }) {
         </Text>
       </View>
       <View style={styles.sensorValueRow}>
-        {hasValue && isWindDirectionType(sensor.measurement_type) ? <WindDirectionIndicator value={reading.value} compact size={19} /> : <><Text style={styles.compactSensorValue} numberOfLines={1}>{hasValue ? String(reading.value) : '—'}</Text>{hasValue && sensor.unit ? <Text style={styles.sensorUnit}>{sensor.unit}</Text> : null}</>}
+        {windSpeed ? <><Text style={styles.compactSensorValue} numberOfLines={1}>{hasValue ? String(displayedValue) : '—'}</Text>{hasValue ? <Text style={styles.sensorUnit}>Bft</Text> : null}{hasDirection ? <WindDirectionIndicator value={directionReading.value} compact size={19} /> : null}</> : hasValue && isWindDirectionType(sensor.measurement_type) ? <WindDirectionIndicator value={reading.value} compact size={19} /> : <><Text style={styles.compactSensorValue} numberOfLines={1}>{hasValue ? String(reading.value) : '—'}</Text>{hasValue && sensor.unit ? <Text style={styles.sensorUnit}>{sensor.unit}</Text> : null}</>}
       </View>
     </Pressable>
   );
@@ -109,7 +109,7 @@ function SensorCard({ sensor, onPress, compact = false }) {
         <View style={[styles.sensorDot, { backgroundColor: statusColor }]} />
       </View>
       <View style={styles.sensorValueRow}>
-        {hasValue && isWindDirectionType(sensor.measurement_type) ? <WindDirectionIndicator value={reading.value} size={26} /> : <><Text style={styles.sensorValue} numberOfLines={1}>{hasValue ? String(reading.value) : '—'}</Text>{hasValue && sensor.unit ? <Text style={styles.sensorUnit}>{sensor.unit}</Text> : null}</>}
+        {windSpeed ? <><Text style={styles.sensorValue} numberOfLines={1}>{hasValue ? String(displayedValue) : '—'}</Text>{hasValue ? <Text style={styles.sensorUnit}>Bft</Text> : null}{hasDirection ? <WindDirectionIndicator value={directionReading.value} size={26} /> : null}</> : hasValue && isWindDirectionType(sensor.measurement_type) ? <WindDirectionIndicator value={reading.value} size={26} /> : <><Text style={styles.sensorValue} numberOfLines={1}>{hasValue ? String(reading.value) : '—'}</Text>{hasValue && sensor.unit ? <Text style={styles.sensorUnit}>{sensor.unit}</Text> : null}</>}
       </View>
       <Text style={styles.sensorFreshness}>{FRESHNESS_LABELS[sensor.freshness] ?? 'Άγνωστη επικαιρότητα'}</Text>
       <Text style={styles.sensorTimestamp}>{reading ? formatTime(reading.recorded_at) : 'Δεν έχει καταγραφεί μέτρηση'}</Text>
