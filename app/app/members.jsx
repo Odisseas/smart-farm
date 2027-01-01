@@ -441,9 +441,21 @@ export default function MembersScreen() {
                 {invitation.invitation_status === 'pending' ? (
                   <>
                     <Text style={styles.muted}>Λήγει: {formatDate(invitation.invitation_expires_at)}</Text>
-            
-
-
+                    {permissions['farm.invitations.manage'] ? (
+                      <Pressable
+                        style={styles.revokeButton}
+                        disabled={busyKey === invitation.invitation_id}
+                        onPress={() => revokeInvitation(invitation)}
+                      >
+                        <Text style={styles.revokeText}>Ανάκληση πρόσκλησης</Text>
+                      </Pressable>
+                    ) : null}
+                  </>
+                ) : null}
+              </View>
+            ))}
+          </>
+        ) : null}
       </ScrollView>
       {permissions['farm.invitations.manage'] ? (
         <BottomSheet
