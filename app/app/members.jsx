@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import { useFarm } from '../context/FarmContext';
+import { useFarmPermissions } from '../context/FarmPermissionsContext';
 import { useAuth } from '../context/auth';
 import { Colors } from '../constants/colors';
 import { useAppDialog } from '../context/DialogContext';
@@ -22,14 +23,6 @@ import {
   FARM_ROLES,
   getMemberInitials,
 } from '../lib/farmMembers.mjs';
-
-const PERMISSIONS = [
-  'farm.members.read',
-  'farm.members.manage_non_owner',
-  'farm.owners.manage',
-  'farm.invitations.read',
-  'farm.invitations.manage',
-];
 
 const ROLE_DESCRIPTIONS = {
   owner: 'Διαχείριση μελών και προσκλήσεων, ανάθεση ρόλων Ιδιοκτήτη, μεταβίβαση ιδιοκτησίας και αποφάσεις για την εκμετάλλευση.',
@@ -87,10 +80,10 @@ export default function MembersScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { activeFarm } = useFarm();
+  const { permissions, loading: permissionsLoading, refreshPermissions } = useFarmPermissions();
   const { showDialog } = useAppDialog();
   const [members, setMembers] = useState([]);
   const [invitations, setInvitations] = useState([]);
-  const [permissions, setPermissions] = useState({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyKey, setBusyKey] = useState(null);
@@ -107,18 +100,7 @@ export default function MembersScreen() {
     setError(null);
 
     try {
-      const permissionResults = await Promise.all(PERMISSIONS.map(async permission => {
-        const { data, error: permissionError } = await supabase.rpc('has_farm_permission', {
-          p_farm_id: activeFarm.id,
-          p_permission: permission,
-        });
-        if (permissionError) throw permissionError;
-        return [permission, Boolean(data)];
-      }));
-      const nextPermissions = Object.fromEntries(permissionResults);
-      setPermissions(nextPermissions);
-
-      if (!nextPermissions['farm.members.read']) {
+      if (!permissions['farm.members.read']) {
         setMembers([]);
         setInvitations([]);
         return;
@@ -173,11 +155,11 @@ export default function MembersScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [activeFarm?.id]);
+  }, [activeFarm?.id, permissions]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!permissionsLoading) load();
+  }, [load, permissionsLoading]);
 
   const changeRole = useCallback((member, role) => {
     const active = member.roles.includes(role);
@@ -201,6 +183,7 @@ export default function MembersScreen() {
               p_grant: !active, p_reason: active ? 'role_removed_by_member_manager' : null,
             });
             if (rpcError) throw rpcError;
+            await refreshPermissions();
             await load(true);
             showDialog({ title: 'Ο ρόλος ενημερώθηκε', message: 'Οι αλλαγές στα δικαιώματα αποθηκεύτηκαν.' });
           } catch (actionError) {
@@ -209,7 +192,7 @@ export default function MembersScreen() {
         }},
       ],
     });
-  }, [activeFarm?.id, load, permissions, showDialog]);
+  }, [activeFarm?.id, load, permissions, refreshPermissions, showDialog]);
 
   const revokeInvitation = useCallback((invitation) => {
     if (!permissions['farm.invitations.manage'] || invitation.invitation_status !== 'pending') return;
@@ -249,6 +232,7 @@ export default function MembersScreen() {
               p_farm_id: activeFarm.id, p_recipient_membership_id: member.id,
             });
             if (rpcError) throw rpcError;
+            await refreshPermissions();
             await load(true);
             showDialog({ title: 'Η ιδιοκτησία μεταβιβάστηκε', message: 'Η νέα ανάθεση Ιδιοκτήτη είναι ενεργή.' });
           } catch (actionError) {
@@ -257,7 +241,7 @@ export default function MembersScreen() {
         }},
       ],
     });
-  }, [activeFarm?.id, load, permissions, showDialog]);
+  }, [activeFarm?.id, load, permissions, refreshPermissions, showDialog]);
 
   if (loading) {
     return (
