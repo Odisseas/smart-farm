@@ -143,13 +143,12 @@ function ReadingChart({ title, unit, readings, directionReadings = [] }) {
       previous = next;
     }
   }
-  const hasDirectionReadings = directionReadings.some(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)));
   const selected = plotted[Math.min(selectedIndex, plotted.length - 1)];
   const selectedDirection = nearestDirection(selected);
   const qualityLabel = selected.quality === 'suspect' ? ' · Ύποπτη μέτρηση' : selected.quality === 'invalid' ? ' · Μη έγκυρη μέτρηση' : '';
   return <View style={styles.chartPanel}>
     <Text style={styles.chartTitle}>{title}</Text>
-    <View style={styles.chartValues}><Text style={styles.chartAxis}>{max.toFixed(1)} {displayUnit ?? ''}</Text><Text style={styles.chartAxis}>{min.toFixed(1)} {displayUnit ?? ''}</Text></View>
+    <View style={styles.chartValues}><Text style={styles.chartAxis}>{max.toFixed(isWindChart ? 0 : 1)} {displayUnit ?? ''}</Text><Text style={styles.chartAxis}>{min.toFixed(isWindChart ? 0 : 1)} {displayUnit ?? ''}</Text></View>
     <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator contentContainerStyle={styles.chartScrollContent}>
       <View style={[styles.lineChart, { width: chartWidth, height: chartHeight }]}>
         {curveSegments.map(segment => {
