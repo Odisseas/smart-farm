@@ -5,7 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '../../../constants/colors';
 import { getMeasurementLabel } from '../../../components/TelemetryGrid';
 import { useFarm } from '../../../context/FarmContext';
-import { getFarmReadModel } from '../../../lib/farmApi';
+import { useAppData } from '../../../context/AppDataContext';
+import WindDirectionIndicator, { isWindDirectionType } from '../../../components/WindDirectionIndicator';
 
 function formatTime(value) {
   if (!value) return '—';
@@ -25,47 +26,34 @@ export default function SensorOverviewScreen() {
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const router = useRouter();
   const { activeFarm, loading: farmLoading } = useFarm();
+  const { dashboard, loading: dashboardLoading, error, loadAll } = useAppData();
   const farmId = activeFarm?.id ?? null;
-  const [record, setRecord] = useState(null);
-  const [sensors, setSensors] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const record = dashboard?.farmId === farmId
+    ? (kind === 'field' ? dashboard.fields : dashboard.stations)?.find(item => item.id === id) ?? null
+    : null;
+  const sensors = record?.sensors ?? [];
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState(null);
 
-  const load = useCallback(async () => {
-    if (!farmId || !id || !['field', 'station'].includes(kind)) {
-      setRecord(null);
-      setSensors([]);
-      setLoading(false);
-      return;
-    }
-    setError(null);
+  const load = useCallback(async (force = false) => {
+    if (!farmId || !id || !['field', 'station'].includes(kind)) return;
     try {
-      const model = await getFarmReadModel(farmId);
-      const collection = kind === 'field' ? model.fields : model.stations;
-      const found = collection.find(item => item.id === id) ?? null;
-      setRecord(found);
-      setSensors(found?.sensors ?? []);
-    } catch (loadError) {
-      setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των αισθητήρων.');
+      await loadAll({ force });
     } finally {
-      setLoading(false);
+      setRefreshing(false);
     }
-  }, [farmId, id, kind]);
+  }, [farmId, id, kind, loadAll]);
 
   useFocusEffect(useCallback(() => {
-    setLoading(true);
     load();
   }, [load]));
 
-  const refresh = async () => {
+  const refresh = () => {
     setRefreshing(true);
-    await load();
-    setRefreshing(false);
+    load(true);
   };
 
   const title = kind === 'field' ? 'Αισθητήρες χωραφιού' : 'Αισθητήρες πομόνας';
-  if (farmLoading || loading) {
+  if (farmLoading || (dashboardLoading && !record)) {
     return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
       <ActivityIndicator size="large" color={Colors.primary} />
       <Text style={styles.muted}>Φόρτωση αισθητήρων…</Text>
@@ -82,25 +70,44 @@ export default function SensorOverviewScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {!record ? (
           <View style={styles.panel}><Text style={styles.panelTitle}>Δεν βρέθηκε το στοιχείο</Text><Text style={styles.muted}>Δεν είναι διαθέσιμο στην ενεργή εκμετάλλευση.</Text></View>
-        ) : sensors.length ? sensors.map(sensor => {
+        ) : sensors.length ? (() => {
+          const isWindSpeed = type => ['wind', 'wind_speed', 'wind_speed_kmh'].includes(type);
+          const windSpeeds = sensors.filter(sensor => isWindSpeed(sensor.measurement_type));
+          const sameWindSource = (a, b) => (a.device_id && b.device_id && a.device_id === b.device_id)
+            || (a.field_id && b.field_id && a.field_id === b.field_id);
+          const visibleSensors = sensors.filter(sensor => !isWindDirectionType(sensor.measurement_type)
+            || !windSpeeds.some(speed => sameWindSource(speed, sensor)));
+          return visibleSensors.map(sensor => {
           const reading = sensor.latestReading;
+          const directionSensor = isWindSpeed(sensor.measurement_type)
+            ? sensors.find(candidate => isWindDirectionType(candidate.measurement_type) && sameWindSource(sensor, candidate))
+            : null;
+          const directionReading = directionSensor?.latestReading;
+          const hasDirection = directionReading?.value !== null && directionReading?.value !== undefined;
+          const isWind = isWindSpeed(sensor.measurement_type);
+          const speedValue = reading?.value == null ? null : (() => {
+            const limits = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
+            const index = limits.findIndex(limit => Number(reading.value) < limit);
+            return index < 0 ? 12 : index;
+          })();
           return (
             <Pressable key={sensor.id} onPress={() => router.push(`/sensor/${sensor.id}`)} style={({ pressed }) => [styles.sensorCard, pressed && styles.pressed]}>
               <View style={styles.sensorHeader}>
                 <View style={styles.sensorCopy}>
-                  <Text style={styles.sensorName}>{sensor.name || getMeasurementLabel(sensor.measurement_type)}</Text>
-                  <Text style={styles.sensorType}>{getMeasurementLabel(sensor.measurement_type)}{sensor.code ? ` · ${sensor.code}` : ''}</Text>
+                  <Text style={styles.sensorName}>{isWind ? 'Άνεμος' : sensor.name || getMeasurementLabel(sensor.measurement_type)}</Text>
+                  <Text style={styles.sensorType}>{isWind ? 'Άνεμος' : getMeasurementLabel(sensor.measurement_type)}{sensor.code ? ` · ${sensor.code}` : ''}</Text>
                 </View>
                 <Text style={styles.chevron}>›</Text>
               </View>
               <View style={styles.readingRow}>
-                <Text style={styles.value}>{reading && reading.value != null ? `${reading.value}${sensor.unit ? ` ${sensor.unit}` : ''}` : '—'}</Text>
+                <>{isWind && hasDirection ? <WindDirectionIndicator value={directionReading.value} size={25} /> : null}<Text style={styles.value}>{isWind ? (speedValue == null ? '—' : `${speedValue} Bft`) : reading && reading.value != null ? `${reading.value}${sensor.unit ? ` ${sensor.unit}` : ''}` : '—'}</Text></>
                 <Text style={[styles.freshness, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>{freshnessLabel(sensor.freshness)}</Text>
               </View>
               <Text style={styles.muted}>Καταγραφή: {formatTime(reading?.recorded_at)}</Text>
             </Pressable>
           );
-        }) : (
+        });
+        })() : (
           <View style={styles.panel}>
             <Text style={styles.panelTitle}>Δεν υπάρχουν αισθητήρες</Text>
             <Text style={styles.muted}>Δεν έχουν συνδεθεί αισθητήρες με αυτό το {kind === 'field' ? 'χωράφι' : 'αντλιοστάσιο'}.</Text>
