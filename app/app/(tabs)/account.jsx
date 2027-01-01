@@ -42,7 +42,7 @@ function MenuRow({ icon, title, description, onPress, last = false }) {
 
 function FarmAction({ icon, label, onPress, last = false }) {
   return (
-    <Pressable onPress={onPress} style={[styles.farmAction, !last && styles.farmActionBorder]}>
+    <Pressable onPress={onPress} style={[styles.farmAction, last && styles.farmActionBorder]}>
       <Feather name={icon} size={15} color={Colors.primary} />
       <Text style={styles.farmActionText}>{label}</Text>
     </Pressable>
