@@ -175,7 +175,7 @@ function FieldCard({ field, onPress, onLongPress, simulation }) {
       </View>
 
       {irrigationStatus && !['idle', 'unassigned', 'junction_missing'].includes(irrigationStatus) && irrigationDetail ? (
-        <View style={[styles.statusDetail, active && styles.statusDetailActive]}>
+        <View style={styles.statusDetail}>
           <Text numberOfLines={1} style={styles.statusDetailText}>
             {['scheduled', 'pending'].includes(irrigationStatus) ? 'Επόμενο πότισμα'
               : irrigationStatus === 'held' ? 'Πρόγραμμα σε αναστολή'
@@ -207,7 +207,6 @@ function StationCard({ station, fields, onViewStation, onLongPress }) {
     : powerUnavailable ? 'Χωρίς τροφοδοσία'
       : station.power?.freshness === 'stale' || station.power?.freshness === 'clock_skew' ? 'Παλιότερη αναφορά τροφοδοσίας'
         : 'Τροφοδοσία άγνωστη';
-  const powerTone = powerAvailable ? 'good' : 'warning';
 
   return (
     <Pressable onPress={onViewStation} onLongPress={onLongPress} delayLongPress={420} style={({ pressed }) => [styles.overviewCard, pressed && styles.cardPressed]}>
@@ -513,10 +512,7 @@ const styles = StyleSheet.create({
   overviewFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 8, marginTop: 9 },
   footerText: { color: Colors.subtle, fontSize: 10, flexShrink: 1 },
   statusDetail: { borderTopWidth: 1, borderTopColor: Colors.background, marginTop: 8, paddingTop: 8 },
-  statusDetailActive: { borderTopColor: '#ffffff55' },
   statusDetailText: { color: Colors.primary, fontSize: 11, fontWeight: '600' },
-  activeText: { color: Colors.white },
-  activeMutedText: { color: '#e5f2e9' },
   cardPressed: { opacity: 0.78 },
   stationCounts: { flexDirection: 'row', backgroundColor: Colors.background, borderRadius: 10, marginTop: 10, paddingVertical: 8 },
   stationCount: { flex: 1, alignItems: 'center' },
