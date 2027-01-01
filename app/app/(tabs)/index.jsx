@@ -564,9 +564,10 @@ export default function HomeScreen() {
                 station: operation.station ?? dashboard.stations.find(item => item.id === operation.station_id) ?? null,
                 field: dashboard.fields.find(item => item.id === operation.field_id) ?? null,
               }))}
-              onItemPress={operation => operation.source_kind === 'simulation'
-                ? router.push({ pathname: '/irrigation/[id]', params: { id: operation.id, kind: 'demo' } })
-                : operation.field_id ? openIrrigationSheet(operation.field_id) : router.push('/station/' + operation.station_id)}
+              onItemPress={operation => router.push({
+                pathname: '/irrigation/[id]',
+                params: { id: operation.id, kind: operation.source_kind === 'simulation' ? 'demo' : 'operation' },
+              })}
             />
             <Pressable onPress={() => router.push('/irrigation-history')} accessibilityRole="button" style={({ pressed }) => [styles.historyShowAll, pressed && { opacity: 0.75 }]}>
               <Text style={styles.historyShowAllText}>Εμφάνιση όλου του ιστορικού</Text>
