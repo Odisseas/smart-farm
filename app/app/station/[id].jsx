@@ -7,12 +7,12 @@ import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { useAppData } from '../../context/AppDataContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
-import { getStationOperationHistory, getDemoIrrigationSimulations, getPausedStationSchedules, getPausedStationDemoSimulations } from '../../lib/farmApi';
+import { getDemoIrrigationSimulations, getPausedStationSchedules, getPausedStationDemoSimulations } from '../../lib/farmApi';
 import { getStationOperationLabel } from '../../lib/farmDashboard.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import { IrrigationOperationCard } from '../../components/IrrigationDashboardCards';
 import TelemetryGrid from '../../components/TelemetryGrid';
-import IrrigationHistory from '../../components/IrrigationHistory';
+import IrrigationHistorySection from '../../components/IrrigationHistorySection';
 
 const POWER_SOURCE_LABELS = { grid: 'Δίκτυο', generator: 'Γεννήτρια', solar: 'Ηλιακή ενέργεια', other: 'Άλλο' };
 const POWER_LABELS = {
@@ -213,7 +213,6 @@ export default function StationDetailScreen() {
   const dashboard = sharedDashboard?.farmId === farmId ? sharedDashboard : null;
   const sheetRef = useRef(null);
   const requestId = useRef(0);
-  const [history, setHistory] = useState([]);
   const [demoHistory, setDemoHistory] = useState([]);
   const [pausedSchedules, setPausedSchedules] = useState([]);
   const [pausedDemoHistory, setPausedDemoHistory] = useState([]);
@@ -231,13 +230,9 @@ export default function StationDetailScreen() {
 
   const loadData = useCallback(async (forceDashboard = false) => {
     const currentRequest = ++requestId.current;
-    if (!farmId || !id) { setHistory([]); setDemoHistory([]); setPausedSchedules([]); setPausedDemoHistory([]); setLoading(false); return; }
+    if (!farmId || !id) { setDemoHistory([]); setPausedSchedules([]); setPausedDemoHistory([]); setLoading(false); return; }
     setError(null);
     try {
-      const historyPromise = getStationOperationHistory(farmId, id, 50).then(data => {
-        if (currentRequest === requestId.current) setHistory(data);
-        return data;
-      });
       const demoPromise = (activeFarm?.is_demo
         ? getDemoIrrigationSimulations(farmId, { stationId: id, limit: 100 })
         : Promise.resolve([])).then(data => {
@@ -254,7 +249,7 @@ export default function StationDetailScreen() {
           if (currentRequest === requestId.current) setPausedDemoHistory(data);
           return data;
         });
-      await Promise.all([loadAll({ force: forceDashboard }), historyPromise, demoPromise, pausedSchedulesPromise, pausedDemoPromise]);
+      await Promise.all([loadAll({ force: forceDashboard }), demoPromise, pausedSchedulesPromise, pausedDemoPromise]);
     } catch (loadError) {
       if (currentRequest === requestId.current) setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση της πομόνας.');
     } finally {
@@ -309,11 +304,6 @@ export default function StationDetailScreen() {
     }), [displayModel, station, id]);
   const selectedField = connectedFields.find(field => field.id === selectedFieldId) ?? null;
   const demoMode = activeFarm?.is_demo === true;
-  const irrigationHistory = [
-    ...history.filter(item => Boolean(item.ended_at)).map(item => ({ ...item, source_kind: 'operation', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
-    ...demoHistory.filter(item => Boolean(item.ended_at) || ['completed', 'stopped', 'cancelled', 'failed', 'interrupted'].includes(item.status))
-      .map(item => ({ ...item, source_kind: 'simulation', field: connectedFields.find(field => field.id === item.field_id) ?? null })),
-  ].sort((a, b) => Date.parse(b.ended_at ?? b.started_at ?? '') - Date.parse(a.ended_at ?? a.started_at ?? ''));
   const schedules = useMemo(() => {
     if (!displayModel) return [];
     const all = [
@@ -542,11 +532,8 @@ export default function StationDetailScreen() {
         </View>) : <Text style={styles.muted}>Δεν υπάρχουν ανοικτές ειδοποιήσεις για αυτή την πομόνα.</Text>}
       </Section>
 
-      <Section title={`Ιστορικό άρδευσης · ${irrigationHistory.length}`}>
-        <IrrigationHistory context="station" items={irrigationHistory} now={clockNow}
-          emptyMessage="Δεν υπάρχουν καταγεγραμμένες λειτουργίες άρδευσης για αυτή την πομόνα."
-          onItemPress={item => router.push({ pathname: '/irrigation/[id]', params: { id: item.source_kind === 'simulation' ? item.id : item.id, kind: item.source_kind === 'simulation' ? 'demo' : 'operation' } })}
-        />
+      <Section title="Ιστορικό άρδευσης">
+        <IrrigationHistorySection stationId={station.id} context="station" emptyMessage="Δεν υπάρχουν καταγεγραμμένες λειτουργίες άρδευσης για αυτή την πομόνα." />
       </Section>
 
       <Section title="Στοιχεία πομόνας">
@@ -615,6 +602,7 @@ const styles = StyleSheet.create({
   rowMain: { flex: 1 }, rowTitle: { color: Colors.text, fontSize: 13, fontWeight: '700' }, mutedSmall: { color: Colors.subtle, fontSize: 10 },
   listRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.background },
   right: { alignItems: 'flex-end', gap: 6, maxWidth: '46%' }, value: { color: Colors.text, fontSize: 15, fontWeight: '800' },
+  historyShowAll: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: '#edf4fb' }, historyShowAllText: { color: '#245b9e', fontSize: 12, fontWeight: '800' }, historyShowAllChevron: { color: '#245b9e', fontSize: 19 },
   fieldPickerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.48)', justifyContent: 'center', padding: 22 },
   fieldPickerCard: { backgroundColor: Colors.white, borderRadius: 18, padding: 18, gap: 12 },
   fieldPickerTitle: { color: Colors.text, fontSize: 19, fontWeight: '800' },

@@ -9,12 +9,12 @@ import { supabase } from '../../lib/supabase';
 import { useFarm } from '../../context/FarmContext';
 import { useUserPreferences } from '../../context/UserPreferencesContext';
 import { useAppData } from '../../context/AppDataContext';
-import { getFieldIrrigationHistory, getDemoIrrigationSimulations, getPausedFieldIrrigationSchedules, getPausedDemoIrrigationSimulations } from '../../lib/farmApi';
+import { getDemoIrrigationSimulations, getPausedFieldIrrigationSchedules, getPausedDemoIrrigationSimulations } from '../../lib/farmApi';
 import { refreshFarmReadModelFreshness } from '../../lib/farmReadModel.mjs';
 import IrrigationBottomSheet from '../../components/IrrigationBottomSheet';
 import { IrrigationOperationCard, ScheduleCard } from '../../components/IrrigationDashboardCards';
 import TelemetryGrid from '../../components/TelemetryGrid';
-import IrrigationHistory from '../../components/IrrigationHistory';
+import IrrigationHistorySection from '../../components/IrrigationHistorySection';
 import StatusPill from '../../components/StatusPill';
 import PressAndHoldAction from '../../components/PressAndHoldAction';
 import { useAppDialog } from '../../context/DialogContext';
@@ -145,7 +145,6 @@ export default function FieldDetailScreen() {
   const sheetRef = useRef(null);
   const requestId = useRef(0);
   const [dashboard, setDashboard] = useState(() => cachedDashboard?.farmId === farmId ? cachedDashboard : null);
-  const [history, setHistory] = useState([]);
   const [demoHistory, setDemoHistory] = useState([]);
   const [pausedDemoHistory, setPausedDemoHistory] = useState([]);
   const [pausedSchedules, setPausedSchedules] = useState([]);
@@ -156,7 +155,7 @@ export default function FieldDetailScreen() {
 
   const loadData = useCallback(async (forceDashboard = false) => {
     const currentRequest = ++requestId.current;
-    if (!farmId || !id) { setDashboard(null); setHistory([]); setDemoHistory([]); setPausedDemoHistory([]); setPausedSchedules([]); setLoading(false); return; }
+    if (!farmId || !id) { setDashboard(null); setDemoHistory([]); setPausedDemoHistory([]); setPausedSchedules([]); setLoading(false); return; }
     setError(null);
     try {
       // Publish live irrigation state as soon as its own request completes.
@@ -168,10 +167,6 @@ export default function FieldDetailScreen() {
           if (currentRequest === requestId.current) setDemoHistory(data);
           return data;
         });
-      const historyPromise = getFieldIrrigationHistory(farmId, id, 50).then(data => {
-        if (currentRequest === requestId.current) setHistory(data);
-        return data;
-      });
       const pausedSchedulesPromise = getPausedFieldIrrigationSchedules(farmId, id).then(data => {
         if (currentRequest === requestId.current) setPausedSchedules(data);
         return data;
@@ -184,7 +179,6 @@ export default function FieldDetailScreen() {
         });
       await Promise.all([
         dashboardPromise,
-        historyPromise,
         demoPromise,
         pausedSchedulesPromise,
         pausedDemoPromise,
@@ -291,11 +285,6 @@ export default function FieldDetailScreen() {
   const attentionSchedules = schedules
     .filter(item => item.status === 'held' || (item.status === 'pending' && Number.isFinite(Date.parse(item.scheduled_at ?? '')) && Date.parse(item.scheduled_at) < clockNow))
     .sort((a, b) => Date.parse(a.scheduled_at ?? '') - Date.parse(b.scheduled_at ?? ''));
-  const irrigationHistory = [
-    ...history.filter(event => Boolean(event.ended_at)).map(event => ({ ...event, source_kind: 'operation' })),
-    ...demoHistory.filter(item => Boolean(item.ended_at) || ['completed', 'stopped', 'cancelled', 'failed', 'interrupted'].includes(item.status))
-      .map(item => ({ ...item, source_kind: 'simulation' })),
-  ].sort((a, b) => Date.parse(b.started_at ?? '') - Date.parse(a.started_at ?? ''));
   const demoMode = activeFarm?.is_demo === true;
   const operation = irrigation?.operation ?? null;
   const activeOperation = operation && ['starting','running','stop_pending','state_uncertain'].includes(operation.status);
@@ -414,22 +403,8 @@ export default function FieldDetailScreen() {
           : <Text style={styles.muted}>Δεν υπάρχουν ακόμη ενδείξεις συνδεδεμένες με αυτό το χωράφι.</Text>}
       </Section>
 
-      <Section title={`Ιστορικό άρδευσης · ${irrigationHistory.length}`} collapsible defaultExpanded={false}>
-        <IrrigationHistory context="field" items={irrigationHistory.slice(0, 10)} now={clockNow}
-          emptyMessage="Δεν υπάρχουν καταγεγραμμένα ποτίσματα για αυτό το χωράφι."
-          onItemPress={event => router.push({
-            pathname: '/irrigation/[id]',
-            params: { id: event.source_kind === 'simulation' ? event.id : event.operation_id, kind: event.source_kind === 'simulation' ? 'demo' : 'operation' },
-          })}
-        />
-        {irrigationHistory.length > 10 ? <Pressable
-          onPress={() => router.push(`/field/${field.id}/history`)}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.historyShowAll, pressed && styles.pressed]}
-        >
-          <Text style={styles.historyShowAllText}>Εμφάνιση όλων των ποτισμάτων</Text>
-          <Text style={styles.historyShowAllChevron}>›</Text>
-        </Pressable> : null}
+      <Section title="Ιστορικό άρδευσης" collapsible defaultExpanded={false}>
+        <IrrigationHistorySection fieldId={field.id} context="field" emptyMessage="Δεν υπάρχουν καταγεγραμμένα ποτίσματα για αυτό το χωράφι." />
       </Section>
 
       <Section title="Πληροφορίες χωραφιού"><View style={styles.infoCard}>

@@ -483,3 +483,96 @@ export async function getDemoIrrigationDetailData(farmId, simulationId) {
     telemetry,
   };
 }
+
+
+export async function getIrrigationHistoryData(farmId, { fieldId = null, stationId = null, limit = 500, demoMode = false } = {}) {
+  if (!farmId) throw new Error('An active farm is required to load irrigation history.');
+  if (fieldId && stationId) throw new Error('Choose either a field or a station history scope.');
+
+  let operationQuery = supabase
+    .from('station_operations')
+    .select('id,farm_id,station_id,schedule_id,status,requested_duration_seconds,started_at,start_received_at,ended_at,end_received_at,end_reason,created_at')
+    .eq('farm_id', farmId)
+    .or('ended_at.not.is.null,status.in.(failed,interrupted)')
+    .order('started_at', { ascending: false })
+    .limit(Math.min(500, Math.max(1, Number(limit) || 500)));
+  if (stationId) operationQuery = operationQuery.eq('station_id', stationId);
+  const [operationResult, simulationResult, model] = await Promise.all([
+    operationQuery,
+    demoMode
+      ? (() => {
+          let query = supabase.from('demo_irrigation_simulations')
+            .select('id,farm_id,station_id,field_id,duration_seconds,status,started_at,planned_end_at,ended_at,end_reason')
+            .eq('farm_id', farmId)
+            .or(`status.in.(completed,stopped,cancelled,failed,interrupted),and(status.eq.running,planned_end_at.lte.${new Date().toISOString()})`)
+            .order('started_at', { ascending: false })
+            .limit(Math.min(500, Math.max(1, Number(limit) || 500)));
+          if (stationId) query = query.eq('station_id', stationId);
+          if (fieldId) query = query.eq('field_id', fieldId);
+          return query;
+        })()
+      : Promise.resolve({ data: [], error: null }),
+    Promise.all([
+      supabase.from('fields').select('id,name,station_id').eq('farm_id', farmId).is('archived_at', null),
+      supabase.from('pump_stations').select('id,name').eq('farm_id', farmId).is('archived_at', null),
+    ]),
+  ]);
+  if (operationResult.error) throw new Error(`Unable to load irrigation operations: ${operationResult.error.message}`);
+  if (simulationResult.error) throw new Error(`Unable to load demo irrigation history: ${simulationResult.error.message}`);
+  const [fieldResult, stationResult] = model;
+  if (fieldResult.error) throw new Error(`Unable to load irrigation fields: ${fieldResult.error.message}`);
+  if (stationResult.error) throw new Error(`Unable to load irrigation stations: ${stationResult.error.message}`);
+
+  const operations = operationResult.data ?? [];
+  let segments = [];
+  if (operations.length) {
+    let segmentQuery = supabase.from('field_irrigation_segments')
+      .select('operation_id,field_id')
+      .eq('farm_id', farmId)
+      .in('operation_id', operations.map(item => item.id));
+    const segmentResult = await segmentQuery;
+    if (segmentResult.error) throw new Error(`Unable to load irrigation field context: ${segmentResult.error.message}`);
+    segments = segmentResult.data ?? [];
+  }
+  const fieldByOperation = new Map(segments.map(item => [item.operation_id, item.field_id]));
+  const unresolvedScheduleIds = operations
+    .filter(item => !fieldByOperation.has(item.id) && item.schedule_id)
+    .map(item => item.schedule_id);
+  if (unresolvedScheduleIds.length) {
+    const scheduleResult = await supabase.from('irrigation_schedules')
+      .select('id,field_id')
+      .eq('farm_id', farmId)
+      .in('id', unresolvedScheduleIds);
+    if (scheduleResult.error) throw new Error(`Unable to load irrigation schedule context: ${scheduleResult.error.message}`);
+    const fieldBySchedule = new Map((scheduleResult.data ?? []).map(item => [item.id, item.field_id]));
+    operations.forEach(item => {
+      if (!fieldByOperation.has(item.id) && fieldBySchedule.has(item.schedule_id)) {
+        fieldByOperation.set(item.id, fieldBySchedule.get(item.schedule_id));
+      }
+    });
+  }
+  const fields = fieldResult.data ?? [];
+  const stations = stationResult.data ?? [];
+  const operationItems = operations
+    .filter(item => !fieldId || fieldByOperation.get(item.id) === fieldId)
+    .map(item => ({
+      ...item,
+      field_id: fieldByOperation.get(item.id) ?? null,
+      field: fields.find(field => field.id === fieldByOperation.get(item.id)) ?? null,
+      station: stations.find(station => station.id === item.station_id) ?? null,
+      source_kind: 'operation',
+    }));
+  const simulationItems = (simulationResult.data ?? []).map(item => ({
+    ...item,
+    status: item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now() ? 'completed' : item.status,
+    field: fields.find(field => field.id === item.field_id) ?? null,
+    station: stations.find(station => station.id === item.station_id) ?? null,
+    source_kind: 'simulation',
+  }));
+  return {
+    items: [...operationItems, ...simulationItems].sort((a, b) =>
+      Date.parse(b.started_at ?? '') - Date.parse(a.started_at ?? '')),
+    fields,
+    stations,
+  };
+}
