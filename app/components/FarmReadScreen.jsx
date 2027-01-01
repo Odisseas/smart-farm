@@ -334,7 +334,10 @@ function OrganizationSheet({ visible, selected, onSelect, onClose }) {
 
 function FieldGroupHeader({ title, fields, icon }) {
   const count = fields.length;
-  const areas = fields.map(field => Number(field.area_stremma)).filter(area => Number.isFinite(area) && area >= 0);
+  const areas = fields
+    .filter(field => field.area_stremma != null && field.area_stremma !== '')
+    .map(field => Number(field.area_stremma))
+    .filter(area => Number.isFinite(area) && area >= 0);
   const missingAreaCount = count - areas.length;
   const totalArea = areas.reduce((sum, area) => sum + area, 0);
   const formattedArea = new Intl.NumberFormat('el-GR', { maximumFractionDigits: 2 }).format(totalArea);
