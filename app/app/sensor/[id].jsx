@@ -30,8 +30,8 @@ function formatTime(value) {
 function formatAxisTime(value, period) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return '';
-  if (period === '24h') return date.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false });
-  if (period === '7d') return date.toLocaleDateString('el-GR', { weekday: 'short', day: 'numeric' });
+  if (['1h', '5h', '12h', '1d'].includes(period)) return date.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (period === '1w') return date.toLocaleDateString('el-GR', { weekday: 'short', day: 'numeric' });
   return date.toLocaleDateString('el-GR', { day: 'numeric', month: 'short' });
 }
 
@@ -55,78 +55,60 @@ function Panel({ title, children }) {
   );
 }
 
-function SensorChart({ readings, unit, period, width, selectedId, onSelect }) {
+function SensorChart({ readings, directionReadings = [], unit, period, width, selectedId, onSelect, directionMode = false }) {
   const valid = readings.filter(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)) && Number.isFinite(Date.parse(item.recorded_at)));
   if (!valid.length) return <Text style={styles.muted}>Δεν υπάρχουν έγκυρες αριθμητικές μετρήσεις σε αυτή την περίοδο.</Text>;
-
   const values = valid.map(item => Number(item.value));
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+  const min = Math.min(...values), max = Math.max(...values);
   const span = max - min || Math.max(Math.abs(max) * 0.05, 1);
-  const plotWidth = Math.max(220, width);
-  const plotHeight = 142;
-  const left = 4;
-  const top = 8;
-  const points = valid.map(reading => ({
-    reading,
-    x: left + ((Date.parse(reading.recorded_at) - Date.parse(valid[0].recorded_at)) / Math.max(1, Date.parse(valid[valid.length - 1].recorded_at) - Date.parse(valid[0].recorded_at))) * (plotWidth - 12),
-    y: top + ((max - Number(reading.value)) / span) * (plotHeight - 22),
-  }));
-  const displayPoints = points.length > 120
-    ? Array.from({ length: 120 }, (_, index) => points[Math.round(index * (points.length - 1) / 119)])
-    : points;
+  const plotWidth = Math.max(220, width), plotHeight = 142;
+  const firstAt = Date.parse(valid[0].recorded_at), lastAt = Date.parse(valid[valid.length - 1].recorded_at);
+  const points = valid.map(reading => ({ reading, x: 4 + ((Date.parse(reading.recorded_at) - firstAt) / Math.max(1, lastAt - firstAt)) * (plotWidth - 12), y: 8 + ((max - Number(reading.value)) / span) * (plotHeight - 22) }));
+  const displayPoints = points.length > 120 ? Array.from({ length: 120 }, (_, index) => points[Math.round(index * (points.length - 1) / 119)]) : points;
   const selected = valid.find(item => item.id === selectedId) ?? valid[valid.length - 1];
-  const selectedIndex = valid.findIndex(item => item.id === selected.id);
-  const selectedPoint = points[selectedIndex];
-  const labels = [0, 1, 2, 3].map(index => {
-    const timestamp = Date.parse(valid[0].recorded_at) + (Date.parse(valid[valid.length - 1].recorded_at) - Date.parse(valid[0].recorded_at)) * index / 3;
-    return formatAxisTime(timestamp, period);
-  });
-
-  return (
-    <View>
-      <View style={styles.chartValueRow}>
-        <Text style={styles.chartBound}>{max.toFixed(1)} {unit ?? ''}</Text>
-        <Text style={styles.chartBound}>{min.toFixed(1)} {unit ?? ''}</Text>
-      </View>
-      <View style={[styles.chartPlot, { width: plotWidth, height: plotHeight }]}>
-        {[0, 1, 2].map(index => <View key={index} style={[styles.chartGridLine, { top: 8 + index * (plotHeight - 22) / 2 }]} />)}
-        {displayPoints.slice(1).map((point, index) => {
-          const previous = displayPoints[index];
-          const dx = point.x - previous.x;
-          const dy = point.y - previous.y;
-          const length = Math.sqrt(dx * dx + dy * dy);
-          return <View key={point.reading.id} style={[styles.chartSegment, {
-            width: length,
-            left: (point.x + previous.x - length) / 2,
-            top: (point.y + previous.y) / 2 - 1,
-            transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }],
-          }]} />;
-        })}
-        {displayPoints.map(point => (
-          <Pressable
-            key={point.reading.id}
-            onPress={() => onSelect(point.reading.id)}
-            hitSlop={5}
-            style={[styles.chartPointHit, { left: point.x - 6, top: point.y - 6 }]}
-            accessibilityRole="button"
-            accessibilityLabel={`${point.reading.value} ${unit ?? ''} · ${formatTime(point.reading.recorded_at)}`}
-          >
-            <View style={[styles.chartPoint, point.reading.quality === 'suspect' && styles.chartPointSuspect, selected.id === point.reading.id && styles.chartPointSelected]} />
-          </Pressable>
-        ))}
-        {selectedPoint ? <View pointerEvents="none" style={[styles.chartSelectionLine, { left: selectedPoint.x, top: 8, height: plotHeight - 22 }]} /> : null}
-      </View>
-      <View style={styles.axisLabels}>
-        {labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}
-      </View>
-      <View style={styles.chartSelected}>
-        <Text style={styles.chartSelectedValue}>{selected.value} {unit ?? ''}</Text>
-        <Text style={styles.muted}>{formatTime(selected.recorded_at)} · {selected.quality || 'Ποιότητα άγνωστη'}</Text>
-      </View>
-      <Text style={styles.chartFoot}>{valid.length} μετρήσεις · από {formatTime(valid[0].recorded_at)} έως {formatTime(valid[valid.length - 1].recorded_at)}</Text>
+  const selectedPoint = points[valid.findIndex(item => item.id === selected.id)];
+  const labels = [0, 1, 2, 3].map(index => formatAxisTime(firstAt + (lastAt - firstAt) * index / 3, period));
+  const nearestDirection = reading => {
+    let nearest = null, nearestDelta = Infinity;
+    const timestamp = Date.parse(reading.recorded_at);
+    for (const candidate of directionReadings) {
+      if (candidate.quality === 'invalid' || candidate.value == null || !Number.isFinite(Number(candidate.value))) continue;
+      const delta = Math.abs(Date.parse(candidate.recorded_at) - timestamp);
+      if (delta < nearestDelta) { nearest = candidate; nearestDelta = delta; }
+    }
+    return nearest && nearestDelta <= 15 * 60 * 1000 ? nearest : null;
+  };
+  const colorFor = reading => { const direction = nearestDirection(reading); return direction ? getWindDirection(direction.value).color : Colors.primary; };
+  const curveSegments = [];
+  if (!directionMode) for (let index = 0; index < displayPoints.length - 1; index += 1) {
+    const p0 = displayPoints[Math.max(0, index - 1)], p1 = displayPoints[index], p2 = displayPoints[index + 1], p3 = displayPoints[Math.min(displayPoints.length - 1, index + 2)];
+    let previous = p1;
+    for (let stepIndex = 1; stepIndex <= 5; stepIndex += 1) {
+      const t = stepIndex / 5, t2 = t * t, t3 = t2 * t;
+      const next = {
+        x: 0.5 * (2*p1.x + (-p0.x+p2.x)*t + (2*p0.x-5*p1.x+4*p2.x-p3.x)*t2 + (-p0.x+3*p1.x-3*p2.x+p3.x)*t3),
+        y: 0.5 * (2*p1.y + (-p0.y+p2.y)*t + (2*p0.y-5*p1.y+4*p2.y-p3.y)*t2 + (-p0.y+3*p1.y-3*p2.y+p3.y)*t3),
+      };
+      curveSegments.push({ from: previous, to: next, color: p2.reading.quality === 'suspect' ? Colors.warning : colorFor(p2.reading), key: `${p2.reading.id ?? index}-${stepIndex}` });
+      previous = next;
+    }
+  }
+  const hasDirectionReadings = directionReadings.some(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)));
+  return <View>
+    <View style={styles.chartValueRow}><Text style={styles.chartBound}>Μέγιστο {max.toFixed(1)} {unit ?? ''}</Text><Text style={styles.chartBound}>Ελάχιστο {min.toFixed(1)} {unit ?? ''}</Text></View>
+    <View style={[styles.chartPlot, { width: plotWidth, height: plotHeight }]}>
+      {[0, 1, 2].map(index => <View key={index} style={[styles.chartGridLine, { top: 8 + index * (plotHeight - 22) / 2 }]} />)}
+      {curveSegments.map(segment => { const dx = segment.to.x - segment.from.x, dy = segment.to.y - segment.from.y, length = Math.sqrt(dx * dx + dy * dy); return <View key={segment.key} style={[styles.chartSegment, { width: length, left: (segment.to.x + segment.from.x - length) / 2, top: (segment.to.y + segment.from.y) / 2 - 1, backgroundColor: segment.color, transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }] }]} />; })}
+      {displayPoints.map((point, index) => <Pressable key={point.reading.id ?? index} onPress={() => onSelect(point.reading.id)} hitSlop={5} style={[styles.chartPointHit, { left: point.x - 6, top: directionMode ? plotHeight / 2 - 6 : point.y - 6 }]} accessibilityRole="button" accessibilityLabel={`${directionMode ? 'Κατεύθυνση ανέμου' : point.reading.value + ' ' + (unit ?? '')} · ${formatTime(point.reading.recorded_at)}`}>
+        {directionMode ? <WindDirectionIndicator value={point.reading.value} compact size={16} /> : <View style={[styles.chartPoint, point.reading.quality === 'suspect' && styles.chartPointSuspect, { backgroundColor: point.reading.quality === 'suspect' ? Colors.warning : colorFor(point.reading) }, selected.id === point.reading.id && styles.chartPointSelected]} />}
+      </Pressable>)}
+      {selectedPoint && !directionMode ? <View pointerEvents="none" style={[styles.chartSelectionLine, { left: selectedPoint.x, top: 8, height: plotHeight - 22 }]} /> : null}
     </View>
-  );
+    <View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View>
+    <View style={styles.chartSelected}>{directionMode ? <WindDirectionIndicator value={selected.value} size={25} /> : <Text style={styles.chartSelectedValue}>{selected.value} {unit ?? ''}</Text>}<Text style={styles.muted}>{formatTime(selected.recorded_at)} · {selected.quality || 'Ποιότητα άγνωστη'}</Text></View>
+    {hasDirectionReadings ? <Text style={styles.directionNote}>Το χρώμα της καμπύλης ακολουθεί τον αντίστοιχο τομέα ανέμου.</Text> : null}
+    <Text style={styles.chartFoot}>{valid.length} μετρήσεις · από {formatTime(valid[0].recorded_at)} έως {formatTime(valid[valid.length - 1].recorded_at)}</Text>
+  </View>;
 }
 
 export default function SensorDetailScreen() {
