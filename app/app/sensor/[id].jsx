@@ -18,7 +18,7 @@ const PERIODS = [
   { key: '12h', label: '12 ώρες', hours: 12 },
   { key: '1d', label: '1 ημέρα', hours: 24 },
   { key: '1w', label: '1 εβδομάδα', hours: 168 },
-  { key: '1m', label: '1 μήνας', hours: 720 },
+  { key: '1m', label: '1 μήνας' },
   { key: 'custom', label: 'Επιλογή περιόδου' },
 ];
 
@@ -148,7 +148,9 @@ export default function SensorDetailScreen() {
       const siblings = [...(fieldMatch?.sensors ?? []), ...(stationMatch?.sensors ?? [])];
       const directionSensor = ['wind', 'wind_speed', 'wind_speed_kmh'].includes(found?.measurement_type) ? siblings.find(item => isWindDirectionType(item.measurement_type)) : null;
       const now = new Date();
-      const from = period === 'custom' ? new Date(appliedCustomFrom.getFullYear(), appliedCustomFrom.getMonth(), appliedCustomFrom.getDate()) : new Date(now.getTime() - (PERIODS.find(item => item.key === period)?.hours ?? 24) * 3600000);
+      const from = period === 'custom' ? new Date(appliedCustomFrom.getFullYear(), appliedCustomFrom.getMonth(), appliedCustomFrom.getDate()) : new Date(now);
+      if (period === '1m') from.setMonth(from.getMonth() - 1);
+      else if (period !== 'custom') from.setTime(now.getTime() - (PERIODS.find(item => item.key === period)?.hours ?? 24) * 3600000);
       const to = period === 'custom' ? new Date(appliedCustomTo.getFullYear(), appliedCustomTo.getMonth(), appliedCustomTo.getDate(), 23, 59, 59, 999) : now;
       if (from > to) throw new Error('Η ημερομηνία έναρξης πρέπει να προηγείται της λήξης.');
       const [history, directionHistory] = await Promise.all([
