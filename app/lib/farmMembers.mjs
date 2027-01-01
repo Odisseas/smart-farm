@@ -34,12 +34,12 @@ export function buildFarmMembersModel({ members = [], roles = [], profiles = [] 
 }
 
 export function getMemberDisplayName(member) {
-  const name = member?.profile?.full_name?.trim();
+  const name = member?.profile?.display_name?.trim() || member?.profile?.full_name?.trim();
   return name || `Member ${String(member?.user_id ?? '').slice(0, 8)}`;
 }
 
 export function getMemberInitials(member) {
-  const name = member?.profile?.full_name?.trim();
+  const name = member?.profile?.display_name?.trim() || member?.profile?.full_name?.trim();
   if (!name) return '?';
   return name.split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('');
 }
