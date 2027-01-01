@@ -491,9 +491,9 @@ export async function getIrrigationHistoryData(farmId, { fieldId = null, station
 
   let operationQuery = supabase
     .from('station_operations')
-    .select('id,farm_id,station_id,status,requested_duration_seconds,started_at,start_received_at,ended_at,end_received_at,end_reason')
+    .select('id,farm_id,station_id,schedule_id,status,requested_duration_seconds,started_at,start_received_at,ended_at,end_received_at,end_reason')
     .eq('farm_id', farmId)
-    .not('ended_at', 'is', null)
+    .or('ended_at.not.is.null,status.in.(failed,interrupted)')
     .order('started_at', { ascending: false })
     .limit(Math.min(500, Math.max(1, Number(limit) || 500)));
   if (stationId) operationQuery = operationQuery.eq('station_id', stationId);
@@ -536,10 +536,26 @@ export async function getIrrigationHistoryData(farmId, { fieldId = null, station
     segments = segmentResult.data ?? [];
   }
   const fieldByOperation = new Map(segments.map(item => [item.operation_id, item.field_id]));
+  const unresolvedScheduleIds = operations
+    .filter(item => !fieldByOperation.has(item.id) && item.schedule_id)
+    .map(item => item.schedule_id);
+  if (unresolvedScheduleIds.length) {
+    const scheduleResult = await supabase.from('irrigation_schedules')
+      .select('id,field_id')
+      .eq('farm_id', farmId)
+      .in('id', unresolvedScheduleIds);
+    if (scheduleResult.error) throw new Error(`Unable to load irrigation schedule context: ${scheduleResult.error.message}`);
+    const fieldBySchedule = new Map((scheduleResult.data ?? []).map(item => [item.id, item.field_id]));
+    operations.forEach(item => {
+      if (!fieldByOperation.has(item.id) && fieldBySchedule.has(item.schedule_id)) {
+        fieldByOperation.set(item.id, fieldBySchedule.get(item.schedule_id));
+      }
+    });
+  }
   const fields = fieldResult.data ?? [];
   const stations = stationResult.data ?? [];
   const operationItems = operations
-    .filter(item => !fieldId || fieldByOperation.has(item.id))
+    .filter(item => !fieldId || fieldByOperation.get(item.id) === fieldId)
     .map(item => ({
       ...item,
       field_id: fieldByOperation.get(item.id) ?? null,
