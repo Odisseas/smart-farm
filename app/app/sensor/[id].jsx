@@ -141,12 +141,8 @@ export default function SensorDetailScreen() {
   const { dashboard, loading: dashboardLoading, loadAll } = useAppData();
   const farmId = activeFarm?.id ?? null;
   const { width: screenWidth } = useWindowDimensions();
-  const [sensor, setSensor] = useState(null);
-  const [field, setField] = useState(null);
-  const [station, setStation] = useState(null);
   const [readings, setReadings] = useState([]);
   const [directionReadings, setDirectionReadings] = useState([]);
-  const [directionSensor, setDirectionSensor] = useState(null);
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [period, setPeriod] = useState('1d');
   const [customFrom, setCustomFrom] = useState(() => new Date(Date.now() - 7 * 86400000));
@@ -156,7 +152,6 @@ export default function SensorDetailScreen() {
   const [datePickerTarget, setDatePickerTarget] = useState(null);
   const periodSheetRef = useRef(null);
   const [selectedId, setSelectedId] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
 
@@ -176,21 +171,10 @@ export default function SensorDetailScreen() {
       : null;
     return { sensor: found, field: fieldMatch, station: stationMatch, directionSensor: direction };
   }, [dashboard, farmId, sensorId]);
-  useEffect(() => {
-    setSensor(recordData.sensor);
-    setField(recordData.field);
-    setStation(recordData.station);
-    setDirectionSensor(recordData.directionSensor);
-    if (!farmId || !sensorId) {
-      setReadings([]);
-      setDirectionReadings([]);
-      setLoading(false);
-    } else if (recordData.sensor) {
-      setLoading(false);
-    } else if (dashboard?.farmId === farmId && !dashboardLoading) {
-      setLoading(false);
-    }
-  }, [recordData, farmId, sensorId, dashboard?.farmId, dashboardLoading]);
+  const sensor = recordData.sensor;
+  const field = recordData.field;
+  const station = recordData.station;
+  const directionSensor = recordData.directionSensor;
 
   useFocusEffect(useCallback(() => {
     if (farmId && sensorId) loadAll();
@@ -221,7 +205,7 @@ export default function SensorDetailScreen() {
     };
     fetchHistory();
     return () => { active = false; };
-  }, [farmId, sensorId, sensor, directionSensor, period, appliedCustomFrom, appliedCustomTo, historyRefresh]);
+  }, [farmId, sensorId, sensor?.id, directionSensor?.id, period, appliedCustomFrom, appliedCustomTo, historyRefresh]);
   const latest = useMemo(() => readings.length ? readings[readings.length - 1] : sensor?.latestReading ?? null, [readings, sensor]);
   const isDirectionSensor = isWindDirectionType(sensor?.measurement_type);
   const isWindSpeedSensor = isWindSpeedType(sensor?.measurement_type);
@@ -236,7 +220,7 @@ export default function SensorDetailScreen() {
 
   const refresh = () => { setRefreshing(true); setHistoryRefresh(value => value + 1); };
 
-  if (farmLoading || (loading && dashboardLoading)) {
+  if (farmLoading || (dashboardLoading && !sensor)) {
     return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
       <ActivityIndicator size="large" color={Colors.primary} />
       <Text style={styles.muted}>Φόρτωση αισθητήρα…</Text>
