@@ -332,7 +332,13 @@ function OrganizationSheet({ visible, selected, onSelect, onClose }) {
   );
 }
 
-function FieldGroupHeader({ title, count, icon }) {
+function FieldGroupHeader({ title, fields, icon }) {
+  const count = fields.length;
+  const areas = fields.map(field => Number(field.area_stremma)).filter(area => Number.isFinite(area) && area >= 0);
+  const missingAreaCount = count - areas.length;
+  const totalArea = areas.reduce((sum, area) => sum + area, 0);
+  const formattedArea = new Intl.NumberFormat('el-GR', { maximumFractionDigits: 2 }).format(totalArea);
+
   return (
     <View style={styles.fieldGroupHeader}>
       <View style={styles.fieldGroupTitle}>
@@ -341,7 +347,16 @@ function FieldGroupHeader({ title, count, icon }) {
         </View>
         <Text numberOfLines={1} style={styles.fieldGroupName}>{title}</Text>
       </View>
-      <Text style={styles.fieldGroupCount}>{count} {count === 1 ? 'χωράφι' : 'χωράφια'}</Text>
+      <View style={styles.fieldGroupMetrics}>
+        <Text style={styles.fieldGroupCount}>{count} {count === 1 ? 'χωράφι' : 'χωράφια'}</Text>
+        <Text style={styles.fieldGroupArea} numberOfLines={1}>
+          {areas.length === 0
+            ? 'Χωρίς καταχωρισμένη έκταση'
+            : missingAreaCount > 0
+              ? `${formattedArea} στρ. καταχωρισμένα · ${missingAreaCount} χωρίς έκταση`
+              : `${formattedArea} στρ. συνολικά`}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -757,7 +772,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         {collection.length
           ? (mode === 'fields'
             ? fieldGroups.flatMap(group => [
-              ...(group.title ? [<FieldGroupHeader key={`group-${group.key}`} title={group.title} count={group.fields.length} icon={group.icon} />] : []),
+              ...(group.title ? [<FieldGroupHeader key={`group-${group.key}`} title={group.title} fields={group.fields} icon={group.icon} />] : []),
               ...group.fields.map(field => <FieldCard key={field.id} field={field} simulation={simulationForField(field.id)} onPress={() => router.push(`/field/${field.id}`)} onLongPress={() => openFieldActions(field)} />),
             ])
             : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} onViewStation={() => router.push(`/station/${station.id}`)} onLongPress={() => openStationActions(station)} />))
@@ -811,11 +826,13 @@ const styles = StyleSheet.create({
   organizationTriggerCopy: { flex: 1, gap: 1 },
   organizationTriggerEyebrow: { color: Colors.subtle, fontSize: 10 },
   organizationTriggerValue: { color: Colors.text, fontSize: 13, fontWeight: '700' },
-  fieldGroupHeader: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 3, marginTop: 7, marginBottom: 7 },
+  fieldGroupHeader: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 3, marginTop: 7, marginBottom: 7 },
   fieldGroupTitle: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
   fieldGroupIcon: { width: 28, height: 28, borderRadius: 9, backgroundColor: Colors.pastelGreen, alignItems: 'center', justifyContent: 'center' },
   fieldGroupName: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '800' },
+  fieldGroupMetrics: { maxWidth: '52%', alignItems: 'flex-end', gap: 2 },
   fieldGroupCount: { color: Colors.subtle, fontSize: 10, fontWeight: '600' },
+  fieldGroupArea: { color: Colors.primary, fontSize: 10, fontWeight: '700', textAlign: 'right' },
   quickActionsTitle: { color: Colors.text, fontSize: 17, fontWeight: '800', marginBottom: 8 },
   quickActionsSummary: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 12 },
   quickSummaryItem: { gap: 1 },
