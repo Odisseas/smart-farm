@@ -117,7 +117,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   }
   const hasDirectionReadings = directionReadings.some(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)));
   return <View>
-    {!directionMode ? <View style={styles.chartValueRow}><Text style={styles.chartBound}>Μέγιστο {max.toFixed(1)} {unit ?? ''}</Text><Text style={styles.chartBound}>Ελάχιστο {min.toFixed(1)} {unit ?? ''}</Text></View> : <Text style={styles.chartBound}>Κατεύθυνση ανέμου</Text>}
+    {!directionMode ? <View style={styles.chartValueRow}><Text style={styles.chartBound}>Μέγιστο {max.toFixed(unit === 'Bft' ? 0 : 1)} {unit ?? ''}</Text><Text style={styles.chartBound}>Ελάχιστο {min.toFixed(unit === 'Bft' ? 0 : 1)} {unit ?? ''}</Text></View> : <Text style={styles.chartBound}>Κατεύθυνση ανέμου</Text>}
     <View style={[styles.chartPlot, { width: plotWidth, height: plotHeight }]}>
       {(directionMode ? [1] : [0, 1, 2]).map(index => <View key={index} style={[styles.chartGridLine, { top: directionMode ? plotHeight / 2 : 8 + index * (plotHeight - 22) / 2 }]} />)}
       {curveSegments.map(segment => { const dx = segment.to.x - segment.from.x, dy = segment.to.y - segment.from.y, length = Math.sqrt(dx * dx + dy * dy); return <View key={segment.key} style={[styles.chartSegment, { width: length, left: (segment.to.x + segment.from.x - length) / 2, top: (segment.to.y + segment.from.y) / 2 - 1, backgroundColor: segment.color, transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }] }]} />; })}
