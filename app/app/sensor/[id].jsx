@@ -243,9 +243,10 @@ export default function SensorDetailScreen() {
               {latest?.quality && latest.quality !== 'valid' ? <Text style={styles.warning}>Ποιότητα ένδειξης: {latest.quality}</Text> : null}
             </Panel>
             <Panel title="Ιστορικό μετρήσεων">
-  <Pressable onPress={() => periodSheetRef.current?.snapToIndex(0)} style={styles.periodSummary} accessibilityRole="button">
-    <View><Text style={styles.periodSummaryLabel}>Χρονικό διάστημα</Text><Text style={styles.periodSummaryValue}>{period === 'custom' ? `${appliedCustomFrom.toLocaleDateString('el-GR')} – ${appliedCustomTo.toLocaleDateString('el-GR')}` : PERIODS.find(item => item.key === period)?.label}</Text></View>
-    <Text style={styles.periodSummaryAction}>Αλλαγή ›</Text>
+  <Pressable onPress={() => periodSheetRef.current?.snapToIndex(0)} style={({ pressed }) => [styles.periodSummary, pressed && styles.periodSummaryPressed]} accessibilityRole="button" accessibilityLabel="Επιλογή χρονικού διαστήματος">
+    <View style={styles.periodSummaryIcon}><Feather name="calendar" size={17} color={Colors.primary} /></View>
+    <View style={styles.periodSummaryCopy}><Text style={styles.periodSummaryLabel}>Χρονικό διάστημα</Text><Text style={styles.periodSummaryValue}>{period === 'custom' ? `${appliedCustomFrom.toLocaleDateString('el-GR')} – ${appliedCustomTo.toLocaleDateString('el-GR')}` : PERIODS.find(item => item.key === period)?.label}</Text></View>
+    <Feather name="chevron-down" size={19} color={Colors.subtle} />
   </Pressable>
   {average !== null && !isDirectionSensor ? <Text style={styles.muted}>Μέσος όρος έγκυρων μετρήσεων: {average.toFixed(2)} {sensor.unit ?? ''}</Text> : null}
   {readings.length ? <SensorChart readings={readings} directionReadings={directionReadings} unit={sensor.unit} period={period} width={screenWidth - 64} selectedId={selectedId} onSelect={setSelectedId} directionMode={isDirectionSensor} /> : <Text style={styles.muted}>Δεν έχουν καταγραφεί μετρήσεις σε αυτή την περίοδο.</Text>}
@@ -271,9 +272,15 @@ export default function SensorDetailScreen() {
           <Text style={styles.sheetTitle}>Χρονικό διάστημα</Text>
           <Text style={styles.sheetSubtitle}>Επιλέξτε έτοιμη περίοδο ή ορίστε δικό σας διάστημα.</Text>
           <View style={styles.periodOptions}>
-            {PERIODS.filter(item => item.key !== 'custom').map(item => <Pressable key={item.key} onPress={() => { setPeriod(item.key); setLoading(true); periodSheetRef.current?.close(); }} style={[styles.periodOption, period === item.key && styles.periodOptionSelected]}>
-              <Text style={[styles.periodOptionText, period === item.key && styles.periodOptionTextSelected]}>{item.label}</Text>{period === item.key ? <Text style={styles.periodCheck}>✓</Text> : null}
-            </Pressable>)}
+            {PERIODS.filter(item => item.key !== 'custom').map(item => {
+              const active = period === item.key;
+              const icons = { '1h': 'clock', '5h': 'clock', '12h': 'sunset', '1d': 'sun', '1w': 'calendar', '1m': 'calendar' };
+              return <Pressable key={item.key} onPress={() => { setPeriod(item.key); periodSheetRef.current?.close(); }} style={({ pressed }) => [styles.periodOption, pressed && styles.periodOptionPressed]}>
+                <View style={styles.periodOptionIcon}><Feather name={icons[item.key]} size={17} color={active ? Colors.primary : Colors.subtle} /></View>
+                <View style={styles.periodOptionCopy}><Text style={styles.periodOptionText}>{item.label}</Text><Text style={styles.periodOptionDescription}>{item.key === '1m' ? 'Τελευταίος ημερολογιακός μήνας' : 'Μέχρι αυτή τη στιγμή'}</Text></View>
+                <Feather name={active ? 'check-circle' : 'circle'} size={19} color={active ? Colors.primary : Colors.offline} />
+              </Pressable>;
+            })}
           </View>
           <View style={styles.customPeriod}>
             <Text style={styles.customTitle}>Προσαρμοσμένο διάστημα</Text>
@@ -282,7 +289,7 @@ export default function SensorDetailScreen() {
               <Pressable style={styles.customDateButton} onPress={() => setDatePickerTarget('to')}><Text style={styles.customDateLabel}>ΕΩΣ</Text><Text style={styles.customDateValue}>{customTo.toLocaleDateString('el-GR')}</Text></Pressable>
             </View>
             {datePickerTarget ? <DateTimePicker value={datePickerTarget === 'from' ? customFrom : customTo} mode="date" display="default" maximumDate={datePickerTarget === 'from' ? customTo : undefined} minimumDate={datePickerTarget === 'to' ? customFrom : undefined} onChange={(event, selectedDate) => { if (event.type === 'set' && selectedDate) { if (datePickerTarget === 'from') setCustomFrom(selectedDate); else setCustomTo(selectedDate); } setDatePickerTarget(null); }} /> : null}
-            <Pressable style={styles.applyPeriodButton} onPress={() => { setAppliedCustomFrom(customFrom); setAppliedCustomTo(customTo); setPeriod('custom'); setLoading(true); periodSheetRef.current?.close(); }}><Text style={styles.applyPeriodText}>Εφαρμογή περιόδου</Text></Pressable>
+            <Pressable style={styles.applyPeriodButton} onPress={() => { setAppliedCustomFrom(customFrom); setAppliedCustomTo(customTo); setPeriod('custom'); periodSheetRef.current?.close(); }}><Text style={styles.applyPeriodText}>Εφαρμογή περιόδου</Text></Pressable>
           </View>
         </BottomSheetScrollView>
       </BottomSheet>
@@ -307,10 +314,11 @@ const styles = StyleSheet.create({
   status: { fontSize: 12, fontWeight: '700' },
   body: { color: Colors.text, fontSize: 13, marginBottom: 7 },
   muted: { color: Colors.subtle, fontSize: 12, marginTop: 4, lineHeight: 17 },
-  periodSummary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: Colors.background, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, marginBottom: 12 },
-  periodSummaryLabel: { color: Colors.subtle, fontSize: 10 }, periodSummaryValue: { color: Colors.text, fontSize: 13, fontWeight: '800', marginTop: 3 }, periodSummaryAction: { color: Colors.primary, fontSize: 12, fontWeight: '800' },
-  periodOptions: { gap: 7, marginTop: 16 }, periodOption: { minHeight: 43, borderRadius: 10, backgroundColor: Colors.background, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  periodOptionSelected: { backgroundColor: '#e4f1e8' }, periodOptionText: { color: Colors.text, fontSize: 13, fontWeight: '600' }, periodOptionTextSelected: { color: Colors.primary, fontWeight: '800' }, periodCheck: { color: Colors.primary, fontSize: 16, fontWeight: '800' },
+  periodSummary: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.white, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.045, shadowRadius: 4, elevation: 1 },
+  periodSummaryPressed: { opacity: 0.7 }, periodSummaryIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' }, periodSummaryCopy: { flex: 1, gap: 1 },
+  periodSummaryLabel: { color: Colors.subtle, fontSize: 10 }, periodSummaryValue: { color: Colors.text, fontSize: 13, fontWeight: '700', marginTop: 2 },
+  periodOptions: { marginTop: 14 }, periodOption: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: Colors.background }, periodOptionPressed: { opacity: 0.65 },
+  periodOptionIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' }, periodOptionCopy: { flex: 1, gap: 2 }, periodOptionText: { color: Colors.text, fontSize: 13, fontWeight: '700' }, periodOptionDescription: { color: Colors.subtle, fontSize: 10, lineHeight: 14 },
   sheetBackground: { backgroundColor: Colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20 }, sheetHandle: { backgroundColor: '#b8c5bd', width: 42 }, sheetContent: { paddingHorizontal: 20, paddingBottom: 32 },
   sheetTitle: { color: Colors.text, fontSize: 20, fontWeight: '800', marginTop: 6 }, sheetSubtitle: { color: Colors.subtle, fontSize: 12, lineHeight: 17, marginTop: 5 },
   customPeriod: { marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: Colors.background }, customTitle: { color: Colors.text, fontSize: 13, fontWeight: '800', marginBottom: 10 },
