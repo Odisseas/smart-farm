@@ -423,7 +423,7 @@ export default function FieldDetailScreen() {
           })}
         />
         {irrigationHistory.length > 10 ? <Pressable
-          onPress={() => router.push(`/field/${field.id}/history`)}
+          onPress={() => router.push({ pathname: '/irrigation-history', params: { fieldId: field.id } })}
           accessibilityRole="button"
           style={({ pressed }) => [styles.historyShowAll, pressed && styles.pressed]}
         >
