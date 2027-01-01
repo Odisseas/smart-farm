@@ -281,7 +281,7 @@ const FIELD_ORGANIZATION_OPTIONS = [
 
 function OrganizationSheet({ visible, selected, onSelect, onClose }) {
   const sheetRef = useRef(null);
-  const snapPoints = useMemo(() => ['58%'], []);
+  const snapPoints = useMemo(() => ['78%'], []);
   useEffect(() => {
     if (visible) sheetRef.current?.snapToIndex(0);
     else sheetRef.current?.close();
@@ -306,7 +306,7 @@ function OrganizationSheet({ visible, selected, onSelect, onClose }) {
       <View style={styles.organizationSheetContent}>
         <Text style={styles.quickActionsTitle}>Οργάνωση χωραφιών</Text>
         <Text style={styles.organizationSheetSubtitle}>Επίλεξε πώς θέλεις να εμφανίζονται τα χωράφια.</Text>
-        <BottomSheetScrollView showsVerticalScrollIndicator={false}>
+        <BottomSheetScrollView style={styles.organizationOptionsScroll} contentContainerStyle={styles.organizationOptionsContent} showsVerticalScrollIndicator={false}>
           {FIELD_ORGANIZATION_OPTIONS.map(option => {
             const active = selected === option.key;
             return (
@@ -832,6 +832,8 @@ const styles = StyleSheet.create({
   quickActionsHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: Colors.offline },
   quickActionsContent: { flex: 1, paddingHorizontal: 18, paddingBottom: 24 },
   organizationSheetContent: { flex: 1, paddingHorizontal: 18, paddingBottom: 24 },
+  organizationOptionsScroll: { flex: 1 },
+  organizationOptionsContent: { paddingBottom: 16 },
   organizationSheetSubtitle: { color: Colors.subtle, fontSize: 12, marginTop: -3, marginBottom: 12 },
   organizationOption: { minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: Colors.background },
   organizationTrigger: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.white, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 13, shadowColor: Colors.text, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.045, shadowRadius: 4, elevation: 1 },
