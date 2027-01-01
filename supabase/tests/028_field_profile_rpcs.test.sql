@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(17);
 
 insert into auth.users (id,email,email_confirmed_at) values
  ('12000000-0000-0000-0000-000000000001','owner-profile@example.test',now()),
@@ -23,8 +23,8 @@ insert into public.farm_member_roles (farm_member_id,role,assigned_by) values
  ('42000000-0000-0000-0000-000000000003','operator','12000000-0000-0000-0000-000000000001'),
  ('42000000-0000-0000-0000-000000000004','owner','12000000-0000-0000-0000-000000000004');
 
-select ok(has_function_privilege('authenticated','public.create_farm_field_profile(uuid,text,numeric,text,text,text,text,boolean,text,text,text,text)','EXECUTE'),'authenticated can call complete field creation');
-select ok(has_function_privilege('authenticated','public.update_farm_field_profile(uuid,uuid,text,numeric,text,text,text,text,boolean,text,text,text,text)','EXECUTE'),'authenticated can update complete field profiles');
+select ok(has_function_privilege('authenticated','public.create_farm_field_profile(uuid,text,numeric,text,text,text,text,boolean,text,text,text,text,text)','EXECUTE'),'authenticated can call complete field creation');
+select ok(has_function_privilege('authenticated','public.update_farm_field_profile(uuid,uuid,text,numeric,text,text,text,text,boolean,text,text,text,text,text)','EXECUTE'),'authenticated can update complete field profiles');
 select ok(not has_function_privilege('anon','public.create_farm_field_profile(uuid,text,numeric,text,text,text,text,boolean,text,text,text,text)','EXECUTE'),'anon cannot create field profiles');
 select ok(not has_function_privilege('anon','public.update_farm_field_profile(uuid,uuid,text,numeric,text,text,text,text,boolean,text,text,text,text)','EXECUTE'),'anon cannot update field profiles');
 
@@ -33,8 +33,8 @@ select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000002'
 select lives_ok(
  $$select public.create_farm_field_profile(
    '32000000-0000-0000-0000-000000000001','North Orchard',12.5,'Olive','Koroneiki',
-   'drip','Eleni Papadopoulou',true,'Nikos Rallis','TAX-REF-01','AGR-001','Old olive grove'
- )$$,
+   'drip','Eleni Papadopoulou',true,'Nikos Rallis','TAX-REF-01','AGR-001','Old olive grove','Maria Declarant'
+ )$,
  'Manager can create a complete field profile'
 );
 
@@ -42,6 +42,8 @@ select is((select crop_type || ' / ' || seed_variety from public.fields where fa
           'Olive / Koroneiki','crop type and seed variety remain separate');
 select is((select owner_name from public.fields where farm_id='32000000-0000-0000-0000-000000000001' and name='North Orchard'),
           'Eleni Papadopoulou','owner name is saved');
+select is((select declarant_name from public.fields where farm_id='32000000-0000-0000-0000-000000000001' and name='North Orchard'),
+          'Maria Declarant','AADE declarant is saved independently from owner');
 select is((select is_rented from public.fields where farm_id='32000000-0000-0000-0000-000000000001' and name='North Orchard'),
           true,'rented status is saved');
 select is((select tax_declaration_ref || ' / ' || agrotiko_code from public.fields where farm_id='32000000-0000-0000-0000-000000000001' and name='North Orchard'),
@@ -52,8 +54,8 @@ select lives_ok(
    '32000000-0000-0000-0000-000000000001',
    (select id from public.fields where farm_id='32000000-0000-0000-0000-000000000001' and name='North Orchard'),
    'North Orchard Updated',14,'Olive','Arbequina','sprinkler',
-   'Maria Georgiou',false,null,'TAX-REF-02','AGR-002','Updated parcel notes'
- )$$,
+   'Maria Georgiou',false,null,'TAX-REF-02','AGR-002','Updated parcel notes','Nikos Declarant'
+ )$,
  'Manager can update a complete field profile'
 );
 select is((select name || ' / ' || area_stremma::text || ' / ' || crop_type || ' / ' || seed_variety
@@ -62,6 +64,8 @@ select is((select name || ' / ' || area_stremma::text || ' / ' || crop_type || '
 select is((select owner_name || ' / ' || is_rented::text || ' / ' || tax_declaration_ref || ' / ' || agrotiko_code
              from public.fields where farm_id='32000000-0000-0000-0000-000000000001'),
           'Maria Georgiou / false / TAX-REF-02 / AGR-002','ownership and reference details are updated');
+select is((select declarant_name from public.fields where farm_id='32000000-0000-0000-0000-000000000001'),
+          'Nikos Declarant','AADE declarant can be updated independently from owner');
 
 select set_config('request.jwt.claim.sub','12000000-0000-0000-0000-000000000003',true);
 select throws_ok(
