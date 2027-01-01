@@ -117,12 +117,13 @@ function RootLayoutNav() {
 
     const inLogin = segments[0] === 'login';
     const inFarmSelection = segments[0] === 'farms';
+    const inInvitationInbox = segments[0] === 'invitations';
     const inAuthCallback = segments[0] === 'auth';
     const inPasswordRecovery = segments[0] === 'reset-password';
 
     if (!user && !inLogin && !inAuthCallback) router.replace('/login');
     else if (user && inLogin) router.replace(activeFarm ? '/' : '/farms');
-    else if (user && !activeFarm && !inFarmSelection && !inPasswordRecovery && !inAuthCallback) {
+    else if (user && !activeFarm && !inFarmSelection && !inInvitationInbox && !inPasswordRecovery && !inAuthCallback) {
       router.replace('/farms');
     }
   }, [user, loading, farmsLoading, activeFarm?.id, segments[0]]);
@@ -147,6 +148,7 @@ function RootLayoutNav() {
       <Stack.Screen name="junction/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="sensor/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="members" options={{ headerShown: false }} />
+      <Stack.Screen name="invitations" options={{ headerShown: false, animation: "slide_from_right" }} />
       <Stack.Screen name="structure/new" options={{ headerShown: false }} />
       <Stack.Screen name="structure/link" options={{ headerShown: false }} />
     </Stack>
