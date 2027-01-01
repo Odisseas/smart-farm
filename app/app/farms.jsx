@@ -5,7 +5,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -113,8 +112,6 @@ export default function FarmsScreen() {
     farmSheetRef.current?.close();
     setPendingFarmId(result.data.id);
   }
-
-  const canCancelCreate = farms.length > 0;
 
   return (
     <SafeAreaView style={styles.safeArea}>
