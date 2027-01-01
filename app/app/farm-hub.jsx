@@ -110,15 +110,15 @@ export default function FarmHubScreen() {
                 {crop.areaCount ? <Text style={styles.cropArea}>{crop.area.toLocaleString('el-GR', { maximumFractionDigits: 2 })} στρ.</Text> : null}
               </View>
             )) : <View style={styles.emptyState}><Text style={styles.emptyTitle}>Δεν έχουν καταχωριστεί χωράφια</Text><Text style={styles.muted}>Πρόσθεσε χωράφια και στοιχεία καλλιέργειας για να εμφανιστεί εδώ η εικόνα της παραγωγής σου.</Text></View>}
-            <Pressable style={styles.bottomAction} onPress={() => router.push('/fields')}><Text style={styles.actionText}>Προβολή χωραφιών</Text><Feather name="arrow-right" size={16} color={Colors.primary} /></Pressable>
+            <Pressable style={styles.bottomAction} onPress={() => router.push('/(tabs)/fields')}><Text style={styles.actionText}>Προβολή χωραφιών</Text><Feather name="arrow-right" size={16} color={Colors.primary} /></Pressable>
           </View>
         </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>ΟΡΓΑΝΩΣΗ ΕΚΜΕΤΑΛΛΕΥΣΗΣ</Text>
           <View style={styles.card}>
-            <SectionLink icon="layers" title="Χωράφια & καλλιέργειες" description="Στοιχεία, ποικιλίες και συνδέσεις" action="Προβολή" onPress={() => router.push('/fields')} />
-            <SectionLink icon="droplet" title="Πομόνες & δίκτυο" description="Εξοπλισμός και συνδεδεμένες βάνες" action="Προβολή" onPress={() => router.push('/network')} />
+            <SectionLink icon="layers" title="Χωράφια & καλλιέργειες" description="Στοιχεία, ποικιλίες και συνδέσεις" action="Προβολή" onPress={() => router.push('/(tabs)/fields')} />
+            <SectionLink icon="droplet" title="Πομόνες & δίκτυο" description="Εξοπλισμός και συνδεδεμένες βάνες" action="Προβολή" onPress={() => router.push('/(tabs)/network')} />
             <SectionLink icon="settings" title="Δομή εκμετάλλευσης" description="Προσθήκη και επεξεργασία στοιχείων" action="Διαχείριση" onPress={() => router.push('/farm-management')} />
             <SectionLink icon="users" title="Μέλη & δικαιώματα" description="Άτομα, ρόλοι και προσκλήσεις" action="Διαχείριση" onPress={() => router.push('/members')} last />
           </View>
