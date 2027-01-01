@@ -9,7 +9,7 @@ import WindDirectionIndicator from '../../components/WindDirectionIndicator';
 
 function kmhToBeaufort(value) {
   const speed = Math.max(0, Number(value));
-  const limits = [1, 5, 11, 19, 28, 38, 49, 61, 74, 88, 102, 117];
+  const limits = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
   const index = limits.findIndex(limit => speed < limit);
   return index < 0 ? 12 : index;
 }
