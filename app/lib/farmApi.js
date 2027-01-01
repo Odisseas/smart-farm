@@ -504,7 +504,7 @@ export async function getIrrigationHistoryData(farmId, { fieldId = null, station
           let query = supabase.from('demo_irrigation_simulations')
             .select('id,farm_id,station_id,field_id,duration_seconds,status,started_at,planned_end_at,ended_at,end_reason')
             .eq('farm_id', farmId)
-            .in('status', ['completed', 'stopped', 'cancelled', 'failed', 'interrupted'])
+            .or(`status.in.(completed,stopped,cancelled,failed,interrupted),and(status.eq.running,planned_end_at.lte.${new Date().toISOString()})`)
             .order('started_at', { ascending: false })
             .limit(Math.min(500, Math.max(1, Number(limit) || 500)));
           if (stationId) query = query.eq('station_id', stationId);
@@ -543,6 +543,7 @@ export async function getIrrigationHistoryData(farmId, { fieldId = null, station
     }));
   const simulationItems = (simulationResult.data ?? []).map(item => ({
     ...item,
+    status: item.status === 'running' && Date.parse(item.planned_end_at) <= Date.now() ? 'completed' : item.status,
     field: fields.find(field => field.id === item.field_id) ?? null,
     station: stations.find(station => station.id === item.station_id) ?? null,
     source_kind: 'simulation',
