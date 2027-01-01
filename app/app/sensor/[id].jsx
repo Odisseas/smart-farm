@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
   periodButtonActive: { backgroundColor: Colors.primary },
   periodText: { color: Colors.subtle, fontSize: 11, fontWeight: '700' },
   periodTextActive: { color: Colors.white },
-  chartValueRow: { justifyContent: 'space-between', height: 20 },
+  chartValueRow: { flexDirection: 'row', justifyContent: 'space-between', height: 20 },
   chartBound: { color: Colors.subtle, fontSize: 10 },
   chartPlot: { position: 'relative', marginTop: 4, overflow: 'hidden' },
   chartGridLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: Colors.background },
