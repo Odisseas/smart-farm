@@ -22,8 +22,8 @@ export default function WindDirectionIndicator({ value, compact = false, size = 
   if (value == null || !Number.isFinite(Number(value))) return null;
   const direction = getWindDirection(value);
   return (
-    <View style={[styles.container, compact && styles.compact]} accessibilityRole="image" accessibilityLabel={`Άνεμος από ${direction.label}`}>
-      <Feather name="arrow-up" size={size} color={direction.color} style={{ transform: [{ rotate: `${direction.bearing}deg` }] }} />
+    <View style={[styles.container, compact && styles.compact]} accessibilityRole="image" accessibilityLabel={`Άνεμος από ${direction.label}, προς ${WIND_SECTORS[(Math.round(direction.bearing / 45) + 4) % 8].label}`}>
+      <Feather name="arrow-up" size={size} color={direction.color} style={{ transform: [{ rotate: `${(direction.bearing + 180) % 360}deg` }] }} />
       <Text style={[styles.label, { color: direction.color }, compact && styles.compactLabel]}>{direction.label}</Text>
     </View>
   );
