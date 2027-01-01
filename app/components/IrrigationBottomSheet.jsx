@@ -949,27 +949,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
   const footerContent = footerVisible ? (
           <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
 
-                <View style={styles.moreMenuDivider}>
-                  <Pressable
-                    onPress={() => {
-                      setShowMoreActions(false);
-                      setTemplatePromptVisible(false);
-                      setEditingSchedule(null);
-                      setMode('overview');
-                    }}
-                    disabled={saving}
-                    style={({ pressed }) => [styles.moreMenuItem, pressed && styles.moreMenuItemPressed, saving && styles.disabledButton]}
-                  >
-                    <View style={[styles.moreMenuIcon, styles.moreMenuIconMuted]}><Feather name="x-circle" size={17} color={Colors.subtle} /></View>
-                    <View style={styles.moreMenuCopy}>
-                      <Text style={styles.moreMenuTitle}>Έξοδος από επεξεργασία</Text>
-                      <Text style={styles.moreMenuDescription}>Επιστροφή χωρίς αποθήκευση αλλαγών.</Text>
-                    </View>
-                    <Feather name="chevron-right" size={17} color={Colors.subtle} />
-                  </Pressable>
-                </View>
-              </View>
-            ) : null}
             <View style={styles.footerActions}>
               <View style={styles.splitAction}>
                 {!(mode === 'schedule' && editingSchedule?.status === 'paused') ? (
@@ -1598,6 +1577,27 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                   <ScheduleStopAction menuItem farmId={farmId} schedule={editingSchedule} onComplete={complete} disabled={saving} />
                 </View>
               ) : null}
+              <View style={styles.moreMenuDivider}>
+                <Pressable
+                  onPress={() => {
+                    setShowMoreActions(false);
+                    setTemplatePromptVisible(false);
+                    setEditingSchedule(null);
+                    setMode('overview');
+                  }}
+                  disabled={saving}
+                  style={({ pressed }) => [styles.moreMenuItem, pressed && styles.moreMenuItemPressed, saving && styles.disabledButton]}
+                >
+                  <View style={[styles.moreMenuIcon, styles.moreMenuIconMuted]}><Feather name="x-circle" size={17} color={Colors.subtle} /></View>
+                  <View style={styles.moreMenuCopy}>
+                    <Text style={styles.moreMenuTitle}>Έξοδος από επεξεργασία</Text>
+                    <Text style={styles.moreMenuDescription}>Επιστροφή χωρίς αποθήκευση αλλαγών.</Text>
+                  </View>
+                  <Feather name="chevron-right" size={17} color={Colors.subtle} />
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
         </View>
       ) : null}
       </View>
