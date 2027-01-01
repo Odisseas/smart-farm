@@ -279,7 +279,7 @@ function QuickActionsSheet({ visible, title, actions, onClose }) {
         <Animated.View style={[styles.quickActionsSheet, { transform: [{ translateY }] }]}>
           <View style={styles.quickActionsHandle} />
           <Text style={styles.quickActionsTitle}>{title}</Text>
-          <View style={styles.quickActionsList}>
+          <ScrollView style={styles.quickActionsList} showsVerticalScrollIndicator={false} bounces={false}>
             {actions.map(action => (
               <Pressable
                 key={action.key}
@@ -297,7 +297,7 @@ function QuickActionsSheet({ visible, title, actions, onClose }) {
                 <Feather name="chevron-right" size={20} color={Colors.primary} />
               </Pressable>
             ))}
-          </View>
+          </ScrollView>
         </Animated.View>
       </View>
     </Modal>
