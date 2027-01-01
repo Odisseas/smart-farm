@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   RefreshControl,
   ScrollView,
   Pressable,
@@ -133,7 +134,7 @@ function getFieldStatusPill(field, simulation) {
   return { label: labels[status] ?? 'Άγνωστη κατάσταση', tone, active: status === 'start_confirmed_recent' };
 }
 
-function FieldCard({ field, onPress, simulation }) {
+function FieldCard({ field, onPress, onLongPress, simulation }) {
   const telemetry = getFieldTelemetry(field);
   const statusPill = getFieldStatusPill(field, simulation);
   const active = statusPill.active;
@@ -149,11 +150,11 @@ function FieldCard({ field, onPress, simulation }) {
         : null;
 
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.overviewCard, pressed && styles.cardPressed]}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={420} style={({ pressed }) => [styles.overviewCard, pressed && styles.cardPressed]}>
       <View style={styles.overviewHeader}>
         <View style={styles.overviewTitleBlock}>
-          <Text numberOfLines={1} style={[styles.overviewTitle,]}>{field.name}</Text>
-          <Text numberOfLines={1} style={[styles.overviewSubtitle,]}>
+          <Text numberOfLines={1} style={styles.overviewTitle}>{field.name}</Text>
+          <Text numberOfLines={1} style={styles.overviewSubtitle}>
             {[field.crop_type, field.seed_variety].filter(Boolean).join(' · ') || 'Καλλιέργεια δεν έχει οριστεί'}
           </Text>
         </View>
@@ -161,21 +162,21 @@ function FieldCard({ field, onPress, simulation }) {
       </View>
 
       <View style={styles.overviewMetaRow}>
-        {field.area_stremma != null ? <Text style={[styles.metaText,]}>{field.area_stremma} στρ.</Text> : null}
+        {field.area_stremma != null ? <Text style={styles.metaText}>{field.area_stremma} στρ.</Text> : null}
         {field.irrigation_type ? <Text style={[styles.metaText,]}>{IRRIGATION_TYPE_LABELS[field.irrigation_type] ?? field.irrigation_type}</Text> : null}
         <Text style={[styles.metaText,]}>{stationName ? `Πομόνα: ${stationName}` : 'Χωρίς πομόνα'}</Text>
       </View>
 
       <View style={styles.overviewFooter}>
-        <Text numberOfLines={1} style={[styles.footerText, telemetry.tone === 'good' ? styles.good : telemetry.tone === 'warning' ? styles.warning : styles.offlineText,]}>
+        <Text numberOfLines={1} style={[styles.footerText, telemetry.tone === 'good' ? styles.good : telemetry.tone === 'warning' ? styles.warning : styles.offlineText]}>
           {telemetry.tone === 'good' ? 'Αισθητήρες: πρόσφατες ενδείξεις' : telemetry.tone === 'warning' ? telemetry.message : telemetry.message}
         </Text>
-        <Text style={[styles.footerText,]}>◷ {telemetry.lastSeen}</Text>
+        <Text style={styles.footerText}>◷ {telemetry.lastSeen}</Text>
       </View>
 
       {irrigationStatus && !['idle', 'unassigned', 'junction_missing'].includes(irrigationStatus) && irrigationDetail ? (
         <View style={[styles.statusDetail, active && styles.statusDetailActive]}>
-          <Text numberOfLines={1} style={[styles.statusDetailText,]}>
+          <Text numberOfLines={1} style={styles.statusDetailText}>
             {['scheduled', 'pending'].includes(irrigationStatus) ? 'Επόμενο πότισμα'
               : irrigationStatus === 'held' ? 'Πρόγραμμα σε αναστολή'
                 : irrigationStatus === 'paused' || simulation?.status === 'paused' ? 'Άρδευση σε παύση'
@@ -189,7 +190,7 @@ function FieldCard({ field, onPress, simulation }) {
   );
 }
 
-function StationCard({ station, fields, onViewStation }) {
+function StationCard({ station, fields, onViewStation, onLongPress }) {
   const status = station.operation?.status ?? 'unknown';
   const active = ['start_confirmed_recent', 'running'].includes(status);
   const attention = ['starting', 'stop_pending', 'state_uncertain', 'uncertain', 'start_evidence_stale', 'interrupted'].includes(status);
@@ -209,8 +210,8 @@ function StationCard({ station, fields, onViewStation }) {
   const powerTone = powerAvailable ? 'good' : 'warning';
 
   return (
-    <View style={styles.overviewCard}>
-      <Pressable onPress={onViewStation} style={({ pressed }) => [styles.stationMain, pressed && styles.cardPressed]}>
+    <Pressable onPress={onViewStation} onLongPress={onLongPress} delayLongPress={420} style={({ pressed }) => [styles.overviewCard, pressed && styles.cardPressed]}>
+      <View style={styles.stationMain}>
         <View style={styles.overviewHeader}>
           <View style={styles.overviewTitleBlock}>
             <Text numberOfLines={1} style={[styles.overviewTitle,]}>{station.name}</Text>
@@ -221,7 +222,7 @@ function StationCard({ station, fields, onViewStation }) {
           <StatusPill label={statusLabels[status] ?? 'Άγνωστη κατάσταση'} tone={active ? 'good' : attention ? 'warning' : status === 'failed' ? 'danger' : 'neutral'} active={active} inverted={active} />
         </View>
         <View style={styles.overviewMetaRow}>
-          <Text style={[styles.metaText,, powerUnavailable && styles.warning]}>{powerLabel}</Text>
+          <Text style={[styles.metaText, powerUnavailable && styles.warning]}>{powerLabel}</Text>
           {station.power?.receivedAt ? <Text style={[styles.metaText,]}>Ενημέρωση {formatTime(station.power.receivedAt)}</Text> : null}
         </View>
         <View style={styles.stationCounts}>
@@ -232,13 +233,36 @@ function StationCard({ station, fields, onViewStation }) {
             { value: station.devices?.length ?? 0, label: 'Συσκευές' },
           ].map(item => (
             <View key={item.label} style={styles.stationCount}>
-              <Text style={[styles.stationCountValue,]}>{item.value}</Text>
-              <Text style={[styles.stationCountLabel,]}>{item.label}</Text>
+              <Text style={styles.stationCountValue}>{item.value}</Text>
+              <Text style={styles.stationCountLabel}>{item.label}</Text>
             </View>
           ))}
         </View>
-      </Pressable>
-    </View>
+      </View>
+    </Pressable>
+  );
+}
+
+function QuickActionsSheet({ visible, title, actions, onClose }) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.quickActionsRoot}>
+        <Pressable style={styles.quickActionsBackdrop} onPress={onClose} />
+        <View style={styles.quickActionsSheet}>
+          <View style={styles.quickActionsHandle} />
+          <View style={styles.quickActionsHeader}>
+            <Text style={styles.quickActionsTitle}>{title}</Text>
+            <Pressable onPress={onClose} hitSlop={10}><Text style={styles.quickActionsClose}>Κλείσιμο</Text></Pressable>
+          </View>
+          {actions.map(action => (
+            <Pressable key={action.key} onPress={action.onPress} style={({ pressed }) => [styles.quickAction, pressed && styles.quickActionPressed]}>
+              <Text style={styles.quickActionLabel}>{action.label}</Text>
+              <Text style={styles.quickActionChevron}>›</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -248,6 +272,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   const router = useRouter();
   const [canManageStructure, setCanManageStructure] = useState(false);
   const [canManageSafety, setCanManageSafety] = useState(false);
+  const [quickActions, setQuickActions] = useState(null);
   const farmId = activeFarm?.id ?? null;
   const [demoSimulations, setDemoSimulations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -315,6 +340,27 @@ export default function FarmReadScreen({ mode, recordId = null }) {
   }, [loadData]));
 
   const displayModel = dashboard?.farmId === farmId ? dashboard : { fields: [], stations: [] };
+
+  const openFieldActions = field => {
+    if (!canManageStructure) return;
+    setQuickActions({
+      title: field.name,
+      actions: [
+        { key: 'edit-field', label: 'Επεξεργασία χωραφιού', onPress: () => { setQuickActions(null); router.push(`/structure/edit?kind=field&id=${field.id}`); } },
+        { key: 'field-junctions', label: 'Διαχείριση βανών', onPress: () => { setQuickActions(null); router.push(`/structure/link?fieldId=${field.id}`); } },
+      ],
+    });
+  };
+  const openStationActions = station => {
+    if (!canManageStructure) return;
+    const actions = [
+      { key: 'edit-station', label: 'Επεξεργασία πομόνας', onPress: () => { setQuickActions(null); router.push(`/structure/edit?kind=station&id=${station.id}`); } },
+      { key: 'station-junctions', label: 'Συνδέσεις βανών', onPress: () => { setQuickActions(null); router.push(`/structure/link?stationId=${station.id}`); } },
+      { key: 'add-junction', label: 'Προσθήκη βάνας', onPress: () => { setQuickActions(null); router.push(`/structure/new?kind=junction&stationId=${station.id}`); } },
+    ];
+    if (canManageSafety) actions.push({ key: 'station-safety', label: 'Ρυθμίσεις ασφάλειας', onPress: () => { setQuickActions(null); router.push(`/station-safety/${station.id}`); } });
+    setQuickActions({ title: station.name, actions });
+  };
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -416,13 +462,14 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         <Summary items={summary} compact />
         {collection.length
           ? (mode === 'fields'
-            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} simulation={simulationForField(field.id)} onPress={() => router.push(`/field/${field.id}`)} />)
-            : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} onViewStation={() => router.push(`/station/${station.id}`)} />))
+            ? orderedCollection.map(field => <FieldCard key={field.id} field={field} simulation={simulationForField(field.id)} onPress={() => router.push(`/field/${field.id}`)} onLongPress={() => openFieldActions(field)} />)
+            : orderedCollection.map(station => <StationCard key={station.id} station={station} fields={displayModel.fields.filter(field => field.station_id === station.id)} onViewStation={() => router.push(`/station/${station.id}`)} onLongPress={() => openStationActions(station)} />))
           : <View style={styles.card}>
             <Text style={styles.cardTitle}>{recordId ? 'Η εγγραφή δεν βρέθηκε' : mode === 'fields' ? 'Δεν υπάρχουν χωράφια ακόμη' : 'Δεν υπάρχουν πομόνες ακόμη'}</Text>
             <Text style={styles.muted}>{recordId ? 'Η εγγραφή δεν είναι διαθέσιμη στην ενεργή εκμετάλλευση.' : mode === 'fields' ? 'Τα χωράφια της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.' : 'Οι πομόνες της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.'}</Text>
           </View>}
       </ScrollView>
+      <QuickActionsSheet visible={Boolean(quickActions)} title={quickActions?.title ?? ''} actions={quickActions?.actions ?? []} onClose={() => setQuickActions(null)} />
     </SafeAreaView>
   );
 }
@@ -445,6 +492,17 @@ const styles = StyleSheet.create({
   summary: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: Colors.white, borderRadius: 14, paddingVertical: 12, marginBottom: 16 },
   summaryCompact: { flexWrap: 'nowrap', justifyContent: 'space-around', paddingHorizontal: 5, paddingVertical: 14, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
   summaryItemCompact: { width: '25%', paddingHorizontal: 1 },
+  quickActionsRoot: { flex: 1, justifyContent: 'flex-end' },
+  quickActionsBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: '#00000066' },
+  quickActionsSheet: { backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28 },
+  quickActionsHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: Colors.offline, alignSelf: 'center', marginBottom: 16 },
+  quickActionsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  quickActionsTitle: { color: Colors.text, fontSize: 17, fontWeight: '800', flex: 1 },
+  quickActionsClose: { color: Colors.primary, fontSize: 12, fontWeight: '700', padding: 6 },
+  quickAction: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderRadius: 10, backgroundColor: Colors.background, marginTop: 7 },
+  quickActionPressed: { opacity: 0.65 },
+  quickActionLabel: { color: Colors.text, fontSize: 14, fontWeight: '600' },
+  quickActionChevron: { color: Colors.primary, fontSize: 23 },
   overviewCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginBottom: 10, shadowColor: Colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.055, shadowRadius: 7, elevation: 1 },
   overviewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   overviewTitleBlock: { flex: 1, minWidth: 0 },
@@ -460,7 +518,6 @@ const styles = StyleSheet.create({
   activeText: { color: Colors.white },
   activeMutedText: { color: '#e5f2e9' },
   cardPressed: { opacity: 0.78 },
-  stationMain: {},
   stationCounts: { flexDirection: 'row', backgroundColor: Colors.background, borderRadius: 10, marginTop: 10, paddingVertical: 8 },
   stationCount: { flex: 1, alignItems: 'center' },
   stationCountValue: { color: Colors.text, fontSize: 15, fontWeight: '800' },
