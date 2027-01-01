@@ -443,48 +443,7 @@ export default function MembersScreen() {
                     <Text style={styles.muted}>Λήγει: {formatDate(invitation.invitation_expires_at)}</Text>
             
 
-        {permissions['farm.invitations.manage'] ? (
-          <View style={styles.inviteCard}>
-            <Text style={styles.noticeTitle}>Πρόσκληση νέου μέλους</Text>
-            <Text style={styles.muted}>
-              Δημιούργησε πρόσκληση για συγκεκριμένη διεύθυνση email. Δεν αποστέλλεται ακόμη email· το άτομο θα πρέπει να συνδεθεί στην εφαρμογή με αυτήν τη διεύθυνση για να δει και να αποδεχτεί την πρόσκληση.
-            </Text>
-            <Text style={styles.inputLabel}>Διεύθυνση email</Text>
-            <TextInput
-              value={inviteEmail}
-              onChangeText={setInviteEmail}
-              placeholder="name@example.com"
-              placeholderTextColor={Colors.subtle}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={busyKey !== 'create-invitation'}
-              style={styles.inviteInput}
-              accessibilityLabel="Email νέου μέλους"
-            />
-            <Text style={styles.inputLabel}>Ρόλοι πρόσβασης</Text>
-            <View style={styles.rolesWrap}>
-              {FARM_ROLES.filter(role => role !== 'owner' || permissions['farm.owners.manage']).map(role => (
-                <RoleChip
-                  key={role}
-                  role={role}
-                  active={inviteRoles.includes(role)}
-                  disabled={busyKey === 'create-invitation'}
-                  onPress={() => toggleInviteRole(role)}
-                />
-              ))}
-            </View>
-            <Pressable
-              style={[styles.createInviteButton, (busyKey === 'create-invitation' || !inviteEmail.trim() || inviteRoles.length === 0) && styles.createInviteButtonDisabled]}
-              disabled={busyKey === 'create-invitation' || !inviteEmail.trim() || inviteRoles.length === 0}
-              onPress={createInvitation}
-            >
-              {busyKey === 'create-invitation'
-                ? <ActivityIndicator color={Colors.white} />
-                : <Text style={styles.createInviteText}>Δημιουργία πρόσκλησης</Text>}
-            </Pressable>
-          </View>
-        ) : null}
+
       </ScrollView>
       {permissions['farm.invitations.manage'] ? (
         <BottomSheet
