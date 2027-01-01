@@ -20,6 +20,7 @@ import { useFarm } from '../context/FarmContext';
 import { useAppData } from '../context/AppDataContext';
 import { getDemoIrrigationSimulations } from '../lib/farmApi';
 import StatusPill from './StatusPill';
+import { getMeasurementLabel } from './TelemetryGrid';
 
 const POWER_SOURCE_LABELS = { grid: 'Δίκτυο', generator: 'Γεννήτρια', solar: 'Ηλιακή ενέργεια', other: 'Άλλο' };
 const IRRIGATION_TYPE_LABELS = {
@@ -245,7 +246,17 @@ function StationCard({ station, fields, onViewStation, onLongPress }) {
   );
 }
 
-function QuickActionsSheet({ visible, title, actions, sensors = [], sensorRoute, onClose }) {
+const QUICK_SENSOR_PRIORITY = {
+  wind: 0, wind_speed: 0, wind_speed_kmh: 0,
+  temperature: 1, temperature_c: 1, air_temperature_c: 1,
+  rain: 2, rainfall: 2, rain_mm: 2,
+};
+
+function getQuickSensorPriority(sensor) {
+  return QUICK_SENSOR_PRIORITY[sensor.measurement_type] ?? 10;
+}
+
+function QuickActionsSheet({ visible, title, summary = null, actions, sensors = [], sensorRoute, onClose }) {
   const sheetRef = useRef(null);
   const snapPoints = useMemo(() => ['68%'], []);
   useEffect(() => {
@@ -271,14 +282,34 @@ function QuickActionsSheet({ visible, title, actions, sensors = [], sensorRoute,
     >
       <View style={styles.quickActionsContent}>
         <Text style={styles.quickActionsTitle}>{title}</Text>
-        {sensors.length ? (
-          <View style={styles.quickSensorPreview}>
-            {sensors.slice(0, 3).map(sensor => {
+        {summary ? (
+          <View style={styles.quickActionsSummary}>
+            {summary.items?.map(item => (
+              <View key={item.label} style={styles.quickSummaryItem}>
+                <Text style={styles.quickSummaryValue} numberOfLines={1}>{item.value}</Text>
+                <Text style={styles.quickSummaryLabel} numberOfLines={1}>{item.label}</Text>
+              </View>
+            ))}
+            {summary.status ? (
+              <View style={[styles.quickStatusPill, { backgroundColor: (summary.status.tone === 'good' ? Colors.success : summary.status.tone === 'warning' ? Colors.warning : summary.status.tone === 'danger' ? Colors.danger : Colors.subtle) + '18' }]}>
+                {summary.status.active
+                  ? <ActivityIndicator size={8} color={summary.status.tone === 'good' ? Colors.success : Colors.warning} />
+                  : <View style={[styles.quickStatusDot, { backgroundColor: summary.status.tone === 'good' ? Colors.success : summary.status.tone === 'warning' ? Colors.warning : summary.status.tone === 'danger' ? Colors.danger : Colors.subtle }]} />}
+                <Text style={[styles.quickStatusText, { color: summary.status.tone === 'good' ? Colors.success : summary.status.tone === 'warning' ? Colors.warning : summary.status.tone === 'danger' ? Colors.danger : Colors.subtle }]} numberOfLines={1}>{summary.status.label}</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        <View style={styles.quickSensorSection}>
+          <Text style={styles.quickSensorSectionTitle}>Αισθητήρες</Text>
+          {sensors.length ? (
+            <View style={styles.quickSensorPreview}>
+            {[...sensors].sort((a, b) => getQuickSensorPriority(a) - getQuickSensorPriority(b)).slice(0, 3).map(sensor => {
               const reading = sensor.latestReading;
               const value = reading && reading.value != null ? `${reading.value}${sensor.unit ? ` ${sensor.unit}` : ''}` : '—';
               return (
                 <View key={sensor.id} style={styles.quickSensorItem}>
-                  <Text numberOfLines={1} style={styles.quickSensorName}>{sensor.name || sensor.sensor_type || 'Αισθητήρας'}</Text>
+                  <Text numberOfLines={1} style={styles.quickSensorName}>{sensor.measurement_type ? getMeasurementLabel(sensor.measurement_type) : sensor.name || 'Αισθητήρας'}</Text>
                   <Text numberOfLines={1} style={styles.quickSensorValue}>{value}</Text>
                   <Text style={[styles.quickSensorFreshness, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>
                     {sensor.freshness === 'fresh' ? 'Πρόσφατη' : sensor.freshness === 'missing' ? 'Χωρίς ένδειξη' : 'Παλιότερη'}
@@ -286,13 +317,19 @@ function QuickActionsSheet({ visible, title, actions, sensors = [], sensorRoute,
                 </View>
               );
             })}
-          </View>
-        ) : null}
+            </View>
+          ) : (
+            <View style={styles.quickSensorEmptyRow}>
+              <Feather name="alert-triangle" size={13} color={Colors.warning} />
+              <Text style={styles.quickSensorEmpty}>Δεν έχουν συνδεθεί αισθητήρες.</Text>
+            </View>
+          )}
+        </View>
         {sensorRoute ? (
           <Pressable onPress={sensorRoute} accessibilityRole="button" style={({ pressed }) => [styles.quickAction, pressed && styles.quickActionPressed]}>
             <View style={styles.quickActionIcon}><Feather name="activity" size={18} color={Colors.subtle} /></View>
             <View style={styles.quickActionCopy}>
-              <Text style={styles.quickActionLabel}>Όλοι οι αισθητήρες</Text>
+              <Text style={styles.quickActionLabel}>Αισθητήρες</Text>
               <Text style={styles.quickActionDescription}>{sensors.length ? `Προβολή και λεπτομέρειες · ${sensors.length} συνολικά` : 'Προβολή αισθητήρων και ενδείξεων'}</Text>
             </View>
             <Feather name="chevron-right" size={20} color={Colors.primary} />
@@ -400,8 +437,18 @@ export default function FarmReadScreen({ mode, recordId = null }) {
         { key: 'edit-field', icon: 'edit-3', label: 'Επεξεργασία χωραφιού', description: 'Αλλαγή στοιχείων και καλλιέργειας', onPress: () => { setQuickActions(null); router.push(`/structure/edit?kind=field&id=${field.id}`); } },
       );
     }
+    actions.push({ key: 'field-history', icon: 'clock', label: 'Ιστορικό αρδεύσεων', description: 'Προηγούμενες λειτουργίες και καταγραφές', onPress: () => { setQuickActions(null); router.push(`/irrigation-history?fieldId=${field.id}`); } });
+    const fieldStatus = getFieldStatusPill(field, simulationForField(field.id));
     Haptics.selectionAsync().catch(() => {});
-    setQuickActions({ title: field.name, actions, sensors: field.sensors ?? [], sensorRoute: () => { setQuickActions(null); router.push(`/sensors/field/${field.id}`); } });
+    setQuickActions({
+      title: field.name,
+      summary: { items: [
+        ...(field.area_stremma != null ? [{ label: 'Έκταση', value: `${field.area_stremma} στρ.` }] : []),
+        ...(field.crop_type ? [{ label: 'Καλλιέργεια', value: field.crop_type }] : []),
+      ], status: fieldStatus },
+      actions, sensors: field.sensors ?? [],
+      sensorRoute: () => { setQuickActions(null); router.push(`/sensors/field/${field.id}`); },
+    });
   };
   const openStationActions = station => {
     const connectedFields = displayModel.fields.filter(field => field.station_id === station.id);
@@ -417,8 +464,19 @@ export default function FarmReadScreen({ mode, recordId = null }) {
       );
     }
     if (canManageSafety) actions.push({ key: 'station-safety', icon: 'shield', label: 'Ρυθμίσεις ασφάλειας', description: 'Όρια λειτουργίας και προστασίες', onPress: () => { setQuickActions(null); router.push(`/station-safety/${station.id}`); } });
+    actions.push({ key: 'station-history', icon: 'clock', label: 'Ιστορικό αρδεύσεων', description: 'Προηγούμενες λειτουργίες και καταγραφές', onPress: () => { setQuickActions(null); router.push(`/irrigation-history?stationId=${station.id}`); } });
+    const operationStatus = station.operation?.status ?? 'unknown';
+    const stationStatus = {
+      label: ({ none: 'Ανενεργή', idle: 'Ανενεργή', start_confirmed_recent: 'Σε λειτουργία', running: 'Λειτουργία', starting: 'Εκκίνηση', stop_pending: 'Διακοπή', state_uncertain: 'Αβέβαιη κατάσταση', uncertain: 'Αβέβαιη κατάσταση', start_evidence_stale: 'Παλιό στοιχείο', interrupted: 'Διακόπηκε', failed: 'Απέτυχε' })[operationStatus] ?? 'Άγνωστη κατάσταση',
+      tone: ['start_confirmed_recent', 'running'].includes(operationStatus) ? 'good' : ['starting', 'stop_pending', 'state_uncertain', 'uncertain', 'start_evidence_stale', 'interrupted'].includes(operationStatus) ? 'warning' : operationStatus === 'failed' ? 'danger' : 'neutral',
+    };
     Haptics.selectionAsync().catch(() => {});
-    setQuickActions({ title: station.name, actions, sensors: station.sensors ?? [], sensorRoute: () => { setQuickActions(null); router.push(`/sensors/station/${station.id}`); } });
+    setQuickActions({
+      title: station.name,
+      summary: { items: [{ label: 'Χωράφια', value: String(connectedFields.length) }, { label: 'Αισθητήρες', value: String(station.sensors?.length ?? 0) }], status: stationStatus },
+      actions, sensors: station.sensors ?? [],
+      sensorRoute: () => { setQuickActions(null); router.push(`/sensors/station/${station.id}`); },
+    });
   };
 
   const onRefresh = useCallback(async () => {
@@ -528,7 +586,7 @@ export default function FarmReadScreen({ mode, recordId = null }) {
             <Text style={styles.muted}>{recordId ? 'Η εγγραφή δεν είναι διαθέσιμη στην ενεργή εκμετάλλευση.' : mode === 'fields' ? 'Τα χωράφια της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.' : 'Οι πομόνες της ενεργής εκμετάλλευσης θα εμφανιστούν εδώ μόλις καταχωριστούν.'}</Text>
           </View>}
       </ScrollView>
-      <QuickActionsSheet visible={Boolean(quickActions)} title={quickActions?.title ?? ''} actions={quickActions?.actions ?? []} sensors={quickActions?.sensors ?? []} sensorRoute={quickActions?.sensorRoute} onClose={() => setQuickActions(null)} />
+      <QuickActionsSheet visible={Boolean(quickActions)} title={quickActions?.title ?? ''} summary={quickActions?.summary} actions={quickActions?.actions ?? []} sensors={quickActions?.sensors ?? []} sensorRoute={quickActions?.sensorRoute} onClose={() => setQuickActions(null)} />
     </SafeAreaView>
   );
 }
@@ -554,7 +612,18 @@ const styles = StyleSheet.create({
   quickActionsSheet: { backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
   quickActionsHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: Colors.offline },
   quickActionsContent: { flex: 1, paddingHorizontal: 18, paddingBottom: 24 },
-  quickActionsTitle: { color: Colors.text, fontSize: 17, fontWeight: '800', marginBottom: 12 },
+  quickActionsTitle: { color: Colors.text, fontSize: 17, fontWeight: '800', marginBottom: 8 },
+  quickActionsSummary: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 12 },
+  quickSummaryItem: { gap: 1 },
+  quickSummaryValue: { color: Colors.text, fontSize: 12, fontWeight: '800', maxWidth: 130 },
+  quickSummaryLabel: { color: Colors.subtle, fontSize: 9 },
+  quickStatusPill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4, maxWidth: 150 },
+  quickStatusDot: { width: 5, height: 5, borderRadius: 3 },
+  quickStatusText: { fontSize: 9, fontWeight: '800', flexShrink: 1 },
+  quickSensorSection: { borderTopWidth: 1, borderTopColor: Colors.background, paddingTop: 10, marginBottom: 5 },
+  quickSensorSectionTitle: { color: Colors.text, fontSize: 11, fontWeight: '800', marginBottom: 7 },
+  quickSensorEmptyRow: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 5 },
+  quickSensorEmpty: { color: Colors.subtle, fontSize: 11 },
   quickActionsList: { flex: 1 },
   quickSensorPreview: { flexDirection: 'row', gap: 8, marginBottom: 8 },
   quickSensorItem: { flex: 1, minWidth: 0, backgroundColor: Colors.background, borderRadius: 10, padding: 9 },
