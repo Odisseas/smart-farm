@@ -555,8 +555,8 @@ export default function HomeScreen() {
           </Section>
         ) : null}
 
-        {showDashboardData && recentIrrigationItems.length ? (
-          <Section title="Πρόσφατα ποτίσματα" count={recentIrrigationItems.length}>
+        {showDashboardData ? (
+          <Section title="Πρόσφατα ποτίσματα" count={Math.min(10, recentIrrigationItems.length)}>
             <IrrigationHistory
               context="dashboard"
               items={recentIrrigationItems.slice(0, 10).map(operation => ({
