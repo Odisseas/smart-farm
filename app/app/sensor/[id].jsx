@@ -8,7 +8,8 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { Colors } from '../../constants/colors';
 import { getMeasurementLabel } from '../../components/TelemetryGrid';
 import { useFarm } from '../../context/FarmContext';
-import { getFarmReadModel, getSensorReadingHistoryBetween } from '../../lib/farmApi';
+import { useAppData } from '../../context/AppDataContext';
+import { getSensorReadingHistoryBetween } from '../../lib/farmApi';
 import WindDirectionIndicator, { getWindDirection, isWindDirectionType, WIND_SECTORS } from '../../components/WindDirectionIndicator';
 
 const PERIOD_SHEET_SNAP_POINTS = ['62%', '82%'];
@@ -137,6 +138,7 @@ export default function SensorDetailScreen() {
   const { id } = useLocalSearchParams();
   const sensorId = Array.isArray(id) ? id[0] : id;
   const { activeFarm, loading: farmLoading } = useFarm();
+  const { dashboard, loading: dashboardLoading, loadAll } = useAppData();
   const farmId = activeFarm?.id ?? null;
   const { width: screenWidth } = useWindowDimensions();
   const [sensor, setSensor] = useState(null);
@@ -158,28 +160,41 @@ export default function SensorDetailScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
 
-  const load = useCallback(async () => {
+  const recordData = useMemo(() => {
+    if (!farmId || dashboard?.farmId !== farmId) return { sensor: null, field: null, station: null, directionSensor: null };
+    const fieldMatch = dashboard.fields.find(item => item.sensors?.some(entry => entry.id === sensorId)) ?? null;
+    const stationMatch = dashboard.stations.find(item => item.sensors?.some(entry => entry.id === sensorId))
+      ?? dashboard.stations.find(item => item.id === fieldMatch?.station_id) ?? null;
+    const found = fieldMatch?.sensors?.find(entry => entry.id === sensorId)
+      ?? stationMatch?.sensors?.find(entry => entry.id === sensorId) ?? null;
+    const siblings = [...(fieldMatch?.sensors ?? []), ...(stationMatch?.sensors ?? [])];
+    const sameWindSource = (a, b) => (a.device_id && b.device_id && a.device_id === b.device_id)
+      || (a.field_id && b.field_id && a.field_id === b.field_id)
+      || (fieldMatch?.id && a.field_id === fieldMatch.id && b.field_id === fieldMatch.id);
+    const direction = isWindSpeedType(found?.measurement_type)
+      ? siblings.find(item => isWindDirectionType(item.measurement_type) && sameWindSource(found, item)) ?? null
+      : null;
+    return { sensor: found, field: fieldMatch, station: stationMatch, directionSensor: direction };
+  }, [dashboard, farmId, sensorId]);
+  useEffect(() => {
+    setSensor(recordData.sensor);
+    setField(recordData.field);
+    setStation(recordData.station);
+    setDirectionSensor(recordData.directionSensor);
     if (!farmId || !sensorId) {
-      setSensor(null); setField(null); setStation(null); setDirectionSensor(null);
-      setReadings([]); setDirectionReadings([]); setLoading(false); return;
+      setReadings([]);
+      setDirectionReadings([]);
+      setLoading(false);
+    } else if (recordData.sensor) {
+      setLoading(false);
+    } else if (dashboard?.farmId === farmId && !dashboardLoading) {
+      setLoading(false);
     }
-    setError(null);
-    try {
-      const model = await getFarmReadModel(farmId);
-      const fieldMatch = model.fields.find(item => item.sensors.some(entry => entry.id === sensorId)) ?? null;
-      const stationMatch = model.stations.find(item => item.sensors.some(entry => entry.id === sensorId)) ?? model.stations.find(item => item.id === fieldMatch?.station_id) ?? null;
-      const found = fieldMatch?.sensors.find(entry => entry.id === sensorId) ?? stationMatch?.sensors.find(entry => entry.id === sensorId) ?? null;
-      const siblings = [...(fieldMatch?.sensors ?? []), ...(stationMatch?.sensors ?? [])];
-      const direction = ['wind', 'wind_speed', 'wind_speed_kmh'].includes(found?.measurement_type) ? siblings.find(item => isWindDirectionType(item.measurement_type)) ?? null : null;
-      setSensor(found); setField(fieldMatch); setStation(stationMatch); setDirectionSensor(direction);
-    } catch (loadError) { setError(loadError.message || 'Δεν ήταν δυνατή η φόρτωση των στοιχείων αισθητήρα.'); }
-    finally { setLoading(false); }
-  }, [farmId, sensorId]);
+  }, [recordData, farmId, sensorId, dashboard?.farmId, dashboardLoading]);
 
   useFocusEffect(useCallback(() => {
-    setLoading(true);
-    load();
-  }, [load]));
+    if (farmId && sensorId) loadAll();
+  }, [farmId, sensorId, loadAll]));
 
   useEffect(() => {
     if (!farmId || !sensorId || !sensor) return undefined;
@@ -221,7 +236,7 @@ export default function SensorDetailScreen() {
 
   const refresh = () => { setRefreshing(true); setHistoryRefresh(value => value + 1); };
 
-  if (farmLoading || loading) {
+  if (farmLoading || (loading && dashboardLoading)) {
     return <SafeAreaView style={styles.safeArea}><View style={styles.center}>
       <ActivityIndicator size="large" color={Colors.primary} />
       <Text style={styles.muted}>Φόρτωση αισθητήρα…</Text>
