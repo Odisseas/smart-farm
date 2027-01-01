@@ -512,10 +512,16 @@ export async function getIrrigationHistoryData(farmId, { fieldId = null, station
           return query;
         })()
       : Promise.resolve({ data: [], error: null }),
-    getFarmReadModel(farmId),
+    Promise.all([
+      supabase.from('fields').select('id,name,station_id').eq('farm_id', farmId).is('archived_at', null),
+      supabase.from('pump_stations').select('id,name').eq('farm_id', farmId).is('archived_at', null),
+    ]),
   ]);
   if (operationResult.error) throw new Error(`Unable to load irrigation operations: ${operationResult.error.message}`);
   if (simulationResult.error) throw new Error(`Unable to load demo irrigation history: ${simulationResult.error.message}`);
+  const [fieldResult, stationResult] = model;
+  if (fieldResult.error) throw new Error(`Unable to load irrigation fields: ${fieldResult.error.message}`);
+  if (stationResult.error) throw new Error(`Unable to load irrigation stations: ${stationResult.error.message}`);
 
   const operations = operationResult.data ?? [];
   let segments = [];
@@ -530,8 +536,8 @@ export async function getIrrigationHistoryData(farmId, { fieldId = null, station
     segments = segmentResult.data ?? [];
   }
   const fieldByOperation = new Map(segments.map(item => [item.operation_id, item.field_id]));
-  const fields = model.fields ?? [];
-  const stations = model.stations ?? [];
+  const fields = fieldResult.data ?? [];
+  const stations = stationResult.data ?? [];
   const operationItems = operations
     .filter(item => !fieldId || fieldByOperation.has(item.id))
     .map(item => ({
