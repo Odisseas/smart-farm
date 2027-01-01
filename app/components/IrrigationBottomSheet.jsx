@@ -970,7 +970,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                         <Text style={styles.moreMenuTitle}>Αποθήκευση ως πρότυπο</Text>
                         <Text style={styles.moreMenuDescription}>Χρησιμοποιήστε ξανά αυτές τις ρυθμίσεις.</Text>
                       </View>
-                      <Feather name="chevron-right" size={17} color={Colors.subtle} />
                     </Pressable>
                   )}
                   {editingSchedule && ['pending', 'held', 'paused'].includes(editingSchedule.status) ? (
@@ -978,25 +977,6 @@ export default function IrrigationBottomSheet({ sheetRef, farmId, field, dashboa
                       <ScheduleStopAction menuItem farmId={farmId} schedule={editingSchedule} onComplete={complete} disabled={saving} />
                     </View>
                   ) : null}
-                  <View style={styles.moreMenuDivider}>
-                    <Pressable
-                      onPress={() => {
-                        setShowMoreActions(false);
-                        setTemplatePromptVisible(false);
-                        setEditingSchedule(null);
-                        setMode('overview');
-                      }}
-                      disabled={saving}
-                      style={({ pressed }) => [styles.moreMenuItem, pressed && styles.moreMenuItemPressed, saving && styles.disabledButton]}
-                    >
-                      <View style={[styles.moreMenuIcon, styles.moreMenuIconMuted]}><Feather name="x-circle" size={17} color={Colors.subtle} /></View>
-                      <View style={styles.moreMenuCopy}>
-                        <Text style={styles.moreMenuTitle}>Έξοδος από επεξεργασία</Text>
-                        <Text style={styles.moreMenuDescription}>Επιστροφή χωρίς αποθήκευση αλλαγών.</Text>
-                      </View>
-                      <Feather name="chevron-right" size={17} color={Colors.subtle} />
-                    </Pressable>
-                  </View>
                 </View>
               </View>
             ) : null}
