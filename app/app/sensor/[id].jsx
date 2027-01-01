@@ -95,7 +95,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   }
   const hasDirectionReadings = directionReadings.some(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)));
   return <View>
-    <View style={styles.chartValueRow}><Text style={styles.chartBound}>Μέγιστο {max.toFixed(1)} {unit ?? ''}</Text><Text style={styles.chartBound}>Ελάχιστο {min.toFixed(1)} {unit ?? ''}</Text></View>
+    {!directionMode ? <View style={styles.chartValueRow}><Text style={styles.chartBound}>Μέγιστο {max.toFixed(1)} {unit ?? ''}</Text><Text style={styles.chartBound}>Ελάχιστο {min.toFixed(1)} {unit ?? ''}</Text></View> : <Text style={styles.chartBound}>Κατεύθυνση ανέμου</Text>}
     <View style={[styles.chartPlot, { width: plotWidth, height: plotHeight }]}>
       {[0, 1, 2].map(index => <View key={index} style={[styles.chartGridLine, { top: 8 + index * (plotHeight - 22) / 2 }]} />)}
       {curveSegments.map(segment => { const dx = segment.to.x - segment.from.x, dy = segment.to.y - segment.from.y, length = Math.sqrt(dx * dx + dy * dy); return <View key={segment.key} style={[styles.chartSegment, { width: length, left: (segment.to.x + segment.from.x - length) / 2, top: (segment.to.y + segment.from.y) / 2 - 1, backgroundColor: segment.color, transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }] }]} />; })}
@@ -211,7 +211,7 @@ export default function SensorDetailScreen() {
             </Panel>
             <Panel title="Ιστορικό μετρήσεων">
   <Pressable onPress={() => periodSheetRef.current?.snapToIndex(0)} style={styles.periodSummary} accessibilityRole="button">
-    <View><Text style={styles.periodSummaryLabel}>Χρονικό διάστημα</Text><Text style={styles.periodSummaryValue}>{period === 'custom' ? 'Προσαρμοσμένο διάστημα' : PERIODS.find(item => item.key === period)?.label}</Text></View>
+    <View><Text style={styles.periodSummaryLabel}>Χρονικό διάστημα</Text><Text style={styles.periodSummaryValue}>{period === 'custom' ? `${customFrom.toLocaleDateString('el-GR')} – ${customTo.toLocaleDateString('el-GR')}` : PERIODS.find(item => item.key === period)?.label}</Text></View>
     <Text style={styles.periodSummaryAction}>Αλλαγή ›</Text>
   </Pressable>
   {average !== null && !isDirectionSensor ? <Text style={styles.muted}>Μέσος όρος έγκυρων μετρήσεων: {average.toFixed(2)} {sensor.unit ?? ''}</Text> : null}
