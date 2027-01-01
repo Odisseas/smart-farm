@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../constants/colors';
 import { useFarm } from '../context/FarmContext';
@@ -40,6 +41,7 @@ export default function IrrigationHistoryScreen() {
   const [selectedStationId, setSelectedStationId] = useState(null);
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
+  const [datePickerTarget, setDatePickerTarget] = useState(null);
 
   const load = useCallback(async () => {
     if (!farmId) { setItems([]); setLoading(false); return; }
@@ -108,9 +110,28 @@ export default function IrrigationHistoryScreen() {
         <Text style={styles.filterTitle}>Χρονικό διάστημα</Text>
         <View style={styles.chips}>{PERIODS.map(option => <FilterChip key={option.key} label={option.label} selected={period === option.key} onPress={() => setPeriod(option.key)} />)}</View>
         {period === 'custom' ? <View style={styles.dateRow}>
-          <View style={styles.dateInput}><Text style={styles.dateLabel}>Από (ΕΕΕΕ-ΜΜ-ΗΗ)</Text><TextInput value={customFrom} onChangeText={setCustomFrom} placeholder="2026-01-01" placeholderTextColor={Colors.subtle} autoCapitalize="none" style={styles.input} /></View>
-          <View style={styles.dateInput}><Text style={styles.dateLabel}>Έως (ΕΕΕΕ-ΜΜ-ΗΗ)</Text><TextInput value={customTo} onChangeText={setCustomTo} placeholder="2026-12-31" placeholderTextColor={Colors.subtle} autoCapitalize="none" style={styles.input} /></View>
+          <View style={styles.dateInput}>
+            <Text style={styles.dateLabel}>Από</Text>
+            <Pressable onPress={() => setDatePickerTarget('from')} style={styles.dateButton}><Text style={styles.dateButtonText}>{customFrom || 'Επιλογή ημερομηνίας'}</Text></Pressable>
+          </View>
+          <View style={styles.dateInput}>
+            <Text style={styles.dateLabel}>Έως</Text>
+            <Pressable onPress={() => setDatePickerTarget('to')} style={styles.dateButton}><Text style={styles.dateButtonText}>{customTo || 'Επιλογή ημερομηνίας'}</Text></Pressable>
+          </View>
         </View> : null}
+        {datePickerTarget ? <DateTimePicker
+          value={datePickerTarget === 'from' && customFrom ? new Date(customFrom + 'T12:00:00') : datePickerTarget === 'to' && customTo ? new Date(customTo + 'T12:00:00') : new Date()}
+          mode="date"
+          display="default"
+          onChange={(event, selectedDate) => {
+            if (event.type === 'set' && selectedDate) {
+              const value = selectedDate.getFullYear() + '-' + String(selectedDate.getMonth() + 1).padStart(2, '0') + '-' + String(selectedDate.getDate()).padStart(2, '0');
+              if (datePickerTarget === 'from') setCustomFrom(value);
+              else setCustomTo(value);
+            }
+            setDatePickerTarget(null);
+          }}
+        /> : null}
       </View>
 
       {farmWide ? <>
@@ -156,7 +177,8 @@ const styles = StyleSheet.create({
   dateRow: { flexDirection: 'row', gap: 9 },
   dateInput: { flex: 1, gap: 4 },
   dateLabel: { color: Colors.subtle, fontSize: 9, fontWeight: '700' },
-  input: { borderWidth: 1, borderColor: '#e3e8e5', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 8, color: Colors.text, fontSize: 12 },
+  dateButton: { borderWidth: 1, borderColor: '#e3e8e5', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 10 },
+  dateButtonText: { color: Colors.text, fontSize: 11, fontWeight: '700' },
   center: { alignItems: 'center', justifyContent: 'center', paddingVertical: 34, gap: 10 },
   muted: { color: Colors.subtle, fontSize: 12 },
   card: { backgroundColor: Colors.white, borderRadius: 12, padding: 14 },
