@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
   Pressable,
-  TextInput,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -12,6 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView, BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { supabase } from '../lib/supabase';
 import { useFarm } from '../context/FarmContext';
 import { useFarmPermissions } from '../context/FarmPermissionsContext';
@@ -85,6 +86,9 @@ export default function MembersScreen() {
   const [error, setError] = useState(null);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRoles, setInviteRoles] = useState(['viewer']);
+  const [inviteError, setInviteError] = useState('');
+  const inviteSheetRef = useRef(null);
+  const inviteSnapPoints = useMemo(() => ['62%', '88%'], []);
 
   const load = useCallback(async (quiet = false) => {
     if (!activeFarm?.id) {
@@ -199,11 +203,15 @@ export default function MembersScreen() {
   const createInvitation = useCallback(async () => {
     const email = inviteEmail.trim().toLowerCase();
     if (!permissions['farm.invitations.manage'] || !activeFarm?.id) return;
-    if (!email || inviteRoles.length === 0) {
-      showDialog({ title: 'Συμπλήρωσε τα στοιχεία', message: 'Χρειάζεται email και τουλάχιστον ένας ρόλος για τη νέα πρόσκληση.' });
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setInviteError('Συμπλήρωσε μία έγκυρη διεύθυνση email.');
       return;
     }
-
+    if (inviteRoles.length === 0) {
+      setInviteError('Επίλεξε τουλάχιστον έναν ρόλο πρόσβασης.');
+      return;
+    }
+    setInviteError('');
     setBusyKey('create-invitation');
     try {
       const { data, error: invokeError } = await supabase.functions.invoke('create-farm-invitation', {
@@ -212,19 +220,16 @@ export default function MembersScreen() {
       if (invokeError) throw invokeError;
       if (data?.error) throw new Error(data.error);
       if (!data?.invitationId) throw new Error('Ο διακομιστής δεν επιβεβαίωσε τη δημιουργία της πρόσκλησης.');
-
       setInviteEmail('');
       setInviteRoles(['viewer']);
       await load(true);
+      inviteSheetRef.current?.close();
       showDialog({
         title: 'Η πρόσκληση δημιουργήθηκε',
         message: `Η πρόσκληση για ${email} ισχύει έως ${formatDate(data.expiresAt)}. Προς το παρόν δεν αποστέλλεται email: ενημέρωσε το άτομο να δημιουργήσει λογαριασμό ή να συνδεθεί με αυτήν ακριβώς τη διεύθυνση email. Η πρόσκληση θα εμφανιστεί μέσα στην εφαρμογή.`,
       });
     } catch (actionError) {
-      showDialog({
-        title: 'Δεν ήταν δυνατή η δημιουργία πρόσκλησης',
-        message: actionError?.message || 'Έλεγξε τα στοιχεία και δοκίμασε ξανά.',
-      });
+      setInviteError(actionError?.message || 'Δεν ήταν δυνατή η δημιουργία της πρόσκλησης. Έλεγξε τα στοιχεία και δοκίμασε ξανά.');
     } finally {
       setBusyKey(null);
     }
