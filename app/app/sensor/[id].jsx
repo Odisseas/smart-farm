@@ -121,7 +121,7 @@ function ChartPointMarker({ point, plotWidth, directionMode, selected, color, on
   const hitHeight = directionMode ? 20 : 12;
   const markerStyle = useAnimatedStyle(() => {
     const start = gestureWindow.value.start;
-    const end = gestureWindowForMarker.value.end;
+    const end = gestureWindow.value.end;
     const span = Math.max(MIN_CHART_WINDOW, end - start);
     const normalized = (point.x - 4) / Math.max(1, plotWidth - 12);
     const x = 4 + ((normalized - start) / span) * (plotWidth - 12);
