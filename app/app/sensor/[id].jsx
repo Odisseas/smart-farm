@@ -133,7 +133,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     const span = Math.max(MIN_CHART_WINDOW, gestureWindow.value.end - gestureWindow.value.start);
     const scale = baseSpan / span;
     const offset = (gestureWindow.value.start - gestureStart.value.start) / baseSpan;
-    return { transform: [{ translateX: -offset * plotWidth * scale }, { scaleX: scale }] };
+    return { transformOrigin: 'left center', transform: [{ translateX: -offset * plotWidth }, { scaleX: scale }] };
   }, [plotWidth]);
   const commitGestureWindow = () => setViewWindow(gestureWindow.value);
   const chartGesture = Gesture.Simultaneous(
