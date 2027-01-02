@@ -49,12 +49,12 @@ function getAutomaticSampleInterval(period, from, to) {
 }
 
 function sampleReadings(readings, intervalMs) {
-  const valid = readings.filter(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)) && Number.isFinite(Date.parse(item.recorded_at)));
+  const valid = readings.filter(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)) && Number.isFinite(Date.parse(item.recorded_at))).sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at));
   if (!intervalMs || valid.length < 2) return valid;
-  const firstAt = Date.parse(valid[0].recorded_at);
   const buckets = new Map();
   for (const reading of valid) {
-    const bucket = Math.floor((Date.parse(reading.recorded_at) - firstAt) / intervalMs);
+    // Align intervals to clock boundaries so sampling stays consistent across refreshes and periods.
+    const bucket = Math.floor(Date.parse(reading.recorded_at) / intervalMs);
     // Keep a real observation from each interval (the latest one in that interval).
     buckets.set(bucket, reading);
   }
@@ -134,7 +134,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     return { start, end: start + nextSpan };
   });
   const chartGesture = Gesture.Simultaneous(
-    Gesture.Pan().minDistance(12).runOnJS(true).onEnd(event => panBy(event.translationX)),
+    Gesture.Pan().maxPointers(1).minDistance(12).runOnJS(true).onEnd(event => panBy(event.translationX)),
     Gesture.Pinch().runOnJS(true).onEnd(event => zoomBy(event.scale, event.focalX)),
   );
   if (!valid.length) return <Text style={styles.muted}>Δεν υπάρχουν έγκυρες αριθμητικές μετρήσεις σε αυτή την περίοδο.</Text>;
@@ -151,7 +151,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   const maxDisplayPoints = directionMode ? 12 : 220;
   const displayPoints = points.length > maxDisplayPoints ? Array.from({ length: maxDisplayPoints }, (_, index) => points[Math.round(index * (points.length - 1) / (maxDisplayPoints - 1))]) : points;
   const selected = chartReadings.find(item => item.id === selectedId) ?? chartReadings[chartReadings.length - 1];
-  const selectedPoint = points[valid.findIndex(item => item.id === selected.id)];
+  const selectedPoint = points[chartReadings.findIndex(item => item.id === selected.id)];
   const labels = [0, 1, 2, 3].map(index => formatAxisTime(firstAt + (lastAt - firstAt) * index / 3, period));
   const nearestDirection = reading => {
     let nearest = null, nearestDelta = Infinity;
