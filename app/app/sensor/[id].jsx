@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
   status: { fontSize: 12, fontWeight: '700' },
   body: { color: Colors.text, fontSize: 13, marginBottom: 7 },
   muted: { color: Colors.subtle, fontSize: 12, marginTop: 4, lineHeight: 17 },
-  periodSummary: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.background, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.045, shadowRadius: 4, elevation: 1 },
+  periodSummary: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fbfcfb', borderColor: '#d6dfd8', borderWidth: 1, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.045, shadowRadius: 4, elevation: 1 },
   periodSummaryPressed: { opacity: 0.7 }, periodSummaryIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' }, periodSummaryCopy: { flex: 1, gap: 1 },
   periodSummaryLabel: { color: Colors.subtle, fontSize: 10 }, periodSummaryValue: { color: Colors.text, fontSize: 13, fontWeight: '700', marginTop: 2 },
   periodOptions: { marginTop: 14 }, periodOption: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: Colors.background }, periodOptionPressed: { opacity: 0.65 },
