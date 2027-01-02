@@ -130,20 +130,18 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     gestureWindow.value = { start: 0, end: 1 };
   }, [period, sampleIntervalMs, totalReadings]);
   useEffect(() => { gestureWindow.value = viewWindow; }, [viewWindow]);
+  // Every point stays in one stable, full-period coordinate system. Gestures
+  // only change the viewport; React never re-spaces the points after a zoom.
   const gestureChartStyle = useAnimatedStyle(() => {
-    const baseSpan = Math.max(0.0001, gestureStart.value.end - gestureStart.value.start);
     const span = Math.max(MIN_CHART_WINDOW, gestureWindow.value.end - gestureWindow.value.start);
-    const scale = baseSpan / span;
-    const offset = (gestureWindow.value.start - gestureStart.value.start) / baseSpan;
+    const scale = 1 / span;
+    const offset = gestureWindow.value.start;
     return { transformOrigin: 'left center', transform: [{ translateX: -offset * plotWidth }, { scaleX: scale }] };
   }, [plotWidth]);
-  const commitGestureWindow = () => setViewWindow(gestureWindow.value);
+  const commitGestureWindow = nextWindow => setViewWindow(nextWindow);
   const finishGesture = () => {
     'worklet';
-    // The React render below rebuilds the points for this window. Reset the
-    // animated overlay baseline first so the new points are not transformed twice.
-    gestureStart.value = gestureWindow.value;
-    runOnJS(commitGestureWindow)();
+    runOnJS(commitGestureWindow)(gestureWindow.value);
   };
   const chartGesture = Gesture.Simultaneous(
     Gesture.Pan()
@@ -189,17 +187,20 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   const visibleStartAt = fullFirstAt + (fullLastAt - fullFirstAt) * viewWindow.start;
   const visibleEndAt = fullFirstAt + (fullLastAt - fullFirstAt) * viewWindow.end;
   const visibleReadings = valid.filter(item => { const time = Date.parse(item.recorded_at); return time >= visibleStartAt && time <= visibleEndAt; });
-  const chartReadings = visibleReadings.length ? visibleReadings : [valid[Math.min(valid.length - 1, Math.round((viewWindow.start + viewWindow.end) / 2 * (valid.length - 1)))]];
-  const values = chartReadings.map(item => Number(item.value));
+  const selectedWindowReadings = visibleReadings.length ? visibleReadings : [valid[Math.min(valid.length - 1, Math.round((viewWindow.start + viewWindow.end) / 2 * (valid.length - 1)))]];
+  const values = selectedWindowReadings.map(item => Number(item.value));
   const min = Math.min(...values), max = Math.max(...values);
-  const span = max - min || Math.max(Math.abs(max) * 0.05, 1);
-  const firstAt = Date.parse(chartReadings[0].recorded_at), lastAt = Date.parse(chartReadings[chartReadings.length - 1].recorded_at);
-  const points = chartReadings.map(reading => ({ reading, x: 4 + ((Date.parse(reading.recorded_at) - firstAt) / Math.max(1, lastAt - firstAt)) * (plotWidth - 12), y: 8 + ((max - Number(reading.value)) / span) * (plotHeight - 22) }));
+  const valueSpan = max - min || Math.max(Math.abs(max) * 0.05, 1);
+  const points = valid.map(reading => ({
+    reading,
+    x: 4 + ((Date.parse(reading.recorded_at) - fullFirstAt) / Math.max(1, fullLastAt - fullFirstAt)) * (plotWidth - 12),
+    y: 8 + ((max - Number(reading.value)) / valueSpan) * (plotHeight - 22),
+  }));
   const maxDisplayPoints = directionMode ? 12 : 220;
   const displayPoints = points.length > maxDisplayPoints ? Array.from({ length: maxDisplayPoints }, (_, index) => points[Math.round(index * (points.length - 1) / (maxDisplayPoints - 1))]) : points;
-  const selected = chartReadings.find(item => item.id === selectedId) ?? chartReadings[chartReadings.length - 1];
-  const selectedPoint = points[chartReadings.findIndex(item => item.id === selected.id)];
-  const labels = [0, 1, 2, 3].map(index => formatAxisTime(firstAt + (lastAt - firstAt) * index / 3, period));
+  const selected = selectedWindowReadings.find(item => item.id === selectedId) ?? selectedWindowReadings[selectedWindowReadings.length - 1];
+  const selectedPoint = points.find(point => point.reading.id === selected.id);
+  const labels = [0, 1, 2, 3].map(index => formatAxisTime(visibleStartAt + (visibleEndAt - visibleStartAt) * index / 3, period));
   const nearestDirection = reading => {
     let nearest = null, nearestDelta = Infinity;
     const timestamp = Date.parse(reading.recorded_at);
@@ -243,7 +244,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     <View style={styles.chartAxisRow}><View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View>{(viewWindow.start > 0.001 || viewWindow.end < 0.999) ? <Pressable onPress={() => setViewWindow({ start: 0, end: 1 })} style={styles.chartReset} accessibilityRole="button"><Feather name="maximize-2" size={12} color={Colors.primary} /><Text style={styles.chartResetText}>Επαναφορά</Text></Pressable> : null}</View>
     <View style={styles.chartSelected}><View style={styles.chartSelectedHeader}>{directionMode ? <WindDirectionIndicator value={selected.value} size={25} /> : <Text style={styles.chartSelectedValue}>{selected.value} {unit ?? ''}</Text>}{!directionMode && nearestDirection(selected) ? <WindDirectionIndicator value={nearestDirection(selected).value} compact /> : null}</View><Text style={styles.muted}>{formatTime(selected.recorded_at)} · {selected.quality || 'Ποιότητα άγνωστη'}</Text></View>
     {windSensor || directionMode || hasDirectionReadings ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
-    <Text style={styles.chartFoot}>{chartReadings.length} δείγματα στην προβολή από {totalReadings ?? readings.length} διαθέσιμες μετρήσεις · {viewWindow.start > 0.001 || viewWindow.end < 0.999 ? 'μεγέθυνση' : 'πλήρης περίοδος'} · από {formatTime(chartReadings[0].recorded_at)} έως {formatTime(chartReadings[chartReadings.length - 1].recorded_at)}</Text>
+    <Text style={styles.chartFoot}>{visibleReadings.length} δείγματα στην προβολή από {totalReadings ?? readings.length} διαθέσιμες μετρήσεις · {viewWindow.start > 0.001 || viewWindow.end < 0.999 ? 'μεγέθυνση' : 'πλήρης περίοδος'} · από {formatTime(visibleStartAt)} έως {formatTime(visibleEndAt)}</Text>
   </View>;
 }
 
