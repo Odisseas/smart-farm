@@ -190,7 +190,8 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   const valid = sampleReadings(readings, sampleIntervalMs);
   const plotWidth = Math.max(220, width), plotHeight = 190;
   const gestureWindow = useSharedValue({ start: 0, end: 1 });
-  const gestureStart = useSharedValue({ start: 0, end: 1 });
+  const panStartWindow = useSharedValue({ start: 0, end: 1 });
+  const pinchStartWindow = useSharedValue({ start: 0, end: 1 });
   const pinchAnchorTime = useSharedValue(0);
   const isPinching = useSharedValue(false);
   const panBlocked = useSharedValue(false);
@@ -217,10 +218,10 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     Gesture.Pan()
       .maxPointers(1)
       .minDistance(2)
-      .onBegin(() => { panActive.value = true; gestureStart.value = gestureWindow.value; })
+      .onBegin(() => { panActive.value = true; panStartWindow.value = gestureWindow.value; })
       .onUpdate(event => {
         if (isPinching.value || panBlocked.value) return;
-        const base = gestureStart.value;
+        const base = panStartWindow.value;
         const span = base.end - base.start;
         const delta = -(event.translationX / plotWidth) * span;
         const start = Math.max(0, Math.min(1 - span, base.start + delta));
@@ -242,13 +243,13 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
       .onStart(event => {
         isPinching.value = true;
         panBlocked.value = true;
-        gestureStart.value = gestureWindow.value;
-        const span = gestureStart.value.end - gestureStart.value.start;
+        pinchStartWindow.value = gestureWindow.value;
+        const span = pinchStartWindow.value.end - pinchStartWindow.value.start;
         const ratio = Math.max(0, Math.min(1, event.focalX / plotWidth));
         pinchAnchorTime.value = gestureStart.value.start + ratio * span;
       })
       .onUpdate(event => {
-        const base = gestureStart.value;
+        const base = pinchStartWindow.value;
         const oldSpan = base.end - base.start;
         const nextSpan = Math.max(MIN_CHART_WINDOW, Math.min(1, oldSpan / Math.max(0.25, event.scale)));
         const focalRatio = Math.max(0, Math.min(1, event.focalX / plotWidth));
