@@ -24,6 +24,41 @@ const PERIODS = [
   { key: 'custom', label: 'Επιλογή περιόδου' },
 ];
 
+const SAMPLE_INTERVALS = [
+  { key: 'auto', label: 'Αυτόματα' },
+  { key: '1m', label: '1 λεπτό', ms: 60 * 1000 },
+  { key: '5m', label: '5 λεπτά', ms: 5 * 60 * 1000 },
+  { key: '15m', label: '15 λεπτά', ms: 15 * 60 * 1000 },
+  { key: '1h', label: '1 ώρα', ms: 60 * 60 * 1000 },
+  { key: '6h', label: '6 ώρες', ms: 6 * 60 * 60 * 1000 },
+];
+
+function getAutomaticSampleInterval(period, from, to) {
+  if (period === '1h' || period === '5h') return 60 * 1000;
+  if (period === '12h' || period === '1d') return 5 * 60 * 1000;
+  if (period === '1w') return 15 * 60 * 1000;
+  if (period === '1m') return 60 * 60 * 1000;
+  const duration = Math.max(0, new Date(to).getTime() - new Date(from).getTime());
+  if (duration <= 6 * 60 * 60 * 1000) return 60 * 1000;
+  if (duration <= 24 * 60 * 60 * 1000) return 5 * 60 * 1000;
+  if (duration <= 7 * 86400000) return 15 * 60 * 1000;
+  if (duration <= 31 * 86400000) return 60 * 60 * 1000;
+  return 6 * 60 * 60 * 1000;
+}
+
+function sampleReadings(readings, intervalMs) {
+  const valid = readings.filter(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)) && Number.isFinite(Date.parse(item.recorded_at)));
+  if (!intervalMs || valid.length < 2) return valid;
+  const firstAt = Date.parse(valid[0].recorded_at);
+  const buckets = new Map();
+  for (const reading of valid) {
+    const bucket = Math.floor((Date.parse(reading.recorded_at) - firstAt) / intervalMs);
+    // Keep a real observation from each interval (the latest one in that interval).
+    buckets.set(bucket, reading);
+  }
+  return [...buckets.values()];
+}
+
 function kmhToBeaufort(value) {
   const speed = Math.max(0, Number(value));
   const limits = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
@@ -77,16 +112,16 @@ function Panel({ title, children }) {
   );
 }
 
-function SensorChart({ readings, directionReadings = [], unit, period, width, selectedId, onSelect, directionMode = false, windSensor = false }) {
-  const valid = readings.filter(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)) && Number.isFinite(Date.parse(item.recorded_at)));
+function SensorChart({ readings, directionReadings = [], unit, period, width, selectedId, onSelect, directionMode = false, windSensor = false, sampleIntervalMs, totalReadings }) {
+  const valid = sampleReadings(readings, sampleIntervalMs);
   if (!valid.length) return <Text style={styles.muted}>Δεν υπάρχουν έγκυρες αριθμητικές μετρήσεις σε αυτή την περίοδο.</Text>;
   const values = valid.map(item => Number(item.value));
   const min = Math.min(...values), max = Math.max(...values);
   const span = max - min || Math.max(Math.abs(max) * 0.05, 1);
-  const plotWidth = Math.max(220, width), plotHeight = 142;
+  const plotWidth = Math.max(220, width), plotHeight = 190;
   const firstAt = Date.parse(valid[0].recorded_at), lastAt = Date.parse(valid[valid.length - 1].recorded_at);
   const points = valid.map(reading => ({ reading, x: 4 + ((Date.parse(reading.recorded_at) - firstAt) / Math.max(1, lastAt - firstAt)) * (plotWidth - 12), y: 8 + ((max - Number(reading.value)) / span) * (plotHeight - 22) }));
-  const maxDisplayPoints = directionMode ? 8 : 120;
+  const maxDisplayPoints = directionMode ? 12 : 220;
   const displayPoints = points.length > maxDisplayPoints ? Array.from({ length: maxDisplayPoints }, (_, index) => points[Math.round(index * (points.length - 1) / (maxDisplayPoints - 1))]) : points;
   const selected = valid.find(item => item.id === selectedId) ?? valid[valid.length - 1];
   const selectedPoint = points[valid.findIndex(item => item.id === selected.id)];
@@ -130,7 +165,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     <View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View>
     <View style={styles.chartSelected}><View style={styles.chartSelectedHeader}>{directionMode ? <WindDirectionIndicator value={selected.value} size={25} /> : <Text style={styles.chartSelectedValue}>{selected.value} {unit ?? ''}</Text>}{!directionMode && nearestDirection(selected) ? <WindDirectionIndicator value={nearestDirection(selected).value} compact /> : null}</View><Text style={styles.muted}>{formatTime(selected.recorded_at)} · {selected.quality || 'Ποιότητα άγνωστη'}</Text></View>
     {windSensor || directionMode || hasDirectionReadings ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
-    <Text style={styles.chartFoot}>{valid.length} μετρήσεις · από {formatTime(valid[0].recorded_at)} έως {formatTime(valid[valid.length - 1].recorded_at)}</Text>
+    <Text style={styles.chartFoot}>{valid.length} δείγματα γραφήματος από {totalReadings ?? readings.length} διαθέσιμες μετρήσεις · από {formatTime(valid[0].recorded_at)} έως {formatTime(valid[valid.length - 1].recorded_at)}</Text>
   </View>;
 }
 
@@ -145,6 +180,7 @@ export default function SensorDetailScreen() {
   const [directionReadings, setDirectionReadings] = useState([]);
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [period, setPeriod] = useState('1d');
+  const [sampleInterval, setSampleInterval] = useState('auto');
   const [customFrom, setCustomFrom] = useState(() => new Date(Date.now() - 7 * 86400000));
   const [customTo, setCustomTo] = useState(() => new Date());
   const [appliedCustomFrom, setAppliedCustomFrom] = useState(() => new Date(Date.now() - 7 * 86400000));
@@ -213,6 +249,9 @@ export default function SensorDetailScreen() {
   const displayLatest = latest && isWindSpeedSensor ? { ...latest, value: kmhToBeaufort(latest.value) } : latest;
   const latestDirection = directionReadings.filter(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value))).slice(-1)[0] ?? directionSensor?.latestReading ?? null;
   const displayUnit = isWindSpeedSensor ? 'Bft' : sensor?.unit;
+  const sampleIntervalMs = useMemo(() => SAMPLE_INTERVALS.find(item => item.key === sampleInterval)?.ms
+    ?? getAutomaticSampleInterval(period, appliedCustomFrom, appliedCustomTo), [sampleInterval, period, appliedCustomFrom, appliedCustomTo]);
+  const sampleIntervalLabel = SAMPLE_INTERVALS.find(item => item.key === sampleInterval)?.label ?? 'Αυτόματα';
   const average = useMemo(() => {
     const values = displayReadings.filter(item => item.quality === 'valid' && Number.isFinite(Number(item.value))).map(item => Number(item.value));
     return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
@@ -261,8 +300,15 @@ export default function SensorDetailScreen() {
     <View style={styles.periodSummaryCopy}><Text style={styles.periodSummaryLabel}>Χρονικό διάστημα</Text><Text style={styles.periodSummaryValue}>{period === 'custom' ? `${appliedCustomFrom.toLocaleDateString('el-GR')} – ${appliedCustomTo.toLocaleDateString('el-GR')}` : PERIODS.find(item => item.key === period)?.label}</Text></View>
     <Feather name="chevron-down" size={19} color={Colors.subtle} />
   </Pressable>
+  <View style={styles.sampleControl}>
+    <View style={styles.sampleControlHeader}><Text style={styles.sampleControlLabel}>Ανάλυση γραφήματος</Text><Text style={styles.sampleControlValue}>{sampleIntervalLabel}</Text></View>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sampleOptions}>
+      {SAMPLE_INTERVALS.map(option => <Pressable key={option.key} onPress={() => setSampleInterval(option.key)} style={[styles.sampleOption, sampleInterval === option.key && styles.sampleOptionActive]} accessibilityRole="button" accessibilityState={{ selected: sampleInterval === option.key }}><Text style={[styles.sampleOptionText, sampleInterval === option.key && styles.sampleOptionTextActive]}>{option.label}</Text></Pressable>)}
+    </ScrollView>
+    <Text style={styles.sampleHint}>Εμφανίζεται μία πραγματική ένδειξη ανά χρονικό διάστημα. Όλες οι μετρήσεις παραμένουν αποθηκευμένες.</Text>
+  </View>
   {average !== null && !isDirectionSensor ? <Text style={styles.muted}>Μέσος όρος έγκυρων μετρήσεων: {average.toFixed(2)} {displayUnit ?? ''}</Text> : null}
-  {displayReadings.length ? <SensorChart readings={displayReadings} directionReadings={directionReadings} unit={displayUnit} period={period} width={screenWidth - 64} selectedId={selectedId} onSelect={setSelectedId} directionMode={isDirectionSensor} windSensor={isWindSpeedSensor || isDirectionSensor} /> : <Text style={styles.muted}>Δεν έχουν καταγραφεί μετρήσεις σε αυτή την περίοδο.</Text>}
+  {displayReadings.length ? <SensorChart readings={displayReadings} directionReadings={directionReadings} unit={displayUnit} period={period} width={screenWidth - 64} selectedId={selectedId} onSelect={setSelectedId} directionMode={isDirectionSensor} windSensor={isWindSpeedSensor || isDirectionSensor} sampleIntervalMs={sampleIntervalMs} totalReadings={displayReadings.length} /> : <Text style={styles.muted}>Δεν έχουν καταγραφεί μετρήσεις σε αυτή την περίοδο.</Text>}
 </Panel>
             <Panel title="Εγκατάσταση">
   <InfoRow label="Μέτρηση" value={getMeasurementLabel(sensor.measurement_type)} />
@@ -329,6 +375,12 @@ const styles = StyleSheet.create({
   muted: { color: Colors.subtle, fontSize: 12, marginTop: 4, lineHeight: 17 },
   periodSummary: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fbfcfb', borderColor: '#d6dfd8', borderWidth: 1, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 12, shadowColor: Colors.text, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.045, shadowRadius: 4, elevation: 1 },
   periodSummaryPressed: { opacity: 0.7 }, periodSummaryIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' }, periodSummaryCopy: { flex: 1, gap: 1 },
+  sampleControl: { marginBottom: 10, paddingVertical: 9, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#f7f9f7' },
+  sampleControlHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  sampleControlLabel: { color: Colors.subtle, fontSize: 10, fontWeight: '700' }, sampleControlValue: { color: Colors.text, fontSize: 11, fontWeight: '800' },
+  sampleOptions: { gap: 6, paddingRight: 4 }, sampleOption: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: Colors.white, borderWidth: 1, borderColor: '#e1e8e2' },
+  sampleOptionActive: { backgroundColor: '#e8f1eb', borderColor: Colors.primary }, sampleOptionText: { color: Colors.subtle, fontSize: 10, fontWeight: '700' }, sampleOptionTextActive: { color: Colors.primary },
+  sampleHint: { color: Colors.subtle, fontSize: 9, lineHeight: 13, marginTop: 7 },
   periodSummaryLabel: { color: Colors.subtle, fontSize: 10 }, periodSummaryValue: { color: Colors.text, fontSize: 13, fontWeight: '700', marginTop: 2 },
   periodOptions: { marginTop: 14 }, periodOption: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: Colors.background }, periodOptionPressed: { opacity: 0.65 },
   periodOptionIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' }, periodOptionCopy: { flex: 1, gap: 2 }, periodOptionText: { color: Colors.text, fontSize: 13, fontWeight: '700' }, periodOptionDescription: { color: Colors.subtle, fontSize: 10, lineHeight: 14 },
