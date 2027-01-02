@@ -17,6 +17,8 @@ import WindDirectionIndicator, { getWindDirection, isWindDirectionType, WIND_SEC
 
 const PERIOD_SHEET_SNAP_POINTS = ['62%', '82%'];
 const MIN_CHART_WINDOW = 1 / 12;
+// Temporary diagnostic renderer: discrete bars and a full-period Y scale isolate viewport/gesture behaviour.
+const DEBUG_BAR_CHART = true;
 
 const PERIODS = [
   { key: '1h', label: '1 ώρα', hours: 1 },
@@ -136,6 +138,35 @@ function ChartPointMarker({ point, plotWidth, directionMode, selected, color, on
   );
 }
 
+function ChartBar({ point, plotWidth, plotHeight, selected, color, onSelect, unit, gestureWindow }) {
+  const barWidth = 6;
+  const baseline = plotHeight - 22;
+  const barStyle = useAnimatedStyle(() => {
+    const start = gestureWindow.value.start;
+    const end = gestureWindow.value.end;
+    const span = Math.max(MIN_CHART_WINDOW, end - start);
+    const normalized = (point.x - 4) / Math.max(1, plotWidth - 12);
+    const x = 4 + ((normalized - start) / span) * (plotWidth - 12);
+    return { left: x - barWidth / 2 };
+  }, [point.x, plotWidth]);
+  return (
+    <Animated.View style={[{
+      position: 'absolute',
+      top: Math.min(point.y, baseline - 2),
+      width: barWidth,
+      height: Math.max(2, baseline - point.y),
+      borderTopLeftRadius: 2,
+      borderTopRightRadius: 2,
+      backgroundColor: selected ? Colors.primary : color,
+      opacity: selected ? 1 : 0.78,
+    }, barStyle]}>
+      <Pressable onPress={() => onSelect(point.reading.id)} style={{ width: barWidth, height: '100%' }} hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel={`${point.reading.value} ${unit ?? ''} · ${formatTime(point.reading.recorded_at)}`} />
+    </Animated.View>
+  );
+}
+
 function SensorChart({ readings, directionReadings = [], unit, period, width, selectedId, onSelect, directionMode = false, windSensor = false, sampleIntervalMs, totalReadings }) {
   const [viewWindow, setViewWindow] = useState({ start: 0, end: 1 });
   const valid = sampleReadings(readings, sampleIntervalMs);
@@ -211,7 +242,8 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   const visibleEndAt = fullFirstAt + (fullLastAt - fullFirstAt) * viewWindow.end;
   const visibleReadings = valid.filter(item => { const time = Date.parse(item.recorded_at); return time >= visibleStartAt && time <= visibleEndAt; });
   const selectedWindowReadings = visibleReadings.length ? visibleReadings : [valid[Math.min(valid.length - 1, Math.round((viewWindow.start + viewWindow.end) / 2 * (valid.length - 1)))]];
-  const values = selectedWindowReadings.map(item => Number(item.value));
+  // Diagnostic bars use one stable full-period Y range so horizontal viewport behaviour can be tested independently.
+  const values = (DEBUG_BAR_CHART && !directionMode ? valid : selectedWindowReadings).map(item => Number(item.value));
   const min = Math.min(...values), max = Math.max(...values);
   const valueSpan = max - min || Math.max(Math.abs(max) * 0.05, 1);
   const points = valid.map(reading => ({
@@ -226,9 +258,10 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     return normalized >= viewWindow.start && normalized <= viewWindow.end;
   });
   const maxDisplayPoints = directionMode ? 12 : 220;
-  const displayPoints = windowPoints.length > maxDisplayPoints
-    ? Array.from({ length: maxDisplayPoints }, (_, index) => windowPoints[Math.round(index * (windowPoints.length - 1) / (maxDisplayPoints - 1))])
-    : windowPoints;
+  const displaySource = DEBUG_BAR_CHART && !directionMode ? points : windowPoints;
+  const displayPoints = displaySource.length > maxDisplayPoints
+    ? Array.from({ length: maxDisplayPoints }, (_, index) => displaySource[Math.round(index * (displaySource.length - 1) / (maxDisplayPoints - 1))])
+    : displaySource;
   const selected = selectedWindowReadings.find(item => item.id === selectedId) ?? selectedWindowReadings[selectedWindowReadings.length - 1];
   const selectedPoint = points.find(point => point.reading.id === selected.id);
   const labels = [0, 1, 2, 3].map(index => formatAxisTime(visibleStartAt + (visibleEndAt - visibleStartAt) * index / 3, period));
@@ -244,7 +277,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   };
   const colorFor = reading => { const direction = nearestDirection(reading); return direction ? getWindDirection(direction.value).color : Colors.primary; };
   const curveSegments = [];
-  if (!directionMode) for (let index = 0; index < displayPoints.length - 1; index += 1) {
+  if (!directionMode && !DEBUG_BAR_CHART) for (let index = 0; index < displayPoints.length - 1; index += 1) {
     const p0 = displayPoints[Math.max(0, index - 1)], p1 = displayPoints[index], p2 = displayPoints[index + 1], p3 = displayPoints[Math.min(displayPoints.length - 1, index + 2)];
     let previous = p1;
     for (let stepIndex = 1; stepIndex <= 5; stepIndex += 1) {
@@ -262,15 +295,23 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     {!directionMode ? <View style={styles.chartValueRow}><Text style={styles.chartBound}>Μέγιστο {max.toFixed(unit === 'Bft' ? 0 : 1)} {unit ?? ''}</Text><Text style={styles.chartBound}>Ελάχιστο {min.toFixed(unit === 'Bft' ? 0 : 1)} {unit ?? ''}</Text></View> : <Text style={styles.chartBound}>Κατεύθυνση ανέμου</Text>}
     <GestureDetector gesture={chartGesture}>
     <View style={[styles.chartPlot, { width: plotWidth, height: plotHeight }]}>
-      <Animated.View style={[{ width: plotWidth, height: plotHeight }, gestureChartStyle]}>
       {(directionMode ? [1] : [0, 1, 2]).map(index => <View key={index} style={[styles.chartGridLine, { top: directionMode ? plotHeight / 2 : 8 + index * (plotHeight - 22) / 2 }]} />)}
-      {curveSegments.map(segment => { const dx = segment.to.x - segment.from.x, dy = segment.to.y - segment.from.y, length = Math.sqrt(dx * dx + dy * dy); return <View key={segment.key} style={[styles.chartSegment, { width: length, left: (segment.to.x + segment.from.x - length) / 2, top: (segment.to.y + segment.from.y) / 2 - 1, backgroundColor: segment.color, transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }] }]} />; })}
-      {selectedPoint && !directionMode ? <View pointerEvents="none" style={[styles.chartSelectionLine, { left: selectedPoint.x, top: 8, height: plotHeight - 22 }]} /> : null}
-      </Animated.View>
-      {displayPoints.map((point, index) => <ChartPointMarker key={point.reading.id ?? index} point={point} plotWidth={plotWidth} directionMode={directionMode} selected={selected.id === point.reading.id} color={point.reading.quality === 'suspect' ? Colors.warning : colorFor(point.reading)} onSelect={onSelect} unit={unit} gestureWindow={gestureWindow} />)}
+      {!directionMode && DEBUG_BAR_CHART ? displayPoints.map((point, index) => (
+        <ChartBar key={point.reading.id ?? index} point={point} plotWidth={plotWidth} plotHeight={plotHeight}
+          selected={selected.id === point.reading.id}
+          color={point.reading.quality === 'suspect' ? Colors.warning : colorFor(point.reading)}
+          onSelect={onSelect} unit={unit} gestureWindow={gestureWindow} />
+      )) : (
+        <Animated.View style={[{ width: plotWidth, height: plotHeight }, gestureChartStyle]}>
+          {curveSegments.map(segment => { const dx = segment.to.x - segment.from.x, dy = segment.to.y - segment.from.y, length = Math.sqrt(dx * dx + dy * dy); return <View key={segment.key} style={[styles.chartSegment, { width: length, left: (segment.to.x + segment.from.x - length) / 2, top: (segment.to.y + segment.from.y) / 2 - 1, backgroundColor: segment.color, transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }] }]} />; })}
+          {selectedPoint && !directionMode ? <View pointerEvents="none" style={[styles.chartSelectionLine, { left: selectedPoint.x, top: 8, height: plotHeight - 22 }]} /> : null}
+        </Animated.View>
+      )}
+      {directionMode ? displayPoints.map((point, index) => <ChartPointMarker key={point.reading.id ?? index} point={point} plotWidth={plotWidth} directionMode selected={selected.id === point.reading.id} color={colorFor(point.reading)} onSelect={onSelect} unit={unit} gestureWindow={gestureWindow} />) : null}
     </View>
     </GestureDetector>
     <View style={styles.chartAxisRow}><View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View></View>
+    {!directionMode && DEBUG_BAR_CHART ? <Text style={styles.debugChartNote}>Προσωρινές στήλες · σταθερή κατακόρυφη κλίμακα για έλεγχο κίνησης</Text> : null}
     {(viewWindow.start > 0.001 || viewWindow.end < 0.999) ? <View style={styles.chartResetRow}><Pressable onPress={() => setViewWindow({ start: 0, end: 1 })} style={styles.chartReset} accessibilityRole="button"><Feather name="maximize-2" size={12} color={Colors.primary} /><Text style={styles.chartResetText}>Επαναφορά γραφήματος</Text></Pressable></View> : null}
     <View style={styles.chartSelected}><View style={styles.chartSelectedHeader}>{directionMode ? <WindDirectionIndicator value={selected.value} size={25} /> : <Text style={styles.chartSelectedValue}>{selected.value} {unit ?? ''}</Text>}{!directionMode && nearestDirection(selected) ? <WindDirectionIndicator value={nearestDirection(selected).value} compact /> : null}</View><Text style={styles.muted}>{formatTime(selected.recorded_at)} · {selected.quality || 'Ποιότητα άγνωστη'}</Text></View>
     {windSensor || directionMode || hasDirectionReadings ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
@@ -511,6 +552,7 @@ const styles = StyleSheet.create({
   chartPlot: { position: 'relative', marginTop: 4, overflow: 'hidden' },
   chartGridLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: Colors.background },
   chartSegment: { position: 'absolute', height: 2, backgroundColor: Colors.primary, borderRadius: 2 },
+  debugChartNote: { color: Colors.subtle, fontSize: 9, marginTop: 4, textAlign: 'center' },
   chartPointHit: { position: 'absolute', width: 12, height: 12, alignItems: 'center', justifyContent: 'center' },
   chartPoint: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.primary, borderWidth: 1, borderColor: Colors.white },
   chartPointSuspect: { backgroundColor: Colors.warning },
