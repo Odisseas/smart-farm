@@ -417,7 +417,9 @@ export default function SensorDetailScreen() {
   const displayLatest = latest && isWindSpeedSensor ? { ...latest, value: kmhToBeaufort(latest.value) } : latest;
   // Wind speed owns the timeline: current direction must be paired to the
   // latest speed reading, never selected independently from its own history.
-  const latestDirection = isWindSpeedSensor ? findNearestDirectionReading(latest, directionReadings) : null;
+  const latestDirection = isWindSpeedSensor
+    ? findNearestDirectionReading(latest, directionSensor?.latestReading ? [...directionReadings, directionSensor.latestReading] : directionReadings)
+    : null;
   const displayUnit = isWindSpeedSensor ? 'Bft' : sensor?.unit;
   const sampleIntervalMs = useMemo(() => SAMPLE_INTERVALS.find(item => item.key === sampleInterval)?.ms
     ?? getAutomaticSampleInterval(period, appliedCustomFrom, appliedCustomTo), [sampleInterval, period, appliedCustomFrom, appliedCustomTo]);
