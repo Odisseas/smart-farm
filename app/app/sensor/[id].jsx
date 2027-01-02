@@ -124,6 +124,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   const gestureStart = useSharedValue({ start: 0, end: 1 });
   const pinchAnchorTime = useSharedValue(0);
   const isPinching = useSharedValue(false);
+  const panBlocked = useSharedValue(false);
   useEffect(() => {
     setViewWindow({ start: 0, end: 1 });
     gestureWindow.value = { start: 0, end: 1 };
@@ -143,7 +144,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
       .minDistance(2)
       .onBegin(() => { gestureStart.value = gestureWindow.value; })
       .onUpdate(event => {
-        if (isPinching.value) return;
+        if (isPinching.value || panBlocked.value) return;
         const base = gestureStart.value;
         const span = base.end - base.start;
         const delta = -(event.translationX / plotWidth) * span;
@@ -154,11 +155,13 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
         if (!isPinching.value) runOnJS(commitGestureWindow)();
       })
       .onFinalize(() => {
+        panBlocked.value = false;
         if (!isPinching.value) runOnJS(commitGestureWindow)();
       }),
     Gesture.Pinch()
       .onStart(event => {
         isPinching.value = true;
+        panBlocked.value = true;
         gestureStart.value = gestureWindow.value;
         const span = gestureStart.value.end - gestureStart.value.start;
         const ratio = Math.max(0, Math.min(1, event.focalX / plotWidth));
