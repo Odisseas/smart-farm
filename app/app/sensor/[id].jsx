@@ -129,7 +129,7 @@ function ChartPointMarker({ point, plotWidth, directionMode, selected, color, on
   }, [point.x, plotWidth, hitWidth]);
   return (
     <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: directionMode ? 85 : point.y - hitHeight / 2, width: hitWidth, height: hitHeight }, markerStyle]}>
-      <Pressable onPress={() => onSelect(point.reading.id)} hitSlop={5} style={styles.chartPointHit} accessibilityRole="button" accessibilityLabel={`${directionMode ? 'Κατεύθυνση ανέμου' : point.reading.value + ' ' + (unit ?? '')} · ${formatTime(point.reading.recorded_at)}`}>
+      <Pressable onPress={() => onSelect(point.reading.id)} hitSlop={5} style={[styles.chartPointHit, { width: hitWidth, height: hitHeight }]} accessibilityRole="button" accessibilityLabel={`${directionMode ? 'Κατεύθυνση ανέμου' : point.reading.value + ' ' + (unit ?? '')} · ${formatTime(point.reading.recorded_at)}`}>
         {directionMode ? <WindDirectionIndicator value={point.reading.value} compact size={16} /> : <View style={[styles.chartPoint, point.reading.quality === 'suspect' && styles.chartPointSuspect, { backgroundColor: color }, selected && styles.chartPointSelected]} />}
       </Pressable>
     </Animated.View>
