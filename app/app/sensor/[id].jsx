@@ -116,6 +116,26 @@ function Panel({ title, children }) {
   );
 }
 
+function ChartPointMarker({ point, plotWidth, directionMode, selected, color, onSelect, unit, gestureWindow }) {
+  const hitWidth = directionMode ? 38 : 12;
+  const hitHeight = directionMode ? 20 : 12;
+  const markerStyle = useAnimatedStyle(() => {
+    const start = gestureWindow.value.start;
+    const end = gestureWindowForMarker.value.end;
+    const span = Math.max(MIN_CHART_WINDOW, end - start);
+    const normalized = (point.x - 4) / Math.max(1, plotWidth - 12);
+    const x = 4 + ((normalized - start) / span) * (plotWidth - 12);
+    return { left: x - hitWidth / 2 };
+  }, [point.x, plotWidth, hitWidth]);
+  return (
+    <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: directionMode ? 85 : point.y - hitHeight / 2, width: hitWidth, height: hitHeight }, markerStyle]}>
+      <Pressable onPress={() => onSelect(point.reading.id)} hitSlop={5} style={styles.chartPointHit} accessibilityRole="button" accessibilityLabel={`${directionMode ? 'Κατεύθυνση ανέμου' : point.reading.value + ' ' + (unit ?? '')} · ${formatTime(point.reading.recorded_at)}`}>
+        {directionMode ? <WindDirectionIndicator value={point.reading.value} compact size={16} /> : <View style={[styles.chartPoint, point.reading.quality === 'suspect' && styles.chartPointSuspect, { backgroundColor: color }, selected && styles.chartPointSelected]} />}
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 function SensorChart({ readings, directionReadings = [], unit, period, width, selectedId, onSelect, directionMode = false, windSensor = false, sampleIntervalMs, totalReadings }) {
   const [viewWindow, setViewWindow] = useState({ start: 0, end: 1 });
   const valid = sampleReadings(readings, sampleIntervalMs);
@@ -136,7 +156,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     const span = Math.max(MIN_CHART_WINDOW, gestureWindow.value.end - gestureWindow.value.start);
     const scale = 1 / span;
     const offset = gestureWindow.value.start;
-    return { transformOrigin: 'left center', transform: [{ translateX: -offset * plotWidth }, { scaleX: scale }] };
+    return { transformOrigin: 'left center', transform: [{ translateX: -offset * plotWidth * scale }, { scaleX: scale }] };
   }, [plotWidth]);
   const commitGestureWindow = nextWindow => setViewWindow(nextWindow);
   const finishGesture = () => {
@@ -199,8 +219,16 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     x: 4 + ((Date.parse(reading.recorded_at) - fullFirstAt) / Math.max(1, fullLastAt - fullFirstAt)) * (plotWidth - 12),
     y: 8 + ((max - Number(reading.value)) / valueSpan) * (plotHeight - 22),
   }));
+  // Keep the detail budget inside the committed viewport. A global downsample
+  // makes a zoomed section unnecessarily sparse even when raw samples exist.
+  const windowPoints = points.filter(point => {
+    const normalized = (point.x - 4) / Math.max(1, plotWidth - 12);
+    return normalized >= viewWindow.start && normalized <= viewWindow.end;
+  });
   const maxDisplayPoints = directionMode ? 12 : 220;
-  const displayPoints = points.length > maxDisplayPoints ? Array.from({ length: maxDisplayPoints }, (_, index) => points[Math.round(index * (points.length - 1) / (maxDisplayPoints - 1))]) : points;
+  const displayPoints = windowPoints.length > maxDisplayPoints
+    ? Array.from({ length: maxDisplayPoints }, (_, index) => windowPoints[Math.round(index * (windowPoints.length - 1) / (maxDisplayPoints - 1))])
+    : windowPoints;
   const selected = selectedWindowReadings.find(item => item.id === selectedId) ?? selectedWindowReadings[selectedWindowReadings.length - 1];
   const selectedPoint = points.find(point => point.reading.id === selected.id);
   const labels = [0, 1, 2, 3].map(index => formatAxisTime(visibleStartAt + (visibleEndAt - visibleStartAt) * index / 3, period));
@@ -237,11 +265,9 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
       <Animated.View style={[{ width: plotWidth, height: plotHeight }, gestureChartStyle]}>
       {(directionMode ? [1] : [0, 1, 2]).map(index => <View key={index} style={[styles.chartGridLine, { top: directionMode ? plotHeight / 2 : 8 + index * (plotHeight - 22) / 2 }]} />)}
       {curveSegments.map(segment => { const dx = segment.to.x - segment.from.x, dy = segment.to.y - segment.from.y, length = Math.sqrt(dx * dx + dy * dy); return <View key={segment.key} style={[styles.chartSegment, { width: length, left: (segment.to.x + segment.from.x - length) / 2, top: (segment.to.y + segment.from.y) / 2 - 1, backgroundColor: segment.color, transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }] }]} />; })}
-      {displayPoints.map((point, index) => <Pressable key={point.reading.id ?? index} onPress={() => onSelect(point.reading.id)} hitSlop={5} style={[styles.chartPointHit, { width: directionMode ? 38 : 12, height: directionMode ? 20 : 12, left: directionMode ? Math.max(0, Math.min(plotWidth - 38, point.x - 19)) : point.x - 6, top: directionMode ? plotHeight / 2 - 10 : point.y - 6 }]} accessibilityRole="button" accessibilityLabel={`${directionMode ? 'Κατεύθυνση ανέμου' : point.reading.value + ' ' + (unit ?? '')} · ${formatTime(point.reading.recorded_at)}`}>
-        {directionMode ? <WindDirectionIndicator value={point.reading.value} compact size={16} /> : <View style={[styles.chartPoint, point.reading.quality === 'suspect' && styles.chartPointSuspect, { backgroundColor: point.reading.quality === 'suspect' ? Colors.warning : colorFor(point.reading) }, selected.id === point.reading.id && styles.chartPointSelected]} />}
-      </Pressable>)}
       {selectedPoint && !directionMode ? <View pointerEvents="none" style={[styles.chartSelectionLine, { left: selectedPoint.x, top: 8, height: plotHeight - 22 }]} /> : null}
       </Animated.View>
+      {displayPoints.map((point, index) => <ChartPointMarker key={point.reading.id ?? index} point={point} plotWidth={plotWidth} directionMode={directionMode} selected={selected.id === point.reading.id} color={point.reading.quality === 'suspect' ? Colors.warning : colorFor(point.reading)} onSelect={onSelect} unit={unit} gestureWindow={gestureWindow} />)}
     </View>
     </GestureDetector>
     <View style={styles.chartAxisRow}><View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View></View>
