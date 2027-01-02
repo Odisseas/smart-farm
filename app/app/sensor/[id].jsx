@@ -138,6 +138,12 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     return { transformOrigin: 'left center', transform: [{ translateX: -offset * plotWidth }, { scaleX: scale }] };
   }, [plotWidth]);
   const commitGestureWindow = () => setViewWindow(gestureWindow.value);
+  const finishGesture = () => {
+    // The React render below rebuilds the points for this window. Reset the
+    // animated overlay baseline first so the new points are not transformed twice.
+    gestureStart.value = gestureWindow.value;
+    runOnJS(commitGestureWindow)();
+  };
   const chartGesture = Gesture.Simultaneous(
     Gesture.Pan()
       .maxPointers(1)
@@ -151,12 +157,9 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
         const start = Math.max(0, Math.min(1 - span, base.start + delta));
         gestureWindow.value = { start, end: start + span };
       })
-      .onEnd(() => {
-        if (!isPinching.value) runOnJS(commitGestureWindow)();
-      })
       .onFinalize(() => {
         panBlocked.value = false;
-        if (!isPinching.value) runOnJS(commitGestureWindow)();
+        if (!isPinching.value) finishGesture();
       }),
     Gesture.Pinch()
       .onStart(event => {
@@ -176,8 +179,8 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
         gestureWindow.value = { start, end: start + nextSpan };
       })
       .onFinalize(() => {
+        finishGesture();
         isPinching.value = false;
-        runOnJS(commitGestureWindow)();
       }),
   );
   if (!valid.length) return <Text style={styles.muted}>Δεν υπάρχουν έγκυρες αριθμητικές μετρήσεις σε αυτή την περίοδο.</Text>;
