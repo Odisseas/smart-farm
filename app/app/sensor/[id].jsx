@@ -157,8 +157,10 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
         gestureWindow.value = { start, end: start + span };
       })
       .onFinalize(() => {
-        panBlocked.value = false;
-        if (!isPinching.value) finishGesture();
+        // Pinch owns the lock until its own finalizer runs. A one-pointer
+        // pan can finalize when the second finger lands; clearing the lock
+        // here lets pan and pinch overwrite each other's viewport updates.
+        if (!isPinching.value && !panBlocked.value) finishGesture();
       }),
     Gesture.Pinch()
       .onStart(event => {
@@ -180,6 +182,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
       .onFinalize(() => {
         finishGesture();
         isPinching.value = false;
+        panBlocked.value = false;
       }),
   );
   if (!valid.length) return <Text style={styles.muted}>Δεν υπάρχουν έγκυρες αριθμητικές μετρήσεις σε αυτή την περίοδο.</Text>;
@@ -241,7 +244,8 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
       </Animated.View>
     </View>
     </GestureDetector>
-    <View style={styles.chartAxisRow}><View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View>{(viewWindow.start > 0.001 || viewWindow.end < 0.999) ? <Pressable onPress={() => setViewWindow({ start: 0, end: 1 })} style={styles.chartReset} accessibilityRole="button"><Feather name="maximize-2" size={12} color={Colors.primary} /><Text style={styles.chartResetText}>Επαναφορά</Text></Pressable> : null}</View>
+    <View style={styles.chartAxisRow}><View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View></View>
+    {(viewWindow.start > 0.001 || viewWindow.end < 0.999) ? <View style={styles.chartResetRow}><Pressable onPress={() => setViewWindow({ start: 0, end: 1 })} style={styles.chartReset} accessibilityRole="button"><Feather name="maximize-2" size={12} color={Colors.primary} /><Text style={styles.chartResetText}>Επαναφορά γραφήματος</Text></Pressable></View> : null}
     <View style={styles.chartSelected}><View style={styles.chartSelectedHeader}>{directionMode ? <WindDirectionIndicator value={selected.value} size={25} /> : <Text style={styles.chartSelectedValue}>{selected.value} {unit ?? ''}</Text>}{!directionMode && nearestDirection(selected) ? <WindDirectionIndicator value={nearestDirection(selected).value} compact /> : null}</View><Text style={styles.muted}>{formatTime(selected.recorded_at)} · {selected.quality || 'Ποιότητα άγνωστη'}</Text></View>
     {windSensor || directionMode || hasDirectionReadings ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
     <Text style={styles.chartFoot}>{visibleReadings.length} δείγματα στην προβολή από {totalReadings ?? readings.length} διαθέσιμες μετρήσεις · {viewWindow.start > 0.001 || viewWindow.end < 0.999 ? 'μεγέθυνση' : 'πλήρης περίοδος'} · από {formatTime(visibleStartAt)} έως {formatTime(visibleEndAt)}</Text>
@@ -487,6 +491,7 @@ const styles = StyleSheet.create({
   chartPointSelected: { width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: Colors.primary, backgroundColor: Colors.white },
   chartSelectionLine: { position: 'absolute', width: 1, backgroundColor: Colors.primary, opacity: 0.3 },
   chartAxisRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 5 },
+  chartResetRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 5 },
   axisLabels: { flex: 1, flexDirection: 'row', justifyContent: 'space-between' },
   chartReset: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 5, borderRadius: 7, backgroundColor: '#edf4ef' },
   chartResetText: { color: Colors.primary, fontSize: 9, fontWeight: '800' },
