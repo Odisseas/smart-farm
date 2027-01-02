@@ -139,6 +139,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   }, [plotWidth]);
   const commitGestureWindow = () => setViewWindow(gestureWindow.value);
   const finishGesture = () => {
+    'worklet';
     // The React render below rebuilds the points for this window. Reset the
     // animated overlay baseline first so the new points are not transformed twice.
     gestureStart.value = gestureWindow.value;
