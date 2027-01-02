@@ -176,6 +176,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   const pinchAnchorTime = useSharedValue(0);
   const isPinching = useSharedValue(false);
   const panBlocked = useSharedValue(false);
+  const panActive = useSharedValue(false);
   useEffect(() => {
     setViewWindow({ start: 0, end: 1 });
     gestureWindow.value = { start: 0, end: 1 };
@@ -198,7 +199,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     Gesture.Pan()
       .maxPointers(1)
       .minDistance(2)
-      .onBegin(() => { gestureStart.value = gestureWindow.value; })
+      .onBegin(() => { panActive.value = true; gestureStart.value = gestureWindow.value; })
       .onUpdate(event => {
         if (isPinching.value || panBlocked.value) return;
         const base = gestureStart.value;
@@ -208,10 +209,16 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
         gestureWindow.value = { start, end: start + span };
       })
       .onFinalize(() => {
-        // Pinch owns the lock until its own finalizer runs. A one-pointer
-        // pan can finalize when the second finger lands; clearing the lock
-        // here lets pan and pinch overwrite each other's viewport updates.
-        if (!isPinching.value && !panBlocked.value) finishGesture();
+        // A pan recogniser may outlive the pinch that interrupted it. Keep
+        // it blocked after pinch finalization so its pre-pinch translation
+        // cannot overwrite the newly committed pinch viewport.
+        panActive.value = false;
+        if (isPinching.value) return;
+        if (panBlocked.value) {
+          panBlocked.value = false;
+          return;
+        }
+        finishGesture();
       }),
     Gesture.Pinch()
       .onStart(event => {
@@ -233,7 +240,9 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
       .onFinalize(() => {
         finishGesture();
         isPinching.value = false;
-        panBlocked.value = false;
+        // If Pan is still active, leave it blocked until its own finalizer.
+        // Otherwise release the lock now for the next independent gesture.
+        if (!panActive.value) panBlocked.value = false;
       }),
   );
   if (!valid.length) return <Text style={styles.muted}>Δεν υπάρχουν έγκυρες αριθμητικές μετρήσεις σε αυτή την περίοδο.</Text>;
