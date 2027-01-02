@@ -74,6 +74,24 @@ function isWindSpeedType(type) {
   return ['wind', 'wind_speed', 'wind_speed_kmh'].includes(type);
 }
 
+function findNearestDirectionReading(speedReading, directionReadings, toleranceMs = 15 * 60 * 1000) {
+  if (!speedReading || !Number.isFinite(Date.parse(speedReading.recorded_at))) return null;
+  const speedTime = Date.parse(speedReading.recorded_at);
+  let nearest = null;
+  let nearestDelta = Infinity;
+  for (const candidate of directionReadings) {
+    const directionTime = Date.parse(candidate.recorded_at);
+    if (candidate.quality === 'invalid' || candidate.value == null
+      || !Number.isFinite(Number(candidate.value)) || !Number.isFinite(directionTime)) continue;
+    const delta = Math.abs(directionTime - speedTime);
+    if (delta < nearestDelta) {
+      nearest = candidate;
+      nearestDelta = delta;
+    }
+  }
+  return nearest && nearestDelta <= toleranceMs ? nearest : null;
+}
+
 function formatTime(value) {
   if (!value) return '—';
   const date = new Date(value);
@@ -274,16 +292,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   const selected = selectedWindowReadings.find(item => item.id === selectedId) ?? selectedWindowReadings[selectedWindowReadings.length - 1];
   const selectedPoint = points.find(point => point.reading.id === selected.id);
   const labels = [0, 1, 2, 3].map(index => formatAxisTime(visibleStartAt + (visibleEndAt - visibleStartAt) * index / 3, period));
-  const nearestDirection = reading => {
-    let nearest = null, nearestDelta = Infinity;
-    const timestamp = Date.parse(reading.recorded_at);
-    for (const candidate of directionReadings) {
-      if (candidate.quality === 'invalid' || candidate.value == null || !Number.isFinite(Number(candidate.value))) continue;
-      const delta = Math.abs(Date.parse(candidate.recorded_at) - timestamp);
-      if (delta < nearestDelta) { nearest = candidate; nearestDelta = delta; }
-    }
-    return nearest && nearestDelta <= 15 * 60 * 1000 ? nearest : null;
-  };
+  const nearestDirection = reading => findNearestDirectionReading(reading, directionReadings);
   const colorFor = reading => { const direction = nearestDirection(reading); return direction ? getWindDirection(direction.value).color : Colors.primary; };
   const curveSegments = [];
   if (!directionMode && !DEBUG_BAR_CHART) for (let index = 0; index < displayPoints.length - 1; index += 1) {
@@ -322,7 +331,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     <View style={styles.chartAxisRow}><View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View></View>
     {!directionMode && DEBUG_BAR_CHART ? <Text style={styles.debugChartNote}>Προσωρινές στήλες · σταθερή κατακόρυφη κλίμακα για έλεγχο κίνησης</Text> : null}
     {(viewWindow.start > 0.001 || viewWindow.end < 0.999) ? <View style={styles.chartResetRow}><Pressable onPress={() => setViewWindow({ start: 0, end: 1 })} style={styles.chartReset} accessibilityRole="button"><Feather name="maximize-2" size={12} color={Colors.primary} /><Text style={styles.chartResetText}>Επαναφορά γραφήματος</Text></Pressable></View> : null}
-    <View style={styles.chartSelected}><View style={styles.chartSelectedHeader}>{directionMode ? <WindDirectionIndicator value={selected.value} size={25} /> : <Text style={styles.chartSelectedValue}>{selected.value} {unit ?? ''}</Text>}{!directionMode && nearestDirection(selected) ? <WindDirectionIndicator value={nearestDirection(selected).value} compact /> : null}</View><Text style={styles.muted}>{formatTime(selected.recorded_at)} · {selected.quality || 'Ποιότητα άγνωστη'}</Text></View>
+    <View style={styles.chartSelected}><View style={styles.chartSelectedHeader}>{directionMode ? <WindDirectionIndicator value={selected.value} size={25} /> : <Text style={styles.chartSelectedValue}>{selected.value} {unit ?? ''}</Text>}{!directionMode && nearestDirection(selected) ? <WindDirectionIndicator value={nearestDirection(selected).value} compact /> : null}</View><Text style={styles.muted}>Ταχύτητα: {formatTime(selected.recorded_at)} · {selected.quality || 'Ποιότητα άγνωστη'}</Text>{!directionMode && windSensor ? <Text style={styles.muted}>{nearestDirection(selected) ? `Κατεύθυνση: ${formatTime(nearestDirection(selected).recorded_at)}` : 'Κατεύθυνση: δεν υπάρχει αντιστοιχισμένη ένδειξη εντός 15 λεπτών.'}</Text> : null}</View>
     {windSensor || directionMode || hasDirectionReadings ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
     <Text style={styles.chartFoot}>{visibleReadings.length} δείγματα στην προβολή από {totalReadings ?? readings.length} διαθέσιμες μετρήσεις · {viewWindow.start > 0.001 || viewWindow.end < 0.999 ? 'μεγέθυνση' : 'πλήρης περίοδος'} · από {formatTime(visibleStartAt)} έως {formatTime(visibleEndAt)}</Text>
   </View>;
@@ -406,7 +415,9 @@ export default function SensorDetailScreen() {
   const isWindSpeedSensor = isWindSpeedType(sensor?.measurement_type);
   const displayReadings = useMemo(() => isWindSpeedSensor ? readings.map(item => ({ ...item, value: kmhToBeaufort(item.value) })) : readings, [readings, isWindSpeedSensor]);
   const displayLatest = latest && isWindSpeedSensor ? { ...latest, value: kmhToBeaufort(latest.value) } : latest;
-  const latestDirection = directionReadings.filter(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value))).slice(-1)[0] ?? directionSensor?.latestReading ?? null;
+  // Wind speed owns the timeline: current direction must be paired to the
+  // latest speed reading, never selected independently from its own history.
+  const latestDirection = isWindSpeedSensor ? findNearestDirectionReading(latest, directionReadings) : null;
   const displayUnit = isWindSpeedSensor ? 'Bft' : sensor?.unit;
   const sampleIntervalMs = useMemo(() => SAMPLE_INTERVALS.find(item => item.key === sampleInterval)?.ms
     ?? getAutomaticSampleInterval(period, appliedCustomFrom, appliedCustomTo), [sampleInterval, period, appliedCustomFrom, appliedCustomTo]);
@@ -450,6 +461,8 @@ export default function SensorDetailScreen() {
                 <Text style={[styles.status, sensor.freshness === 'fresh' ? styles.good : styles.warning]}>{freshnessLabel(sensor.freshness)}</Text>
               </View>
               <Text style={styles.muted}>Καταγραφή: {formatTime(latest?.recorded_at)}</Text>
+              {isWindSpeedSensor && directionSensor ? <Text style={styles.muted}>{latestDirection ? `Κατεύθυνση καταγράφηκε: ${formatTime(latestDirection.recorded_at)}` : 'Δεν υπάρχει αντίστοιχη ένδειξη κατεύθυνσης εντός 15 λεπτών.'}</Text> : null}
+              {isWindSpeedSensor && directionSensor ? <Text style={styles.muted}>Οι χρόνοι καταγραφής ταχύτητας και κατεύθυνσης μπορεί να διαφέρουν ελαφρώς.</Text> : null}
               <Text style={styles.muted}>Λήψη: {formatTime(latest?.received_at)}</Text>
               {latest?.quality && latest.quality !== 'valid' ? <Text style={styles.warning}>Ποιότητα ένδειξης: {latest.quality}</Text> : null}
             </Panel>
