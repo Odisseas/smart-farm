@@ -3,6 +3,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -118,24 +119,50 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   const [viewWindow, setViewWindow] = useState({ start: 0, end: 1 });
   const valid = sampleReadings(readings, sampleIntervalMs);
   const plotWidth = Math.max(220, width), plotHeight = 190;
-  useEffect(() => setViewWindow({ start: 0, end: 1 }), [period, sampleIntervalMs, totalReadings]);
-  const panBy = translationX => setViewWindow(current => {
-    const span = current.end - current.start;
-    const delta = -(translationX / plotWidth) * span;
-    const start = Math.max(0, Math.min(1 - span, current.start + delta));
-    return { start, end: start + span };
-  });
-  const zoomBy = (scale, focalX) => setViewWindow(current => {
-    const oldSpan = current.end - current.start;
-    const nextSpan = Math.max(MIN_CHART_WINDOW, Math.min(1, oldSpan / Math.max(0.25, scale)));
-    const anchor = current.start + (Math.max(0, Math.min(plotWidth, focalX)) / plotWidth) * oldSpan;
-    const ratio = Math.max(0, Math.min(1, focalX / plotWidth));
-    const start = Math.max(0, Math.min(1 - nextSpan, anchor - ratio * nextSpan));
-    return { start, end: start + nextSpan };
-  });
+  const gestureWindow = useSharedValue({ start: 0, end: 1 });
+  const gestureStart = useSharedValue({ start: 0, end: 1 });
+  const pinchAnchor = useSharedValue({ time: 0, ratio: 0.5 });
+  useEffect(() => {
+    setViewWindow({ start: 0, end: 1 });
+    gestureWindow.value = { start: 0, end: 1 };
+  }, [period, sampleIntervalMs, totalReadings]);
+  useEffect(() => { gestureWindow.value = viewWindow; }, [viewWindow]);
+  const gestureChartStyle = useAnimatedStyle(() => {
+    const baseSpan = Math.max(0.0001, gestureStart.value.end - gestureStart.value.start);
+    const span = Math.max(MIN_CHART_WINDOW, gestureWindow.value.end - gestureWindow.value.start);
+    const scale = baseSpan / span;
+    const offset = (gestureWindow.value.start - gestureStart.value.start) / baseSpan;
+    return { transform: [{ translateX: -offset * plotWidth * scale }, { scaleX: scale }] };
+  }, [plotWidth]);
+  const commitGestureWindow = () => setViewWindow(gestureWindow.value);
   const chartGesture = Gesture.Simultaneous(
-    Gesture.Pan().maxPointers(1).minDistance(12).runOnJS(true).onEnd(event => panBy(event.translationX)),
-    Gesture.Pinch().runOnJS(true).onEnd(event => zoomBy(event.scale, event.focalX)),
+    Gesture.Pan()
+      .maxPointers(1)
+      .minDistance(2)
+      .onBegin(() => { gestureStart.value = gestureWindow.value; })
+      .onUpdate(event => {
+        const base = gestureStart.value;
+        const span = base.end - base.start;
+        const delta = -(event.translationX / plotWidth) * span;
+        const start = Math.max(0, Math.min(1 - span, base.start + delta));
+        gestureWindow.value = { start, end: start + span };
+      })
+      .onEnd(() => runOnJS(commitGestureWindow)()),
+    Gesture.Pinch()
+      .onBegin(event => {
+        gestureStart.value = gestureWindow.value;
+        const span = gestureStart.value.end - gestureStart.value.start;
+        const ratio = Math.max(0, Math.min(1, event.focalX / plotWidth));
+        pinchAnchor.value = { time: gestureStart.value.start + ratio * span, ratio };
+      })
+      .onUpdate(event => {
+        const base = gestureStart.value;
+        const oldSpan = base.end - base.start;
+        const nextSpan = Math.max(MIN_CHART_WINDOW, Math.min(1, oldSpan / Math.max(0.25, event.scale)));
+        const start = Math.max(0, Math.min(1 - nextSpan, pinchAnchor.value.time - pinchAnchor.value.ratio * nextSpan));
+        gestureWindow.value = { start, end: start + nextSpan };
+      })
+      .onEnd(() => runOnJS(commitGestureWindow)()),
   );
   if (!valid.length) return <Text style={styles.muted}>Δεν υπάρχουν έγκυρες αριθμητικές μετρήσεις σε αυτή την περίοδο.</Text>;
   const fullFirstAt = Date.parse(valid[0].recorded_at), fullLastAt = Date.parse(valid[valid.length - 1].recorded_at);
@@ -183,12 +210,14 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
     {!directionMode ? <View style={styles.chartValueRow}><Text style={styles.chartBound}>Μέγιστο {max.toFixed(unit === 'Bft' ? 0 : 1)} {unit ?? ''}</Text><Text style={styles.chartBound}>Ελάχιστο {min.toFixed(unit === 'Bft' ? 0 : 1)} {unit ?? ''}</Text></View> : <Text style={styles.chartBound}>Κατεύθυνση ανέμου</Text>}
     <GestureDetector gesture={chartGesture}>
     <View style={[styles.chartPlot, { width: plotWidth, height: plotHeight }]}>
+      <Animated.View style={[{ width: plotWidth, height: plotHeight }, gestureChartStyle]}>
       {(directionMode ? [1] : [0, 1, 2]).map(index => <View key={index} style={[styles.chartGridLine, { top: directionMode ? plotHeight / 2 : 8 + index * (plotHeight - 22) / 2 }]} />)}
       {curveSegments.map(segment => { const dx = segment.to.x - segment.from.x, dy = segment.to.y - segment.from.y, length = Math.sqrt(dx * dx + dy * dy); return <View key={segment.key} style={[styles.chartSegment, { width: length, left: (segment.to.x + segment.from.x - length) / 2, top: (segment.to.y + segment.from.y) / 2 - 1, backgroundColor: segment.color, transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }] }]} />; })}
       {displayPoints.map((point, index) => <Pressable key={point.reading.id ?? index} onPress={() => onSelect(point.reading.id)} hitSlop={5} style={[styles.chartPointHit, { width: directionMode ? 38 : 12, height: directionMode ? 20 : 12, left: directionMode ? Math.max(0, Math.min(plotWidth - 38, point.x - 19)) : point.x - 6, top: directionMode ? plotHeight / 2 - 10 : point.y - 6 }]} accessibilityRole="button" accessibilityLabel={`${directionMode ? 'Κατεύθυνση ανέμου' : point.reading.value + ' ' + (unit ?? '')} · ${formatTime(point.reading.recorded_at)}`}>
         {directionMode ? <WindDirectionIndicator value={point.reading.value} compact size={16} /> : <View style={[styles.chartPoint, point.reading.quality === 'suspect' && styles.chartPointSuspect, { backgroundColor: point.reading.quality === 'suspect' ? Colors.warning : colorFor(point.reading) }, selected.id === point.reading.id && styles.chartPointSelected]} />}
       </Pressable>)}
       {selectedPoint && !directionMode ? <View pointerEvents="none" style={[styles.chartSelectionLine, { left: selectedPoint.x, top: 8, height: plotHeight - 22 }]} /> : null}
+      </Animated.View>
     </View>
     </GestureDetector>
     <View style={styles.chartAxisRow}><View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View>{(viewWindow.start > 0.001 || viewWindow.end < 0.999) ? <Pressable onPress={() => setViewWindow({ start: 0, end: 1 })} style={styles.chartReset} accessibilityRole="button"><Feather name="maximize-2" size={12} color={Colors.primary} /><Text style={styles.chartResetText}>Επαναφορά</Text></Pressable> : null}</View>
