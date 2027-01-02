@@ -3,7 +3,8 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { runOnJS } from 'react-native-worklets';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -149,7 +150,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
       })
       .onEnd(() => runOnJS(commitGestureWindow)()),
     Gesture.Pinch()
-      .onBegin(event => {
+      .onStart(event => {
         gestureStart.value = gestureWindow.value;
         const span = gestureStart.value.end - gestureStart.value.start;
         const ratio = Math.max(0, Math.min(1, event.focalX / plotWidth));
