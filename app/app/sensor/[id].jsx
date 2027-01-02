@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -13,6 +14,7 @@ import { getSensorReadingHistoryBetween } from '../../lib/farmApi';
 import WindDirectionIndicator, { getWindDirection, isWindDirectionType, WIND_SECTORS } from '../../components/WindDirectionIndicator';
 
 const PERIOD_SHEET_SNAP_POINTS = ['62%', '82%'];
+const MIN_CHART_WINDOW = 1 / 12;
 
 const PERIODS = [
   { key: '1h', label: '1 ώρα', hours: 1 },
@@ -113,17 +115,42 @@ function Panel({ title, children }) {
 }
 
 function SensorChart({ readings, directionReadings = [], unit, period, width, selectedId, onSelect, directionMode = false, windSensor = false, sampleIntervalMs, totalReadings }) {
+  const [viewWindow, setViewWindow] = useState({ start: 0, end: 1 });
   const valid = sampleReadings(readings, sampleIntervalMs);
+  const plotWidth = Math.max(220, width), plotHeight = 190;
+  useEffect(() => setViewWindow({ start: 0, end: 1 }), [period, sampleIntervalMs, totalReadings]);
+  const panBy = translationX => setViewWindow(current => {
+    const span = current.end - current.start;
+    const delta = -(translationX / plotWidth) * span;
+    const start = Math.max(0, Math.min(1 - span, current.start + delta));
+    return { start, end: start + span };
+  });
+  const zoomBy = (scale, focalX) => setViewWindow(current => {
+    const oldSpan = current.end - current.start;
+    const nextSpan = Math.max(MIN_CHART_WINDOW, Math.min(1, oldSpan / Math.max(0.25, scale)));
+    const anchor = current.start + (Math.max(0, Math.min(plotWidth, focalX)) / plotWidth) * oldSpan;
+    const ratio = Math.max(0, Math.min(1, focalX / plotWidth));
+    const start = Math.max(0, Math.min(1 - nextSpan, anchor - ratio * nextSpan));
+    return { start, end: start + nextSpan };
+  });
+  const chartGesture = Gesture.Simultaneous(
+    Gesture.Pan().minDistance(12).runOnJS(true).onEnd(event => panBy(event.translationX)),
+    Gesture.Pinch().runOnJS(true).onEnd(event => zoomBy(event.scale, event.focalX)),
+  );
   if (!valid.length) return <Text style={styles.muted}>Δεν υπάρχουν έγκυρες αριθμητικές μετρήσεις σε αυτή την περίοδο.</Text>;
-  const values = valid.map(item => Number(item.value));
+  const fullFirstAt = Date.parse(valid[0].recorded_at), fullLastAt = Date.parse(valid[valid.length - 1].recorded_at);
+  const visibleStartAt = fullFirstAt + (fullLastAt - fullFirstAt) * viewWindow.start;
+  const visibleEndAt = fullFirstAt + (fullLastAt - fullFirstAt) * viewWindow.end;
+  const visibleReadings = valid.filter(item => { const time = Date.parse(item.recorded_at); return time >= visibleStartAt && time <= visibleEndAt; });
+  const chartReadings = visibleReadings.length ? visibleReadings : [valid[Math.min(valid.length - 1, Math.round((viewWindow.start + viewWindow.end) / 2 * (valid.length - 1)))]];
+  const values = chartReadings.map(item => Number(item.value));
   const min = Math.min(...values), max = Math.max(...values);
   const span = max - min || Math.max(Math.abs(max) * 0.05, 1);
-  const plotWidth = Math.max(220, width), plotHeight = 190;
-  const firstAt = Date.parse(valid[0].recorded_at), lastAt = Date.parse(valid[valid.length - 1].recorded_at);
-  const points = valid.map(reading => ({ reading, x: 4 + ((Date.parse(reading.recorded_at) - firstAt) / Math.max(1, lastAt - firstAt)) * (plotWidth - 12), y: 8 + ((max - Number(reading.value)) / span) * (plotHeight - 22) }));
+  const firstAt = Date.parse(chartReadings[0].recorded_at), lastAt = Date.parse(chartReadings[chartReadings.length - 1].recorded_at);
+  const points = chartReadings.map(reading => ({ reading, x: 4 + ((Date.parse(reading.recorded_at) - firstAt) / Math.max(1, lastAt - firstAt)) * (plotWidth - 12), y: 8 + ((max - Number(reading.value)) / span) * (plotHeight - 22) }));
   const maxDisplayPoints = directionMode ? 12 : 220;
   const displayPoints = points.length > maxDisplayPoints ? Array.from({ length: maxDisplayPoints }, (_, index) => points[Math.round(index * (points.length - 1) / (maxDisplayPoints - 1))]) : points;
-  const selected = valid.find(item => item.id === selectedId) ?? valid[valid.length - 1];
+  const selected = chartReadings.find(item => item.id === selectedId) ?? chartReadings[chartReadings.length - 1];
   const selectedPoint = points[valid.findIndex(item => item.id === selected.id)];
   const labels = [0, 1, 2, 3].map(index => formatAxisTime(firstAt + (lastAt - firstAt) * index / 3, period));
   const nearestDirection = reading => {
@@ -154,6 +181,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   const hasDirectionReadings = directionReadings.some(item => item.quality !== 'invalid' && item.value != null && Number.isFinite(Number(item.value)));
   return <View>
     {!directionMode ? <View style={styles.chartValueRow}><Text style={styles.chartBound}>Μέγιστο {max.toFixed(unit === 'Bft' ? 0 : 1)} {unit ?? ''}</Text><Text style={styles.chartBound}>Ελάχιστο {min.toFixed(unit === 'Bft' ? 0 : 1)} {unit ?? ''}</Text></View> : <Text style={styles.chartBound}>Κατεύθυνση ανέμου</Text>}
+    <GestureDetector gesture={chartGesture}>
     <View style={[styles.chartPlot, { width: plotWidth, height: plotHeight }]}>
       {(directionMode ? [1] : [0, 1, 2]).map(index => <View key={index} style={[styles.chartGridLine, { top: directionMode ? plotHeight / 2 : 8 + index * (plotHeight - 22) / 2 }]} />)}
       {curveSegments.map(segment => { const dx = segment.to.x - segment.from.x, dy = segment.to.y - segment.from.y, length = Math.sqrt(dx * dx + dy * dy); return <View key={segment.key} style={[styles.chartSegment, { width: length, left: (segment.to.x + segment.from.x - length) / 2, top: (segment.to.y + segment.from.y) / 2 - 1, backgroundColor: segment.color, transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }] }]} />; })}
@@ -162,10 +190,11 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
       </Pressable>)}
       {selectedPoint && !directionMode ? <View pointerEvents="none" style={[styles.chartSelectionLine, { left: selectedPoint.x, top: 8, height: plotHeight - 22 }]} /> : null}
     </View>
-    <View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View>
+    </GestureDetector>
+    <View style={styles.chartAxisRow}><View style={styles.axisLabels}>{labels.map((label, index) => <Text key={index} style={[styles.axisLabel, index === 0 && styles.axisFirst, index === 3 && styles.axisLast]}>{label}</Text>)}</View>{(viewWindow.start > 0.001 || viewWindow.end < 0.999) ? <Pressable onPress={() => setViewWindow({ start: 0, end: 1 })} style={styles.chartReset} accessibilityRole="button"><Feather name="maximize-2" size={12} color={Colors.primary} /><Text style={styles.chartResetText}>Επαναφορά</Text></Pressable> : null}</View>
     <View style={styles.chartSelected}><View style={styles.chartSelectedHeader}>{directionMode ? <WindDirectionIndicator value={selected.value} size={25} /> : <Text style={styles.chartSelectedValue}>{selected.value} {unit ?? ''}</Text>}{!directionMode && nearestDirection(selected) ? <WindDirectionIndicator value={nearestDirection(selected).value} compact /> : null}</View><Text style={styles.muted}>{formatTime(selected.recorded_at)} · {selected.quality || 'Ποιότητα άγνωστη'}</Text></View>
     {windSensor || directionMode || hasDirectionReadings ? <><Text style={styles.directionLegendTitle}>Κατεύθυνση ανέμου</Text><View style={styles.directionLegend}>{WIND_SECTORS.map(sector => <View key={sector.label} style={styles.directionLegendItem}><View style={[styles.directionSwatch, { backgroundColor: sector.color }]} /><Text style={styles.directionLegendText}>{sector.label}</Text></View>)}</View></> : null}
-    <Text style={styles.chartFoot}>{valid.length} δείγματα γραφήματος από {totalReadings ?? readings.length} διαθέσιμες μετρήσεις · από {formatTime(valid[0].recorded_at)} έως {formatTime(valid[valid.length - 1].recorded_at)}</Text>
+    <Text style={styles.chartFoot}>{chartReadings.length} δείγματα στην προβολή από {totalReadings ?? readings.length} διαθέσιμες μετρήσεις · {viewWindow.start > 0.001 || viewWindow.end < 0.999 ? 'μεγέθυνση' : 'πλήρης περίοδος'} · από {formatTime(chartReadings[0].recorded_at)} έως {formatTime(chartReadings[chartReadings.length - 1].recorded_at)}</Text>
   </View>;
 }
 
@@ -407,7 +436,10 @@ const styles = StyleSheet.create({
   chartPointSuspect: { backgroundColor: Colors.warning },
   chartPointSelected: { width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: Colors.primary, backgroundColor: Colors.white },
   chartSelectionLine: { position: 'absolute', width: 1, backgroundColor: Colors.primary, opacity: 0.3 },
-  axisLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 5 },
+  chartAxisRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 5 },
+  axisLabels: { flex: 1, flexDirection: 'row', justifyContent: 'space-between' },
+  chartReset: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 5, borderRadius: 7, backgroundColor: '#edf4ef' },
+  chartResetText: { color: Colors.primary, fontSize: 9, fontWeight: '800' },
   axisLabel: { color: Colors.subtle, fontSize: 9, flex: 1, textAlign: 'center' },
   axisFirst: { textAlign: 'left' },
   axisLast: { textAlign: 'right' },
