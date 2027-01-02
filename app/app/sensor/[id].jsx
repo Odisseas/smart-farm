@@ -246,7 +246,7 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
         pinchStartWindow.value = gestureWindow.value;
         const span = pinchStartWindow.value.end - pinchStartWindow.value.start;
         const ratio = Math.max(0, Math.min(1, event.focalX / plotWidth));
-        pinchAnchorTime.value = gestureStart.value.start + ratio * span;
+        pinchAnchorTime.value = pinchStartWindow.value.start + ratio * span;
       })
       .onUpdate(event => {
         const base = pinchStartWindow.value;
