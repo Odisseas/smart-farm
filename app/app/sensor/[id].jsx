@@ -122,7 +122,8 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
   const plotWidth = Math.max(220, width), plotHeight = 190;
   const gestureWindow = useSharedValue({ start: 0, end: 1 });
   const gestureStart = useSharedValue({ start: 0, end: 1 });
-  const pinchAnchor = useSharedValue({ time: 0, ratio: 0.5 });
+  const pinchAnchorTime = useSharedValue(0);
+  const isPinching = useSharedValue(false);
   useEffect(() => {
     setViewWindow({ start: 0, end: 1 });
     gestureWindow.value = { start: 0, end: 1 };
@@ -142,28 +143,39 @@ function SensorChart({ readings, directionReadings = [], unit, period, width, se
       .minDistance(2)
       .onBegin(() => { gestureStart.value = gestureWindow.value; })
       .onUpdate(event => {
+        if (isPinching.value) return;
         const base = gestureStart.value;
         const span = base.end - base.start;
         const delta = -(event.translationX / plotWidth) * span;
         const start = Math.max(0, Math.min(1 - span, base.start + delta));
         gestureWindow.value = { start, end: start + span };
       })
-      .onEnd(() => runOnJS(commitGestureWindow)()),
+      .onEnd(() => {
+        if (!isPinching.value) runOnJS(commitGestureWindow)();
+      })
+      .onFinalize(() => {
+        if (!isPinching.value) runOnJS(commitGestureWindow)();
+      }),
     Gesture.Pinch()
       .onStart(event => {
+        isPinching.value = true;
         gestureStart.value = gestureWindow.value;
         const span = gestureStart.value.end - gestureStart.value.start;
         const ratio = Math.max(0, Math.min(1, event.focalX / plotWidth));
-        pinchAnchor.value = { time: gestureStart.value.start + ratio * span, ratio };
+        pinchAnchorTime.value = gestureStart.value.start + ratio * span;
       })
       .onUpdate(event => {
         const base = gestureStart.value;
         const oldSpan = base.end - base.start;
         const nextSpan = Math.max(MIN_CHART_WINDOW, Math.min(1, oldSpan / Math.max(0.25, event.scale)));
-        const start = Math.max(0, Math.min(1 - nextSpan, pinchAnchor.value.time - pinchAnchor.value.ratio * nextSpan));
+        const focalRatio = Math.max(0, Math.min(1, event.focalX / plotWidth));
+        const start = Math.max(0, Math.min(1 - nextSpan, pinchAnchorTime.value - focalRatio * nextSpan));
         gestureWindow.value = { start, end: start + nextSpan };
       })
-      .onEnd(() => runOnJS(commitGestureWindow)()),
+      .onFinalize(() => {
+        isPinching.value = false;
+        runOnJS(commitGestureWindow)();
+      }),
   );
   if (!valid.length) return <Text style={styles.muted}>Δεν υπάρχουν έγκυρες αριθμητικές μετρήσεις σε αυτή την περίοδο.</Text>;
   const fullFirstAt = Date.parse(valid[0].recorded_at), fullLastAt = Date.parse(valid[valid.length - 1].recorded_at);
